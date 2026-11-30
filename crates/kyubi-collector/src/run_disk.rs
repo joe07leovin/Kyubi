@@ -5,9 +5,11 @@
 //! and history recovery are simply not served, so they wait and lose nothing. Values from
 //! sources that cannot wait are set aside: counted per channel with the receive times of the
 //! first and last, and sealed as one `DiskLow` gap per channel when intake resumes (or at the
-//! stop) — a few bytes the reserve always holds: start refuses a reserve smaller than one such
-//! gap per channel and one full batch more. Every other record (gaps, lifecycle) is still
-//! sealed. Outputs read the log independently and keep delivering.
+//! stop) — a few bytes the reserve holds for the configured channels: start refuses a reserve
+//! smaller than one such gap per configured channel and one full batch more. At most
+//! `disk.set_aside_channels` channels are counted one gap each; values of further channels
+//! (runtime or wildcard ones) are counted into one `Overflow` gap. Every other record (gaps,
+//! lifecycle) is still sealed. Outputs read the log independently and keep delivering.
 //!
 //! A pause from a write the disk refused resumes only once a measurement shows the margin free
 //! and a probe write succeeds (a quota can refuse what a measurement reports free); a volume
@@ -104,6 +106,8 @@ pub(crate) struct Pressure {
     task: Option<Task>,
     since: Option<TimestampMs>,
     aside: BTreeMap<ChannelId, Lost>,
+    aside_max: usize,
+    overflow: Option<(ChannelId, Lost)>,
     alarms: Option<Arc<dyn AlarmSink>>,
     log: LogId,
     status: Arc<DiskStatus>,
@@ -147,6 +151,8 @@ impl Pressure {
             task: None,
             since: None,
             aside: BTreeMap::new(),
+            aside_max: policy.set_aside_channels.get(),
+            overflow: None,
             alarms,
             log,
             status,
@@ -364,7 +370,8 @@ impl Pressure {
             .collect()
     }
 
-    /// One record while paused: a value is counted and kept out; anything else is kept.
+    /// One record while paused: a value is counted and kept out; anything else is kept. Past
+    /// `disk.set_aside_channels` channels, values are counted into the one overflow tally.
     pub(crate) fn set_aside(&mut self, record: Record) -> Option<Record> {
         if !self.paused() {
             return Some(record);
@@ -373,20 +380,33 @@ impl Pressure {
             return Some(record);
         };
         let at = reading.t_wall;
-        self.aside
-            .entry(reading.channel.id())
-            .and_modify(|lost| count(lost, at))
-            .or_insert(Lost {
-                values: 1,
-                first: at,
-                last: at,
-            });
+        let channel = reading.channel.id();
+        let first = Lost {
+            values: 1,
+            first: at,
+            last: at,
+        };
+        if let Some(lost) = self.aside.get_mut(&channel) {
+            count(lost, at);
+        } else if self.aside.len() < self.aside_max {
+            self.aside.insert(channel, first);
+        } else if let Some((_, lost)) = &mut self.overflow {
+            count(lost, at);
+        } else {
+            tracing::error!(
+                channels = self.aside_max,
+                "values of more channels than disk.set_aside_channels were set aside: those \
+                 past it are counted into one overflow gap"
+            );
+            self.overflow = Some((channel, first));
+        }
         self.status.set_aside.fetch_add(1, Ordering::Relaxed);
         None
     }
 
-    /// The `DiskLow` gaps for everything set aside, one per channel; empties the tally. Sealed
-    /// on resume, and at the stop while still paused.
+    /// The gaps for everything set aside: one `DiskLow` per counted channel and one `Overflow`
+    /// (on the first channel past the bound) counting every value of the channels past it;
+    /// empties the tally. Sealed on resume, and at the stop while still paused.
     pub(crate) fn gaps(&mut self, now: TimestampMs) -> Vec<Record> {
         let since = self.since.take().unwrap_or(now);
         let gap = |channel, cause, lost| {
@@ -398,10 +418,14 @@ impl Pressure {
                 lost: Some(lost),
             })
         };
-        std::mem::take(&mut self.aside)
+        let mut gaps: Vec<Record> = std::mem::take(&mut self.aside)
             .into_iter()
             .map(|(channel, lost)| gap(channel, GapCause::DiskLow, lost))
-            .collect()
+            .collect();
+        if let Some((channel, lost)) = self.overflow.take() {
+            gaps.push(gap(channel, GapCause::Overflow, lost));
+        }
+        gaps
     }
 }
 
@@ -582,6 +606,7 @@ mod tests {
             resume_margin_bytes: 500.try_into().unwrap(),
             check_ms: 10.try_into().unwrap(),
             backoff_max_ms: 40.try_into().unwrap(),
+            set_aside_channels: 2.try_into().unwrap(),
         }
     }
 
@@ -846,6 +871,65 @@ mod tests {
         let gaps = disk.settle(t(51), &go()).await;
         assert!(!disk.paused(), "the probe written resumes");
         assert!(gaps.is_empty(), "nothing was set aside");
+    }
+
+    /// Past `set_aside_channels` channels the values are not tracked per channel: they are
+    /// counted into one overflow gap on the first channel past the bound.
+    #[tokio::test]
+    async fn the_set_aside_tally_is_bounded_with_a_counted_overflow_gap() {
+        let volume = Volume::new(999);
+        let mut disk = Pressure::new(
+            policy(),
+            batch(),
+            volume,
+            PathBuf::from("."),
+            LogId::raw(EdgeId::new("e").unwrap()),
+            None,
+            Arc::default(),
+        );
+        let t = TimestampMs::new;
+        assert!(disk.settle(t(1), &go()).await.is_empty());
+        assert!(disk.paused());
+        let kept = disk.admit(vec![
+            reading("a", 10),
+            reading("b", 11),
+            reading("c", 12),
+            reading("a", 13),
+            reading("d", 14),
+            reading("c", 15),
+        ]);
+        assert!(kept.is_empty());
+        let gaps = disk.gaps(t(20));
+        let said: Vec<_> = gaps
+            .iter()
+            .map(|r| match r {
+                Record::DataGap(g) => (
+                    g.channel,
+                    g.cause,
+                    g.lost.map(|l| (l.values, l.first, l.last)),
+                ),
+                _ => unreachable!(),
+            })
+            .collect();
+        let mut tracked = vec![
+            (
+                channel("a").id(),
+                GapCause::DiskLow,
+                Some((2, t(10), t(13))),
+            ),
+            (
+                channel("b").id(),
+                GapCause::DiskLow,
+                Some((1, t(11), t(11))),
+            ),
+        ];
+        tracked.sort_by_key(|g| g.0);
+        tracked.push((
+            channel("c").id(),
+            GapCause::Overflow,
+            Some((3, t(12), t(15))),
+        ));
+        assert_eq!(said, tracked);
     }
 
     #[test]

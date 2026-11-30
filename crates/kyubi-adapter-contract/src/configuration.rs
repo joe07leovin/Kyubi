@@ -198,6 +198,9 @@ pub struct DiskPolicy {
     /// Longest wait between free-space probes (and failed measurements) as they back off,
     /// milliseconds; at least `check_ms`.
     pub backoff_max_ms: NonZeroU64,
+    /// Channels whose set-aside values are counted one gap each while paused; values of further
+    /// channels are counted into one overflow gap.
+    pub set_aside_channels: NonZeroUsize,
 }
 /// Kyubi's own output; captured at program start from the shipped settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -499,6 +502,7 @@ impl ConfigurationPolicy {
             || self.disk.check_ms.get() > max_timer_ms
             || self.disk.backoff_max_ms.get() > max_timer_ms
             || self.disk.backoff_max_ms < self.disk.check_ms
+            || self.disk.set_aside_channels.get() > max_capacity
             || self.logging.pending_bytes.get() > max_database_bytes
             || self.logging.repeat_ms.get() > max_timer_ms
         {

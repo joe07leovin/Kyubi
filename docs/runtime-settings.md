@@ -374,6 +374,7 @@ Excel width and row-read API bounds are fixed interface/format definitions.
 | `disk.resume_margin_bytes` | bytes | 268435456 |
 | `disk.check_ms` | milliseconds | 1000 |
 | `disk.backoff_max_ms` | milliseconds, at least `disk.check_ms` | 60000 |
+| `disk.set_aside_channels` | channels, at most `admission.max_capacity` | 100000 |
 
 | `logging` setting | Unit | Shipped default |
 |---|---|---|
@@ -470,7 +471,13 @@ the readings of the next minute and a half were lost. Now:
   volume cannot be measured at all, a pause resumes on the probe write alone. One alarm per
   pause.
 - Start refuses a `disk.reserve_bytes` smaller than one `DiskLow` gap per configured channel
-  and one full batch more, naming both numbers. A stop that cannot seal what was set aside
+  and one full batch more, naming both numbers. This counts the configured channels only:
+  channels that appear at run time (a wildcard subscription, a browsed source) are not
+  counted, so the check is a floor, not a guarantee. What can be set aside is bounded instead:
+  values of at most `disk.set_aside_channels` channels are counted one `DiskLow` gap each;
+  values of further channels are counted into one `Overflow` gap, on the first channel past the
+  bound, whose count covers every value of every channel past it (a line says when this
+  starts). So a pause seals at most `disk.set_aside_channels` + 1 gaps. A stop that cannot seal what was set aside
   (the disk still full) says exactly how many values that was, and on how many channels.
 - Under pressure intake pauses until space is freed: there is no automatic pruning yet. The log
   does not retire segments, so nothing sealed is removed to make room; freeing space (another
