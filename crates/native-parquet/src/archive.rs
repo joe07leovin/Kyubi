@@ -785,7 +785,7 @@ impl Archive {
                 };
                 let at = new.positions.clone();
                 if let Err(offset) = self.emit(&mut m, &mut uploads, new).await? {
-                    let at = SeqId::new(at[offset]).ok_or("Position")?;
+                    let at = SeqId::new(at[offset])?;
                     return Ok(Planned::Oversize(
                         at,
                         format!(
