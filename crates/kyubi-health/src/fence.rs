@@ -56,7 +56,6 @@ impl Standby {
         }
     }
 
-    /// The highest fencing number seen.
     pub fn highest(&self) -> u64 {
         self.seen.map_or(0, |(fence, _)| fence)
     }
@@ -95,7 +94,6 @@ impl Gate {
         true
     }
 
-    /// The number the gate holds for.
     pub fn holds(&self) -> u64 {
         self.highest
     }

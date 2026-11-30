@@ -4,7 +4,6 @@ use serde::Deserialize;
 
 const SHIPPED: &str = include_str!("../health.toml");
 
-/// Why settings were refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("health settings: {0}")]
 pub struct Refused(pub String);
@@ -25,7 +24,6 @@ pub struct Levels {
     pub window_ms: Option<u64>,
 }
 
-/// The four watches.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Watches {
@@ -61,7 +59,6 @@ impl From<Class> for kyubi_engine::Class {
     }
 }
 
-/// What is shed, in order.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shed {
@@ -71,7 +68,6 @@ pub struct Shed {
     pub slow_factor: u32,
 }
 
-/// The guard's own budget on the bus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Budget {
@@ -81,7 +77,6 @@ pub struct Budget {
     pub cpu_ms_per_s: std::num::NonZeroU32,
 }
 
-/// The warm standby's times.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StandbyTimes {
@@ -91,17 +86,12 @@ pub struct StandbyTimes {
     pub takeover_ms: u64,
 }
 
-/// The guard's settings.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// The watches.
     pub watch: Watches,
-    /// The shedding order.
     pub shed: Shed,
-    /// The guard's own budget.
     pub engine: Budget,
-    /// The standby.
     pub standby: StandbyTimes,
     /// The engine bus's watchdog and shutdown bounds (`bus_times`).
     #[serde(default)]

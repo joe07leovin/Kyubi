@@ -2,7 +2,6 @@
 //! the free bytes of the log's volume. A system this build cannot measure says so (never zero).
 use std::path::Path;
 
-/// Measures the box.
 pub trait Probe: Send {
     /// Resident memory of this program, bytes.
     ///
@@ -25,7 +24,6 @@ pub trait Probe: Send {
     }
 }
 
-/// This box's probe.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct System;
 
