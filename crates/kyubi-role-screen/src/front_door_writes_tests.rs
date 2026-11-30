@@ -13,7 +13,7 @@ use kyubi_security::approval::policy::{
     ApprovalPolicy, Person, Recovery, SignedPolicy, TargetClass, admit,
 };
 use kyubi_security::approval::testing::{self as soft, GOOD_FLAGS, SoftKey};
-use kyubi_security::approval::trust::{TrustEvent, TrustRecord};
+use kyubi_security::approval::trust::{TrustEvent, TrustRecord, TrustState};
 use kyubi_security::approval::webauthn::encode;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -829,7 +829,7 @@ fn a_new_key_is_a_policy_change_in_force_only_once_an_admin_signed_it() {
         // version, signed by the quorum of the version in force.
         let handed: SignedPolicy =
             serde_json::from_slice(&std::fs::read(&approval_file).unwrap()).unwrap();
-        let mut state = kyubi_security::approval::testing::trust_state();
+        let mut state = soft::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
@@ -1227,7 +1227,7 @@ fn the_kill_switch_is_cleared_only_by_an_admins_signature_over_the_engage_in_for
         let engaged = kyubi_security::approval::trust::engaged_digest(&engage, 2);
         assert_eq!(commands[0].body["engaged"], kyubi_fs::hex::encode(&engaged));
         // The gateway's own check of the record it would seal holds.
-        let mut state = kyubi_security::approval::testing::trust_state();
+        let mut state = soft::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
@@ -1421,7 +1421,7 @@ fn a_held_point_shows_both_values_and_is_released_by_one_signed_approval_of_its_
         assert_eq!(commands[0].action, "release");
         assert_eq!(commands[0].body["hold"], kyubi_fs::hex::encode(&hold));
         // The gateway's own check of the ownership record it would seal holds.
-        let mut state = kyubi_security::approval::testing::trust_state();
+        let mut state = soft::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
@@ -1517,7 +1517,7 @@ fn a_point_shows_its_commissioning_and_an_approver_commissions_it_with_their_key
         assert_eq!(commands[0].action, "commission");
         assert_eq!(commands[0].body["target"], "speed-sp");
         // The gateway's own check of what it would seal holds: the next round, signed once.
-        let mut state = kyubi_security::approval::testing::trust_state();
+        let mut state = soft::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
