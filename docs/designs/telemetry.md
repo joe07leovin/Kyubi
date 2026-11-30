@@ -1,6 +1,6 @@
 # Telemetry: proving every reading and Kyubi's own health
 
-Status: design, not built (2026-11-30, second draft after the critic's review). Replaces the
+Status: design, not built (2026-11-30, third draft after the approver's review of the second). Replaces the
 rejected attempt at hole 34 (`main-work/hole-34`: a 2-second run, 8-byte payloads and a
 wall-clock pass mark).
 
@@ -24,7 +24,9 @@ Four parts, one design. Each reuses what is already on main:
 | Per-source flow read side (rates, reconnects, gaps over 24 h) and the log's own account | kyubi-screen-reads `flows.rs`, `kept.rs` | 2, 3 |
 | Gaps written on outputs (gap shape with cause, from, detected, lost) | kyubi-clr `output.rs` (`Shape::Gap`) | 2 |
 | Schema-driven protobuf at run time: `.proto` compiled by `protox`, messages built with `prost-reflect` | native-grpc `lib.rs` (`load_schema`), kyubi-mqtt tests | 3 |
-| HTTP output mechanics: endpoint check, TLS client with deadline, no credential forwarding | kyubi-http-sink | 3 |
+| HTTP output package (POST with TLS, deadline, endpoint check, no credential forwarding) on the shared package library kyubi-http-sink (`package = true`, so only packages may use it) | native-webhook, kyubi-http-sink | 3 |
+| The collector's sole raw writer and its sealing channel (`AuditRequest`, `seal_record`), which already seals `SourceLifecycle` for the source host | kyubi-collector `run_reload.rs:15-41`, `run_sources.rs:270` | 2 |
+| Kind delivery gates: an output is handed a kind only if it declares the kind's capability; otherwise the host skips it | kyubi-sink-process `lib.rs` (`Gates::undeclared`) | 2 |
 | Injectable storage with fault injection; segment size, batch limits, compression; frame header 13 bytes | kyubi-wal `storage.rs`, `testing.rs`, `config.rs`, `frame.rs` (`FRAME_HEADER_LEN`) | 4 |
 | Retention planner (days or GB, only delivered closed segments), not wired | kyubi-wal `retention.rs` (hole 75) | 4 |
 
@@ -66,8 +68,23 @@ Readers to update (none may treat the new codes as unknown):
   `cross_site.rs`, kyubi-gateway `observation.rs`, kyubi-mqtt (publisher, Sparkplug), the rules
   engine, kyubi-formula, kyubi-expr `history.rs`, native-parquet `archive.rs`, kyubi-base
   `inspect.rs`, kyubi-front-door `fake_plant.rs`.
-- Outside Rust: `tools/kat/kat.py` (new fixtures; today it has gap fixtures for disconnected and reconfiguration only, none
-  with a count),
+- Rust, the new log kind `Evidence` (code 8, name `evidence`): kyubi-core `log.rs` (`LogKind`
+  variant, `from_code`, `from_name`, `as_str`, the new `retires`, and the test
+  `log_kind_codes_are_fixed`), `record.rs` test `no_two_log_kinds_share_a_code_or_a_name` (around
+  line 470), the collector's log opening and replay (a log of its own, as `definitions_log.rs`
+  does for definitions), kyubi-screen-reads `kept.rs` (one account per log).
+- Rust, the new kinds `ExpectedCadence`, `SegmentRetired`, `DeliveryGap`, `OutputLifecycle`:
+  their owners' kind lists, `config/kinds.toml` rows with `logs = ["evidence"]` or
+  `logs = ["raw"]`, and kyubi-collector `run_reload.rs` `validate_record` (the kinds the raw
+  writer accepts).
+- Outside Rust: `tools/kat/kat.py` (new fixtures; today it has gap fixtures for disconnected and
+  reconfiguration only, none with a count; add `EVIDENCE = 8` beside `RAW, DERIVED` at line 31,
+  and `REFUSED = 8` beside the `GapCause` codes);
+  `web/src/strings/en.ts` `KEPT_KINDS` (line 94: plant words for every new kind, or the screen
+  shows the code name: `DataGapCounted` "Gaps", `ExpectedCadence` "Expected rates",
+  `DeliveryGap` "Delivery gaps", `OutputLifecycle` "Output starts and stops", `SegmentRetired`
+  "Removed old records"); `config/data-views.toml` view `log_kinds` (counts by kind; no new
+  column, but its test covers the evidence log);
   `web/src/strings/en.ts` (`gap: (cause)` shows the cause word; check it reads well for every
   word, `refused at intake` included, and add the loss text "about N" for estimated, "N" for
   counted, nothing for unknown), `crates/native-parquet/tests/readback.py` (the gap row gains
@@ -202,10 +219,37 @@ An estimate is never shown as a count.
 **Where.**
 - kyubi-core `gap.rs`: `DataGapCounted` and `Refused` (see "Record changes").
 - kyubi-collector `run_disk.rs`, `run.rs` (`loss_gap`), `run_sources.rs`: seal counts.
-- kyubi-sink-process `supervise.rs` and `refusal.rs`: hand `DeliveryGap` and `OutputLifecycle`
-  to the sealing queue. The hand-off is bounded and never blocks delivery; if it is full, the
-  next record carries the running total, so the number is never lost.
-- kyubi-adapter-contract: owner of `DeliveryGap` and `OutputLifecycle`.
+- kyubi-adapter-contract `operations.rs`: a new port `DeliveryEvidence` with one method,
+  `offer(&self, event: DeliveryEvent) -> Offered` (taken or full). It never blocks and never
+  waits for the seal. kyubi-adapter-contract owns the `DeliveryGap` and `OutputLifecycle` kinds,
+  with a delivery gate (capability `delivery_evidence`, undeclared = skip).
+- kyubi-sink-process `supervise.rs` and `refusal.rs`: call the port, injected the way
+  `PublishObserver` already is (`Supervisor::observed`, `ProcessSink`), as
+  `Supervisor::evidence(Arc<dyn DeliveryEvidence>)`. kyubi-sink-process still holds no log
+  handle (its `lib.rs` header says so, and that stays true).
+- kyubi-collector: the one implementation, `DeliveryEvidenceQueue`: a bounded channel (size from
+  settings) drained by one task that calls `run_reload::seal_record` into the **raw log**
+  through the sole raw writer's `AuditRequest` channel, exactly as `SourceLifecycle` is sealed
+  today. If the channel is full, `offer` says so and the host keeps the running counts, so the
+  next record carries the total and the number is never lost; drops are counted in part 3.
+
+No loop. Outputs read the raw log and this evidence goes into the raw log, so evidence must never
+make more evidence. Three rules, all in the host:
+1. Outputs see these two kinds only if they declare `delivery_evidence` (the existing gate,
+   `Gates::undeclared`). Most outputs never see them.
+2. An output never receives evidence about itself: the host skips a `DeliveryGap` or
+   `OutputLifecycle` that names its own output id, and moves its position past it.
+3. A refused or set-aside evidence record never opens a `DeliveryGap`; it is only counted (the
+   set-aside store and part 3). So delivering evidence cannot cause new evidence.
+Also, a `DeliveryGap` is sealed per state change (start, end), never per record, so its count is
+bounded by state changes, not by traffic.
+
+Test (kyubi-collector, counted, no timing): outputs A and B both declare `delivery_evidence`; A
+sets aside every record, B refuses every evidence record. Send N readings, stop the source, let
+both reach the head. Pass: A received no record naming A; exactly one open `DeliveryGap` for A;
+B opened no `DeliveryGap` for the evidence it refused, and its set-aside count equals the
+evidence records it was handed; one more full delivery pass leaves the log head unchanged
+(nothing new sealed).
 - kyubi-screen-reads: a `gaps` read side (per tag and cause: count, lost by `how`, first and
   last, open now; per output: delivery gaps and lifecycle), fed by the shared follower, bounded
   by `max_channels`, counted beyond. Exposed through the front door as a view and to Ask the data
@@ -233,7 +277,8 @@ limit. The Decisions screen (hole 51, "accept the loss") gets the number it need
   that sets aside one record in a hundred, so the counts equal the set-aside store; an output
   that crashes three times, so three `OutputLifecycle` crash records and the restart count in
   part 3 equals them; a crash while a `DeliveryGap` is open, so it is closed on restart from the
-  delivered position.
+  delivered position; the evidence queue full, so the next record carries the running total and
+  the drops are counted; the no-loop test above.
 - Hostile: an unknown cause code is refused (as today); a package cannot set a lost count (the
   host counts); counts saturate, never wrap; a refused value with a huge or malformed payload is
   counted, never stored or echoed.
@@ -272,7 +317,9 @@ these metrics are not envelopes.
                                                           │
                      kyubi-telemetry-format::encode(&MetricSet, &FormatProfile) ──► bytes + content type
                                                           │
-                     pull: front door GET /metrics        push: host task ──► kyubi-http-sink POST
+                     pull: front door GET /metrics        push: sink host ──► Snapshot op ──► any
+                                                                output package that declares it
+                                                                (HTTP today: native-webhook)
 ```
 
 - kyubi-adapter-contract `operations.rs`: `MetricSet` (name, kind counter/gauge/histogram, unit,
@@ -300,9 +347,20 @@ these metrics are not envelopes.
 - Transports:
   - pull: `GET /metrics` on the front door (kyubi-front-door), behind sign-in or a scoped read
     token, through the existing limiter.
-  - push: OTLP over HTTP reusing kyubi-http-sink (`endpoint` check, `client` with TLS and
-    deadline) and the credential port; an interval and a bounded queue that drops the oldest
-    and counts the drops.
+  - push: an output like any other, so transport and format stay apart. A new sink capability
+    `Snapshots` and operation `Snapshot { body, content_type, taken }` in kyubi-adapter-contract
+    `adapter_sink.rs`. The host (kyubi-sink-process) takes an injected port `MetricsFeed`
+    (`encoded(&self, format) -> EncodedSnapshot`), asks it every interval with the format the
+    connection chose, and sends one `Snapshot` to the package. The collector implements
+    `MetricsFeed` with `MetricsRead::snapshot` plus `kyubi-telemetry-format::encode`, so neither
+    kyubi-sink-process nor the package holds format code. native-webhook declares `Snapshots`
+    and POSTs the bytes with their content type through kyubi-http-sink, as it already does (a
+    package using the package library: allowed). An MQTT or file output can declare it later
+    with no change here. Snapshots are not log records: no position, no replay; the host keeps
+    at most one waiting snapshot (a newer one replaces it) and counts the replaced ones.
+  - Architecture: kyubi-telemetry-format is a plain library (no `package`, no `family`); only
+    the collector and the front door depend on it. No generic crate depends on kyubi-http-sink
+    (`architecture.rs` `generic_crates_depend_on_no_protocol_codec_or_package` stays green).
   - Telemetry never blocks intake or delivery.
 - Metrics are caches (as `operations.rs` says of snapshots). Every state change behind them is a
   sealed record: `DataGapCounted`, `DeliveryGap`, `OutputLifecycle`, `SourceLifecycle`,
@@ -315,8 +373,9 @@ O(sources + outputs + buckets). Nothing is per tag.
 Prometheus or OTLP code on main). Plant teams already run a monitoring stack; Kyubi should show
 up there in that stack's language.
 
-**Blast radius.** A new route on the front door and an outbound connection, both off by default.
-One histogram add per confirmed batch in the delivery path. One new crate.
+**Blast radius.** A new route on the front door and a new sink capability and operation, both off
+by default. One histogram add per confirmed batch in the delivery path. One new crate.
+native-webhook gains one operation handler; other packages are unchanged.
 
 **Downstream.** The health guard can watch the delivery delay histogram. Nexo can collect every
 site's set over the sealed link. The warm standby can read `up` and heartbeat age.
@@ -416,8 +475,11 @@ retiring log**, not re-seal them into a snapshot before each retirement.
   most dangerous path in the log), needs a rule for a crash between snapshot and delete, and
   costs work in proportion to every tag at each retirement, which breaks "only what changes".
   Keeping the records out of the raw log costs one new log and nothing at retirement time.
-- Guard: the retention planner refuses to plan for any log a kind marked "never retires" names
-  (a `retires = false` field on the log in `kinds.toml`, read as data).
+- Guard: log kinds live in code (`LogKind`, kyubi-core `log.rs`), not in `kinds.toml`, which
+  lists record kinds only. So the flag lives there too: `LogKind::retires(self) -> bool`, a
+  `const fn` beside `as_str`, false only for `Evidence`. The retention planner takes the log's
+  kind and refuses to plan when `retires()` is false; a test plans for every `LogKind` and
+  checks only `Evidence` is refused.
 
 Proof across retirement: before a segment is removed, `SegmentRetired` is sealed in the
 evidence log with its first and last id, last hash, record count and the archive's receipt. The
@@ -427,12 +489,12 @@ segments' heads are sealed in a log that is never removed. Summaries are derived
 rule results: raw values are never changed.
 
 Build split: the counted test is hole 34. The retention tier is built after hole 75 as its own
-hole (proposed 76: evidence log, summaries engine, archive before retire, `SegmentRetired`),
+hole (proposed 80: evidence log, summaries engine, archive before retire, `SegmentRetired`),
 because it changes deletion, which needs 75's wiring first. Part 1's `ExpectedCadence` goes in
-the evidence log from the start, so 76 moves nothing.
+the evidence log from the start, so 80 moves nothing.
 
 **Where.** kyubi-wal (`testing.rs` counting storage, `tests/high_rate.rs`), kyubi-collector (the
-pipeline test), `testdata/high-rate.toml`. Later (hole 76): kyubi-wal `retention.rs` wired by 75
+pipeline test), `testdata/high-rate.toml`. Later (hole 80): kyubi-wal `retention.rs` wired by 75
 plus the never-retires guard, a summaries engine on kyubi-engine, native-parquet as the archive
 output, `SegmentRetired`.
 
@@ -441,7 +503,7 @@ cases). A plant's vibration or power quality tags run at hundreds of samples a s
 Sealing all of them is only honest if the disk can hold them and the proof survives deleting
 the oldest.
 
-**Blast radius.** Tests only, for hole 34. Hole 76 touches deletion, so it waits for 75 and gets
+**Blast radius.** Tests only, for hole 34. Hole 80 touches deletion, so it waits for 75 and gets
 its own critic.
 
 **Downstream.** The recorded numbers feed the installer's sizing page (M2 retention, "keep N days
@@ -464,4 +526,4 @@ segment's last time (hole 75 must cover this).
 3. Hole 34 counted test (part 4, first half), alongside 2.
 4. Part 2's `DeliveryGap`, `OutputLifecycle` and the gaps read side.
 5. Part 3 exporter.
-6. Hole 75, then the retention tier (proposed 76).
+6. Hole 75, then the retention tier (proposed 80; holes 76-79 are the Git sync design's).
