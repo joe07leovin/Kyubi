@@ -116,22 +116,16 @@ pub struct Compatibility {
 ///
 /// # Errors
 /// The shipped document does not read.
-pub fn contract_carries() -> Result<&'static [Carry], String> {
+pub fn contract_carries() -> Result<Vec<Carry>, String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Document {
         carries: Vec<Carry>,
     }
-    static CARRIES: std::sync::OnceLock<Result<Vec<Carry>, String>> = std::sync::OnceLock::new();
-    CARRIES
-        .get_or_init(|| {
-            toml::from_str::<Document>(include_str!("../../../config/setting-carries.toml"))
-                .map(|document| document.carries)
-                .map_err(|e| format!("the contract's setting renames do not read: {e}"))
-        })
-        .as_ref()
-        .map(Vec::as_slice)
-        .map_err(Clone::clone)
+    // Read on each use (a few lines), never held as process-wide state.
+    toml::from_str::<Document>(include_str!("../../../config/setting-carries.toml"))
+        .map(|document| document.carries)
+        .map_err(|e| format!("the contract's setting renames do not read: {e}"))
 }
 
 /// One setting an earlier version saved, and what this version makes of it.
@@ -215,7 +209,8 @@ impl Compatibility {
         let names = |id: &str| setup.fields.iter().any(|field| field.id == id);
         // The contract's own renames apply to every package whose set-up took them (names the
         // new setting, no longer the old); the package's own carry of a setting decides it.
-        let shared = contract_carries()?.iter().filter(|carry| {
+        let renamed = contract_carries()?;
+        let shared = renamed.iter().filter(|carry| {
             !self.carries.iter().any(|own| own.setting == carry.setting)
                 && !names(&carry.setting)
                 && carry.to.as_deref().is_none_or(names)
