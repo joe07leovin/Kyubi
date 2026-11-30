@@ -68,6 +68,7 @@ fn main() -> std::process::ExitCode {
                 .chain(kyubi_history_contract::owners())
                 .chain(kyubi_adapter_contract::owners())
                 .chain(kyubi_observation_contract::owners())
+                .chain(kyubi_clr::profile_record::owners())
                 .collect(),
         ),
         installed,

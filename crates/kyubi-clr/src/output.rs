@@ -1023,6 +1023,9 @@ pub struct OutputLimits {
     pub max_depth: usize,
     /// Most bytes of a profile document.
     pub max_profile_bytes: usize,
+    /// Most bytes of a profile's canonical form (what its fingerprint covers and record kind 42
+    /// seals): a profile whose canonical form is longer does not load.
+    pub max_canonical_bytes: usize,
     /// Most bytes of one encoded record (message bytes, or the cells' sizes of a row or metrics).
     pub max_record_bytes: usize,
     /// Most bytes of a metric language document a profile reads its quality table from.
@@ -1048,6 +1051,7 @@ impl OutputLimits {
             l.max_fields,
             l.max_depth,
             l.max_profile_bytes,
+            l.max_canonical_bytes,
             l.max_record_bytes,
             l.max_language_bytes,
         ]
@@ -1266,6 +1270,8 @@ impl QualityCodes {
 pub struct Compiled {
     profile: WriteProfile,
     digest: String,
+    /// The canonical form the digest covers ([`canonical_form`]): what record kind 42 seals.
+    canonical: Vec<u8>,
     tree: Vec<Node>,
     context_tree: Vec<Node>,
     gap_tree: Vec<Node>,
@@ -1327,22 +1333,81 @@ fn bytes_type(rules: &ValueRules) -> Option<ColumnType> {
     }
 }
 
+/// A profile document read, within its byte bound: the one parse a load and a fingerprint share.
+fn parse_profile(bytes: &[u8], limits: OutputLimits) -> Result<WriteProfile, Error> {
+    if bytes.len() > limits.max_profile_bytes {
+        return Err(Error::Budget("write profile bytes"));
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| Error::Document("profile is not UTF-8"))?;
+    toml::from_str(text).map_err(|_| Error::Document("write profile does not read"))
+}
+
+/// The quality table a metrics profile writes from (its language's numeric quality rule); none
+/// for any other family.
+fn quality_of(profile: &WriteProfile, formats: &Formats) -> Result<Option<QualityCodes>, Error> {
+    match (profile.family, &profile.metrics) {
+        (Family::Metrics, None) => Err(Error::Document(
+            "a metrics profile names its datatypes and quality language",
+        )),
+        (Family::Metrics, Some(sp)) => Ok(Some(QualityCodes::from_language(
+            &formats.language(&sp.quality_language)?,
+        )?)),
+        (_, Some(_)) => Err(Error::Document("only a metrics profile has metric rules")),
+        _ => Ok(None),
+    }
+}
+
+/// The canonical form a profile's fingerprint covers (context/formats/README.md, "Fingerprint";
+/// ADR 0002 amendment 17): the parsed profile without its label, as JSON in its declared field
+/// order, then, for a metrics profile, the quality table it writes from. At most
+/// `max_canonical_bytes`, so every profile that loads can be sealed (record kind 42).
+fn canonical_form(
+    profile: &WriteProfile,
+    quality: Option<&QualityCodes>,
+    limits: OutputLimits,
+) -> Result<Vec<u8>, Error> {
+    let mut canonical = profile.clone();
+    canonical.label = String::new();
+    let mut canonical = serde_json::to_vec(&canonical)
+        .map_err(|_| Error::Document("write profile does not serialise"))?;
+    // The quality table a metrics profile writes from is part of what it means.
+    if let Some(q) = quality {
+        canonical.extend_from_slice(&q.canonical());
+    }
+    if canonical.len() > limits.max_canonical_bytes {
+        return Err(Error::Budget("write profile canonical bytes"));
+    }
+    Ok(canonical)
+}
+
+impl Formats {
+    /// A profile document's canonical form and fingerprint, as [`Compiled::record`] gives them,
+    /// without compiling it: no context model and no codec's datatypes are needed, so a host
+    /// that runs no output (the one that signs contracts) reads exactly the fingerprint the
+    /// output's own writer has. A metrics profile still reads its quality language.
+    ///
+    /// # Errors
+    /// The document is over its bound or does not read, its quality language does not read, or
+    /// its canonical form is over `max_canonical_bytes`.
+    pub fn canonical(&self, profile: &[u8]) -> Result<crate::profile_record::FormatProfile, Error> {
+        let profile = parse_profile(profile, self.limits)?;
+        let quality = quality_of(&profile, self)?;
+        let canonical = canonical_form(&profile, quality.as_ref(), self.limits)?;
+        Ok(crate::profile_record::FormatProfile::sealing(
+            format!("{}@{}", profile.id, profile.version),
+            canonical,
+        ))
+    }
+}
+
 impl Compiled {
     /// Load and compile a profile document through `formats` (only [`Formats::load`] calls it).
     fn load(bytes: &[u8], formats: &Formats) -> Result<Self, Error> {
-        if bytes.len() > formats.limits.max_profile_bytes {
-            return Err(Error::Budget("write profile bytes"));
-        }
-        let text =
-            std::str::from_utf8(bytes).map_err(|_| Error::Document("profile is not UTF-8"))?;
-        let profile: WriteProfile =
-            toml::from_str(text).map_err(|_| Error::Document("write profile does not read"))?;
-        Self::new(profile, formats)
+        Self::new(parse_profile(bytes, formats.limits)?, formats)
     }
 
     fn new(profile: WriteProfile, formats: &Formats) -> Result<Self, Error> {
         let limits = formats.limits;
-        let language = |name: &str| formats.language(name);
         if profile.fields.is_empty() {
             return Err(Error::Document("a write profile writes at least one field"));
         }
@@ -1364,14 +1429,8 @@ impl Compiled {
                 return Err(Error::Document("a JSON profile names its content type"));
             }
         }
-        let quality = match (family, &profile.metrics) {
-            (Family::Metrics, None) => {
-                return Err(Error::Document(
-                    "a metrics profile names its datatypes and quality language",
-                ));
-            }
-            (Family::Metrics, Some(sp)) => {
-                let carried = |name: &str| {
+        if let (Family::Metrics, Some(sp)) = (family, &profile.metrics) {
+            let carried = |name: &str| {
                     formats
                         .datatypes
                         .get(name)
@@ -1392,17 +1451,13 @@ impl Compiled {
                         "the quality property's datatype carries no Int32",
                     ));
                 }
-                let codes = QualityCodes::from_language(&language(&sp.quality_language)?)?;
-                if text_bound(&codes.property, limits).is_err() {
-                    return Err(Error::Budget("quality property name"));
-                }
-                Some(codes)
-            }
-            (_, Some(_)) => {
-                return Err(Error::Document("only a metrics profile has metric rules"));
-            }
-            _ => None,
-        };
+        }
+        let quality = quality_of(&profile, formats)?;
+        if let Some(codes) = &quality
+            && text_bound(&codes.property, limits).is_err()
+        {
+            return Err(Error::Budget("quality property name"));
+        }
         if let Some(context) = &profile.context {
             let paths = profile
                 .fields
@@ -1568,18 +1623,12 @@ impl Compiled {
                 ));
             }
         }
-        let mut canonical = profile.clone();
-        canonical.label = String::new();
-        let mut canonical = serde_json::to_vec(&canonical)
-            .map_err(|_| Error::Document("write profile does not serialise"))?;
-        // The quality table a metrics profile writes from is part of what it means.
-        if let Some(q) = &quality {
-            canonical.extend_from_slice(&q.canonical());
-        }
+        let canonical = canonical_form(&profile, quality.as_ref(), limits)?;
         let digest = kyubi_fs::hex::encode(&Sha256::digest(&canonical));
         Ok(Self {
             profile,
             digest,
+            canonical,
             tree,
             context_tree,
             gap_tree,
@@ -1596,6 +1645,13 @@ impl Compiled {
     /// every platform and through a relabel).
     pub fn digest(&self) -> &str {
         &self.digest
+    }
+
+    /// The record that seals this profile in the log (kind 42, `FormatProfile`): its cite, its
+    /// digest and exactly the canonical bytes the digest covers.
+    #[must_use]
+    pub fn record(&self) -> crate::profile_record::FormatProfile {
+        crate::profile_record::FormatProfile::sealing(self.cite(), self.canonical.clone())
     }
 
     /// `<id>@<version>`, the `kyubi-format` audit value.

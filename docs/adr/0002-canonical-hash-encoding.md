@@ -589,3 +589,28 @@ was dropped when sealed.
 `kat.py` adds `counted_env1` (a code-2 `DiskLow` gap) and `counted_env2` (a code-66 `Overflow`
 gap) on their own chain; earlier fixtures are unchanged. A decoder before this amendment keeps
 code 66 as an unknown kind; it never misreads it as a gap without its count.
+
+## Amendment 17 (2026-11-30): sealed write profiles
+
+**Change.** Additive. New `RecordType` code 42, `FormatProfile` (owner kyubi-clr, the definitions
+log only): the write profile an output writes under (hole 60), sealed when a signed contract
+first pins it. Body: the profile's cite `id@version` (text), its digest (`hash32`, the SHA-256 of
+the canonical form), then the canonical form (bytes, `u64` length then the bytes).
+
+**The canonical encoding of a profile.** The profile document parsed (TOML) and written as JSON
+in its declared field order (no whitespace, absent optional fields left out, maps sorted by key),
+with its `label` emptied: the words a person reads never change what it means. A metrics profile
+is followed, with no separator, by the quality table it writes from: the property name as a JSON
+string, then `,<class>:<code>` per quality class in class order. The digest of that form is the
+profile's fingerprint (`kyubi_clr::output::Compiled::digest`), which a contract pins and every
+message cites (`kyubi-format`, `kyubi-contract`); the form is at most `max_canonical_bytes`
+(config/output-formats.toml), so every profile that loads can be sealed.
+
+**Rules.** A record whose digest is not its form's SHA-256, whose form does not open with a JSON
+object whose `id` and `version` are its cite, or whose form is empty or over
+`max_canonical_bytes` is refused by its owner; an oversized form is refused by its stated length,
+before it is read. The digest is computed from the form, never taken from the writer.
+
+**Effect.** None on existing bytes. `kat.py` adds `format_env1` and `format_stored1` (one
+`FormatProfile` on its own chain in the definitions log); earlier fixtures are unchanged. A
+decoder before this amendment keeps code 42 as an unknown kind.

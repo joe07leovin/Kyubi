@@ -53,3 +53,7 @@ Amendment 9 adds a separate Write-log genesis and four command audit envelopes
 Amendment 16 adds the `counted_*` lines: a `DiskLow` gap (record type 2) and an `Overflow` gap
 with its count (record type 66, `DataGapCounted`), on their own chain, checked by
 `crates/kyubi-core/tests/source_known_answer.rs`.
+
+Amendment 17 adds the `format_*` lines: one sealed write profile (record type 42,
+`FormatProfile`) on its own chain in the definitions log, checked by
+`crates/kyubi-clr/tests/profile_record.rs`.

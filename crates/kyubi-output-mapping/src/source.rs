@@ -703,6 +703,8 @@ pub fn propose_source(
         direction: Direction::In,
         version: 0,
         base: schema.cite(),
+        fingerprint: String::new(),
+        format: None,
         losses: BTreeSet::new(),
         line: lines,
         table: Vec::new(),

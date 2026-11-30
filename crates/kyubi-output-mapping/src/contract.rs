@@ -53,6 +53,15 @@ pub struct Contract {
     pub version: u32,
     /// The edge schema it maps to, `id@version`.
     pub base: String,
+    /// That edge schema's fingerprint when it was signed ([`EdgeSchema::fingerprint`]): a
+    /// schema whose fields changed under the same version no longer matches. Empty for an
+    /// inbound contract (left out of its file).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fingerprint: String,
+    /// The format the output writes under, as signed: none for an output whose package writes
+    /// no versioned format (left out of the file).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<FormatPin>,
     /// Model groups the signer accepted losing ("loses"), recorded in the signed contract.
     #[serde(default)]
     pub losses: BTreeSet<String>,
@@ -60,6 +69,17 @@ pub struct Contract {
     /// Its tables' names (SQL outputs); none keeps the names the output has always used.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub table: Vec<TableLine>,
+}
+
+/// The format a contract pins: the write profile's `id@version` and its digest
+/// (`kyubi_clr::output::Compiled::digest`, context/formats/README.md "Fingerprint").
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FormatPin {
+    /// `id@version`.
+    pub cite: String,
+    /// The profile's digest, lower-case hex.
+    pub digest: String,
 }
 
 /// What a review found: the proposed contract and the lines that changed.
@@ -127,6 +147,19 @@ impl Contract {
             hasher.update(t.from.as_deref().unwrap_or_default().as_bytes());
             hasher.update([0]);
         }
+        // The pins only when it has them: a contract signed before them keeps its digest.
+        if !self.fingerprint.is_empty() {
+            hasher.update(b"edge\0");
+            hasher.update(self.fingerprint.as_bytes());
+            hasher.update([0]);
+        }
+        if let Some(format) = &self.format {
+            hasher.update(b"format\0");
+            for s in [&format.cite, &format.digest] {
+                hasher.update(s.as_bytes());
+                hasher.update([0]);
+            }
+        }
         kyubi_fs::hex::encode(&hasher.finalize())
     }
 
@@ -134,6 +167,56 @@ impl Contract {
     #[must_use]
     pub fn cite(&self) -> String {
         format!("{}@{}", self.output, self.version)
+    }
+
+    /// The same contract pinning `format`, the format its output writes under now; a pin that
+    /// changes is a new version (each batch then cites the contract that pins what it was
+    /// written in).
+    #[must_use]
+    pub fn pinning(mut self, format: Option<FormatPin>) -> Self {
+        if self.format != format {
+            if self.version > 0 {
+                self.version = self.version.saturating_add(1);
+            }
+            self.format = format;
+        }
+        self
+    }
+
+    /// Whether this signed contract still holds what its output delivers under: the edge
+    /// schema `schema` (the one the output maps to now) has the fingerprint it pinned, and the
+    /// format the output writes under now (`format`) is the one it pinned. Checked before every
+    /// delivery; a mismatch holds the output, never writes under the old pins.
+    ///
+    /// # Errors
+    /// `contract broken: ...`, naming which pin changed and its signed and present values.
+    pub fn pinned(&self, schema: &EdgeSchema, format: Option<&FormatPin>) -> Result<(), Refused> {
+        let now = schema.fingerprint();
+        if self.base != schema.cite() || self.fingerprint != now {
+            return Err(Refused::new(format!(
+                "contract broken: the edge schema changed since {} was signed: edge-schema fingerprint {} {} signed, {} {} now; sign it again",
+                self.cite(),
+                self.base,
+                shown(&self.fingerprint),
+                schema.cite(),
+                shown(&now)
+            )));
+        }
+        if self.format.as_ref() != format {
+            let said = |f: Option<&FormatPin>| {
+                f.map_or_else(
+                    || "none".to_owned(),
+                    |f| format!("{} {}", f.cite, shown(&f.digest)),
+                )
+            };
+            return Err(Refused::new(format!(
+                "contract broken: the format changed since {} was signed: format digest {} signed, {} now; sign it again",
+                self.cite(),
+                said(self.format.as_ref()),
+                said(format)
+            )));
+        }
+        Ok(())
     }
 
     /// The contract Kyubi proposes for an output: the edge schema's own lines, then, for any
@@ -199,6 +282,8 @@ impl Contract {
             direction: Direction::Out,
             version: 0,
             base: schema.cite(),
+            fingerprint: schema.fingerprint(),
+            format: None,
             losses: BTreeSet::new(),
             line,
             table,
@@ -291,6 +376,16 @@ impl Contract {
                 self.output,
                 self.base,
                 schema.cite()
+            )));
+        }
+        if self.fingerprint != schema.fingerprint() {
+            // The same version whose fields changed: refused the same way, never carried over.
+            return Err(Refused::new(format!(
+                "mapping for {}: made for {} with edge-schema fingerprint {}, which is now {}; the edge schema changed, sign the mapping again",
+                self.output,
+                self.base,
+                shown(&self.fingerprint),
+                shown(&schema.fingerprint())
             )));
         }
         let mut by_field: BTreeMap<&str, &str> = BTreeMap::new();
@@ -431,4 +526,9 @@ impl Contract {
         };
         Ok((reviewed.contract, change))
     }
+}
+
+/// A pinned fingerprint as a reason names it (`none` when the contract pinned none).
+fn shown(fingerprint: &str) -> &str {
+    if fingerprint.is_empty() { "none" } else { fingerprint }
 }

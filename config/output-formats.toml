@@ -3,5 +3,8 @@
 max_fields = 256
 max_depth = 8
 max_profile_bytes = 262144
+# A profile's canonical form (its fingerprint's input, sealed as record kind 42): JSON of the
+# parsed profile, which may be longer than the document (a tab or quote is two bytes in JSON).
+max_canonical_bytes = 1048576
 max_record_bytes = 1048576
 max_language_bytes = 65536

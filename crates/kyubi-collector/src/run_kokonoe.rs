@@ -407,6 +407,18 @@ impl Pinned {
                 ));
                 continue;
             }
+            // The format this output writes under, as its signed contract must pin it.
+            let writes: crate::output_contracts::Writes =
+                crate::output_contracts::format_record(
+                    &launch.package.manifest.compatibility,
+                    launch
+                        .connection
+                        .settings
+                        .values
+                        .get(kyubi_adapter_contract::adapter_versions::FORMAT)
+                        .map(String::as_str),
+                )
+                .map(|record| record.as_ref().map(crate::output_contracts::pin_of));
             let prepared =
                 (|| -> Result<(Destination, Arc<kyubi_sink_process::Host>, Duration)> {
                     let store = Arc::new(positions(&root));
@@ -469,13 +481,15 @@ impl Pinned {
                     let (memory, ceiling) = (shared.memory.clone(), ceiling.clone());
                     // The output's signed mapping contract, checked against the target before
                     // each batch.
-                    let contract = crate::output_contracts::check(&root, &id)
+                    let contract = crate::output_contracts::check(&root, &id, &writes)
                         .with_context(|| format!("output {id}: mapping contract"))?;
                     let state = root.clone();
                     let output = id.clone();
+                    let writing = writes.clone();
                     let updates: Arc<kyubi_sink_process::ContractUpdate> =
                         Arc::new(move |current| {
-                            crate::output_contracts::newer(&state, &output, current).map_err(|e| {
+                            crate::output_contracts::newer(&state, &output, current, &writing)
+                                .map_err(|e| {
                                 format!("contract of {output} cannot be checked: {e:#}")
                             })
                         });

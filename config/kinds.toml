@@ -262,6 +262,15 @@ name = "RuleTests"
 owner = "kyubi-rules-contract"
 logs = ["definitions"]
 
+# A write profile an output writes under (hole 60): its cite, digest and exactly the canonical
+# bytes the digest covers (ADR 0002 amendment 17). Sealed when a contract first pins it, so the
+# log says which profile wrote what (context/formats/README.md).
+[[kind]]
+code = 42
+name = "FormatProfile"
+owner = "kyubi-clr"
+logs = ["definitions"]
+
 [[kind]]
 code = 64
 name = "AccessAudit"
