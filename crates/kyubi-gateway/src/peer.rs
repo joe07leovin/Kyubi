@@ -300,7 +300,10 @@ fn mark(dir: &Path) -> Option<Vec<u8>> {
 /// witness confirmed a higher generation, so a held write costs two small file reads, never a
 /// read of the copy's log.
 #[derive(Clone, Default)]
-pub(crate) struct Watch(Arc<std::sync::Mutex<Option<(Option<Vec<u8>>, u64)>>>);
+pub(crate) struct Watch(Arc<std::sync::Mutex<Option<Read>>>);
+
+/// The copy's mark and the witness's bound one carry-over read it with.
+type Read = (Option<Vec<u8>>, u64);
 
 impl Watch {
     /// Whether the copy, or the bound it would be read with, changed since it was last carried
