@@ -60,9 +60,7 @@ pub struct Settings {
     pub column: i64,
     /// From one row to the next.
     pub row: i64,
-    /// A thing's width.
     pub node_width: i64,
-    /// A thing's height.
     pub node_height: i64,
     /// Space around the drawing.
     pub margin: i64,
@@ -94,7 +92,6 @@ pub struct Placed {
     pub size: [i128; 2],
 }
 
-/// One thing to draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Thing<'a> {
     /// Its identity in the caller's model.
@@ -103,19 +100,15 @@ pub struct Thing<'a> {
     pub placed: Option<&'a Placed>,
 }
 
-/// One tie between two things.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tie<'a> {
-    /// Where it starts.
     pub from: &'a str,
-    /// Where it ends.
     pub to: &'a str,
 }
 
 /// Where one thing sits: its top left corner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Node<'a> {
-    /// The thing.
     pub id: &'a str,
     /// Left.
     pub x: i64,
@@ -123,7 +116,6 @@ pub struct Node<'a> {
     pub y: i64,
 }
 
-/// How one tie runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Path {
     /// Which tie, by its place in the ties given.
