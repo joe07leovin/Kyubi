@@ -6,10 +6,10 @@ pub mod flags;
 pub mod influx_line;
 /// Device status text to quality as profile data.
 pub mod labels;
-/// What delivered records were written without, counted the same way by every output.
-pub mod lost;
 /// Fixed-layout binary values as profile data.
 pub mod layout;
+/// What delivered records were written without, counted the same way by every output.
+pub mod lost;
 /// The outbound half: output records, write profiles and the three sealed output forms.
 pub mod output;
 /// Language profiles and codec port.

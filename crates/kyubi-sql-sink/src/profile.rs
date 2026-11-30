@@ -2564,9 +2564,15 @@ mod register_tests {
         .await
         .unwrap();
         assert_eq!(lost.values, 1);
-        assert_eq!(lost.at, 3, "the record that held it (after the context set)");
+        assert_eq!(
+            lost.at, 3,
+            "the record that held it (after the context set)"
+        );
         assert!(lost.field.starts_with("value"), "{lost:?}");
-        assert_eq!(lost.reason, "the text holds NUL, which the target's text cannot");
+        assert_eq!(
+            lost.reason,
+            "the text holds NUL, which the target's text cannot"
+        );
     }
     #[tokio::test]
     async fn a_mysql_non_finite_number_is_counted_as_a_lost_value_on_delivery() {
@@ -2574,7 +2580,11 @@ mod register_tests {
         let lost = delivered_lost(
             "sql-row@4",
             include_str!("../../../connectors/native-mysql/sql.toml"),
-            &[Typed::F64(1.5), Typed::F64(f64::NAN), Typed::F64(f64::INFINITY)],
+            &[
+                Typed::F64(1.5),
+                Typed::F64(f64::NAN),
+                Typed::F64(f64::INFINITY),
+            ],
         )
         .await
         .unwrap();
@@ -2609,8 +2619,14 @@ mod register_tests {
         // What the package answers with is as small for 10,000 losses as for one.
         let mut one = lost.clone();
         one.values = 1;
-        let size = |l: &kyubi_adapter_contract::adapter_sink::Lost| serde_json::to_vec(l).unwrap().len();
-        assert!(size(&lost) <= size(&one) + 4, "{} vs {}", size(&lost), size(&one));
+        let size =
+            |l: &kyubi_adapter_contract::adapter_sink::Lost| serde_json::to_vec(l).unwrap().len();
+        assert!(
+            size(&lost) <= size(&one) + 4,
+            "{} vs {}",
+            size(&lost),
+            size(&one)
+        );
     }
 }
 

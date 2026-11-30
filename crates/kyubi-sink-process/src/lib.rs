@@ -870,11 +870,17 @@ impl Session {
             )
             .await?
         {
+            // A loss names a record of this batch and at least one value; anything else is not
+            // an answer to this delivery.
             Outcome::Delivered {
                 through,
                 window,
                 lost,
-            } if through == expected => {
+            } if through == expected
+                && lost
+                    .as_ref()
+                    .is_none_or(|l| l.values > 0 && (first..=expected).contains(&l.at)) =>
+            {
                 if self.window.is_some() {
                     self.applied = window;
                 }

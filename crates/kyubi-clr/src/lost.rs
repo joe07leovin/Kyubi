@@ -46,7 +46,10 @@ pub struct LossTally {
 impl LossTally {
     /// Count the losses of `written`, each item with its record's position, in log order; all
     /// the forms of one record come in the same call.
-    pub fn count<'a, W: Written + 'a>(&mut self, written: impl IntoIterator<Item = (SeqId, &'a W)>) {
+    pub fn count<'a, W: Written + 'a>(
+        &mut self,
+        written: impl IntoIterator<Item = (SeqId, &'a W)>,
+    ) {
         let before = self.through;
         for (at, form) in written {
             if before.is_some_and(|through| at <= through) {

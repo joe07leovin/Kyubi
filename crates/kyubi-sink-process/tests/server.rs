@@ -399,13 +399,23 @@ async fn a_confirmation_carries_its_losses_as_one_bounded_count() {
         ..
     } = &replies[1].0.outcome
     else {
-        panic!("a confirmation with its losses, got {:?}", replies[1].0.outcome)
+        panic!(
+            "a confirmation with its losses, got {:?}",
+            replies[1].0.outcome
+        )
     };
     assert_eq!(*through, 3);
     assert_eq!((lost.values, lost.at), (10_000, 2));
     assert_eq!(lost.field, "readable.value");
-    assert!(lost.reason.starts_with("\u{7}reason"), "cut, never replaced");
-    assert!(replies[1].1 <= policy.response_bytes.get(), "{}", replies[1].1);
+    assert!(
+        lost.reason.starts_with("\u{7}reason"),
+        "cut, never replaced"
+    );
+    assert!(
+        replies[1].1 <= policy.response_bytes.get(),
+        "{}",
+        replies[1].1
+    );
     // The next delivery lost nothing: its confirmation says nothing of the last one's.
     assert_eq!(
         replies[2].0.outcome,
@@ -429,7 +439,11 @@ async fn a_refused_batch_hands_on_no_losses() {
     let mut native = Native {
         limit: Some(100),
         refuse_first: true,
-        lose: [Some(Lost::one(SeqId::FIRST, "readable.value", "lost")), None].into(),
+        lose: [
+            Some(Lost::one(SeqId::FIRST, "readable.value", "lost")),
+            None,
+        ]
+        .into(),
         ..Native::default()
     };
     let replies = served(
@@ -441,7 +455,10 @@ async fn a_refused_batch_hands_on_no_losses() {
         ],
     )
     .await;
-    assert!(matches!(replies[1].0.outcome, Outcome::Refused { at: 2, .. }));
+    assert!(matches!(
+        replies[1].0.outcome,
+        Outcome::Refused { at: 2, .. }
+    ));
     assert_eq!(
         replies[2].0.outcome,
         Outcome::Delivered {

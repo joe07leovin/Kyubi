@@ -530,7 +530,9 @@ impl Backend for Native {
     }
     /// What the batches this writer committed were written without, taken once per delivery.
     fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
-        self.writer.as_mut().and_then(kyubi_clr::writer::Writer::lost)
+        self.writer
+            .as_mut()
+            .and_then(kyubi_clr::writer::Writer::lost)
     }
     async fn close(&mut self) -> Result<(), Error> {
         self.client = None;

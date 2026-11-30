@@ -839,8 +839,11 @@ pub trait LossStore: Send + Sync {
     ///
     /// # Errors
     /// The store cannot read the count.
-    fn losses(&self, destination: &str, log: &LogId)
-    -> Result<LossSummary, kyubi_core::AdapterError>;
+    fn losses(
+        &self,
+        destination: &str,
+        log: &LogId,
+    ) -> Result<LossSummary, kyubi_core::AdapterError>;
 }
 /// What a destination's bookmark says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

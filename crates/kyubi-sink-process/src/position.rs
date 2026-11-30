@@ -1,6 +1,6 @@
 use kyubi_adapter_contract::adapter_sink::{
-    KeptInForce, KeptRecord, LossStore, LossSummary, PositionStore, SetAsideError,
-    SetAsideRecord, SetAsideStore, SetAsideSummary,
+    KeptInForce, KeptRecord, LossStore, LossSummary, PositionStore, SetAsideError, SetAsideRecord,
+    SetAsideStore, SetAsideSummary,
 };
 use kyubi_core::{AdapterError, LogId, SeqId};
 use sha2::{Digest, Sha256};
@@ -492,14 +492,16 @@ impl LossStore for FilePositions {
         Ok(true)
     }
     fn losses(&self, destination: &str, log: &LogId) -> Result<LossSummary, AdapterError> {
-        Ok(Self::read_lost(&self.lost_path(destination, log))?.map_or_else(
-            LossSummary::default,
-            |counted| LossSummary {
-                values: counted.values,
-                first_cause: Some(counted.first_cause),
-                through: Some(counted.through),
-            },
-        ))
+        Ok(
+            Self::read_lost(&self.lost_path(destination, log))?.map_or_else(
+                LossSummary::default,
+                |counted| LossSummary {
+                    values: counted.values,
+                    first_cause: Some(counted.first_cause),
+                    through: Some(counted.through),
+                },
+            ),
+        )
     }
 }
 impl SetAsideStore for FilePositions {

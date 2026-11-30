@@ -308,7 +308,8 @@ impl Writer {
     /// written without.
     pub fn commit<T: crate::lost::Written>(&mut self, batch: &Batch<T>) {
         self.reader = Some(batch.reader.clone());
-        self.lost.count(batch.items.iter().map(|(at, item)| (*at, item)));
+        self.lost
+            .count(batch.items.iter().map(|(at, item)| (*at, item)));
     }
 
     /// What the batches committed since the last call were written without: the package
@@ -548,7 +549,8 @@ pub mod matrix {
     #[allow(clippy::expect_used)]
     pub fn readings_in_context(values: &[Typed]) -> Vec<Envelope> {
         let mut chain = kyubi_core::Chain::new(kyubi_core::testing::sample_log());
-        let mut context = kyubi_context_contract::testing::snapshot("approved-a", 1000, "temperature");
+        let mut context =
+            kyubi_context_contract::testing::snapshot("approved-a", 1000, "temperature");
         context
             .transition(None)
             .expect("the fixture's context set opens");

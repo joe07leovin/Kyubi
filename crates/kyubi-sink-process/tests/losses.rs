@@ -83,10 +83,19 @@ impl PositionStore for Crashing {
     ) -> Result<(), kyubi_core::AdapterError> {
         self.inner.keep_in_force(destination, log, kept)
     }
-    fn load(&self, destination: &str, log: &LogId) -> Result<Option<SeqId>, kyubi_core::AdapterError> {
+    fn load(
+        &self,
+        destination: &str,
+        log: &LogId,
+    ) -> Result<Option<SeqId>, kyubi_core::AdapterError> {
         self.inner.load(destination, log)
     }
-    fn save(&self, destination: &str, log: &LogId, through: SeqId) -> Result<(), kyubi_core::AdapterError> {
+    fn save(
+        &self,
+        destination: &str,
+        log: &LogId,
+        through: SeqId,
+    ) -> Result<(), kyubi_core::AdapterError> {
         if self.crash.swap(false, Ordering::SeqCst) {
             return Err("the box lost power before the position was saved".into());
         }
@@ -131,7 +140,11 @@ fn sink(
     .observed(shown.clone())
 }
 
-async fn run(sink: &mut ProcessSink, target: &Arc<Target>, log: &mut InMemoryLogStore) -> Result<(), Error> {
+async fn run(
+    sink: &mut ProcessSink,
+    target: &Arc<Target>,
+    log: &mut InMemoryLogStore,
+) -> Result<(), Error> {
     let mut session = Factory(target.clone()).open(log.log()).await.unwrap();
     while sink.turn(log, &mut *session).await? {}
     Ok(())
@@ -153,7 +166,10 @@ async fn a_confirmed_loss_is_counted_once_even_when_a_restart_redelivers_its_bat
     {
         // Confirmed and counted, then the position save is lost: the box went down.
         let mut first = sink(&target, dir.path(), true, &shown);
-        assert!(run(&mut first, &target, &mut log).await.is_err(), "lost save");
+        assert!(
+            run(&mut first, &target, &mut log).await.is_err(),
+            "lost save"
+        );
         assert_eq!(first.lost().values, 5);
     }
     assert_eq!(*target.delivered.lock().unwrap(), [1, 2, 3, 4, 5]);
@@ -179,7 +195,11 @@ async fn a_confirmed_loss_is_counted_once_even_when_a_restart_redelivers_its_bat
         Some("record 1, readable.value: a non-finite number written as no value")
     );
     assert_eq!(restarted.lost(), &counted);
-    assert_eq!(shown.0.lock().unwrap().last(), Some(&counted), "status is told");
+    assert_eq!(
+        shown.0.lock().unwrap().last(),
+        Some(&counted),
+        "status is told"
+    );
     // Status reads it by name, with no engine running.
     let all = FilePositions::new(dir.path().to_owned())
         .loss_summaries()
@@ -201,10 +221,17 @@ async fn a_failed_batch_counts_nothing_and_its_retry_counts_once() {
         .await
         .unwrap();
     let mut sink = sink(&target, dir.path(), false, &shown);
-    assert!(run(&mut sink, &target, &mut log).await.is_err(), "failed batch");
+    assert!(
+        run(&mut sink, &target, &mut log).await.is_err(),
+        "failed batch"
+    );
     assert_eq!(sink.lost().values, 0, "nothing confirmed, nothing counted");
     run(&mut sink, &target, &mut log).await.unwrap();
-    assert_eq!(sink.lost().values, 5, "each record once, however the retry was cut");
+    assert_eq!(
+        sink.lost().values,
+        5,
+        "each record once, however the retry was cut"
+    );
 }
 
 #[tokio::test]
