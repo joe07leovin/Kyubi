@@ -467,6 +467,7 @@ impl Running<'_> {
                         .copied()
                         .unwrap_or(self.source.started),
                     detected_at,
+                    lost: None,
                 })));
             }
         }
@@ -539,6 +540,7 @@ impl Running<'_> {
                         cause,
                         last_seen: TimestampMs::new(last_seen_ms),
                         detected_at: TimestampMs::new(detected_at_ms),
+                        lost: None,
                     })));
                 }
                 WireEvent::Reading { selected, sample } => {

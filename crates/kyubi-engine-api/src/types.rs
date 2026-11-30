@@ -194,6 +194,37 @@ pub enum Reason {
         "The site's signed words cannot be read: ask the site's administrator to check the words files."
     )]
     WordsUnreadable,
+    /// A step that only a security key's signature can take, sent without one.
+    #[error("This step needs your security key: touch it and type its PIN when asked.")]
+    SignatureNeeded,
+    /// A signature that does not check against the signed approval policy in force.
+    #[error(
+        "Your security key's signature did not check: sign again with a key registered to you."
+    )]
+    SignatureRefused,
+    /// A person with no security key in the signed approval policy.
+    #[error(
+        "You have no security key registered here yet: register one under Settings, Security keys."
+    )]
+    NoSecurityKey,
+    /// A new key's answer that is not taken (synced passkey, no PIN, another site).
+    #[error(
+        "That security key was not taken: use a hardware security key with a PIN, not a passkey kept in a phone or a password manager."
+    )]
+    KeyNotTaken,
+    /// A recovery key that does not open this site.
+    #[error("That recovery key does not open this site: type the key you were given at set-up.")]
+    RecoveryKeyWrong,
+    /// A site with no site name, so keys have nothing to sign for.
+    #[error(
+        "This site has no site name yet: an admin names it on the Kyubi computer, then open Kyubi by that name."
+    )]
+    NoSiteName,
+    /// A policy change already signed by someone and waiting for more.
+    #[error(
+        "A change to who may approve already waits for admins' signatures: sign or discard it first."
+    )]
+    PolicyChangeWaiting,
 }
 impl Reason {
     /// Every reason, for reply budgets and tests.
@@ -232,6 +263,13 @@ impl Reason {
         Self::KindUnknown,
         Self::WordTaken,
         Self::WordsUnreadable,
+        Self::SignatureNeeded,
+        Self::SignatureRefused,
+        Self::NoSecurityKey,
+        Self::KeyNotTaken,
+        Self::RecoveryKeyWrong,
+        Self::NoSiteName,
+        Self::PolicyChangeWaiting,
     ];
 }
 impl From<Reason> for Error {
@@ -1055,6 +1093,10 @@ pub struct Review {
     /// Stable request identity for a reviewed write, available before handing it off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_id: Option<String>,
+    /// What the person signs with their security key to apply this review; none when the
+    /// change needs no signature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signing: Option<Box<crate::Signing>>,
 }
 /// Reviews that need long work return an engine-owned handle too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1082,6 +1124,10 @@ pub struct Apply {
     pub digest: Digest,
     /// References, not signatures/permissions minted by the door.
     pub approvals: Vec<ApprovalRef>,
+    /// The person's own security key's answer to the review's signing challenge (the door
+    /// mints nothing; the write gateway verifies it against the signed approval policy).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<crate::KeyAnswer>,
 }
 /// Runtime changes remain segregated from setup and commands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

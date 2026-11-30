@@ -184,6 +184,31 @@ fn normal(key: &str) -> Result<Zeroizing<String>, KeyError> {
     Ok(plain)
 }
 
+/// The approval recovery key (hole 63): an Ed25519 key derived from the site's recovery key with
+/// `salt` and `rounds` (both kept in the signed approval policy), so only its public half is ever
+/// stored. Typing the recovery key again, grouped or not, gives the same key.
+///
+/// # Errors
+/// A key of the wrong shape, or no key could be made from the derived seed.
+pub fn recovery_signing_key(
+    key: &str,
+    salt: &[u8],
+    rounds: NonZeroU32,
+) -> Result<ring::signature::Ed25519KeyPair, KeyError> {
+    let plain = normal(key)?;
+    let mut domain = b"kyubi-approval-recovery\0".to_vec();
+    domain.extend_from_slice(salt);
+    let mut seed = Zeroizing::new([0_u8; KEY_BYTES]);
+    ring::pbkdf2::derive(
+        ring::pbkdf2::PBKDF2_HMAC_SHA256,
+        rounds,
+        &domain,
+        plain.as_bytes(),
+        &mut *seed,
+    );
+    ring::signature::Ed25519KeyPair::from_seed_unchecked(&*seed).map_err(|_| KeyError::Shape)
+}
+
 impl KeyProvider for StoreKeys {
     fn issue_recovery(&self) -> Result<RecoveryKey, KeyError> {
         let store = self.store()?;

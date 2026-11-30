@@ -1,4 +1,4 @@
-//! The write-v1 and intake-v1 pipes end to end: this file is the host and,
+//! The write-v1 and intake-v2 pipes end to end: this file is the host and,
 //! started again with `FAKE_PACKAGE` set, the package. Covers a good attempt,
 //! a refused open, a far side that hangs, answers rubbish or dies, hostile
 //! text, a full gateway queue (backpressure, nothing lost) and results out.
@@ -73,6 +73,7 @@ impl IntakeTransport for Transport {
                         action: "results".into(),
                         retained: false,
                         payload: seen.into_bytes(),
+                        assertion: None,
                     });
                 }
                 tokio::time::sleep(Duration::from_millis(20)).await;
@@ -87,6 +88,7 @@ impl IntakeTransport for Transport {
                 action: "request".into(),
                 retained: false,
                 payload: format!("{{\"n\":{}}}'; DROP TABLE x;--", self.sent).into_bytes(),
+                assertion: None,
             })
         })
     }
@@ -488,7 +490,7 @@ fn main() {
         fencing_cases().await;
         intake_cases().await;
     });
-    println!("write-v1 and intake-v1 pipes (and fencing): all cases pass");
+    println!("write-v1 and intake-v2 pipes (and fencing): all cases pass");
 }
 
 #[test]

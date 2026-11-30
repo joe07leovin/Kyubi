@@ -148,6 +148,7 @@ impl Languages {
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: expires,
             approval_required: false,
+            signing: None,
             command_id: None,
         }))
     }
@@ -231,6 +232,7 @@ mod tests {
         let apply = Apply {
             digest: review.digest,
             approvals: vec![],
+            signature: None,
         };
         assert!(
             Context::apply(engine.as_ref(), &Caller::anonymous(), apply.clone())

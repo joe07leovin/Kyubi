@@ -734,6 +734,7 @@ impl Line {
                 cause,
                 last_seen,
                 detected_at,
+                ..
             }) => {
                 let (name, _) = names.name_of_id(channel);
                 Self {
@@ -1441,15 +1442,9 @@ fn json_of_with_words(line: &Line, words: &kyubi_presentation::QualityWords) -> 
     object
 }
 
+/// What a person reads for a gap cause: the table in `config/kinds.toml`.
 fn cause_word(cause: GapCause) -> &'static str {
-    match cause {
-        GapCause::Disconnected => "disconnected",
-        GapCause::Silence => "silence",
-        GapCause::Overflow => "overflow",
-        GapCause::Downtime => "downtime",
-        GapCause::EncodeFailure => "encode failure",
-        GapCause::Reconfiguration => "reconfiguration",
-    }
+    kyubi_presentation::gap_cause_word(cause)
 }
 
 /// `time` as `2026-10-31 19:01 UTC`, to the minute.
@@ -1587,6 +1582,7 @@ mod tests {
             cause,
             last_seen: TimestampMs::new(last_seen),
             detected_at: TimestampMs::new(detected),
+            lost: None,
         })
     }
 

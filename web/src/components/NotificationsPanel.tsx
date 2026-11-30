@@ -16,7 +16,7 @@ export function NotificationsPanel({ state, now, waiting, waitingTags, earlier }
         {state.kind === 'clear' ? <p>{t.clear}</p> : null}
         {state.kind === 'faults' ? <ul className="notification-list">
           {state.faults.map((fault) => <li key={fault.id}>
-            <p>{fault.affectedOutputs === undefined ? t.cannotSend(fault.name, fault.reason) : t.cannotConnect(fault.name, fault.reason)}{' '}
+            <p>{fault.says ?? (fault.affectedOutputs === undefined ? t.cannotSend(fault.name, fault.reason) : t.cannotConnect(fault.name, fault.reason))}{' '}
               {fault.since === null ? null : <time dateTime={new Date(fault.since).toISOString()} title={en.when(fault.since, now)}>{t.since(en.shortWhen(fault.since))}</time>}
             </p>
             {fault.affectedOutputs === undefined || fault.affectedOutputs.length === 0 ? null : <p className="caption">{t.receivesNothing(en.list(fault.affectedOutputs), fault.affectedOutputs.length)}</p>}

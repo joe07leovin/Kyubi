@@ -725,6 +725,7 @@ impl Driver {
                 cause: GapCause::Downtime,
                 last_seen,
                 detected_at: self.started,
+                lost: None,
             }))
             .await?;
             self.last_seen.insert(channel, self.started);
@@ -1342,6 +1343,7 @@ impl Driver {
                 cause,
                 last_seen,
                 detected_at: now,
+                lost: None,
             }))
             .await?;
         }

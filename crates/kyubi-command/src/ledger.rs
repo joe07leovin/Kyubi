@@ -1,13 +1,53 @@
 use crate::CoordinatorError;
 use kyubi_command_contract::command::CommandObservation;
-use kyubi_command_contract::command::{CommandAudit, CommandId, CommandRefusal, CommandRequest};
+use kyubi_command_contract::command::{CommandAudit, CommandId, CommandRequest};
 use kyubi_command_contract::command_execution::{
-    CancelReason, CommandExecutionRecord, ExecutionEvent, ExecutionResult,
+    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
-use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, RecordRef};
+use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, Record, RecordRef};
 use kyubi_core::{ChannelId, TimestampMs};
 use std::collections::HashMap;
 
+/// Records another owner seals in the same Write log as the commands (an approval trust, say):
+/// the ledger hands each envelope it does not own to them first, so they replay in log order
+/// and are checked again as they are read back. Injected by the composition root.
+pub trait SideRecords: Send {
+    /// Whether `record` holds against the state now, asked under the coordinator's exclusive
+    /// borrow right before it is appended, so nothing can change the state between this check
+    /// and the seal. `None` when the record is not one of these.
+    fn admits(&self, record: &Record, sealed: &dyn SealedRequests) -> Option<Result<(), String>>;
+    /// `None` when the envelope is not one of these records; else whether it holds. A record
+    /// that does not hold is the owner's to quarantine (it is sealed and cannot be unsealed);
+    /// an error stops the replay and is kept for a log that is not to be believed at all.
+    fn take(
+        &mut self,
+        envelope: &Envelope,
+        sealed: &dyn SealedRequests,
+    ) -> Option<Result<(), &'static str>>;
+}
+
+/// The command requests sealed so far, for a side record that names one.
+pub trait SealedRequests {
+    /// The sealed request with this id.
+    fn request(&self, id: &str) -> Option<&CommandRequest>;
+    /// Whether the command with this id is sealed and still open: waiting for its review, or
+    /// approved and waiting for its send.
+    fn open(&self, id: &str) -> bool;
+}
+
+struct Sealed<'a>(&'a HashMap<CommandId, Entry>);
+impl SealedRequests for Sealed<'_> {
+    fn request(&self, id: &str) -> Option<&CommandRequest> {
+        let id = CommandId::new(id).ok()?;
+        self.0.get(&id).map(|e| &e.request)
+    }
+    fn open(&self, id: &str) -> bool {
+        CommandId::new(id)
+            .ok()
+            .and_then(|id| self.0.get(&id))
+            .is_some_and(|e| e.state.is_open())
+    }
+}
 /// Bounded retained command identities; no automatic eviction or unsafe replay.
 #[derive(Debug, Clone, Copy)]
 pub struct LedgerLimits {
@@ -26,32 +66,7 @@ impl LedgerLimits {
         self.max_commands
     }
 }
-/// Historical request/review state, never permission to execute after replay.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommandState {
-    /// Request is durable and awaits independent review.
-    Pending,
-    /// Approval was sealed; no execution is implied.
-    Approved,
-    /// Execution intent and target claim are durable.
-    Executing,
-    /// Server accepted; normal-source confirmation is pending.
-    AwaitingReadback,
-    /// Outcome is uncertain; the claim may be released only by durable manual-check evidence.
-    Uncertain,
-    /// Normal-source read-back confirmed the requested value.
-    Confirmed,
-    /// The native operation was definitely not applied.
-    Failed,
-    /// Review refused the request.
-    Refused(CommandRefusal),
-    /// Requested or approved, never sent, and now never will be.
-    Cancelled(CancelReason),
-    /// Read back, and the paired process value came within tolerance.
-    Reached,
-    /// Read back, but the paired process value did not come within tolerance in time.
-    NotReached,
-}
+use kyubi_command_contract::command_execution::CommandState;
 #[derive(Debug, Clone)]
 pub(crate) struct Entry {
     pub(crate) request: CommandRequest,
@@ -72,9 +87,14 @@ pub(crate) struct Ledger {
     pub(crate) entries: HashMap<CommandId, Entry>,
     pub(crate) active: HashMap<ChannelId, CommandId>,
     limits: LedgerLimits,
+    side: Option<Box<dyn SideRecords>>,
 }
 impl Ledger {
-    pub(crate) fn new(log: LogId, limits: LedgerLimits) -> Result<Self, CoordinatorError> {
+    pub(crate) fn new(
+        log: LogId,
+        limits: LedgerLimits,
+        side: Option<Box<dyn SideRecords>>,
+    ) -> Result<Self, CoordinatorError> {
         if log.kind != LogKind::Write {
             return Err(CoordinatorError::InvalidHistory(
                 "command coordinator requires a Write log",
@@ -86,7 +106,14 @@ impl Ledger {
             entries: HashMap::new(),
             active: HashMap::new(),
             limits,
+            side,
         })
+    }
+    /// Whether the side owner takes `record` now (`None`: not a side record, or no owner).
+    pub(crate) fn side_admits(&self, record: &Record) -> Option<Result<(), String>> {
+        self.side
+            .as_ref()
+            .and_then(|side| side.admits(record, &Sealed(&self.entries)))
     }
     pub(crate) fn admission(
         &self,
@@ -106,6 +133,16 @@ impl Ledger {
     pub(crate) fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
         let next = crate::journal::next_head(&self.log, self.head, envelope)?;
         let unreadable = || CoordinatorError::InvalidHistory("unreadable command record");
+        let sealed = Sealed(&self.entries);
+        if let Some(taken) = self
+            .side
+            .as_mut()
+            .and_then(|side| side.take(envelope, &sealed))
+        {
+            taken.map_err(CoordinatorError::InvalidHistory)?;
+            self.head = Some(next);
+            return Ok(());
+        }
         if let Some(event) = envelope.open::<CommandExecutionRecord>() {
             self.execution(envelope, &event.map_err(|_| unreadable())?)?;
             self.head = Some(next);
@@ -200,9 +237,7 @@ impl Ledger {
         let channel = entry.request.target().id();
         match audit.event() {
             ExecutionEvent::Cancelled { reason, .. } => {
-                if !matches!(entry.state, CommandState::Pending | CommandState::Approved)
-                    || self.active.get(&channel) == Some(id)
-                {
+                if !entry.state.is_open() || self.active.get(&channel) == Some(id) {
                     return Err(CoordinatorError::InvalidHistory(
                         "only an unsent command can be cancelled",
                     ));

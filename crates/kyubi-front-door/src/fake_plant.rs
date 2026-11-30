@@ -108,6 +108,8 @@ struct State {
     kind_rule_reviews: BTreeMap<[u8; 32], (Caller, String, bool, Digest)>,
     /// The simulated writes: what waits, what ended; changed by the writes port.
     writes: WritesView,
+    /// The person the waiting simulated policy change adds.
+    approvals: crate::fake_approvals::Pending,
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
     learning: LearningView,
     learning_reviews: BTreeMap<[u8; 32], (Caller, LearningChangeRequest)>,
@@ -315,6 +317,15 @@ fn simulated_request_id(key: &[u8; 32]) -> String {
     format!("w-{}", kyubi_fs::hex::encode(&key[..6]))
 }
 
+/// The simulated approval policy's digest in force (zeros before the first version).
+fn simulated_approval(writes: &WritesView) -> String {
+    writes
+        .approvals
+        .as_ref()
+        .and_then(|a| a.digest.clone())
+        .unwrap_or_else(|| kyubi_fs::hex::encode(&[0; 32]))
+}
+
 fn digest(bytes: &[u8]) -> Digest {
     Digest(kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()))
 }
@@ -423,6 +434,7 @@ impl Plant {
                 learning: Self::learning(settings.at_ms),
                 learning_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
+                approvals: crate::fake_approvals::Pending::default(),
                 write_reviews: BTreeMap::new(),
                 placed: BTreeMap::new(),
                 links: crate::fake_links::Links::default(),
@@ -465,7 +477,7 @@ impl Plant {
         SiteOverview { command_help: BTreeMap::from([("install".into(), "Usage: kyubi adapters install <DIRECTORY> --confirm <DIGEST> --trust-code".into()), ("source".into(), "Usage: kyubi connections template <FILE> --adapter <ADAPTER> --version <VERSION> --id <ID>".into())]), site: Some(SiteView { id: "simulated-site".into(), label: "Simulated site".into(), purpose: "Packaging".into() }), collector: "simulated-edge".into(), runtimes: 1,
             needs_naming: state.tags.iter().filter(|tag| !tag.confirmed).count() as u64,
             named: state.tags.iter().filter(|tag| tag.confirmed).count() as u64, assets: u64::from(state.tags.iter().any(|tag| tag.confirmed)), missing: state.tags.iter().filter(|tag| !tag.confirmed).count() as u64 + 1,
-            log_bytes: Some(1048576), capacity_bytes: Some(1073741824), storage_at_ms: Some(self.settings.at_ms),
+            log_bytes: Some(1048576), capacity_bytes: Some(1073741824), storage_at_ms: Some(self.settings.at_ms), intake_paused_since_ms: None, reserve_bytes: Some(1073741824), set_aside_values: None,
             outputs: vec![DestinationView { id: "simulated-output".into(), profile: Self::profile(false, 0), state: None, cause: None, at_ms: None, backlog: None }], outputs_not_shown: 0 }
     }
 
@@ -1414,6 +1426,7 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
+            signing: None,
             command_id: None,
         }))
     }
@@ -1598,6 +1611,7 @@ impl Plant {
                 max_step: Number(10.0),
                 ttl_ms: 600_000,
                 business: false,
+                unit: Some("%".into()),
             }],
             approvers: 1,
             waiting: vec![WaitingWrite {
@@ -1610,6 +1624,8 @@ impl Plant {
                 expires_ms: at + 480_000,
                 reason: "Next batch runs faster".into(),
                 fields: Vec::new(),
+                signed_by: Vec::new(),
+                unit: Some("%".into()),
             }],
             last: vec![
                 LastWrite {
@@ -1633,9 +1649,18 @@ impl Plant {
             ],
             not_kept: 0,
             policy: Some(SIMULATED_POLICY.into()),
-            you_request: true,
-            you_approve: true,
+            you_request: false,
+            you_approve: false,
+            approvals: Some(crate::fake_approvals::start(&["speed-sp".into()])),
         }
+    }
+
+    /// The simulated writes as `person` sees them.
+    pub(crate) fn writes_for(&self, person: Option<&str>) -> Result<LookReply, Error> {
+        let state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let mut view = state.writes.clone();
+        crate::fake_approvals::seen_by(&mut view, person);
+        Ok(LookReply::Writes(view))
     }
 
     /// The simulated plant's learning (EXAMPLE): a drive's normal ranges per state, a pump
@@ -1859,6 +1884,7 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
+            signing: None,
             command_id: None,
         }))
     }
@@ -1893,37 +1919,8 @@ impl Plant {
         caller: &Caller,
         change: &WriteChangeRequest,
     ) -> Result<ReviewResult, Error> {
-        caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        let person = caller.person.as_ref().ok_or(Error::Unauthorized)?.as_str();
         let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
-        if change.candidate.digest.0.to_string() != SIMULATED_POLICY {
-            return Err(Error::Conflict);
-        }
-        match &change.change {
-            WriteChange::Request {
-                point,
-                value,
-                reason,
-                ..
-            } => {
-                if change.candidate.id.as_str() != point
-                    || !state.writes.points.iter().any(|p| &p.alias == point)
-                {
-                    return Err(Error::NotFound);
-                }
-                // The simulated point holds an Int16.
-                if value.0.fract() != 0.0
-                    || !(f64::from(i16::MIN)..=f64::from(i16::MAX)).contains(&value.0)
-                    || reason.trim().is_empty()
-                {
-                    return Err(Error::InvalidRequest);
-                }
-            }
-            WriteChange::Approve { id } | WriteChange::Refuse { id } => {
-                if change.candidate.id.as_str() != id {
-                    return Err(Error::InvalidRequest);
-                }
-            }
-        }
         if state.write_reviews.len() >= self.settings.jobs.get() {
             return Err(Error::TryLater);
         }
@@ -1932,6 +1929,116 @@ impl Plant {
         hasher.update(state.next_job.to_be_bytes());
         hasher.update((state.write_reviews.len() as u64).to_be_bytes());
         let key: [u8; 32] = hasher.finalize().into();
+        let writes = &state.writes;
+        let signing = match &change.change {
+            WriteChange::Request {
+                point,
+                value,
+                reason,
+                ..
+            } => {
+                if change.candidate.digest.0.to_string() != SIMULATED_POLICY {
+                    return Err(Error::Conflict);
+                }
+                let found = writes
+                    .points
+                    .iter()
+                    .find(|p| &p.alias == point && change.candidate.id.as_str() == point)
+                    .ok_or(Error::NotFound)?;
+                // The simulated point holds an Int16.
+                if value.0.fract() != 0.0
+                    || !(f64::from(i16::MIN)..=f64::from(i16::MAX)).contains(&value.0)
+                    || reason.trim().is_empty()
+                {
+                    return Err(Error::InvalidRequest);
+                }
+                Some(crate::fake_approvals::write_signing(
+                    writes,
+                    person,
+                    &key,
+                    Signed::Write {
+                        action: WriteAction::Request,
+                        id: simulated_request_id(&key),
+                        point: point.clone(),
+                        encoding: "i16be".into(),
+                        value: *value,
+                        parameters: None,
+                        unit: found.unit.clone(),
+                        by: person.into(),
+                        issued_at_ms: self.settings.at_ms,
+                        expires_at_ms: self
+                            .settings
+                            .at_ms
+                            .saturating_add(i64::try_from(found.ttl_ms).unwrap_or(0)),
+                        gateway_policy: SIMULATED_POLICY.into(),
+                        approval_policy: simulated_approval(writes),
+                    },
+                )?)
+            }
+            WriteChange::Approve { id } | WriteChange::Refuse { id } => {
+                if change.candidate.digest.0.to_string() != SIMULATED_POLICY {
+                    return Err(Error::Conflict);
+                }
+                if change.candidate.id.as_str() != id {
+                    return Err(Error::InvalidRequest);
+                }
+                let waiting = writes
+                    .waiting
+                    .iter()
+                    .find(|w| &w.id == id)
+                    .ok_or(Error::NotFound)?;
+                let point = writes
+                    .points
+                    .iter()
+                    .find(|p| p.source == waiting.source && p.address == waiting.address)
+                    .ok_or(Error::NotFound)?;
+                Some(crate::fake_approvals::write_signing(
+                    writes,
+                    person,
+                    &key,
+                    Signed::Write {
+                        action: if matches!(change.change, WriteChange::Approve { .. }) {
+                            WriteAction::Approve
+                        } else {
+                            WriteAction::Refuse
+                        },
+                        id: waiting.id.clone(),
+                        point: point.alias.clone(),
+                        encoding: if waiting.fields.is_empty() {
+                            "i16be".into()
+                        } else {
+                            "json".into()
+                        },
+                        value: waiting.value,
+                        // The simulated business fields, as a sealed object would carry them.
+                        parameters: (!waiting.fields.is_empty()).then(|| {
+                            SealedBytes::Text(
+                                serde_json::Value::Object(
+                                    waiting
+                                        .fields
+                                        .iter()
+                                        .map(|f| (f.name.clone(), f.value.clone().into()))
+                                        .collect(),
+                                )
+                                .to_string(),
+                            )
+                        }),
+                        unit: point.unit.clone(),
+                        by: waiting.by.clone(),
+                        issued_at_ms: waiting.at_ms,
+                        expires_at_ms: waiting.expires_ms,
+                        gateway_policy: SIMULATED_POLICY.into(),
+                        approval_policy: simulated_approval(writes),
+                    },
+                )?)
+            }
+            other => {
+                if change.candidate.id.as_str() != "approvals" {
+                    return Err(Error::InvalidRequest);
+                }
+                crate::fake_approvals::review(writes, &state.approvals, person, other, &key)?
+            }
+        };
         state
             .write_reviews
             .insert(key, (caller.clone(), change.clone()));
@@ -1942,10 +2049,12 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
-            command_id: Some(match &change.change {
-                WriteChange::Request { .. } => simulated_request_id(&key),
-                WriteChange::Approve { id } | WriteChange::Refuse { id } => id.clone(),
-            }),
+            signing: signing.map(Box::new),
+            command_id: match &change.change {
+                WriteChange::Request { .. } => Some(simulated_request_id(&key)),
+                WriteChange::Approve { id } | WriteChange::Refuse { id } => Some(id.clone()),
+                _ => None,
+            },
         }))
     }
 
@@ -1970,6 +2079,29 @@ impl Plant {
             .ok_or(Error::Unauthorized)?
             .as_str()
             .to_owned();
+        // Every change but dropping a waiting policy change takes the person's key.
+        let answer = reviewed.signature.as_ref();
+        match &change.change {
+            WriteChange::Request { .. }
+            | WriteChange::Approve { .. }
+            | WriteChange::Refuse { .. } => {
+                crate::fake_approvals::signed(
+                    &state.writes,
+                    &state.approvals,
+                    &person,
+                    &key,
+                    answer,
+                )?;
+            }
+            other => {
+                let State {
+                    writes, approvals, ..
+                } = &mut *state;
+                crate::fake_approvals::apply(writes, approvals, &person, other, &key, answer)?;
+                return self.job(&mut state, caller);
+            }
+        }
+        let stopped = state.writes.approvals.as_ref().is_some_and(|a| a.stopped);
         let at = self.settings.at_ms;
         let writes = &mut state.writes;
         let ended = |writes: &mut WritesView, id: &str, outcome: WriteOutcome| {
@@ -2025,11 +2157,16 @@ impl Plant {
                     expires_ms: at.saturating_add(i64::try_from(found.ttl_ms).unwrap_or(0)),
                     reason,
                     fields: Vec::new(),
+                    signed_by: Vec::new(),
+                    unit: found.unit.clone(),
                 });
             }
             WriteChange::Approve { id } => {
                 let own = writes.waiting.iter().any(|w| w.id == id && w.by == person);
-                if own {
+                // While the kill switch stops writes, an approved write is not sent.
+                if stopped {
+                    ended(writes, &id, WriteOutcome::NotSent);
+                } else if own {
                     // A person never approves their own request: refused, as the gateway seals it.
                     ended(writes, &id, WriteOutcome::Rejected);
                 } else {
@@ -2037,6 +2174,7 @@ impl Plant {
                 }
             }
             WriteChange::Refuse { id } => ended(writes, &id, WriteOutcome::Rejected),
+            _ => return Err(Error::InvalidRequest),
         }
         self.job(&mut state, caller)
     }
@@ -2422,6 +2560,7 @@ impl Plant {
                     i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
                 ),
                 approval_required: false,
+                signing: None,
                 command_id: None,
             }));
         }
@@ -2459,6 +2598,7 @@ impl Plant {
                     i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
                 ),
                 approval_required: false,
+                signing: None,
                 command_id: None,
             }));
         }
@@ -2501,6 +2641,7 @@ impl Plant {
                     i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
                 ),
                 approval_required: false,
+                signing: None,
                 command_id: None,
             }));
         }
@@ -2534,6 +2675,7 @@ impl Plant {
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: expires,
             approval_required: false,
+            signing: None,
             command_id: None,
         }))
     }
@@ -2935,6 +3077,7 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
+            signing: None,
             command_id: None,
         }))
     }

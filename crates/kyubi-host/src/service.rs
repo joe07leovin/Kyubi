@@ -260,7 +260,7 @@ pub fn main(args: Vec<OsString>, manager: &dyn ServiceManager) -> ExitCode {
     match run(cli, manager) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("kyubi service: {error:#}");
+            kyubi_fs::say!("kyubi service: {error:#}");
             ExitCode::FAILURE
         }
     }

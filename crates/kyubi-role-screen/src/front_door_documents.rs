@@ -266,7 +266,7 @@ pub fn confined_child(args: &[std::ffi::OsString]) -> Option<i32> {
     let limits = match kyubi_sandbox::Limits::shipped() {
         Ok(limits) => limits,
         Err(e) => {
-            eprintln!("{e}");
+            kyubi_fs::say!("{e}");
             return Some(3);
         }
     };

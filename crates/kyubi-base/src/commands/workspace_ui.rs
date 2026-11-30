@@ -219,10 +219,16 @@ impl Backend {
                 .create(true)
                 .append(true)
                 .open(folder.join("workspace.log"))?;
+            // The same never-failing, size-bounded output as the program's own (hole 57).
+            let output = crate::output::Output::new(
+                crate::output::Sink::File(log),
+                &kyubi_adapter_contract::configuration::LoggingPolicy::default(),
+            );
             tracing::Dispatch::new(
                 tracing_subscriber::fmt()
                     .with_ansi(false)
-                    .with_writer(std::sync::Mutex::new(log))
+                    .with_writer(move || output.writer())
+                    .log_internal_errors(false)
                     .finish(),
             )
         } else {

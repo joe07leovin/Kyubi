@@ -217,3 +217,30 @@ fn requests_beyond_the_cap_are_counted_not_kept() {
     assert_eq!(writes.waiting(NOW).len(), 3);
     assert_eq!(writes.not_kept(), 2);
 }
+
+#[test]
+fn an_approved_command_stays_open_until_it_is_sent_as_the_gateway_counts_it() {
+    use kyubi_command_contract::testing;
+    let mut chain = Chain::new(testing::log());
+    let mut writes = Writes::new(settings());
+    // Request and approval of demo-0001, request and refusal of demo-0002.
+    for record in testing::records() {
+        writes.feed(&chain.append(record).unwrap());
+    }
+    // Approved and not yet sent: open (no longer waiting for its review).
+    assert!(!writes.is_waiting("demo-0001"));
+    assert!(writes.is_open("demo-0001"));
+    assert!(!writes.is_open("demo-0002"));
+    let attempt = CommandExecutionRecord::new(
+        ActorId::new("gateway").unwrap(),
+        TimestampMs::new(testing::ISSUED + 30),
+        ExecutionEvent::Attempt {
+            id: CommandId::new("demo-0001").unwrap(),
+            approval: testing::at(2),
+            baseline: testing::observation(),
+        },
+    )
+    .unwrap();
+    writes.feed(&chain.append(Record::of(&attempt).unwrap()).unwrap());
+    assert!(!writes.is_open("demo-0001"));
+}

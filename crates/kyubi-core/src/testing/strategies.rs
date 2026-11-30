@@ -129,14 +129,30 @@ pub fn late_delivery() -> impl Strategy<Value = LateDelivery> {
 /// # Panics
 /// The test fixture or generated value fails its domain invariants.
 pub fn data_gap() -> impl Strategy<Value = DataGap> {
-    (channel(), 1..=5u8, timestamp(), timestamp()).prop_map(|(c, cause, last_seen, detected_at)| {
-        DataGap {
-            channel: c.id(),
-            cause: GapCause::from_code(cause).unwrap(),
-            last_seen,
-            detected_at,
-        }
-    })
+    (
+        channel(),
+        prop_oneof![1..=5u8, Just(7u8)],
+        timestamp(),
+        timestamp(),
+        any::<u64>(),
+        timestamp(),
+        timestamp(),
+    )
+        .prop_map(|(c, cause, last_seen, detected_at, values, first, last)| {
+            let cause = GapCause::from_code(cause).unwrap();
+            DataGap {
+                channel: c.id(),
+                cause,
+                last_seen,
+                detected_at,
+                // A counted loss exactly where the cause carries one.
+                lost: (cause == GapCause::DiskLow).then_some(crate::Lost {
+                    values,
+                    first,
+                    last,
+                }),
+            }
+        })
 }
 
 /// Any source message id: 1 to 64 printable ASCII characters.

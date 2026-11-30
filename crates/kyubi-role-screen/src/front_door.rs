@@ -1037,11 +1037,19 @@ enum Work {
         change: api::RelationshipChange,
         digest: api::Digest,
     },
-    /// A write command for the gateway's inbox, and the review's key (its file name part).
+    /// A write command for the gateway's inbox (left under the review's digest), and what
+    /// the person's key signs before it is left: purpose, subject, the approval policy it
+    /// was made under.
     Write {
         command: kyubi_adapter_contract::adapter_write::InboxCommand,
-        key: [u8; 32],
+        sign: (
+            kyubi_security::approval::digest::Purpose,
+            [u8; 32],
+            [u8; 32],
+        ),
     },
+    /// A key, policy or kill-switch step waiting for the person's key.
+    Approvals(approvals::Step),
 }
 
 impl Work {
@@ -1523,10 +1531,52 @@ impl Ports {
     fn writes(&self, person: Option<&str>) -> api::WritesView {
         let now = (self.now)().get();
         let declared = gateway_declared(&self.config, &self.screens).map(|(_, d)| d);
-        let (waiting, last, not_kept) = self
-            .reads
-            .with_writes(|w| (w.waiting(now), w.last(), w.not_kept()))
+        let aliases: Vec<String> = declared
+            .as_ref()
+            .map(|d| d.points.iter().map(|p| p.alias.clone()).collect())
             .unwrap_or_default();
+        // Who may do what is the signed policy's, as the gateway sealed it in its write log.
+        let (waiting, last, not_kept, trusted) = self
+            .reads
+            .with_writes(|w| {
+                let waiting = w.writes.waiting(now);
+                let trusted = w.trust().map(|trust| {
+                    let signed: BTreeMap<String, Vec<String>> = waiting
+                        .iter()
+                        .map(|r| {
+                            let names = trust
+                                .signers(&r.id)
+                                .iter()
+                                .filter(|s| {
+                                    s.purpose == kyubi_security::approval::digest::Purpose::Approve
+                                })
+                                .map(|s| s.person.clone())
+                                .collect();
+                            (r.id.clone(), names)
+                        })
+                        .collect();
+                    (
+                        self.approvals_view(trust, person, &aliases),
+                        trust.policy().cloned(),
+                        signed,
+                    )
+                });
+                (waiting, w.writes.last(), w.writes.not_kept(), trusted)
+            })
+            .unwrap_or_default();
+        let (approvals, in_force, mut signed) = match trusted {
+            Some((view, policy, signed)) => (Some(view), policy, signed),
+            None => (None, None, BTreeMap::new()),
+        };
+        let unit_of = |source: &str, address: &str| {
+            declared.as_ref().and_then(|d| {
+                d.points
+                    .iter()
+                    .find(|p| p.device == source && p.address == address)
+                    .and_then(|p| p.unit.clone())
+            })
+        };
+        let me = person.and_then(|p| in_force.as_ref().and_then(|policy| policy.person(p)));
         api::WritesView {
             points: declared
                 .as_ref()
@@ -1542,14 +1592,22 @@ impl Ports {
                             max_step: p.max_step.into(),
                             ttl_ms: u64::from(p.ttl_ms),
                             business: p.datatype == "json",
+                            unit: p.unit.clone(),
                         })
                         .collect()
                 })
                 .unwrap_or_default(),
-            approvers: declared.as_ref().map_or(0, |d| d.approvers.len() as u64),
+            approvers: in_force.as_ref().map_or(0, |p| {
+                p.people
+                    .iter()
+                    .filter(|p| !p.keys.is_empty() && !p.approves.is_empty())
+                    .count() as u64
+            }),
             waiting: waiting
                 .into_iter()
                 .map(|w| api::WaitingWrite {
+                    unit: unit_of(&w.source, &w.address),
+                    signed_by: signed.remove(&w.id).unwrap_or_default(),
                     id: w.id,
                     source: w.source,
                     address: w.address,
@@ -1650,16 +1708,10 @@ impl Ports {
             policy: declared
                 .as_ref()
                 .and_then(|d| kyubi_config::gateway::current_policy(&d.write_dir)),
-            you_request: person.is_some_and(|p| {
-                declared
-                    .as_ref()
-                    .is_some_and(|d| d.requesters.iter().any(|r| r == p))
-            }),
-            you_approve: person.is_some_and(|p| {
-                declared
-                    .as_ref()
-                    .is_some_and(|d| d.approvers.iter().any(|r| r == p))
-            }),
+            // A person with a key the signed policy lets ask, or approve some class.
+            you_request: me.is_some_and(|p| p.requests && !p.keys.is_empty()),
+            you_approve: me.is_some_and(|p| !p.approves.is_empty() && !p.keys.is_empty()),
+            approvals: declared.as_ref().and(approvals),
         }
     }
 
@@ -3460,6 +3512,7 @@ impl Ports {
             expires_at_ms: expires,
             approval_required: false,
             command_id: None,
+            signing: None,
         }))
     }
 
@@ -3471,6 +3524,11 @@ impl Ports {
     ) -> Result<Pending, api::Error> {
         if !reviewed.approvals.is_empty() {
             // shape: approvals sent where none are taken.
+            return Err(api::Error::InvalidRequest);
+        }
+        // A security key's answer is taken only by the writes port's signing steps.
+        if reviewed.signature.is_some() && group != api::Group::Act {
+            // shape: a key's answer sent where no key signs.
             return Err(api::Error::InvalidRequest);
         }
         let mut reviews = self.reviews.lock().map_err(|_| api::Error::Unavailable)?;
@@ -4052,6 +4110,8 @@ mod learning_port;
 mod naming;
 /// Who the engine itself is in the mapping's history, for the points it offers to name.
 const ENGINE: &str = "kyubi";
+#[path = "front_door_approvals.rs"]
+pub(crate) mod approvals;
 #[path = "front_door_packages.rs"]
 mod packages_port;
 #[path = "front_door_rules.rs"]

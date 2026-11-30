@@ -1,5 +1,5 @@
 //! The gateway's installed packages: write drivers and command intake, each its
-//! own process on the `write-v1` / `intake-v1` pipes (frames in
+//! own process on the `write-v1` / `intake-v2` pipes (frames in
 //! [`kyubi_adapter_contract::adapter_write`]).
 //!
 //! [`host`] is the gateway side: [`host::PackageDriver`] is a [`WriteDriver`]

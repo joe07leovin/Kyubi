@@ -438,6 +438,7 @@ fn gap(
         cause,
         last_seen,
         detected_at,
+        lost: None,
     })
 }
 

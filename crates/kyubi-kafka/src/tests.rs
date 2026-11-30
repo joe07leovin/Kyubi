@@ -335,6 +335,7 @@ async fn every_record_kind_encodes_and_an_oversize_message_is_refused() {
         cause: GapCause::Disconnected,
         last_seen: TimestampMs::new(1_000),
         detected_at: TimestampMs::new(2_000),
+        lost: None,
     }));
     records.extend(kyubi_core::testing::sample_records(1..4));
     let envelopes: Vec<_> = records

@@ -87,6 +87,7 @@ macro_rules! unknown_case {
                     Apply {
                         digest,
                         approvals: vec![],
+                        signature: None,
                     },
                 )
                 .await

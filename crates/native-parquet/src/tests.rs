@@ -26,6 +26,7 @@ fn records() -> Vec<Envelope> {
                     cause: GapCause::Disconnected,
                     last_seen: t,
                     detected_at: t,
+                    lost: None,
                 })
             } else {
                 Record::RawPayload(RawReading {

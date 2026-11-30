@@ -13,6 +13,8 @@ test-support = []
 [dependencies]
 serde_json.workspace = true
 kyubi-core.workspace = true
+# The request digest a security key signs (already the core's hash).
+sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

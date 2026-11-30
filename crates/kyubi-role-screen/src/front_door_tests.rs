@@ -194,6 +194,7 @@ async fn apply(
         api::Apply {
             digest,
             approvals: vec![],
+            signature: None,
         },
     )
     .await?;
@@ -771,6 +772,7 @@ fn latest_readings_show_value_quality_gap_and_the_meaning_once_mapped() {
                     cause: kyubi_core::GapCause::Disconnected,
                     last_seen: TimestampMs::new(AT - 5),
                     detected_at: TimestampMs::new(AT),
+                    lost: None,
                 }),
             ],
         )
@@ -1974,7 +1976,7 @@ fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
     std::fs::write(
         config.parent().unwrap().join("gateway.toml"),
         format!(
-            "edge = \"edge-test\"\nwrite_dir = {:?}\npassword = \"env:NEVER_SHOWN\"\napprovers = [\"operator-b\"]\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 600000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n",
+            "edge = \"edge-test\"\nwrite_dir = {:?}\npassword = \"env:NEVER_SHOWN\"\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 600000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n",
             write_dir.display().to_string()
         ),
     )
@@ -2035,7 +2037,8 @@ fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
             (view.points[0].minimum, view.points[0].maximum),
             (api::Number(-100.0), api::Number(100.0))
         );
-        assert_eq!(view.approvers, 1);
+        // No signed approval policy is sealed in this log: nobody may approve yet.
+        assert_eq!(view.approvers, 0);
         assert_eq!(view.waiting[0].value, api::Number(-5.0));
         assert_eq!(view.waiting[0].by, "consumer-a");
         assert!(
@@ -2902,6 +2905,7 @@ fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_k
             api::Apply {
                 digest: reviewed.digest,
                 approvals: vec![],
+                signature: None,
             },
         )
         .await
@@ -2943,6 +2947,7 @@ fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_k
             api::Apply {
                 digest: reviewed.digest,
                 approvals: vec![],
+                signature: None,
             },
         )
         .await

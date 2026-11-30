@@ -80,7 +80,7 @@ pub use error::{
     ReadError, SinkError, SourceError, ValueError,
 };
 pub use event::SourceEvent;
-pub use gap::{DataGap, GapCause};
+pub use gap::{DataGap, GapCause, Lost};
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
 pub use kinds::{DeliveryGate, Kind, KindOwner, KindOwners, NamedKind, RecordKind, Undeclared};

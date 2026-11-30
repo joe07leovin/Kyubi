@@ -46,6 +46,7 @@ async fn apply(
         api::Apply {
             digest: review.digest,
             approvals: vec![],
+            signature: None,
         },
     )
     .await?;
@@ -201,6 +202,7 @@ fn ask_says_why_it_is_off_then_claude_keeps_its_key_in_the_store_only() {
                 api::Apply {
                     digest: review.digest,
                     approvals: vec![],
+                    signature: None,
                 },
             )
             .await

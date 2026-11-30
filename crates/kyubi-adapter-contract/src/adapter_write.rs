@@ -12,8 +12,10 @@ use std::num::{NonZeroU64, NonZeroUsize};
 
 /// Contract of a write-driver package.
 pub const WRITE_CONTRACT: &str = "write-v1";
-/// Contract of a command-intake package.
-pub const INTAKE_CONTRACT: &str = "intake-v1";
+/// Contract of a command-intake package. `intake-v2`: a delivery and an inbox command carry the
+/// person's signature ([`Assertion`]); a v1 package carried none, so nothing it hands over can
+/// approve.
+pub const INTAKE_CONTRACT: &str = "intake-v2";
 
 /// Manifest-owned declaration of a gateway package.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -265,11 +267,12 @@ pub enum IntakeReply {
     Down,
 }
 
-/// A received request or approval.
+/// A received request or approval. Every part is the transport's claim: the gateway believes
+/// an approval only from its [`Assertion`], verified against the signed approval policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Delivery {
-    /// The transport-authenticated principal.
+    /// The principal the transport names (a label, never an authority).
     pub actor: String,
     /// `request` or `approve` (or anything else, which the host refuses).
     pub action: String,
@@ -277,20 +280,66 @@ pub struct Delivery {
     pub retained: bool,
     /// Raw bounded body; parsing is the host's.
     pub payload: Vec<u8>,
+    /// The person's signature over the action (intake-v2); absent from a transport that carries
+    /// none, which can then only ask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assertion: Option<Assertion>,
 }
 
 /// One command left in a gateway's inbox folder by a screen or a rule: who asks, what (`request`,
-/// `approve`, `refuse`) and the action's JSON body. The writer (the front door, the rules runtime)
-/// has authenticated the person; the inbox folder is readable and writable by Kyubi only.
+/// `approve`, `refuse`, ...) and the action's JSON body, with the person's signature when the
+/// action needs one. The folder is Kyubi's own, but whoever can write it can still only ask: an
+/// approval counts only with a signature from a key in the signed approval policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InboxCommand {
-    /// The signed-in person (or `rule:<id>` for a rule's suggestion).
+    /// The person (or `rule-<id>` for a rule's suggestion) the command names.
     pub actor: String,
     /// `request`, `approve` or `refuse`.
     pub action: String,
     /// The action's body, as the gateway reads it.
     pub body: serde_json::Value,
+    /// The person's signature over the action (intake-v2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assertion: Option<Assertion>,
+}
+
+/// A person's signature over one action's digest, as a transport carries it. Never trusted by
+/// itself: the gateway verifies it against the signed approval policy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Assertion {
+    /// A WebAuthn assertion from the person's own security key.
+    Key(KeySignature),
+    /// The weaker tier: the front door's countersignature that the signed-in person confirmed.
+    /// Taken only where the signed policy allows it for the point's class, and never for
+    /// clearing the kill switch or changing the policy.
+    FrontDoor(FrontDoorSignature),
+}
+
+/// A WebAuthn assertion, each part base64url without padding, exactly as the browser gave it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeySignature {
+    /// The credential id.
+    pub credential: String,
+    /// The authenticator data.
+    pub authenticator_data: String,
+    /// The client data JSON.
+    pub client_data: String,
+    /// The signature over the authenticator data and the client data's SHA-256.
+    pub signature: String,
+}
+
+/// The front door's countersignature: the person it signed in, and its Ed25519 signature (hex)
+/// over the action's digest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrontDoorSignature {
+    /// The signed-in person.
+    pub person: String,
+    /// Ed25519 signature, hex.
+    pub signature: String,
 }
 impl InboxCommand {
     /// The file name an inbox command is written under: ordered by the time it was left, then
@@ -345,5 +394,55 @@ mod tests {
         let text = serde_json::to_string(&numbered).unwrap();
         assert_eq!(text, r#"{"id":"a","value":1,"timeout_ms":1,"fence":2}"#);
         assert_eq!(serde_json::from_str::<WriteFrame>(&text).unwrap(), numbered);
+    }
+
+    #[test]
+    fn a_delivery_and_an_inbox_command_carry_a_signature_only_when_given() {
+        // Without a signature both read and write exactly as before the field: a v1 package's
+        // frame is still read, and it simply can never approve.
+        let plain = Delivery {
+            actor: "ann".into(),
+            action: "request".into(),
+            retained: false,
+            payload: b"{}".to_vec(),
+            assertion: None,
+        };
+        let text = serde_json::to_string(&plain).unwrap();
+        assert!(!text.contains("assertion"));
+        assert_eq!(serde_json::from_str::<Delivery>(&text).unwrap(), plain);
+        let signed = Delivery {
+            assertion: Some(Assertion::Key(KeySignature {
+                credential: "Y3JlZA".into(),
+                authenticator_data: "YQ".into(),
+                client_data: "Yw".into(),
+                signature: "cw".into(),
+            })),
+            ..plain
+        };
+        let text = serde_json::to_string(&signed).unwrap();
+        assert!(text.contains(r#""assertion":{"key":{"credential":"Y3JlZA""#));
+        assert_eq!(serde_json::from_str::<Delivery>(&text).unwrap(), signed);
+        // Unknown parts are refused, in the signature too.
+        assert!(
+            serde_json::from_str::<InboxCommand>(
+                r#"{"actor":"a","action":"approve","body":{},"assertion":{"key":{"credential":"x","authenticator_data":"x","client_data":"x","signature":"x","extra":1}}}"#
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_str::<InboxCommand>(
+                r#"{"actor":"a","action":"approve","body":{},"assertion":{"password":"x"}}"#
+            )
+            .is_err()
+        );
+        let countersigned: InboxCommand = serde_json::from_str(
+            r#"{"actor":"a","action":"approve","body":{},"assertion":{"front_door":{"person":"a","signature":"00"}}}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            countersigned.assertion,
+            Some(Assertion::FrontDoor(_))
+        ));
+        assert_eq!(INTAKE_CONTRACT, "intake-v2");
     }
 }

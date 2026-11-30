@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-security"
-description = "Protocol-neutral certificate preparation, bounded credential resolution and signed release checks (built on ring and sha2)"
+description = "Protocol-neutral certificate preparation, bounded credential resolution, signed release checks and write approvals verified from the admins' and approvers' security keys (built on ring, sha2 and base64; no WebAuthn or CBOR crate)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -21,6 +21,8 @@ zeroize.workspace = true
 getrandom = { version = "0.4", features = ["sys_rng"] }
 # Already in the build through rustls; ChaCha20-Poly1305 for the local secret store.
 ring = "0.17"
+# WebAuthn parts are base64url (already in the build for the front door's ID tokens).
+base64 = "0.22"
 # Constant-time comparison of the one-time code and the recovery check.
 subtle = "2"
 
@@ -36,3 +38,7 @@ toml.workspace = true
 
 [lints]
 workspace = true
+
+[[example]]
+name = "demo_policy"
+required-features = ["test-support"]
