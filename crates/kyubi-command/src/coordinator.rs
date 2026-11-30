@@ -2,11 +2,12 @@ use crate::journal::Journal;
 use crate::ledger::{Entry, Ledger};
 use kyubi_command_contract::write::{NativeWrite, WriteOutcome, WriteTimeout};
 
-use crate::{CommandState, LedgerLimits};
+use crate::LedgerLimits;
 use kyubi_command_contract::command::{
     CommandAudit, CommandId, CommandPolicy, CommandRequest, CommandReview,
 };
 use kyubi_command_contract::command::{CommandObservation, CommandRefusal};
+use kyubi_command_contract::command_execution::CommandState;
 use kyubi_command_contract::command_execution::{
     CancelReason, CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
@@ -57,6 +58,9 @@ pub enum CoordinatorError {
     /// Business parameter retention exceeded the configured aggregate budget.
     #[error("business parameter byte budget reached; increase the budget before retrying")]
     ParameterCapacity,
+    /// A side record its owner does not take now; nothing was appended.
+    #[error("side record refused: {0}")]
+    Refused(String),
     /// No matching durable request.
     #[error("unknown command request")]
     UnknownRequest,
@@ -84,7 +88,19 @@ impl<L: LogStore> CommandCoordinator<L> {
     /// Replays/validates the complete bounded identity ledger before accepting
     /// requests. Capacity or malformed history fails closed at startup.
     pub async fn open(store: L, limits: LedgerLimits) -> Result<Self, CoordinatorError> {
-        let ledger = Ledger::new(store.log().clone(), limits)?;
+        Self::open_with(store, limits, None).await
+    }
+    /// [`Self::open`], with the owner of other records sealed in the same log ([`SideRecords`]):
+    /// they replay in log order with the commands, and [`Self::seal`] appends them.
+    ///
+    /// # Errors
+    /// As [`Self::open`], and a side record that does not hold.
+    pub async fn open_with(
+        store: L,
+        limits: LedgerLimits,
+        side: Option<Box<dyn crate::SideRecords>>,
+    ) -> Result<Self, CoordinatorError> {
+        let ledger = Ledger::new(store.log().clone(), limits, side)?;
         let mut journal = Journal::open(store, ledger).await?;
         // Replayed in-flight attempts retain ownership and never dispatch again.
         for entry in journal.state.entries.values_mut() {
@@ -93,6 +109,51 @@ impl<L: LogStore> CommandCoordinator<L> {
             }
         }
         Ok(Self { journal })
+    }
+    /// Seal one side record (see [`Self::open_with`]) in order with the commands. Its owner
+    /// checks it against the state right before the append, under this exclusive borrow, so
+    /// what was checked is what is sealed; a record it does not take is refused and nothing is
+    /// appended.
+    ///
+    /// # Errors
+    /// [`CoordinatorError::Refused`] with the owner's reason (the coordinator keeps running), or
+    /// storage.
+    pub async fn seal(&mut self, record: Record) -> Result<(), CoordinatorError> {
+        self.ensure_running()?;
+        match self.journal.state.side_admits(&record) {
+            Some(Ok(())) => self.commit(record).await,
+            Some(Err(reason)) => Err(CoordinatorError::Refused(reason)),
+            None => Err(CoordinatorError::Refused(
+                "the record is not one a side owner takes".into(),
+            )),
+        }
+    }
+    /// Cancel an approved command that no longer passes a check made outside the command
+    /// policy (its approver's key or role was withdrawn, its approval policy changed): sealed as
+    /// rechecked with `refusal`, never sent.
+    ///
+    /// # Errors
+    /// Unknown id, or storage.
+    pub async fn withdraw(
+        &mut self,
+        id: &CommandId,
+        refusal: CommandRefusal,
+        by: ActorId,
+        now: TimestampMs,
+    ) -> Result<Receipt, CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .journal
+            .state
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        if entry.state != CommandState::Approved {
+            return Ok(Receipt::of(entry, true));
+        }
+        self.cancel(id, CancelReason::Rechecked(refusal), by, now)
+            .await?;
+        self.receipt(id, false)
     }
     /// Stores new intent, or reuses the receipt for an identical delivery.
     /// Only gateway receive time may differ on an otherwise identical retry.
@@ -360,8 +421,7 @@ impl<L: LogStore> CommandCoordinator<L> {
         by: ActorId,
     ) -> Result<Vec<Receipt>, CoordinatorError> {
         self.cancel_where(CancelReason::Expired, now, by, |e| {
-            matches!(e.state, CommandState::Pending | CommandState::Approved)
-                && now >= e.request.context().expires_at
+            e.state.is_open() && now >= e.request.context().expires_at
         })
         .await
     }

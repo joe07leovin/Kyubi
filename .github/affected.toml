@@ -437,6 +437,11 @@ reason = "Generated brand assets."
 checks = ["brand"]
 
 [[inputs]]
+paths = ["tools/command-demo/*"]
+reason = "The write gateway's operator demo: it prepares, drives and rehearses a gateway run."
+crates = ["kyubi-gateway"]
+
+[[inputs]]
 paths = ["tools/first-slice/*", "tools/screens/*"]
 reason = "Browser design checks and capture tools."
 web = true

@@ -25,6 +25,8 @@ pub use wire::look_json;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 #[cfg(any(test, feature = "test-support"))]
+mod fake_approvals;
+#[cfg(any(test, feature = "test-support"))]
 mod fake_ask;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_contracts;

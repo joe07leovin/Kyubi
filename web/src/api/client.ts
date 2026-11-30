@@ -2,6 +2,8 @@
 // is sent as a bearer header and never stored beyond this browser tab.
 import * as d from './decode';
 import type {
+  KeyAnswer,
+  Signing,
   SchemaCheck,
   TagPatternRequest,
   TagPatternView,
@@ -518,13 +520,15 @@ export class Client {
   }
 
   /** Review a change to one rule on the view it was made on; applied like every other change. */
-  /** A write asked for, approved or refused, on the gateway policy the person saw. */
-  reviewWrite(policy: string, id: string, change: WriteChange, signal: AbortSignal | null = null): Promise<Review & { readonly command_id: string | null }> {
+  /** A write asked for, approved or refused, on the gateway policy the person saw; a key, policy or
+   * kill-switch change names `approvals` and the approval policy (or the waiting change) seen. */
+  reviewWrite(policy: string, id: string, change: WriteChange, signal: AbortSignal | null = null): Promise<Review & { readonly command_id: string | null; readonly signing: Signing | null }> {
     return this.call('/v1/writes/review', { resource: 'write', candidate: { id, digest: policy }, change }, (v) => d.decode(d.writeReviewResult, v), signal);
   }
 
-  applyWrite(review: Review, signal: AbortSignal | null = null): Promise<JobHandle> {
-    return this.call('/v1/writes/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v), signal);
+  /** Apply a reviewed write change with the security key's answer to its challenge, when it has one. */
+  applyWrite(review: Review, signature: KeyAnswer | null = null, signal: AbortSignal | null = null): Promise<JobHandle> {
+    return this.call('/v1/writes/apply', signature === null ? { digest: review.digest, approvals: [] } : { digest: review.digest, approvals: [], signature }, (v) => d.decode(d.jobHandle, v), signal);
   }
 
   reviewRule(view: string, id: string, change: RuleChange): Promise<Review> {

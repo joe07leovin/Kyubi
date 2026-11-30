@@ -1,13 +1,14 @@
 //! Durable business request/review application, with no vendor transport.
 mod execution;
 use crate::journal::{Journal, Projection, next_head};
-use crate::{CommandState, CoordinatorError, LedgerLimits, Receipt};
+use crate::{CoordinatorError, LedgerLimits, Receipt};
 use kyubi_business::business_action::{
     BusinessActionPolicy, BusinessActionRequest, BusinessActionReview,
 };
 use kyubi_business::business_action_audit::BusinessActionAudit;
 use kyubi_business::business_execution::{BusinessEvidence, BusinessExecutionRecord};
 use kyubi_command_contract::command::CommandId;
+use kyubi_command_contract::command_execution::CommandState;
 use kyubi_core::TimestampMs;
 use kyubi_core::{
     ActorId, ChainHead, Envelope, LogId, LogKind, LogStore, Record, RecordRef, SeqId,

@@ -125,7 +125,7 @@ pub(crate) fn run(
                 Err(error) => {
                     if let Some(supervisor) = supervision {
                         supervisor.watch().blocked();
-                        eprintln!(
+                        tracing::error!(
                             "Central storage is blocked; restore it before restarting: {error}"
                         );
                         stop.cancelled().await;

@@ -1,4 +1,5 @@
 //! Shared local certificate lifecycle and credential resolution. No protocol, network or UI logic.
+pub mod approval;
 pub mod credentials;
 pub mod first_run;
 pub mod issue;
@@ -661,5 +662,8 @@ fn append_info(
 /// The owners of this crate's record kinds (the `Encrypted` record), for a reader built by the
 /// composition root.
 pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
-    vec![kyubi_core::kinds::owner::<keyring::Encrypted>()]
+    vec![
+        kyubi_core::kinds::owner::<keyring::Encrypted>(),
+        kyubi_core::kinds::owner::<approval::trust::TrustRecord>(),
+    ]
 }

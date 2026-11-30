@@ -16,6 +16,8 @@ export interface Engine {
   readonly now: () => number;
   readonly answered: (at: number) => void;
   readonly lost: () => void;
+  /** The engine refused this session (401): it may have been reset; the page asks it again. */
+  readonly refused?: (() => void) | undefined;
   /** End this session: forget the token and every cached answer. */
   readonly logout?: (() => void) | undefined;
 }
@@ -73,6 +75,7 @@ export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly
         engine.answered(at);
         return { data, at, generation };
       } catch (error: unknown) {
+        if (error instanceof Refused && error.code === 'unauthorized') { engine.refused?.(); }
         if (!signal.aborted && error instanceof Unreachable) {
           engine.lost();
           cache.setQueryData<Reachability>(reachKey, (previous) => ({ offline: true, generation: (previous?.generation ?? 0) + (previous?.offline === true ? 0 : 1), lastAnswer: previous?.lastAnswer ?? null }));

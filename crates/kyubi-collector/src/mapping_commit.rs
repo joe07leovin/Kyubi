@@ -284,6 +284,41 @@ pub fn commit_holding(
     collection: Option<CollectionCommit<'_>>,
     check: impl FnOnce() -> anyhow::Result<()>,
 ) -> anyhow::Result<Bundle> {
+    // A full disk is said by the mapping store's owner, with what it means for the change.
+    held(
+        lock,
+        schema,
+        store,
+        mapping,
+        rules,
+        edge,
+        change,
+        expected_base,
+        collection,
+        check,
+    )
+    .map_err(|error| crate::run_disk::owned(error, "mapping store", FULL_OUTCOME))
+}
+
+/// What a full disk means for a mapping change, said by the mapping store.
+const FULL_OUTCOME: &str = concat!(
+    "the change is not active; an activated bundle's audit is completed by the next save ",
+    "once there is room"
+);
+
+#[allow(clippy::too_many_arguments)]
+fn held(
+    lock: &crate::files::DestinationLock,
+    schema: &kyubi_context::mapping_schema::MappingSchema,
+    store: &Path,
+    mapping: &[u8],
+    rules: Option<&[u8]>,
+    edge: &EdgeId,
+    change: MappingChange,
+    expected_base: &str,
+    collection: Option<CollectionCommit<'_>>,
+    check: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<Bundle> {
     anyhow::ensure!(
         lock.holds(store),
         "the lock held is not the lock of {}",
@@ -727,6 +762,23 @@ mod tests {
             history(&store).len(),
             count + 1,
             "the held lock's commit is recorded"
+        );
+    }
+
+    #[test]
+    fn a_full_mapping_store_is_said_in_one_plain_sentence() {
+        let full = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::StorageFull));
+        let said = crate::run_disk::owned(full, "mapping store", FULL_OUTCOME);
+        let said = said
+            .downcast_ref::<kyubi_fs::free_space::Full>()
+            .map(ToString::to_string)
+            .unwrap();
+        let words: Vec<&str> = said.split(' ').collect();
+        assert!(!words.contains(&""), "a run of spaces in {said:?}");
+        assert_eq!(
+            words.join(" "),
+            "the disk holding the mapping store is full: the change is not active; an activated \
+             bundle's audit is completed by the next save once there is room"
         );
     }
 }

@@ -52,3 +52,46 @@ per-box writer identity; decision 5).
 - A box that lost the lease (partition) cannot send; its generation is refused where fenced.
 - No read-back within the bound: the write is a fault on the screen, not a success.
 - The simulator profile refuses a plant address.
+
+## Who may approve: signed approvals (hole 63, 2026-11-29)
+An approval was an unsigned inbox file naming its approver; anything that could write the
+folder could approve. Now every approval, refusal, person's request and kill-switch clear is a
+signature from a security key named in the signed approval policy, checked by the gateway
+(docs/command-gateway.md, "Signed approvals and the kill switch"). The re-check at send sits
+beside compare-before-write: a command approved under a policy that has since changed, or by
+someone whose key or role was withdrawn, is cancelled (`ApprovalWithdrawn`) and approved again.
+
+Built (main-work/hole-63, gateway piece): the policy chain sealed in the write log, assertion
+and registration checks with `ring` and a bounded CBOR reader, the signed request digest, the
+two-person rule as data, replay by command id, withdrawal at send, the kill switch derived from
+sealed records (engage free, clear signed and bound to the engage it clears), recovery by the
+derived recovery key, rate-limited. Tested with a software security key: forged approval,
+other value, stranger's key, replay, revoked between approval and send, forged request, MQTT
+approval, policy rollback, tampered policy, recovery, replayed clear after a new engage, and the
+standby refusing another box's signature.
+
+Review fixes (same piece): each trust record is checked and sealed in one step under the write
+log's lock, and the check at send and the claim of the send are one step too, so a policy saved
+meanwhile refuses the record or withdraws the approval instead of sealing something the next
+start cannot believe; a record that still fails replay is set aside with its reason and only
+what it decided is lost (a failed policy record blocks writes). An approval is bound to its
+sealed request at the seal and at replay. A recovery may change only the admin, its first use is
+rate-limited too, the wait follows the log's own clock, and writes stay blocked until an admin
+confirms the enrolled key's fingerprint. The front door's countersignature counts once per
+command; a person may sign again under a new policy; clears start again after a policy change;
+an engage is named with its log position. Trust on first use is pinned outside the write log
+(`<write_dir>.policies/approval-root`): a reset log refuses a new first policy while the pin
+exists; the pin is only as safe as that folder's owner-only permissions.
+
+Assumed, not proven by the gateway: the key signs the digest the front door hands the browser,
+so the person approves what they saw only if the front door shows that digest beside the facts
+it stands for (front door piece). User present, user verified and "not synced" are the
+authenticator's own claims; registration takes "none" attestation, so no maker vouches for the
+key.
+
+Built (front door piece, main-work/hole-63): who may ask and approve read from the trust the
+gateway sealed; the review-then-sign step in the browser (the facts in plain words beside the
+digest the key signs, PIN required, refused on an IP address); key registration as a policy
+change admins sign; first-admin enrolment with the recovery key and the fingerprint confirmed;
+the kill-switch clear and the recovery band; `kyubi first-run site-name` with a local authority
+(docs/command-gateway.md, "The front door's part"; tutorial 053).

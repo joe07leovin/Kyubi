@@ -4,7 +4,7 @@
 //! capped (`WriteSettings`), the rest counted.
 use kyubi_command_contract::command::{CommandAudit, CommandObservation};
 use kyubi_command_contract::command_execution::{
-    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
+    CommandExecutionRecord, CommandState, ExecutionEvent, ExecutionResult,
 };
 use kyubi_core::{Envelope, PayloadEncoding, SeqId};
 use kyubi_profiler::read::Feed;
@@ -43,6 +43,9 @@ pub struct Waiting {
     pub reason: String,
     /// A business request's fields, name and value as text; empty for a device write.
     pub fields: Vec<(String, String)>,
+    /// The request exactly as sealed: what an approver's signature is over (its digest is
+    /// computed from these facts, never from what a screen shows).
+    pub sealed: Box<kyubi_command_contract::command::CommandRequest>,
 }
 
 /// A business request's fields as name and text, in the order sealed.
@@ -134,6 +137,8 @@ struct Known {
 pub struct Writes {
     settings: WriteSettings,
     waiting: BTreeMap<String, Waiting>,
+    /// Commands still open by the command contract's one rule (as many as are kept waiting).
+    open: HashMap<String, CommandState>,
     known: HashMap<String, Known>,
     known_order: VecDeque<String>,
     last: VecDeque<LastWrite>,
@@ -146,6 +151,7 @@ impl Writes {
         Self {
             settings,
             waiting: BTreeMap::new(),
+            open: HashMap::new(),
             known: HashMap::new(),
             known_order: VecDeque::new(),
             last: VecDeque::new(),
@@ -177,6 +183,29 @@ impl Writes {
                 write
             })
             .collect()
+    }
+
+    /// Whether the request with this id is kept as waiting for its review (expired or not).
+    pub fn is_waiting(&self, id: &str) -> bool {
+        self.waiting.contains_key(id)
+    }
+
+    /// Whether the command with this id is still open, by the command contract's rule
+    /// ([`CommandState::is_open`]), the same the gateway's ledger keeps: waiting for its
+    /// review, or approved and waiting for its send.
+    pub fn is_open(&self, id: &str) -> bool {
+        self.open.get(id).is_some_and(|s| s.is_open())
+    }
+
+    /// The command with this id moved to `state`; kept only while it is open.
+    fn moved(&mut self, id: &str, state: CommandState) {
+        if state.is_open() {
+            if let Some(kept) = self.open.get_mut(id) {
+                *kept = state;
+            }
+        } else {
+            self.open.remove(id);
+        }
     }
 
     /// Waiting requests beyond the cap, not kept.
@@ -237,6 +266,9 @@ impl Feed for Writes {
                             envelope.id(),
                         ));
                     }
+                    if self.open.len() < self.settings.max_waiting {
+                        self.open.insert(id.clone(), CommandState::Pending);
+                    }
                     if self.waiting.len() >= self.settings.max_waiting {
                         self.not_kept += 1;
                         return;
@@ -253,6 +285,7 @@ impl Feed for Writes {
                             expires_ms: context.expires_at.get(),
                             reason: context.reason.clone(),
                             fields: fields(request.parameters()),
+                            sealed: Box::new(request.clone()),
                         },
                     );
                 } else if audit.is_approved() {
@@ -260,8 +293,12 @@ impl Feed for Writes {
                         known.receipt.approved =
                             Some((audit.at().get(), audit.actor().to_string(), envelope.id()));
                     }
+                    self.moved(&id, CommandState::Approved);
                     self.ended(&id, Outcome::Approved, audit.at().get(), envelope.id());
                 } else {
+                    if let Some(refusal) = audit.refusal() {
+                        self.moved(&id, CommandState::Refused(refusal));
+                    }
                     self.ended(&id, Outcome::Rejected, audit.at().get(), envelope.id());
                 }
             }
@@ -269,6 +306,9 @@ impl Feed for Writes {
             {
                 let at = execution.at().get();
                 let sequence = envelope.id();
+                if let Some((id, state)) = state_after(execution.event()) {
+                    self.moved(id.as_str(), state);
+                }
                 match execution.event() {
                     ExecutionEvent::Result { id, outcome, .. } => {
                         let outcome = match outcome {
@@ -315,6 +355,35 @@ impl Feed for Writes {
             }
         }
     }
+}
+
+/// The state an execution record leaves its command in, as far as whether it is still open
+/// goes: sending started, cancelled, or ended (`None`: no command named).
+fn state_after(
+    event: &ExecutionEvent,
+) -> Option<(&kyubi_command_contract::command::CommandId, CommandState)> {
+    Some(match event {
+        ExecutionEvent::Attempt { id, .. } | ExecutionEvent::Sending { id, .. } => {
+            (id, CommandState::Executing)
+        }
+        ExecutionEvent::Cancelled { id, reason, .. } => (id, CommandState::Cancelled(*reason)),
+        ExecutionEvent::Result { id, outcome, .. } => (
+            id,
+            match outcome {
+                ExecutionResult::Accepted(_) => CommandState::AwaitingReadback,
+                ExecutionResult::Uncertain => CommandState::Uncertain,
+                ExecutionResult::Rejected(_) | ExecutionResult::NotSent => CommandState::Failed,
+                ExecutionResult::Created(_) => CommandState::Confirmed,
+            },
+        ),
+        ExecutionEvent::ManualCheckRequired { id, .. } => (id, CommandState::Uncertain),
+        ExecutionEvent::Confirmed { id, .. } => (id, CommandState::Confirmed),
+        ExecutionEvent::Found { id, .. } | ExecutionEvent::Reached { id, .. } => {
+            (id, CommandState::Reached)
+        }
+        ExecutionEvent::NotReached { id, .. } => (id, CommandState::NotReached),
+        ExecutionEvent::IngressRefused { .. } => return None,
+    })
 }
 
 #[cfg(test)]

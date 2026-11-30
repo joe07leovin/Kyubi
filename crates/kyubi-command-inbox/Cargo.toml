@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-command-inbox"
-description = "Folder command intake package for the write gateway (intake-v1): the Writes screen and rules leave one file per request, approval or refusal in a Kyubi-only folder; no network port, no broker."
+description = "Folder command intake package for the write gateway (intake-v2): the Writes screen and rules leave one file per request, approval or refusal in a Kyubi-only folder, with the person's key signature; no network port, no broker."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

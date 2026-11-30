@@ -7,11 +7,9 @@ import { Catalogue, SUGGESTED, type CatalogueItem } from './Catalogue';
 const t = en.catalogue;
 /** The page size the screens use in these tests (screens.toml `page_items` stand-in). */
 const SIZE = 20;
-/** Bounds written down: 500 packs render and filter within these, in this test machine. */
-const RENDER_MS = 300;
-/** Typing the 7 letters of a search, each one filtering the 500 again. */
-const SEARCH_MS = 1_000;
 const MANY = 500;
+/** Ten times as many: what the page draws must not grow with the list. */
+const MANY_MORE = MANY * 10;
 const CATEGORIES = ['Standards', 'Company', 'Partners'];
 
 function packs(n: number): CatalogueItem[] {
@@ -30,18 +28,31 @@ function show(items: readonly CatalogueItem[], onPick: (id: string) => void = ()
 }
 
 describe('Catalogue', () => {
-  it('renders 500 packs and searches them within the written bounds, one window of rows at a time', async () => {
+  it('draws one window of rows however many packs there are, also while searching them', async () => {
+    // The claim is proven by what is drawn, not by a clock: ten times the packs draw the same
+    // number of rows and elements, so the work per render does not grow with the list.
+    const drawn = (n: number) => {
+      const view = show(packs(n));
+      const list = screen.getByRole('listbox', { name: 'Packs' });
+      const rows = within(list).getAllByRole('option').length;
+      const elements = view.container.querySelectorAll('*').length;
+      view.unmount();
+      return { rows, elements };
+    };
+    const few = drawn(MANY);
+    const more = drawn(MANY_MORE);
+    expect(few.rows).toBe(SIZE);
+    expect(more.rows).toBe(SIZE);
+    // Only the counts in the category buttons and the like may differ, never a row per pack.
+    expect(Math.abs(more.elements - few.elements)).toBeLessThan(SIZE);
     const user = userEvent.setup();
-    const items = packs(MANY);
-    const started = performance.now();
-    show(items);
-    expect(performance.now() - started).toBeLessThan(RENDER_MS);
-    const list = screen.getByRole('listbox', { name: 'Packs' });
-    expect(within(list).getAllByRole('option')).toHaveLength(SIZE);
+    show(packs(MANY));
     expect(screen.getByRole('button', { name: t.all(MANY) })).toBeTruthy();
-    const typed = performance.now();
-    await user.type(screen.getByRole('searchbox', { name: t.search }), 'pack 42');
-    expect(performance.now() - typed).toBeLessThan(SEARCH_MS);
+    const list = screen.getByRole('listbox', { name: 'Packs' });
+    await user.type(screen.getByRole('searchbox', { name: t.search }), 'pack 4');
+    const found = within(list).getAllByRole('option');
+    expect(found.length).toBeLessThanOrEqual(SIZE);
+    await user.type(screen.getByRole('searchbox', { name: t.search }), '2');
     expect(within(list).getAllByRole('option').map((o) => o.id)).toContain('t-row-pack-42');
   });
 

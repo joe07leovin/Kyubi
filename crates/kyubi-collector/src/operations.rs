@@ -586,6 +586,16 @@ impl Monitor {
                 loop {
                     let mut snapshot = inputs.capture(phase);
                     snapshot.storage = storage.as_mut().and_then(storage::Worker::sample);
+                    // The reserve's state is the sealing loop's, not the probe's (hole 57).
+                    if let Some(storage) = &mut snapshot.storage {
+                        let disk = &inputs.counters.disk;
+                        let since = disk.paused_since_ms.load(Ordering::Acquire);
+                        storage.intake_paused_since_ms = (since != 0).then_some(since);
+                        let reserve = disk.threshold_bytes.load(Ordering::Relaxed);
+                        storage.reserve_bytes = (reserve != 0).then_some(reserve);
+                        storage.set_aside_values =
+                            (since != 0).then(|| disk.set_aside.load(Ordering::Relaxed));
+                    }
                     let now = Instant::now();
                     if let Some((then, values, bytes)) = previous {
                         let window = now.duration_since(then);
@@ -596,7 +606,9 @@ impl Monitor {
                     }
                     previous = Some((now, snapshot.sealed_values, snapshot.sealed_payload_bytes));
                     // Cache is expendable: atomic rename, no fsync on each heartbeat.
-                    match sink(&inputs.state, &snapshot) {
+                    match sink(&inputs.state, &snapshot).map_err(|e| {
+                        crate::run_disk::owned(e, "status cache", "screens show the last status")
+                    }) {
                         Ok(()) => warned = false,
                         Err(e) => {
                             if !warned {
@@ -903,6 +915,9 @@ mod tests {
             free_bytes: Some(60),
             available_bytes: Some(50),
             unavailable: None,
+            intake_paused_since_ms: None,
+            reserve_bytes: None,
+            set_aside_values: None,
         });
         assert_eq!(decode(&encode(&snapshot)).unwrap(), snapshot);
         let mut invalid = encode(&snapshot);

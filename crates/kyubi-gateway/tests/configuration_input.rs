@@ -1,5 +1,7 @@
 //! Normal read-only gateway entry point over disposable configuration and policy state.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/approval.rs"]
+mod approval;
 use kyubi_adapter_contract::configuration::*;
 use kyubi_core::{ActorId, TimestampMs};
 use std::{
@@ -78,7 +80,7 @@ fn fixture(root: &Path) -> Vec<u8> {
         "kill_switch": root.join("kill"),
         "acknowledge_insecure_simulator": true,
         "gateway_user": "gateway", "username": "env:KYUBI_DISPOSABLE_USERNAME", "password": "env:KYUBI_DISPOSABLE_PASSWORD",
-        "requesters": ["requester"], "approvers": ["approver"],
+        "approval_policy": root.join("approval.json"),
         "driver": driver, "intake": intake,
         "points": [{
             "alias": "point", "device": "opc-plc",
@@ -318,7 +320,7 @@ fn ordinary_gateway_toml_cannot_supply_internal_verified_operating_state() {
 #[ignore = "broker dispatch rehearsal; run python tools/checks.py tests rehearsals with fixture settings"]
 #[tokio::test]
 async fn configured_broker_dispatch_uses_reviewed_settings() {
-    use kyubi_command_contract::command_execution::{ExecutionEvent, ExecutionResult};
+    use kyubi_command_contract::command_execution::ExecutionEvent;
     use kyubi_core::source_lifecycle::{
         SourceHistory, SourceLifecycle, SourceTransition, source_origin,
     };
@@ -433,6 +435,20 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
     document["points"][0]["ttl_ms"] = toml::Value::Integer(30_000);
     std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
     std::fs::write(root.join("kill"), "off\n").unwrap();
+    let keys = approval::Keys::new();
+    approval::write_first(
+        &keys,
+        &root.join("approval.json"),
+        &approval::first(
+            &keys,
+            &[approval::Class {
+                name: "points",
+                targets: &["point"],
+                approvers: 1,
+            }],
+            &[("approver", &["points"])],
+        ),
+    );
     let store = state.join("mapping.csv");
     let args = [
         "--config",
@@ -613,36 +629,39 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // Hole 63: a broker principal never approves. The product MQTT intake carries no signature,
+    // so the approver's approval over it is refused and sealed, and nothing is sent.
     publish(
         "approver",
         "approve",
         serde_json::json!({"id":id,"policy_digest":described["policyDigest"]}),
     );
-    let hello = tokio::time::timeout(Duration::from_secs(10), hello)
-        .await
-        .unwrap()
-        .unwrap();
-    let receive = u32::from_le_bytes(hello[4..8].try_into().unwrap());
-    assert_eq!(receive, 24576);
-    std::fs::write(root.join("native-hello.bin"), hello).unwrap();
     loop {
         let log = std::fs::read_to_string(&log_path).unwrap();
         if log
             .lines()
             .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
             .any(|line| {
-                line["id"] == id && (line["state"] == "Failed" || line["state"] == "Uncertain")
+                line["id"] == id
+                    && line["error"]
+                        .as_str()
+                        .is_some_and(|e| e.contains("needs the approver's security key signature"))
             })
         {
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "Failure outcome was not durably reported"
+            "the unsigned MQTT approval was not refused"
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    // Deliberate owned-process failure, followed by existing WAL recovery on disposable state.
+    assert!(
+        tokio::time::timeout(Duration::from_secs(2), hello)
+            .await
+            .is_err(),
+        "nothing may reach the device without a signed approval"
+    );
     drop(gateway);
     let write_config = WalConfig::builder(
         root.join("write"),
@@ -653,61 +672,35 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
     .plaintext("test fixture")
     .build()
     .unwrap();
-    let writer = WalWriter::<Sealing>::open(write_config.clone())
-        .await
-        .unwrap();
-    let policy = kyubi_config::bootstrap_policy().unwrap();
-    let replay = kyubi_command::CommandCoordinator::open(
-        writer,
-        kyubi_command::LedgerLimits::new(policy.gateway.ledger_capacity.get()).unwrap(),
-    )
-    .await
-    .unwrap();
-    replay.into_store().close().await.unwrap();
     let reader = WalReader::open_detached(write_config).unwrap();
     let rows = reader
         .rows_since_blocking(None, Limit::new(100).unwrap())
         .unwrap();
-    assert!(rows.iter().any(|row| {
+    assert!(!rows.iter().any(|row| {
         row.record()
             .open::<kyubi_command_contract::command::CommandAudit>()
             .is_some_and(|audit| audit.is_ok_and(|audit| audit.is_approved()))
-    }));
-    assert!(rows.iter().any(|row| {
-        row.record()
-            .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
-            .is_some_and(|record| {
-                record.is_ok_and(|record| {
-                    matches!(
-                        record.event(),
-                        ExecutionEvent::Result {
-                            outcome: ExecutionResult::NotSent | ExecutionResult::Uncertain,
-                            ..
-                        }
-                    )
-                })
-            })
     }));
     assert!(!rows.iter().any(|row| {
         row.record()
             .open::<kyubi_command_contract::command_execution::CommandExecutionRecord>()
             .is_some_and(|record| {
-                record.is_ok_and(|record| {
-                    matches!(
-                        record.event(),
-                        ExecutionEvent::Confirmed { .. }
-                            | ExecutionEvent::Result {
-                                outcome: ExecutionResult::Accepted(_),
-                                ..
-                            }
-                    )
-                })
+                record.is_ok_and(|record| matches!(record.event(), ExecutionEvent::Attempt { .. }))
             })
     }));
     let head = reader.durable_head().unwrap().unwrap();
-    std::fs::write(root.join("evidence.txt"),format!("Hello receive buffer: {receive}\nWrite audit records: {}\nAcknowledged head: {} {}\nIndependent approval and failure verified; no Write service was possible.\n",rows.len(),head.id().get(),head.hash())).unwrap();
+    std::fs::write(
+        root.join("evidence.txt"),
+        format!(
+            "Write audit records: {}\nAcknowledged head: {} {}\nThe unsigned MQTT approval was refused; nothing was sent.\n",
+            rows.len(),
+            head.id().get(),
+            head.hash()
+        ),
+    )
+    .unwrap();
     println!(
-        "Verified normal CLI/file review -> MQTT request and independent approval -> native Hello {receive}; write audit head {} {}. Disposable evidence: {}",
+        "Verified normal CLI/file review -> MQTT request; the broker principal's approval refused (hole 63); write audit head {} {}. Disposable evidence: {}",
         head.id().get(),
         head.hash(),
         root.display()

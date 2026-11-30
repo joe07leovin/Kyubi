@@ -284,6 +284,13 @@ pub(crate) struct Counters {
     /// The slowest `append` so far, in milliseconds.
     pub worst_append_ms: AtomicU64,
     pub worst_append_us: AtomicU64,
+    /// Kyubi's own output: how often a repeating line is said.
+    logging: kyubi_adapter_contract::configuration::LoggingPolicy,
+    /// What the status snapshot shows of the free-space reserve.
+    pub(crate) disk: Arc<crate::run_disk::DiskStatus>,
+    /// The disk refused an append for lack of room (the reactive path): the sealing loop
+    /// pauses intake at once once that append is through.
+    pub(crate) disk_refused: std::sync::atomic::AtomicBool,
 }
 impl Counters {
     fn progressing(&self) {
@@ -307,6 +314,7 @@ impl Counters {
         Self {
             policy: std::sync::OnceLock::from(settings.runtime),
             collector: settings.collector,
+            logging: settings.logging,
             ..Self::default()
         }
     }
@@ -412,6 +420,7 @@ async fn pipeline_inner(
         .build()
         .map_err(|e| anyhow!("{e}"))?;
     let policy = BatchPolicy::from(&config);
+    crate::run_disk::check_reserve(&setup.settings.disk, setup.installed_channels.len(), policy)?;
     let began = std::time::Instant::now();
     report.line("Opening the log...");
     let wal = setup
@@ -503,6 +512,15 @@ async fn pipeline_inner(
             business_index,
             clock: setup.clock.clone(),
             reporting: Some(crate::reporting::Folder::new(setup.reporting)),
+            disk: crate::run_disk::Pressure::new(
+                setup.settings.disk,
+                policy,
+                setup.logs.free_space(),
+                setup.log_dir.clone(),
+                raw_log.clone(),
+                Some(sink.clone()),
+                counters.disk.clone(),
+            ),
         },
         recent.clone(),
         counters.clone(),
@@ -941,6 +959,8 @@ struct SealInputs {
     business_index: kyubi_business::business::DurableIndex,
     clock: crate::engine_ports::Clock,
     reporting: Option<crate::reporting::Folder>,
+    /// The free-space reserve around the one append path (hole 57).
+    disk: crate::run_disk::Pressure,
 }
 async fn seal(
     mut wal: WalWriter<Sealing>,
@@ -958,6 +978,7 @@ async fn seal(
         mut business_index,
         clock,
         mut reporting,
+        mut disk,
     } = inputs;
     if let Some(folder) = &reporting {
         append(
@@ -977,6 +998,19 @@ async fn seal(
         tokio::time::interval(Duration::from_millis(runtime_policy.ack_interval_ms.get()));
     let mut backfill_open = true;
     let mut recovered: Vec<BackfillOutput> = Vec::new();
+    let mut disk_tick = tokio::time::interval(disk.interval());
+    // Measured before the first batch, so a disk already low pauses first; the stop is served.
+    let resumed = disk.settle(clock.now(), &stop).await;
+    append_gaps(
+        &mut wal,
+        resumed,
+        &mut reporting,
+        policy,
+        &recent,
+        &counters,
+        &stop,
+    )
+    .await?;
     counters.ready();
     loop {
         counters.progressing();
@@ -984,7 +1018,9 @@ async fn seal(
         // nothing ready, and in order of arrival, so a link follows its values.
         let batch = tokio::select! {
             biased;
-            request = runtime_requests.recv(), if runtime_open => {
+            // Below the reserve, sources acknowledged after sealing wait here (they lose
+            // nothing); the stop is always served.
+            request = runtime_requests.recv(), if runtime_open && (!disk.paused() || stop.is_cancelled()) => {
                 if let Some(request)=request {
                     let pending=batcher.take();
                     if !pending.is_empty() && let Err(e)=append_reported(&mut wal,pending,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
@@ -993,6 +1029,7 @@ async fn seal(
                     let live=from_sources.len();
                     for _ in 0..live {
                         let Ok(record)=from_sources.try_recv() else{break};
+                        let Some(record)=disk.set_aside(record) else{continue};
                         if let Some(batch)=push_boundary(&mut batcher,record,clock.now())? && let Err(e)=append_reported(&mut wal,batch,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let history=from_backfill.len();
@@ -1000,7 +1037,7 @@ async fn seal(
                         let Ok(output)=from_backfill.try_recv() else{break};
                         if let Some(batch)=push_boundary(&mut batcher,into_record(output)?,clock.now())? && let Err(e)=append_reported(&mut wal,batch,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
-                    let pending=batcher.take();
+                    let pending=disk.admit(batcher.take());
                     if !pending.is_empty() && let Err(e)=append_reported(&mut wal,pending,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     if let Err(e)=crate::run_reload::validate_batch(&request.events) {stop.cancel();return Err(e);}
                     if request.events.len()>policy.max_records || request.events.iter().map(kyubi_wal::batcher::framed_len).try_fold(0usize,|sum,n|sum.checked_add(n)).is_none_or(|n|n>policy.max_bytes) {stop.cancel();return Err(anyhow!("Atomic source batch exceeds configured WAL batch budget; no position acknowledged"));}
@@ -1037,6 +1074,14 @@ async fn seal(
                     }
                 },
             },
+            _ = disk_tick.tick() => {
+                let resumed = disk.check(clock.now()).await;
+                if let Err(e) = append_gaps(&mut wal, resumed, &mut reporting, policy, &recent, &counters, &stop).await {
+                    stop.cancel();
+                    return Err(e);
+                }
+                continue;
+            }
             _ = tick.tick() => {
                 match wal.tick_checked().await {
                     Ok(_) if wal.is_poisoned() => counters.blocked(),
@@ -1046,13 +1091,14 @@ async fn seal(
                 }
                 continue;
             }
-            request=business_requests.recv(),if business_open=>{
+            request=business_requests.recv(),if business_open && (!disk.paused() || stop.is_cancelled())=>{
                 if let Some(request)=request {
                     if let Err(e)=crate::run_business::seal(&mut wal,&mut business_index,request,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                 } else {business_open=false;}
                 continue;
             },
-            n = from_backfill.recv_many(&mut recovered, runtime_policy.backfill_batch.get()), if backfill_open => {
+            // Recovered history waits below the reserve: the source still holds it.
+            n = from_backfill.recv_many(&mut recovered, runtime_policy.backfill_batch.get()), if backfill_open && !disk.paused() => {
                 if n == 0 {
                     backfill_open = false;
                     continue;
@@ -1066,6 +1112,27 @@ async fn seal(
                 }
             }
         };
+        // Free space is checked before each batch (never waiting: the measurement runs off this
+        // loop and is polled); below the reserve the values are set aside and counted.
+        let resumed = disk.check(clock.now()).await;
+        if let Err(e) = append_gaps(
+            &mut wal,
+            resumed,
+            &mut reporting,
+            policy,
+            &recent,
+            &counters,
+            &stop,
+        )
+        .await
+        {
+            stop.cancel();
+            return Err(e);
+        }
+        let batch = disk.admit(batch);
+        if batch.is_empty() {
+            continue;
+        }
         if let Err(e) = append_reported(
             &mut wal,
             batch,
@@ -1080,6 +1147,25 @@ async fn seal(
             stop.cancel();
             return Err(e);
         }
+        if counters.disk_refused.swap(false, Ordering::AcqRel) {
+            disk.full(clock.now());
+        }
+    }
+    // Stopped while paused: what was set aside is said before the stop, in the reserve; a stop
+    // that cannot seal it says exactly how many values that was.
+    let aside = disk.gaps(clock.now());
+    if let Err(e) = append_gaps(
+        &mut wal,
+        aside.clone(),
+        &mut reporting,
+        policy,
+        &recent,
+        &counters,
+        &stop,
+    )
+    .await
+    {
+        return Err(crate::run_disk::unstored_at_stop(e, &aside));
     }
     // Live is done: what the backfill already handed over is sealed too, in order. A job cut off
     // here has no link yet, so its gap is still pending and the next run does it again (dedupe).
@@ -1113,6 +1199,24 @@ async fn seal(
         .await?;
     }
     Ok(wal)
+}
+
+/// Seal `gaps` (from the reserve) in batches the log accepts.
+async fn append_gaps(
+    wal: &mut WalWriter<Sealing>,
+    gaps: Vec<Record>,
+    folder: &mut Option<crate::reporting::Folder>,
+    budget: BatchPolicy,
+    recent: &Recent,
+    counters: &Counters,
+    stop: &CancellationToken,
+) -> anyhow::Result<()> {
+    let mut gaps = gaps.into_iter().peekable();
+    while gaps.peek().is_some() {
+        let chunk: Vec<Record> = gaps.by_ref().take(budget.max_records.max(1)).collect();
+        append_reported(wal, chunk, folder, budget, recent, counters, stop).await?;
+    }
+    Ok(())
 }
 
 async fn append_reported(
@@ -1174,10 +1278,17 @@ pub(crate) async fn append(
             .ok_or_else(|| anyhow!("received message count overflow"))
     })?;
     let mut failures = 0;
+    let mut said: Option<std::time::Instant> = None;
     loop {
         let began = std::time::Instant::now();
         match wal.append(batch.clone()).await {
             Ok(_) => {
+                if failures > 0 {
+                    tracing::warn!(
+                        attempts = failures,
+                        "stored after {failures} failed attempts"
+                    );
+                }
                 if wal.is_poisoned() {
                     counters.blocked();
                 } else if wal
@@ -1229,6 +1340,10 @@ pub(crate) async fn append(
                 counters.blocked();
                 counters.append_failures.fetch_add(1, Ordering::Relaxed);
                 failures += 1;
+                let full = crate::run_disk::is_full(&e);
+                if full {
+                    counters.disk_refused.store(true, Ordering::Release);
+                }
                 let error = anyhow::Error::new(e);
                 if wal.is_poisoned() {
                     return Err(error.context("the log can no longer be written; stopping"));
@@ -1239,10 +1354,21 @@ pub(crate) async fn append(
                         batch.len()
                     )));
                 }
-                tracing::error!(
-                    "cannot store {} records: {error:#}; trying again",
-                    batch.len()
-                );
+                // Said once, then once per repeat interval with the count: a full disk retried
+                // every second must not fill the output (or the disk) with the same line.
+                let now = std::time::Instant::now();
+                if said.is_none_or(|at: std::time::Instant| {
+                    now.duration_since(at)
+                        >= Duration::from_millis(counters.logging.repeat_ms.get())
+                }) {
+                    said = Some(now);
+                    tracing::error!(
+                        attempts = failures,
+                        disk_full = full,
+                        "cannot store {} records: {error:#}; trying again",
+                        batch.len()
+                    );
+                }
                 tokio::time::sleep(Duration::from_millis(policy.append_retry_ms.get())).await;
             }
         }
@@ -1264,6 +1390,7 @@ fn loss_gap(record: &Record, detected_at: TimestampMs) -> Option<DataGap> {
         cause: GapCause::Overflow,
         last_seen,
         detected_at,
+        lost: None,
     })
 }
 
@@ -1504,6 +1631,7 @@ mod tests {
                 reporting: None,
                 business_index: kyubi_business::business::DurableIndex::new(0),
                 clock: crate::engine_ports::system_clock(),
+                disk: crate::run_disk::Pressure::roomy(),
             },
             Arc::new(Recent::default()),
             counters,
@@ -1619,6 +1747,7 @@ mod tests {
                 cause,
                 last_seen: TimestampMs::new(1),
                 detected_at: TimestampMs::new(2),
+                lost: None,
             })
         };
         state.observe(&gap(GapCause::Downtime));
@@ -1688,6 +1817,7 @@ mod tests {
                 reporting: None,
                 business_index: kyubi_business::business::DurableIndex::new(100),
                 clock: crate::engine_ports::system_clock(),
+                disk: crate::run_disk::Pressure::roomy(),
             },
             Arc::new(Recent::default()),
             counters.clone(),
@@ -1763,6 +1893,7 @@ mod tests {
                 cause: GapCause::Disconnected,
                 last_seen: TimestampMs::new(last_seen),
                 detected_at: TimestampMs::new(detected_at),
+                lost: None,
             })
         };
         let at = |seq: u64| RecordRef {
@@ -2005,6 +2136,7 @@ mod tests {
             cause: GapCause::Disconnected,
             last_seen: TimestampMs::new(1),
             detected_at: TimestampMs::new(2),
+            lost: None,
         };
         let state = Arc::new(DeviceState::new(
             device,
@@ -2094,6 +2226,282 @@ mod tests {
 #[cfg(test)]
 #[path = "../tests/support/source_handover.rs"]
 mod source_handover;
+
+#[cfg(test)]
+mod disk_tests {
+    #![allow(clippy::unwrap_used)]
+    //! Hole 57 end to end through the sealing loop: a write the disk refuses (WAL fault
+    //! injection, `StorageFull`) is retried without poisoning, then free space below the
+    //! reserve pauses intake, alarms, keeps other records, and seals the exact gap on resume.
+    use super::*;
+    use kyubi_core::{
+        ChannelAddress, Lost, MonoNs, Payload, PayloadEncoding, RawReading,
+        testing::RecordingAlarms,
+    };
+    use kyubi_wal::testing::{Fault, FaultyStorage};
+    use std::sync::Mutex;
+
+    struct Volume(Mutex<u64>);
+    impl kyubi_fs::free_space::FreeSpace for Volume {
+        fn measure(&self, _: &Path) -> std::io::Result<kyubi_fs::VolumeBytes> {
+            let available = *self.0.lock().unwrap();
+            Ok(kyubi_fs::VolumeBytes {
+                total: 10_000_000,
+                free: available,
+                available,
+            })
+        }
+        fn probe(&self, _: &Path, _: u64) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct Alarms(Mutex<Vec<Alarm>>);
+    impl AlarmSink for Alarms {
+        fn raise(&self, alarm: Alarm) {
+            self.0.lock().unwrap().push(alarm);
+        }
+    }
+
+    async fn until(what: &str, mut done: impl FnMut() -> bool) {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !done() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
+    }
+
+    #[tokio::test]
+    async fn a_full_disk_is_ridden_out_then_the_reserve_pauses_alarms_and_seals_the_exact_gap() {
+        let dir = tempfile::tempdir().unwrap();
+        let faults = FaultyStorage::new();
+        let log = LogId::raw(EdgeId::new("e").unwrap());
+        let config = WalConfig::builder(
+            dir.path(),
+            log.clone(),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()),
+        )
+        .plaintext("test fixture")
+        .storage(Arc::new(faults.clone()))
+        .build()
+        .unwrap();
+        let policy = BatchPolicy::from(&config);
+        let wal = WalWriter::<Sealing>::open(config).await.unwrap();
+
+        let mut settings = crate::settings::bootstrap();
+        settings.runtime.append_retry_ms = 1.try_into().unwrap();
+        settings.disk.check_ms = 1.try_into().unwrap();
+        settings.disk.reserve_bytes = 1_000_000.try_into().unwrap();
+        settings.disk.reserve_percent = 1.try_into().unwrap();
+        settings.disk.resume_margin_bytes = 1_000.try_into().unwrap();
+        let counters = Arc::new(Counters::with_settings(&settings));
+        let volume = Arc::new(Volume(Mutex::new(u64::MAX / 2)));
+        let alarms = Arc::new(Alarms::default());
+        let disk = crate::run_disk::Pressure::new(
+            settings.disk,
+            policy,
+            volume.clone(),
+            dir.path().to_owned(),
+            log.clone(),
+            Some(alarms.clone()),
+            counters.disk.clone(),
+        );
+        let channel = |address: &str| SourceChannel {
+            device: DeviceId::new("plc").unwrap(),
+            adapter: "fixture".into(),
+            address: ChannelAddress::new(address).unwrap(),
+            encoding: PayloadEncoding::U32Be,
+        };
+        let reading = |address: &str, t: i64| {
+            Record::RawPayload(RawReading {
+                channel: channel(address),
+                payload: Payload::from(vec![0u8; 4]),
+                run: RunId::new(1),
+                t_wall: TimestampMs::new(t),
+                t_mono: MonoNs::new(u64::try_from(t).unwrap()),
+                t_origin: None,
+                source_id: None,
+                source_quality: None,
+                late: None,
+            })
+        };
+        let (tx, rx) = mpsc::channel(64);
+        let (_backfill, no_backfill) = mpsc::channel(1);
+        let (_audit, runtime_requests) = mpsc::channel(1);
+        let (_business, business_requests) = mpsc::channel(1);
+        let stop = CancellationToken::new();
+        let task = tokio::spawn(seal(
+            wal,
+            policy,
+            SealInputs {
+                from_sources: rx,
+                from_backfill: no_backfill,
+                runtime_requests,
+                business_requests,
+                reporting: None,
+                business_index: kyubi_business::business::DurableIndex::new(0),
+                clock: crate::engine_ports::system_clock(),
+                disk,
+            },
+            Arc::new(Recent::default()),
+            counters.clone(),
+            stop.clone(),
+        ));
+
+        // The disk refuses the first write: retried, not poisoned, nothing lost.
+        faults.inject(Fault::DiskFull { written: 0 });
+        tx.send(reading("A", 10)).await.unwrap();
+        until("the refused value to be stored", || {
+            counters.values.load(Ordering::Relaxed) == 1
+        })
+        .await;
+        assert!(counters.append_failures.load(Ordering::Relaxed) >= 1);
+        // The refusal paused intake at once (reactive path); the next measurement has room.
+        until("the reactive pause and its resume", || {
+            alarms.0.lock().unwrap().len() == 1
+                && counters.disk.paused_since_ms.load(Ordering::Acquire) == 0
+        })
+        .await;
+
+        // Below the reserve: paused, alarmed, values counted, other records still sealed.
+        *volume.0.lock().unwrap() = 999_999;
+        until("the pause", || {
+            counters.disk.paused_since_ms.load(Ordering::Acquire) != 0
+        })
+        .await;
+        let disconnected = Record::DataGap(DataGap {
+            channel: channel("B").id(),
+            cause: GapCause::Disconnected,
+            last_seen: TimestampMs::new(5),
+            detected_at: TimestampMs::new(21),
+            lost: None,
+        });
+        for record in [
+            reading("A", 20),
+            disconnected.clone(),
+            reading("A", 22),
+            reading("A", 21),
+        ] {
+            tx.send(record).await.unwrap();
+        }
+        until("the values to be set aside", || {
+            counters.disk.set_aside.load(Ordering::Relaxed) == 3
+        })
+        .await;
+        assert!(matches!(
+            alarms.0.lock().unwrap().as_slice(),
+            [Alarm { kind: AlarmKind::DiskLow { .. }, .. }, Alarm { kind: AlarmKind::DiskLow { available_bytes: 999_999, .. }, location: AlarmSite::Log(l), .. }] if *l == log
+        ));
+
+        // Room again past the margin: resumed, the gap sealed, intake as before.
+        *volume.0.lock().unwrap() = 1_001_000;
+        until("the resume", || {
+            counters.disk.paused_since_ms.load(Ordering::Acquire) == 0
+        })
+        .await;
+        tx.send(reading("A", 30)).await.unwrap();
+        drop(tx);
+        let wal = task.await.unwrap().unwrap();
+        let mut records = Vec::new();
+        let mut replay = wal.replay(SeqId::new(1).unwrap());
+        while let Some(envelope) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
+            records.push(envelope.unwrap().record().clone());
+        }
+        assert_eq!(records.len(), 4, "{records:?}");
+        assert_eq!(records[0], reading("A", 10));
+        assert_eq!(records[1], disconnected);
+        let Record::DataGap(gap) = &records[2] else {
+            panic!("{records:?}")
+        };
+        assert_eq!(
+            (gap.channel, gap.cause, gap.lost),
+            (
+                channel("A").id(),
+                GapCause::DiskLow,
+                Some(Lost {
+                    values: 3,
+                    first: TimestampMs::new(20),
+                    last: TimestampMs::new(22),
+                })
+            )
+        );
+        assert!(gap.last_seen <= gap.detected_at);
+        assert_eq!(records[3], reading("A", 30));
+    }
+
+    #[tokio::test]
+    async fn a_refused_append_is_said_once_per_repeat_interval_with_its_count() {
+        #[derive(Clone, Default)]
+        struct Capture(Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for Capture {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let capture = Capture::default();
+        let out = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || out.clone())
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+        let dir = tempfile::tempdir().unwrap();
+        let faults = FaultyStorage::new();
+        let config = WalConfig::builder(
+            dir.path(),
+            LogId::raw(EdgeId::new("e").unwrap()),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()),
+        )
+        .plaintext("test fixture")
+        .storage(Arc::new(faults.clone()))
+        .build()
+        .unwrap();
+        let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
+        let mut settings = crate::settings::bootstrap();
+        settings.runtime.append_retry_ms = 1.try_into().unwrap();
+        settings.logging.repeat_ms = 3_600_000.try_into().unwrap();
+        let counters = Counters::with_settings(&settings);
+        for _ in 0..5 {
+            faults.inject(Fault::DiskFull { written: 0 });
+        }
+        let gap = Record::DataGap(DataGap {
+            channel: SourceChannel {
+                device: DeviceId::new("plc").unwrap(),
+                adapter: "fixture".into(),
+                address: ChannelAddress::new("A").unwrap(),
+                encoding: PayloadEncoding::U32Be,
+            }
+            .id(),
+            cause: GapCause::Disconnected,
+            last_seen: TimestampMs::new(1),
+            detected_at: TimestampMs::new(2),
+            lost: None,
+        });
+        append(
+            &mut wal,
+            vec![gap],
+            &Recent::default(),
+            &counters,
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(counters.append_failures.load(Ordering::Relaxed), 5);
+        assert!(counters.disk_refused.load(Ordering::Acquire));
+        let text = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(text.matches("cannot store").count(), 1, "{text}");
+        assert!(text.contains("stored after 5 failed attempts"), "{text}");
+    }
+}
 
 /// Through the real start path: a site whose every output is held starts, reads and goes on
 /// reading; the outputs show why they are held, and stopping is clean.

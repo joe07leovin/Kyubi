@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-write-process"
-description = "Gateway package pipe: write drivers and command intake as installed packages. Host side (a WriteDriver and an intake over a child process) and package side (serve). Built on kyubi-process and the write-v1 / intake-v1 frames in kyubi-core; knows no protocol."
+description = "Gateway package pipe: write drivers and command intake as installed packages. Host side (a WriteDriver and an intake over a child process) and package side (serve). Built on kyubi-process and the write-v1 / intake-v2 frames in kyubi-core; knows no protocol."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

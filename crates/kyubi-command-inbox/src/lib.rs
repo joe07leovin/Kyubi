@@ -168,6 +168,7 @@ impl Transport {
                             action: command.action,
                             retained: false,
                             payload: command.body.to_string().into_bytes(),
+                            assertion: command.assertion,
                         },
                     );
                 }
@@ -262,6 +263,7 @@ mod tests {
             actor: actor.into(),
             action: action.into(),
             body: serde_json::json!({"id": id}),
+            assertion: None,
         };
         std::fs::write(
             folder.join(InboxCommand::file_name(at, id)),

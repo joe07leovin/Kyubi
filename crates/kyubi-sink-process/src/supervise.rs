@@ -227,7 +227,7 @@ impl Supervisor {
             };
             let cause = bounded(cause, self.host.kept_output_bytes.get());
             let next_try = wait.next_delay();
-            eprintln!(
+            kyubi_fs::say!(
                 "{}: destination task ended: {cause}; starting again in {next_try:?}",
                 self.destination
             );

@@ -204,6 +204,7 @@ pub fn create_dir_durable(dir: &Path) -> io::Result<()> {
 mod windows;
 
 pub mod calendar;
+pub mod free_space;
 pub mod hex;
 
 /// Evidence that a regular file still has the bytes it had when this was taken, made of
@@ -706,4 +707,14 @@ mod lease_tests {
             "{refused} of {taken} takes refused with nobody holding it"
         );
     }
+}
+
+/// One line on standard error that never panics: `eprintln!` panics when the stream refuses the
+/// write (a full disk under a service's output, hole 57); this drops the line instead.
+#[macro_export]
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($arg)*);
+    }};
 }

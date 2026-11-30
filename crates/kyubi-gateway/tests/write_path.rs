@@ -6,7 +6,14 @@
 //! Each hostile case is one step: over the limit, a point that is not writable, a second
 //! request (busy, then replace), a refusal, a silent device, an approval that expires while its
 //! point is busy, an approval left unsent at a crash, and the same command after the restart.
+//!
+//! Hole 63: every approval, refusal, person's request and kill-switch clear is a signature by a
+//! key in the signed approval policy, carried by the transport and checked by the gateway: a
+//! forged approval, an approval for another value, a stranger's key, a replay, a revoked
+//! approver, a rollback of the policy and a replayed clear after a new engage are each refused.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+use approval::{Class, Keys};
+use kyubi_adapter_contract::adapter_write::Assertion;
 use kyubi_command_contract::command_execution::{
     CancelReason, CommandExecutionRecord, ExecutionEvent,
 };
@@ -18,6 +25,10 @@ use kyubi_core::{
     Payload, PayloadEncoding, QualityClass, RawReading, Record, RunId, SourceChannel,
     SourceQuality, TimestampMs,
 };
+use kyubi_security::approval::digest::Purpose;
+use kyubi_security::approval::policy::ApprovalPolicy;
+use kyubi_security::approval::testing::site;
+use kyubi_security::approval::trust::{TrustEvent, TrustRecord};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use native_mqtt_in::broker::{Broker, Options};
 use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS};
@@ -27,6 +38,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
+
+#[path = "support/approval.rs"]
+mod approval;
 
 const EDGE: &str = "write-path";
 const DEVICE: &str = "pump-1";
@@ -334,6 +348,27 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     )
     .unwrap();
     driver["settings"] = json!(document);
+    // The signed approval policy: the speed point needs one approver, the temperature point two
+    // (the two-person rule). `requester` is a program that asks unsigned; `ann` asks with a key.
+    let keys = Keys::new();
+    let mut approval = approval::first(
+        &keys,
+        &[
+            Class {
+                name: "pumps",
+                targets: &["speed"],
+                approvers: 1,
+            },
+            Class {
+                name: "temps",
+                targets: &["temp"],
+                approvers: 2,
+            },
+        ],
+        &[("approver", &["pumps", "temps"]), ("cy", &["temps"])],
+    );
+    let approval_file = root.join("approval.json");
+    approval::write_first(&keys, &approval_file, &approval);
     let endpoint = format!("127.0.0.1:{port}");
     let config = root.join("gateway.toml");
     std::fs::write(
@@ -343,13 +378,14 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
             "write_dir": root.join("write"), "raw_dir": root.join("raw"),
             "packages": root.join("packages"), "driver_dir": root.join("driver"),
             "kill_switch": root.join("kill"),
+            "approval_policy": approval_file,
             "acknowledge_insecure_simulator": true,
             "gateway_user": "gateway", "username": "env:KYUBI_DISPOSABLE_USERNAME",
             "password": "env:KYUBI_DISPOSABLE_PASSWORD",
-            "requesters": ["requester"], "approvers": ["approver"],
             "driver": driver, "intake": intake,
             "points": [{
                 "alias": "speed", "device": DEVICE, "endpoint": endpoint, "address": ADDRESS,
+                "unit": "rpm",
                 "minimum": -100, "maximum": 100, "max_step": 10,
                 "ttl_ms": 30_000, "observation_age_ms": 60_000,
                 "write_timeout_ms": 2_000, "confirmation_timeout_ms": 1_500,
@@ -416,8 +452,12 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         "{}",
         String::from_utf8_lossy(&described.stderr)
     );
-    let digest =
-        serde_json::from_slice::<Value>(&described.stdout).unwrap()["policyDigest"].clone();
+    let described: Value = serde_json::from_slice(&described.stdout).unwrap();
+    let digest = described["policyDigest"].clone();
+    assert_eq!(
+        described["approvalPolicy"],
+        kyubi_fs::hex::encode(&approval.digest().unwrap())
+    );
 
     let pv = SourceChannel {
         address: ChannelAddress::new("pump-1/speed_pv").unwrap(),
@@ -438,7 +478,65 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
             "expires_at_ms": issued + life, "policy_digest": digest,
             "reason": "write path test", "replace": replace})
     };
-    let approval = |id: &str| json!({"id": id, "policy_digest": digest});
+    // The approval body names the request; the signature is over the sealed request's digest.
+    let decide = |body: &Value, who: &str, purpose: Purpose, policy: &ApprovalPolicy| {
+        let (encoding, unit) = if body["target"] == "temp" {
+            (PayloadEncoding::F32Be, "")
+        } else {
+            (PayloadEncoding::I16Be, "rpm")
+        };
+        let by = body
+            .get("by")
+            .and_then(Value::as_str)
+            .unwrap_or("requester");
+        let subject = approval::subject(body, by, encoding, unit, policy);
+        approval::signed(
+            json!({"id": body["id"], "policy_digest": digest}),
+            keys.of(who),
+            purpose,
+            &subject,
+        )
+    };
+    let approve = |body: &Value, who: &str, policy: &ApprovalPolicy| {
+        decide(body, who, Purpose::Approve, policy)
+    };
+
+    // 0. A first start engages the kill switch; only an admin's key clears it.
+    until(&mut gateway, "no kill line", |g| {
+        approval::engaged(&g.text()).is_some()
+    })
+    .await;
+    let engaged = approval::engaged(&gateway.text()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    // Sent until the intake has subscribed: an unsigned clear is refused, sealed.
+    while !gateway
+        .text()
+        .contains("clearing the kill switch needs an admin's security key signature")
+    {
+        gateway.alive();
+        assert!(Instant::now() < deadline, "no refusal:\n{}", gateway.text());
+        people
+            .send("admin", "clear-kill", json!({"engaged": engaged}))
+            .await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    // An approver is no admin.
+    let mut not_admin = approval::clear(&keys, &engaged, &approval);
+    not_admin["assertion"] = json!(Assertion::Key(keys.approver.sign(
+        &site(),
+        Purpose::ClearKill,
+        &[0; 32]
+    )));
+    people.send("approver", "clear-kill", not_admin).await;
+    let first_clear = approval::clear(&keys, &engaged, &approval);
+    people
+        .send("admin", "clear-kill", first_clear.clone())
+        .await;
+    until(&mut gateway, "the kill switch was not cleared", |g| {
+        approval::kill_clear(&g.text())
+    })
+    .await;
+    assert!(gateway.text().contains("clear refused"));
 
     // 1. Written and read back. The request is sent again until the gateway's intake has
     // subscribed: a retry of the same id is the same request.
@@ -454,7 +552,63 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         people.send("requester", "request", first.clone()).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    people.send("approver", "approve", approval("w-1")).await;
+    // Hole 63: a forged approval naming a valid approver (no signature: what any process that
+    // can write the inbox, or a broker client, could leave) is refused, and sealed.
+    people
+        .send(
+            "approver",
+            "approve",
+            json!({"id": "w-1", "policy_digest": digest}),
+        )
+        .await;
+    until(&mut gateway, "the forged approval was not refused", |g| {
+        g.states("w-1").iter().any(|s| {
+            s["error"]
+                .as_str()
+                .is_some_and(|e| e.contains("needs the approver's security key signature"))
+        })
+    })
+    .await;
+    // An approval signed for another value is a signature over another request: refused.
+    let mut other_value = first.clone();
+    other_value["value"] = json!(6);
+    people
+        .send(
+            "approver",
+            "approve",
+            approve(&other_value, "approver", &approval),
+        )
+        .await;
+    // A stranger's key under the approver's credential id: refused.
+    let stranger = kyubi_security::approval::testing::SoftKey::es256("approver-key");
+    let mut forged = approve(&first, "approver", &approval);
+    forged["assertion"] = json!(Assertion::Key(stranger.sign(
+        &site(),
+        Purpose::Approve,
+        &[1; 32]
+    )));
+    people.send("approver", "approve", forged).await;
+    until(
+        &mut gateway,
+        "the mis-signed approvals were not refused",
+        |g| {
+            g.states("w-1")
+                .iter()
+                .filter(|s| {
+                    s["error"]
+                        .as_str()
+                        .is_some_and(|e| e.starts_with("approval refused"))
+                })
+                .count()
+                >= 2
+        },
+    )
+    .await;
+    assert!(device.received.lock().await.is_empty(), "nothing was sent");
+    let w1_approval = approve(&first, "approver", &approval);
+    people
+        .send("approver", "approve", w1_approval.clone())
+        .await;
     until(&mut gateway, "w-1 not confirmed", |g| {
         has(g, "w-1", "Confirmed")
     })
@@ -466,15 +620,54 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     })
     .await;
 
-    // A float point, through the whole pipe: sent as a Sparkplug Float, read back exactly.
+    // A float point, through the whole pipe: sent as a Sparkplug Float, read back exactly. Its
+    // class takes two distinct approvers: one is counted and waits; the same one again is not a
+    // second; a second person makes it.
     let mut float = request("t-1", "temp", 0, 30_000, false);
     float["value"] = json!(21.5);
-    people.send("requester", "request", float).await;
+    people.send("requester", "request", float.clone()).await;
     until(&mut gateway, "t-1 not pending", |g| {
         has(g, "t-1", "Pending")
     })
     .await;
-    people.send("approver", "approve", approval("t-1")).await;
+    people
+        .send(
+            "approver",
+            "approve",
+            approve(&float, "approver", &approval),
+        )
+        .await;
+    until(&mut gateway, "t-1 first approval not counted", |g| {
+        g.states("t-1").iter().any(|s| {
+            s["error"]
+                .as_str()
+                .is_some_and(|e| e.starts_with("approval 1 of 2 counted"))
+        })
+    })
+    .await;
+    people
+        .send(
+            "approver",
+            "approve",
+            approve(&float, "approver", &approval),
+        )
+        .await;
+    until(
+        &mut gateway,
+        "the same approver twice was not refused",
+        |g| {
+            g.states("t-1").iter().any(|s| {
+                s["error"]
+                    .as_str()
+                    .is_some_and(|e| e.contains("already signed"))
+            })
+        },
+    )
+    .await;
+    assert!(!has(&gateway, "t-1", "Approved"));
+    people
+        .send("cy", "approve", approve(&float, "cy", &approval))
+        .await;
     until(&mut gateway, "t-1 not confirmed", |g| {
         has(g, "t-1", "Confirmed")
     })
@@ -482,34 +675,28 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     assert_eq!(*device.temps.lock().await, [21.5]);
 
     // 2. Over the limit: outside the range, and a step larger than allowed.
-    people
-        .send(
-            "requester",
-            "request",
-            request("over", "speed", 1_000, 30_000, false),
-        )
-        .await;
+    let over = request("over", "speed", 1_000, 30_000, false);
+    people.send("requester", "request", over.clone()).await;
     until(&mut gateway, "over not pending", |g| {
         has(g, "over", "Pending")
     })
     .await;
-    people.send("approver", "approve", approval("over")).await;
+    people
+        .send("approver", "approve", approve(&over, "approver", &approval))
+        .await;
     until(&mut gateway, "over not refused", |g| {
         has(g, "over", "Refused(OutOfRange)")
     })
     .await;
-    people
-        .send(
-            "requester",
-            "request",
-            request("step", "speed", 50, 30_000, false),
-        )
-        .await;
+    let step = request("step", "speed", 50, 30_000, false);
+    people.send("requester", "request", step.clone()).await;
     until(&mut gateway, "step not pending", |g| {
         has(g, "step", "Pending")
     })
     .await;
-    people.send("approver", "approve", approval("step")).await;
+    people
+        .send("approver", "approve", approve(&step, "approver", &approval))
+        .await;
     until(&mut gateway, "step not refused", |g| {
         has(g, "step", "Refused(StepExceeded)")
     })
@@ -529,13 +716,8 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     .await;
 
     // 4. A second request for the point is busy; with replace it takes the first one's place.
-    people
-        .send(
-            "requester",
-            "request",
-            request("b-1", "speed", 6, 30_000, false),
-        )
-        .await;
+    let b1 = request("b-1", "speed", 6, 30_000, false);
+    people.send("requester", "request", b1.clone()).await;
     until(&mut gateway, "b-1 not pending", |g| {
         has(g, "b-1", "Pending")
     })
@@ -551,44 +733,106 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         has(g, "b-2", "Refused(TargetBusy)")
     })
     .await;
-    people
-        .send(
-            "requester",
-            "request",
-            request("b-3", "speed", 7, 30_000, true),
-        )
-        .await;
+    let b3 = request("b-3", "speed", 7, 30_000, true);
+    people.send("requester", "request", b3.clone()).await;
     until(&mut gateway, "b-3 not pending", |g| {
         has(g, "b-3", "Pending")
     })
     .await;
     // The replaced request can no longer be approved.
-    people.send("approver", "approve", approval("b-1")).await;
-    // 5. The approver refuses the waiting one.
-    people.send("approver", "refuse", approval("b-3")).await;
+    people
+        .send("approver", "approve", approve(&b1, "approver", &approval))
+        .await;
+    // 5. The approver refuses the waiting one, with their key.
+    people
+        .send(
+            "approver",
+            "refuse",
+            decide(&b3, "approver", Purpose::Refuse, &approval),
+        )
+        .await;
     until(&mut gateway, "b-3 not refused", |g| {
         has(g, "b-3", "Refused(RefusedByApprover)")
     })
     .await;
     assert!(!has(&gateway, "b-1", "Approved"));
 
+    // A person asks with their own key: unsigned, or signed by someone else's key, refused.
+    let mut asked = request("a-1", "speed", 6, 30_000, false);
+    asked["by"] = json!("ann");
+    let ann_body = {
+        let mut b = asked.clone();
+        b.as_object_mut().unwrap().remove("by");
+        b
+    };
+    people.send("ann", "request", ann_body.clone()).await;
+    let ann_subject = approval::subject(&asked, "ann", PayloadEncoding::I16Be, "rpm", &approval);
+    people
+        .send(
+            "ann",
+            "request",
+            approval::signed(
+                ann_body.clone(),
+                &keys.approver,
+                Purpose::Request,
+                &ann_subject,
+            ),
+        )
+        .await;
+    until(&mut gateway, "the forged requests were not refused", |g| {
+        g.states("a-1")
+            .iter()
+            .filter(|s| {
+                s["error"]
+                    .as_str()
+                    .is_some_and(|e| e.starts_with("request refused"))
+            })
+            .count()
+            >= 2
+    })
+    .await;
+    assert!(!has(&gateway, "a-1", "Pending"));
+    people
+        .send(
+            "ann",
+            "request",
+            approval::signed(ann_body, &keys.ann, Purpose::Request, &ann_subject),
+        )
+        .await;
+    until(&mut gateway, "a-1 not pending", |g| {
+        has(g, "a-1", "Pending")
+    })
+    .await;
+    // Ann may ask but not approve; the approver refuses it.
+    people
+        .send("ann", "approve", approve(&asked, "ann", &approval))
+        .await;
+    people
+        .send(
+            "approver",
+            "refuse",
+            decide(&asked, "approver", Purpose::Refuse, &approval),
+        )
+        .await;
+    until(&mut gateway, "a-1 not refused", |g| {
+        has(g, "a-1", "Refused(RefusedByApprover)")
+    })
+    .await;
+
     // Written and read back, but the process does not follow: not reached, and the alarm.
     device
         .follows
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    people
-        .send(
-            "requester",
-            "request",
-            request("n-1", "speed", 6, 30_000, false),
-        )
-        .await;
+    let n1 = request("n-1", "speed", 6, 30_000, false);
+    people.send("requester", "request", n1.clone()).await;
     until(&mut gateway, "n-1 not pending", |g| {
         has(g, "n-1", "Pending")
     })
     .await;
     tokio::time::sleep(Duration::from_millis(1_100)).await;
-    people.send("approver", "approve", approval("n-1")).await;
+    people
+        .send("approver", "approve", approve(&n1, "approver", &approval))
+        .await;
     until(&mut gateway, "n-1 not confirmed", |g| {
         has(g, "n-1", "Confirmed")
     })
@@ -603,38 +847,32 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     device
         .answers
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    people
-        .send(
-            "requester",
-            "request",
-            request("s-1", "speed", 6, 30_000, false),
-        )
-        .await;
+    let s1 = request("s-1", "speed", 6, 30_000, false);
+    people.send("requester", "request", s1.clone()).await;
     until(&mut gateway, "s-1 not pending", |g| {
         has(g, "s-1", "Pending")
     })
     .await;
-    people.send("approver", "approve", approval("s-1")).await;
+    people
+        .send("approver", "approve", approve(&s1, "approver", &approval))
+        .await;
     until(&mut gateway, "s-1 not sent", |g| {
         has(g, "s-1", "AwaitingReadback")
     })
     .await;
 
     // 7. Approved while the point is busy, then its time runs out: cancelled, never sent late.
-    people
-        .send(
-            "requester",
-            "request",
-            request("late", "speed", 7, 2_500, false),
-        )
-        .await;
+    let late = request("late", "speed", 7, 2_500, false);
+    people.send("requester", "request", late.clone()).await;
     until(&mut gateway, "late not pending", |g| {
         has(g, "late", "Pending")
     })
     .await;
     // Approvals per point per second are a setting (`writes_per_s`); this one waits a second.
     tokio::time::sleep(Duration::from_millis(1_100)).await;
-    people.send("approver", "approve", approval("late")).await;
+    people
+        .send("approver", "approve", approve(&late, "approver", &approval))
+        .await;
     until(&mut gateway, "late not approved", |g| {
         has(g, "late", "Approved")
     })
@@ -648,19 +886,69 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     })
     .await;
 
-    // 8. An approval waiting for the busy point when the gateway crashes is not sent after it.
+    // Hole 63: revoked between approval and sending. Approved while the point is busy, then the
+    // next policy version takes the speed point from this approver: withdrawn, never sent.
+    let revoked = request("rv", "speed", 7, 30_000, false);
+    people.send("requester", "request", revoked.clone()).await;
+    until(&mut gateway, "rv not pending", |g| has(g, "rv", "Pending")).await;
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
     people
         .send(
-            "requester",
-            "request",
-            request("crash", "speed", 7, 30_000, false),
+            "approver",
+            "approve",
+            approve(&revoked, "approver", &approval),
         )
         .await;
+    until(&mut gateway, "rv not approved", |g| {
+        has(g, "rv", "Approved")
+    })
+    .await;
+    let first_policy = std::fs::read(&approval_file).unwrap();
+    let second = approval::next(&keys, &approval, |p| {
+        p.people[1].approves = vec!["temps".into()];
+        p.people[2].approves = vec!["pumps".into(), "temps".into()];
+    });
+    approval::write(&approval_file, &second);
+    approval = second.policy.clone();
+    until(&mut gateway, "rv not withdrawn", |g| {
+        has(g, "rv", "Cancelled(Rechecked(ApprovalWithdrawn))")
+    })
+    .await;
+    // A rollback to the first version is never taken: said once, the second stays in force.
+    std::fs::write(&approval_file, &first_policy).unwrap();
+    until(&mut gateway, "the rollback was not refused", |g| {
+        g.text().contains("approval policy file not taken")
+            && g.text()
+                .contains("an older or skipped policy is never taken")
+    })
+    .await;
+    approval::write(&approval_file, &second);
+
+    // 8. An approval waiting for the busy point when the gateway crashes is not sent after it.
+    // The speed point is now cy's to approve; the earlier approver's key no longer counts.
+    let crash = request("crash", "speed", 7, 30_000, false);
+    people.send("requester", "request", crash.clone()).await;
     until(&mut gateway, "crash not pending", |g| {
         has(g, "crash", "Pending")
     })
     .await;
-    people.send("approver", "approve", approval("crash")).await;
+    people
+        .send(
+            "approver",
+            "approve",
+            approve(&crash, "approver", &approval),
+        )
+        .await;
+    until(&mut gateway, "the revoked approver was not refused", |g| {
+        g.states("crash").iter().any(|s| {
+            s["error"]
+                .as_str()
+                .is_some_and(|e| e.contains("may not approve"))
+        })
+    })
+    .await;
+    let crash_approval = approve(&crash, "cy", &approval);
+    people.send("cy", "approve", crash_approval.clone()).await;
     until(&mut gateway, "crash not approved", |g| {
         has(g, "crash", "Approved")
     })
@@ -677,7 +965,8 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         },
     )
     .await;
-    // 9. The same command after the restart: the same receipt, nothing sent again.
+    // 9. The same command after the restart: the same receipt, nothing sent again; the signed
+    // approvals replayed change nothing.
     let deadline = Instant::now() + Duration::from_secs(20);
     while !gateway
         .states("w-1")
@@ -693,13 +982,64 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         people.send("requester", "request", first.clone()).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    people.send("approver", "approve", approval("w-1")).await;
-    people.send("approver", "approve", approval("crash")).await;
+    people.send("approver", "approve", w1_approval).await;
+    people.send("cy", "approve", crash_approval).await;
+    // The kill switch stays clear across the restart (its records say so); engaged from the
+    // screen, the first clear replayed clears nothing, and a clear for the new engage does.
+    let before = approval::engaged(&gateway.text());
+    people.send("cy", "engage-kill", json!({})).await;
+    until(&mut gateway, "the kill switch did not engage", |g| {
+        approval::engaged(&g.text()).is_some_and(|e| Some(&e) != before.as_ref())
+            && !approval::kill_clear(&g.text())
+    })
+    .await;
+    let again = approval::engaged(&gateway.text()).unwrap();
+    people.send("admin", "clear-kill", first_clear).await;
+    until(&mut gateway, "the replayed clear was not refused", |g| {
+        g.text().contains("not the one in force")
+    })
+    .await;
+    assert!(!approval::kill_clear(&gateway.text()));
+    people
+        .send(
+            "admin",
+            "clear-kill",
+            approval::clear(&keys, &again, &approval),
+        )
+        .await;
+    until(&mut gateway, "the new clear did not clear", |g| {
+        approval::kill_clear(&g.text())
+    })
+    .await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     gateway.alive();
     drop(gateway);
-    // Exactly three commands ever reached the device: w-1, n-1 and s-1.
+    // Exactly three commands ever reached the device: w-1, n-1 and s-1 (and t-1 on temp).
     assert_eq!(*device.received.lock().await, [5, 6, 6]);
+
+    // The gateway does not start on a policy older than the sealed one, nor on a tampered one.
+    std::fs::write(&approval_file, &first_policy).unwrap();
+    let refused_start = Command::new(env!("CARGO_BIN_EXE_kyubi-gateway"))
+        .arg("--config")
+        .arg(&config)
+        .env("KYUBI_DISPOSABLE_USERNAME", "gateway")
+        .env("KYUBI_DISPOSABLE_PASSWORD", "simulator")
+        .output()
+        .unwrap();
+    assert!(!refused_start.status.success());
+    assert!(String::from_utf8_lossy(&refused_start.stderr).contains("refusing to start"));
+    let mut tampered = approval::next(&keys, &approval, |_| {});
+    tampered.policy.unsigned_requesters.push("anyone".into());
+    approval::write(&approval_file, &tampered);
+    let refused_start = Command::new(env!("CARGO_BIN_EXE_kyubi-gateway"))
+        .arg("--config")
+        .arg(&config)
+        .env("KYUBI_DISPOSABLE_USERNAME", "gateway")
+        .env("KYUBI_DISPOSABLE_PASSWORD", "simulator")
+        .output()
+        .unwrap();
+    assert!(!refused_start.status.success());
+    assert!(String::from_utf8_lossy(&refused_start.stderr).contains("refusing to start"));
 
     // The sealed record says the same.
     // Opened the way a restart opens it: recovery finds every durable record.
@@ -710,6 +1050,7 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         Arc::new(Quiet),
     )
     .plaintext("test fixture")
+    .owners(Arc::new(kyubi_security::owners()))
     .build()
     .unwrap();
     WalWriter::<Sealing>::open(write.clone())
@@ -736,6 +1077,12 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
     assert_eq!(cancelled("b-1"), Some(CancelReason::Replaced));
     assert_eq!(cancelled("late"), Some(CancelReason::Expired));
     assert_eq!(cancelled("crash"), Some(CancelReason::Restarted));
+    assert_eq!(
+        cancelled("rv"),
+        Some(CancelReason::Rechecked(
+            kyubi_command_contract::command::CommandRefusal::ApprovalWithdrawn
+        ))
+    );
     let attempts: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
@@ -753,6 +1100,36 @@ async fn the_write_path_end_to_end_with_each_hostile_case() {
         events
             .iter()
             .any(|e| matches!(e, ExecutionEvent::NotReached { id, .. } if id.as_str() == "n-1"))
+    );
+    // Every verified signature is sealed with who made it: the t-1 two-person approval names
+    // both, and no record names a signature that was refused.
+    let trust: Vec<TrustEvent> = rows
+        .iter()
+        .filter_map(|r| r.record().open::<TrustRecord>())
+        .map(|e| e.unwrap().0)
+        .collect();
+    let signers = |command: &str| -> Vec<String> {
+        trust
+            .iter()
+            .filter_map(|e| match e {
+                TrustEvent::Signed {
+                    command: c,
+                    person,
+                    purpose,
+                    ..
+                } if c == command && purpose == "approve" => Some(person.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(signers("t-1"), ["approver", "cy"]);
+    assert_eq!(signers("w-1"), ["approver"]);
+    assert_eq!(
+        trust
+            .iter()
+            .filter(|e| matches!(e, TrustEvent::Policy { .. }))
+            .count(),
+        2
     );
     broker.stop().await;
 }
