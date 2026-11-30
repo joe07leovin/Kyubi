@@ -1528,7 +1528,7 @@ fn the_fuxa_pack_reads_value_and_time_from_a_real_encoded_message() {
     // FUXA, as data: every tag of the device receives the message on its topic.
     let harness = r#"
 const fs = require('fs');
-const [device, scripts, message, freshness] = process.argv.slice(2).map(f => fs.readFileSync(f, 'utf8'));
+const [device, scripts, message, freshness] = process.argv.slice(1).map(f => fs.readFileSync(f, 'utf8'));
 const loaded = {};
 for (const s of JSON.parse(scripts)) {
   const params = s.parameters.map(p => p.name).join(',');
