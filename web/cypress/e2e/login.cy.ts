@@ -40,8 +40,8 @@ describe('log in', () => {
         cy.get(`[id="${String(id)}"]`).then(($field) => {
           const field = $field.get(0);
           // The field lives in the application's window: its own HTMLInputElement, not the spec's.
-          const Input = field?.ownerDocument.defaultView?.HTMLInputElement;
-          if (field === undefined || Input === undefined || !(field instanceof Input)) { throw new Error('the token is not a field'); }
+          const Input = field.ownerDocument.defaultView?.HTMLInputElement;
+          if (Input === undefined || !(field instanceof Input)) { throw new Error('the token is not a field'); }
           // As autofill: the value set by the browser, then its autofill animation starts.
           field.value = value;
           field.dispatchEvent(new Event('animationstart', { bubbles: true }));
