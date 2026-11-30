@@ -50,6 +50,8 @@ architecture guard reads the cards and fails when one does not
    - `self_made`: the target cannot describe itself (an MQTT broker, Kafka without a registry,
      a webhook receiver with no schema named, Kyubi's own Parquet files). The field passes,
      and the output's contract view lists it under `unchecked`: never "takes everything".
+   `self_made` and `created` skip the type check (there is no target type to compare) and are
+   reported as unchecked in the contract view; no screen shows that yet (pilot path).
    A field outside any container (`time`, `point`) is answered too; the host asks only about
    containers but checks every line.
 3. **Only what the writer really writes.** A package that does not take the contract's lines
