@@ -1076,6 +1076,10 @@ pub(crate) struct Ports {
     _stop: mpsc::SyncSender<()>,
     _trend_stop: mpsc::SyncSender<()>,
     access: AccessLog,
+    /// The mapping preparation and the rule-wait check: each upgrades the ports while it works,
+    /// so the stop signals them (the sender goes) and joins them.
+    workers: Mutex<Vec<std::thread::JoinHandle<()>>>,
+    workers_stop: Mutex<Option<mpsc::SyncSender<()>>>,
     prepared: Mutex<Option<Arc<Prepared>>>,
     /// The context hub, rebuilt from its sealed log when first asked for.
     hub: Mutex<Option<hub::HubHost>>,
@@ -1191,6 +1195,7 @@ impl Ports {
             owners,
         )?;
         let vocabulary = channels.site_vocabulary.clone();
+        let (workers_stop, workers_stopped) = mpsc::sync_channel::<()>(1);
         let ports = Arc::new_cyclic(|me| Self {
             vocabulary,
             me: me.clone(),
@@ -1208,6 +1213,8 @@ impl Ports {
             _stop: stop,
             _trend_stop: trend_stop,
             access,
+            workers: Mutex::new(Vec::new()),
+            workers_stop: Mutex::new(Some(workers_stop)),
             prepared: Mutex::new(None),
             hub: Mutex::new(None),
             syntax: Mutex::new(None),
@@ -1230,7 +1237,7 @@ impl Ports {
         // does not pay for reading and checking every row. A request that arrives earlier
         // waits on the same lock and gets the same result; a later mapping change rebuilds.
         let warm = Arc::downgrade(&ports);
-        std::thread::Builder::new()
+        let preparing = std::thread::Builder::new()
             .name("screens-prepare".into())
             .spawn(move || {
                 if let Some(ports) = warm.upgrade() {
@@ -1259,11 +1266,16 @@ impl Ports {
         // Rules held for tags the model does not have yet start on their own once it has them.
         let watch = Arc::downgrade(&ports);
         let every = Duration::from_millis(ports.screens.rule_wait_check_ms.get());
-        std::thread::Builder::new()
+        let waiting = std::thread::Builder::new()
             .name("screens-rule-waits".into())
             .spawn(move || {
                 loop {
-                    std::thread::sleep(every);
+                    // The stop (or the ports going) ends the wait at once.
+                    if workers_stopped.recv_timeout(every)
+                        != Err(mpsc::RecvTimeoutError::Timeout)
+                    {
+                        return;
+                    }
                     let Some(ports) = watch.upgrade() else {
                         return;
                     };
@@ -1274,13 +1286,28 @@ impl Ports {
                 }
             })
             .context("cannot start the check of rules held for their tags")?;
+        if let Ok(mut workers) = ports.workers.lock() {
+            workers.extend([preparing, waiting]);
+        }
         Ok(ports)
     }
 
-    /// Stop the engine's writers: the access log and the document engine seal what is queued
-    /// and close their logs before this returns, whoever still holds the ports (a worker that
-    /// upgraded them a moment ago, a request). Later writes are refused.
+    /// Stop the engine: its two workers are signalled and joined, then the access log and the
+    /// document engine seal what is queued and close their logs, all before this returns and
+    /// whoever else still holds the ports (a request). Later writes are refused.
     pub(crate) fn stop(&self) {
+        // The workers first: once joined, none holds the ports or writes through them.
+        drop(self.workers_stop.lock().ok().and_then(|mut stop| stop.take()));
+        let workers = self
+            .workers
+            .lock()
+            .map(|mut workers| std::mem::take(&mut *workers))
+            .unwrap_or_default();
+        for worker in workers {
+            if worker.thread().id() != std::thread::current().id() {
+                let _ = worker.join();
+            }
+        }
         self.access.stop();
         self.documents.stop();
     }
