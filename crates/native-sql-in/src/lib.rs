@@ -84,7 +84,6 @@ pub struct Settings {
     pub plans: Vec<Plan>,
     /// The profile (labels for browsing).
     pub profile: Profile,
-    /// Limits.
     pub limits: Limits,
     /// Nothing written yet: Kyubi builds the reads from the database's catalogue, or from the
     /// own SELECT, when the source connects.
@@ -384,7 +383,6 @@ impl Peer {
 /// Rows of one table by id: the row's label and, when it points up, (parent table, parent id).
 type Things = BTreeMap<String, (String, Option<(String, String)>)>;
 
-/// One open source.
 pub struct Peer {
     pool: pool::Pool,
     settings: Settings,
