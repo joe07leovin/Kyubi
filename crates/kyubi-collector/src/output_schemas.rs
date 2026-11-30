@@ -3,7 +3,9 @@
 //! is configuration (`schemas.toml` beside the configuration); an output with no schema keeps
 //! today's names (the site schema pack's topic). A schema's names are built from the confirmed
 //! model; a signal it cannot name, two signals with one name, or an output naming an unknown
-//! schema stops the start with the reason.
+//! schema holds that output with the reason. A settings file or a log that cannot be read holds
+//! the outputs it concerns: every output when the file does not read, the outputs it names when
+//! the log does not.
 //!
 //! ```toml
 //! [limits]
@@ -167,38 +169,87 @@ pub fn confirmed_for_views(
 pub struct OutputSchemas {
     names: BTreeMap<String, Names>,
     outputs: BTreeMap<String, String>,
+    /// Outputs whose schema this site cannot name with, and why: only they are held.
+    refused: BTreeMap<String, String>,
+    /// Why every output is held: the settings file does not read, so which output sends in
+    /// which schema is not known.
+    all: Option<String>,
 }
 
 impl OutputSchemas {
     /// Replay the site's schemas and name the confirmed `mappings` in each schema an output
-    /// uses.
-    ///
-    /// # Errors
-    /// The settings or the log are refused, an output names an unknown schema, or a schema
-    /// cannot name a signal.
-    pub fn prepare(config: &Path, mappings: &[ChannelMapping]) -> Result<Self> {
-        let Some(settings) = settings(config)? else {
-            return Ok(Self::default());
+    /// uses. Nothing here stops the host: settings that do not read hold every output, a log
+    /// that does not read holds the outputs the settings name, an unknown schema or one that
+    /// cannot name a signal holds the outputs that use it; each says why when it asks for its
+    /// rows.
+    pub fn prepare(config: &Path, mappings: &[ChannelMapping]) -> Self {
+        let settings = match settings(config) {
+            Ok(Some(settings)) => settings,
+            Ok(None) => return Self::default(),
+            Err(e) => {
+                return Self {
+                    all: Some(format!("output schemas: {e:#}")),
+                    ..Self::default()
+                };
+            }
         };
-        let (kept, _, _) = replay(config, settings.limits.page_records)?;
+        let kept = match replay(config, settings.limits.page_records) {
+            Ok((kept, _, _)) => kept,
+            Err(e) => {
+                let why = format!("{e:#}");
+                return Self {
+                    refused: settings
+                        .outputs
+                        .iter()
+                        .map(|(output, schema)| {
+                            (
+                                output.clone(),
+                                format!("output {output}: schema {schema}: {why}"),
+                            )
+                        })
+                        .collect(),
+                    outputs: settings.outputs,
+                    ..Self::default()
+                };
+            }
+        };
         let named: Vec<ChannelMapping> = mappings
             .iter()
             .filter(|m| m.path.is_some())
             .cloned()
             .collect();
         let mut names = BTreeMap::new();
+        let mut refused = BTreeMap::new();
         for (output, schema) in &settings.outputs {
-            let found = kept.get(schema).ok_or_else(|| {
-                anyhow!("output {output} names the schema {schema}, which this site does not keep")
-            })?;
+            let Some(found) = kept.get(schema) else {
+                refused.insert(
+                    output.clone(),
+                    format!(
+                        "output {output} names the schema {schema}, which this site does not keep"
+                    ),
+                );
+                continue;
+            };
             if !names.contains_key(schema) {
-                names.insert(schema.clone(), Names::build(&found.schema, &named)?);
+                match Names::build(&found.schema, &named) {
+                    Ok(built) => {
+                        names.insert(schema.clone(), built);
+                    }
+                    Err(e) => {
+                        refused.insert(
+                            output.clone(),
+                            format!("output {output}: schema {schema}: {e:#}"),
+                        );
+                    }
+                }
             }
         }
-        Ok(Self {
+        Self {
             names,
             outputs: settings.outputs,
-        })
+            refused,
+            all: None,
+        }
     }
 
     /// `rows` as `output` names them: its schema's name as each confirmed row's topic.
@@ -206,6 +257,9 @@ impl OutputSchemas {
     /// # Errors
     /// A row's context cannot be read back.
     pub fn rows(&self, output: &str, rows: &[MappingRow]) -> Result<Vec<MappingRow>> {
+        if let Some(why) = self.refused.get(output).or(self.all.as_ref()) {
+            anyhow::bail!("{why}");
+        }
         let Some(names) = self.names_for(output) else {
             return Ok(rows.to_vec());
         };
@@ -228,6 +282,12 @@ impl OutputSchemas {
                 Ok(row)
             })
             .collect()
+    }
+
+    /// The settings file read: which output sends in which schema is known.
+    #[must_use]
+    pub fn readable(&self) -> bool {
+        self.all.is_none()
     }
 
     /// The names `output` sends in, when it has a schema of its own.
