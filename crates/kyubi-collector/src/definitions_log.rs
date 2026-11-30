@@ -52,7 +52,10 @@ impl Writing {
             )));
         };
         let (records, value) = change()?;
-        seal_at(&self.config, self.folder.clone(), self.kind, records).map_err(unavailable)?;
+        // A change that seals nothing opens no writer.
+        if !records.is_empty() {
+            seal_at(&self.config, self.folder.clone(), self.kind, records).map_err(unavailable)?;
+        }
         Ok(value)
     }
 
