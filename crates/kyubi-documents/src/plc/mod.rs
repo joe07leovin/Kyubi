@@ -19,10 +19,8 @@ use crate::{Finding, Refused, Settings, Sure, refused};
 use serde::Deserialize;
 use std::collections::BTreeSet;
 
-/// The shipped profiles.
 const SHIPPED: &str = include_str!("../../../../config/plc-profiles.toml");
 
-/// Words the reader knows.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Words {
@@ -190,13 +188,10 @@ pub struct Profile {
     table: Option<Table>,
 }
 
-/// The profiles and words.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profiles {
-    /// Words the reader knows.
     pub words: Words,
-    /// The vendor exports.
     pub profile: Vec<Profile>,
 }
 

@@ -146,7 +146,6 @@ pub struct ProgramMachine<'a> {
     pub fb_type: &'a str,
     /// Where it is declared (`DRIVES, line 12`).
     pub place: &'a str,
-    /// Its line.
     pub line: u32,
 }
 

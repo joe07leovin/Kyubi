@@ -5,7 +5,6 @@
 use crate::{Finding, Refused, Settings, Sure, refused};
 use serde::Deserialize;
 
-/// A JSON export.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JsonProfile {
@@ -22,7 +21,6 @@ pub struct JsonProfile {
     state_keys: Vec<String>,
 }
 
-/// A table export.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableProfile {
@@ -37,7 +35,6 @@ pub struct TableProfile {
     state_cols: Vec<String>,
 }
 
-/// The profiles.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profiles {
