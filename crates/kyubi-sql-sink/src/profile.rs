@@ -2119,7 +2119,7 @@ mod register_tests {
         let layout = crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
         let db = rusqlite::Connection::open_in_memory().unwrap();
         db.execute_batch(
-            "CREATE TABLE fixture_context_readings (position TEXT, point_id TEXT,              measure_concept INTEGER, measure_label TEXT);
+            "CREATE TABLE fixture_context_readings (position TEXT, point_id TEXT, measure_concept INTEGER, measure_label TEXT);
              INSERT INTO fixture_context_readings VALUES
                ('1', 'ch-1', NULL, 'Temperatura'),
                ('2', 'ch-1', NULL, 'Temperatura antiga'),
@@ -2177,7 +2177,7 @@ mod register_tests {
         let open = || rusqlite::Connection::open(&file).unwrap();
         open()
             .execute_batch(
-                "CREATE TABLE fixture_context_readings (position TEXT, point_id TEXT,                  measure_concept INTEGER, measure_label TEXT);
+                "CREATE TABLE fixture_context_readings (position TEXT, point_id TEXT, measure_concept INTEGER, measure_label TEXT);
                  INSERT INTO fixture_context_readings VALUES ('1', 'ch-1', NULL, 'Temperatura');
                  INSERT INTO fixture_context_readings VALUES ('3', 'ch-2', NULL, 'Caudal');",
             )
@@ -2202,7 +2202,7 @@ mod register_tests {
         let numbers = || -> Vec<(String, Option<i64>)> {
             open()
                 .prepare(
-                    "SELECT position, measure_concept FROM fixture_context_readings                      ORDER BY position",
+                    "SELECT position, measure_concept FROM fixture_context_readings ORDER BY position",
                 )
                 .unwrap()
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))

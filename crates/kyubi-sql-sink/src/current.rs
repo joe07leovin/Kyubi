@@ -1020,7 +1020,7 @@ mod labels_tests {
     /// Kyubi first knew the meaning).
     fn shown_at(db: &rusqlite::Connection, concept: u32, at: i64) -> String {
         db.query_row(
-            "SELECT label FROM fixture_labels WHERE concept = ?1              ORDER BY (since_ms <= ?2) DESC,              CASE WHEN since_ms <= ?2 THEN -sequence ELSE sequence END LIMIT 1",
+            "SELECT label FROM fixture_labels WHERE concept = ?1 ORDER BY (since_ms <= ?2) DESC, CASE WHEN since_ms <= ?2 THEN -sequence ELSE sequence END LIMIT 1",
             [i64::from(concept), at],
             |r| r.get(0),
         )
@@ -1195,7 +1195,7 @@ mod labels_tests {
         );
         let shown_at = |at: i64| -> String {
             db.query_row(
-                "SELECT label FROM fixture_labels WHERE concept = 151 AND since_ms <= ?1                  ORDER BY sequence DESC LIMIT 1",
+                "SELECT label FROM fixture_labels WHERE concept = 151 AND since_ms <= ?1 ORDER BY sequence DESC LIMIT 1",
                 [at],
                 |r| r.get(0),
             )
