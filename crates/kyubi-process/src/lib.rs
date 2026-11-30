@@ -9,10 +9,10 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 pub mod framing;
 pub mod json;
 mod storage;
-pub use storage::fingerprint_directory;
 /// The one never-panicking stderr line, for crates that reach the file utility only through
 /// this one (the sandbox).
 pub use kyubi_fs::say;
+pub use storage::fingerprint_directory;
 
 /// Serialize a protocol document under its captured encoded-output byte limit.
 /// Shares the existing business wire serializer with the source host; allocator

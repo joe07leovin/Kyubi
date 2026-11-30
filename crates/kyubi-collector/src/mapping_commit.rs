@@ -297,9 +297,7 @@ pub fn commit_holding(
         collection,
         check,
     )
-    .map_err(|error| {
-        crate::run_disk::owned(error, "mapping store", FULL_OUTCOME)
-    })
+    .map_err(|error| crate::run_disk::owned(error, "mapping store", FULL_OUTCOME))
 }
 
 /// What a full disk means for a mapping change, said by the mapping store.

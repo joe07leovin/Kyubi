@@ -7,7 +7,6 @@ use kyubi_core::{
 };
 use std::time::Duration;
 
-
 fn log() -> LogId {
     LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
 }

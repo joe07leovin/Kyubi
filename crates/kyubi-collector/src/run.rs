@@ -420,11 +420,7 @@ async fn pipeline_inner(
         .build()
         .map_err(|e| anyhow!("{e}"))?;
     let policy = BatchPolicy::from(&config);
-    crate::run_disk::check_reserve(
-        &setup.settings.disk,
-        setup.installed_channels.len(),
-        policy,
-    )?;
+    crate::run_disk::check_reserve(&setup.settings.disk, setup.installed_channels.len(), policy)?;
     let began = std::time::Instant::now();
     report.line("Opening the log...");
     let wal = setup

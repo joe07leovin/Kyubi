@@ -548,7 +548,11 @@ mod tests {
         expected.sort_by_key(key);
         assert_eq!(gaps, expected);
         assert_eq!(disk.admit(vec![reading("a", 201)]).len(), 1);
-        assert_eq!(volume.2.load(Ordering::Relaxed), 0, "a measured pause needs no probe");
+        assert_eq!(
+            volume.2.load(Ordering::Relaxed),
+            0,
+            "a measured pause needs no probe"
+        );
     }
 
     /// A refused write with room reported (a quota): paused, one alarm, and no resume at any
@@ -590,7 +594,11 @@ mod tests {
         assert_eq!(status.paused_since_ms.load(Ordering::Acquire), 0);
         assert!(matches!(
             gaps.as_slice(),
-            [Record::DataGap(DataGap { cause: GapCause::DiskLow, lost: Some(Lost { values: 1, .. }), .. })]
+            [Record::DataGap(DataGap {
+                cause: GapCause::DiskLow,
+                lost: Some(Lost { values: 1, .. }),
+                ..
+            })]
         ));
     }
 
