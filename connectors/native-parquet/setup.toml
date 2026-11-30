@@ -1,6 +1,6 @@
 id = "native-parquet"
 label = "Parquet"
-description = "Write readable sealed readings to a folder or S3 bucket"
+description = "Every sealed record as the rows of the output's format, with a ledger and a raw copy, in Parquet files in a folder or S3 bucket"
 actions = []
 
 [[fields]]
@@ -54,19 +54,26 @@ default = "3600000"
 id = "file_bytes"
 essential = true
 label = "Maximum file bytes"
-help = "A single row must fit in a complete file."
+help = "A row larger than this is refused (its raw copy is still kept)."
 required = true
 max_bytes = 10
 default = "8388608"
 
 [[fields]]
-id = "mapping_lines"
-essential = true
-label = "Output columns"
-help = "Use the shipped mapping or JSON lines with part and field names."
-required = true
-max_bytes = 8192
-default = "shipped"
+id = "removal_signers"
+essential = false
+label = "Who may remove unused files"
+help = "Public keys (name:hex) that may sign a removal of unused bucket files; a hold signed by anyone else keeps writing paused."
+required = false
+max_bytes = 4096
+
+[[fields]]
+id = "start_evidence"
+essential = false
+label = "Where earlier records went"
+help = "For an archive that starts after the first record: the evidence record (position:hash) that says the earlier records are gone or archived elsewhere."
+required = false
+max_bytes = 160
 [[fields]]
 id = "access_key"
 essential = false

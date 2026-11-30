@@ -1,8 +1,8 @@
 title = "Parquet"
 icon = ["M3 2h7l3 3v9H3z"]
 tags = ["Output", "Parquet"]
-description = "Write readable files to a folder or S3 bucket."
-edge_schema = "parquet-readings"
+description = "Write every record as readable Parquet tables in a folder or S3 bucket."
+edge_schema = "parquet-tables"
 [target]
 accepts = ["reading"]
 style = "path"

@@ -1,0 +1,79 @@
+id = "parquet-tables"
+version = 2
+title = "Parquet tables (readings, context sets, gaps)"
+directions = ["out"]
+style = "path"
+# Version 2: a reading is the row its format writes (context/formats/readable-row.toml) in the
+# `readings` table's files: each field named as the row names its column, the value in the column
+# of its kind, beside the audit set (kyubi_log, kyubi_position, kyubi_hash, ...). The row is never
+# reshaped by the lines, so a column the format does not write cannot be mapped. Context sets and
+# gaps go to their own tables. A contract signed on parquet-readings@1 is signed again.
+
+# The Parquet file's own column types (Arrow's words), read as central types.
+[native]
+text = "text"
+uint64 = "integer"
+binary = "ref"
+uint8 = "integer"
+timestamp = "time"
+double = "number"
+int64 = "integer"
+boolean = "flag"
+
+[[field]]
+name = "point"
+type = "text"
+from = "signal"
+[[field]]
+name = "point_id"
+type = "text"
+[[field]]
+name = "machine"
+type = "text"
+from = "machine"
+[[field]]
+name = "value_i64"
+type = "integer"
+[[field]]
+name = "value_u64"
+type = "integer"
+[[field]]
+name = "value_f64"
+type = "number"
+from = "value"
+[[field]]
+name = "value_bool"
+type = "flag"
+[[field]]
+name = "value_text"
+type = "text"
+[[field]]
+name = "value_bytes"
+type = "ref"
+[[field]]
+name = "value_kind"
+type = "text"
+[[field]]
+name = "quality"
+type = "integer"
+from = "quality"
+[[field]]
+name = "unit"
+type = "text"
+from = "unit"
+[[field]]
+name = "source_time_ms"
+type = "time"
+from = "time"
+[[field]]
+name = "observed_time_ms"
+type = "time"
+[[field]]
+name = "messages"
+type = "integer"
+[[field]]
+name = "contract"
+type = "text"
+[[field]]
+name = "contract_version"
+type = "integer"

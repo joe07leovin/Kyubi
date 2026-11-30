@@ -1,20 +1,28 @@
-//! Native Parquet archive package.
-type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
+//! Native Parquet archive package: every sealed record written as the CLR writer's typed rows
+//! under the output's `format`, one Parquet file series per table the profile names, beside the
+//! archive's own `_ledger` (what became of each position) and `_raw` (each envelope as sealed)
+//! (docs/designs/parquet-archive-clr.md).
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+type Result<T, E = BoxError> = std::result::Result<T, E>;
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 struct Invalid(&'static str);
 macro_rules! ensure {
     ($condition:expr, $reason:literal $(,)?) => {
         if !$condition {
-            return Err(Invalid($reason).into());
+            return Err($crate::Invalid($reason).into());
         }
     };
 }
 mod archive;
-mod part;
+mod hold;
+mod manifest;
+mod removal;
 mod storage;
+mod table;
 #[cfg(test)]
 mod tests;
+mod v1;
 
 use archive::Archive;
 use async_trait::async_trait;
@@ -23,27 +31,42 @@ use kyubi_adapter_contract::{
 };
 use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_credentials::CredentialValues;
-use kyubi_presentation::arrow::Layout;
 use kyubi_sink_process::{Error, server::Backend};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::num::NonZeroUsize;
-use storage::Destination;
+
+/// The archive's own tables: what became of each position, and each envelope as sealed.
+const LEDGER: &str = "_ledger";
+const RAW: &str = "_raw";
 
 fn digest(bytes: &[u8]) -> String {
     kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()).to_string()
 }
 
-/// Package-owned resource bounds.
+/// Package-owned resource bounds (`connectors/native-parquet/policy.toml`).
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Policy {
     pub runtime_threads: NonZeroUsize,
     namespace: String,
     credential_value_bytes: NonZeroUsize,
     max_rows: usize,
     max_file_bytes: usize,
+    min_file_bytes: usize,
+    raw_chunk_bytes: usize,
     max_manifest_bytes: usize,
+    max_chapter_bytes: usize,
     max_window_ms: i64,
+    chapter_positions: u64,
+    max_replay_chapters: usize,
+    orphan_scan_s: u64,
+    max_list_pages: usize,
+    list_page_keys: usize,
+    list_page_bytes: usize,
+    max_ledger_rows: usize,
+    max_table_bytes: usize,
+    max_why_bytes: usize,
 }
 macro_rules! document {
     ($file:literal) => {
@@ -56,7 +79,18 @@ macro_rules! document {
 }
 /// Reviewed package limits.
 pub fn policy() -> Result<Policy, String> {
-    document!("policy.toml")
+    let p: Policy = document!("policy.toml")?;
+    if p.max_rows == 0
+        || p.chapter_positions == 0
+        || p.max_list_pages == 0
+        || p.list_page_keys == 0
+        || p.raw_chunk_bytes == 0
+        || p.raw_chunk_bytes.saturating_mul(2) > p.min_file_bytes
+        || p.min_file_bytes > p.max_file_bytes
+    {
+        return Err("the package's policy bounds do not hold together".into());
+    }
+    Ok(p)
 }
 fn delivery() -> Result<DeliveryPolicy, String> {
     document!("delivery.toml")
@@ -106,91 +140,90 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     })
 }
 
-#[derive(Deserialize)]
-struct Edge {
-    field: Vec<EdgeField>,
-}
-#[derive(Deserialize)]
-struct EdgeField {
-    name: String,
-    from: Option<String>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Line {
-    #[serde(default, rename = "by")]
-    _by: Option<String>,
-    part: String,
-    field: String,
-}
-
-/// The one Parquet file this output writes for `rows` of `log` under `lines` (the signed
-/// mapping lines as the `mapping_lines` setting holds them, or `shipped`): the same encoder a
-/// folder and a bucket destination write, so the agreement test reads exactly what lands.
+/// The output's writer: the write profile its `format` setting names among the ones this
+/// package takes (`formats.toml`, data). Rows need no addressing: a row names its own table.
 ///
 /// # Errors
-/// The lines are refused, or the rows do not encode.
-pub fn file(log: &str, rows: &[kyubi_core::Envelope], lines: &str) -> Result<Vec<u8>> {
-    part::encode(log, None, rows, &layout(lines)?, rows.len())
+/// The format is not one this package serves, or does not load.
+pub fn writer(settings: &SetupDraft) -> Result<kyubi_clr::writer::Writer, String> {
+    kyubi_clr::writer::Writer::selected(
+        settings.values.get(FORMAT).map(String::as_str),
+        &kyubi_sink_process::data::text(
+            "formats.toml",
+            include_str!("../../../connectors/native-parquet/formats.toml"),
+        )?,
+        &compatibility()?.formats(),
+    )
 }
 
-fn layout(lines: &str) -> Result<Layout> {
-    Ok(mapped_layout(lines)?.0)
-}
-
-/// The layout written under `lines`, and what it really writes: each central part with the
-/// column name that holds it (the default, or the one a line gave it).
-fn mapped_layout(lines: &str) -> Result<(Layout, std::collections::BTreeSet<(String, String)>)> {
-    let edge: Edge = toml::from_str(include_str!("../../../context/edge/parquet-readings.toml"))?;
-    let mut layout = Layout::default();
-    let bindings: std::collections::BTreeMap<_, _> = edge
-        .field
-        .iter()
-        .filter_map(|f| Some((f.from.as_deref()?, f.name.as_str())))
-        .map(|(part, name)| {
-            let slot = layout
-                .columns
-                .iter()
-                .find(|(_, field)| field.as_str() == name)
-                .ok_or("Unknown default output column")?
-                .0
-                .clone();
-            Ok((part, slot))
-        })
-        .collect::<Result<_>>()?;
-    if lines != "shipped" {
-        let overrides: Vec<Line> = serde_json::from_str(lines)?;
-        ensure!(
-            overrides.len() <= layout.columns.len(),
-            "Too many output mapping lines"
-        );
-        let mut seen = std::collections::BTreeSet::new();
-        for line in overrides {
-            ensure!(
-                seen.insert(line.part.clone()) && line.field.len() <= 128,
-                "Invalid output mapping line"
-            );
-            *layout
-                .columns
-                .get_mut(
-                    bindings
-                        .get(line.part.as_str())
-                        .ok_or("Unknown central mapping part")?,
-                )
-                .ok_or("Unknown output mapping part")? = line.field;
-        }
+/// The Parquet part of each table this output writes for `envelopes` of `log` under `format`
+/// (none: the first it serves), keyed by table: the same encoder a folder and a bucket write,
+/// so the agreement test reads exactly what lands.
+///
+/// # Errors
+/// The format is not served, or the rows do not encode.
+pub fn files(
+    log: &LogId,
+    envelopes: &[Envelope],
+    format: Option<&str>,
+    contract: Option<&str>,
+) -> Result<std::collections::BTreeMap<String, Vec<u8>>> {
+    let mut settings = declaration()?.initial_draft()?;
+    if let Some(f) = format {
+        settings.values.insert(FORMAT.into(), f.into());
     }
-    layout.validate()?;
-    let written = bindings
-        .iter()
-        .filter_map(|(part, slot)| Some(((*part).to_owned(), layout.columns.get(slot)?.clone())))
-        .collect();
-    Ok((layout, written))
+    let mut writer = writer(&settings)?;
+    writer.open(log.clone());
+    writer.contract(contract);
+    let archive = Archive::new(
+        Box::new(storage::Folder(std::path::PathBuf::new())),
+        writer,
+        archive::Config {
+            log: log.to_string(),
+            genesis: log.genesis().to_string(),
+            window_ms: 1,
+            file_bytes: policy()?.max_file_bytes,
+            evidence: None,
+        },
+        policy()?,
+        Box::new(hold::Signers::parse("")?),
+        Box::new(archive::SystemClock),
+    )?;
+    let batch = archive.writer.rows(envelopes)?;
+    let mut tables: std::collections::BTreeMap<String, Vec<&kyubi_clr::output::TypedRow>> =
+        std::collections::BTreeMap::new();
+    for (_, row) in &batch.items {
+        tables.entry(row.table().to_owned()).or_default().push(row);
+    }
+    tables
+        .into_iter()
+        .map(|(table, rows)| {
+            let (batch, kv) = archive.encoding.data_batch(&table, &rows, &archive.types)?;
+            Ok((table, archive.encoding.write(&batch, kv)?))
+        })
+        .collect()
+}
+
+/// `position:hash` of the evidence record a setup cites for an archive that starts mid-log.
+fn evidence(text: &str) -> Result<Option<manifest::Evidence>> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let (position, hash) = text
+        .split_once(':')
+        .ok_or("Cite the evidence record as position:hash")?;
+    manifest::hex32(hash).map_err(|_| "Cite the evidence record's hash as 64 lowercase hex")?;
+    Ok(Some(manifest::Evidence {
+        position: position
+            .parse()
+            .map_err(|_| "Cite the evidence record's position as a number")?,
+        hash: hash.to_owned(),
+    }))
 }
 
 fn configure(
     settings: &SetupDraft,
-    log: &str,
+    log: &LogId,
     credentials: Option<&CredentialValues>,
 ) -> Result<Archive> {
     declaration()?.validate_draft_details(settings)?;
@@ -205,7 +238,7 @@ fn configure(
     let file_bytes: usize = v["file_bytes"].parse()?;
     ensure!(
         (1..=policy.max_window_ms).contains(&window_ms)
-            && (1..=policy.max_file_bytes).contains(&file_bytes),
+            && (policy.min_file_bytes..=policy.max_file_bytes).contains(&file_bytes),
         "Window or file size outside package bounds"
     );
     let references = !v["access_key"].is_empty();
@@ -222,34 +255,57 @@ fn configure(
             "Missing or unexpected S3 credentials"
         );
     }
-    let (layout, written) = mapped_layout(&v["mapping_lines"])?;
-    Ok(Archive {
-        destination: Destination::new(
+    let mut writer = writer(settings)?;
+    writer.open(log.clone());
+    let text = |k: &str| v.get(k).map(String::as_str).unwrap_or_default();
+    Archive::new(
+        storage::open(
             &v["destination"],
             &v["region"],
             &v["endpoint"],
-            log,
+            &log.to_string(),
             credentials,
             std::time::Duration::from_millis(delivery()?.ack_timeout_ms.get()),
         )?,
-        log: log.into(),
-        file_bytes,
-        window_ms,
-        layout,
-        written,
+        writer,
+        archive::Config {
+            log: log.to_string(),
+            genesis: log.genesis().to_string(),
+            window_ms,
+            file_bytes,
+            evidence: evidence(text("start_evidence"))?,
+        },
         policy,
-    })
+        Box::new(hold::Signers::parse(text("removal_signers"))?),
+        Box::new(archive::SystemClock),
+    )
+}
+
+fn failure(e: BoxError) -> Error {
+    match e.downcast::<Error>() {
+        Ok(error) => *error,
+        Err(other) => Error::Detail(other.to_string()),
+    }
 }
 
 #[derive(Default)]
-struct Native(Option<Archive>, Vec<MappedLine>);
+struct Native {
+    archive: Option<Archive>,
+    lines: Vec<MappedLine>,
+}
 #[async_trait]
 impl Backend for Native {
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
-        configure(&settings, "validation", None)
+        let log = LogId::raw(
+            kyubi_core::EdgeId::new("validation").map_err(|e| Error::Detail(e.to_string()))?,
+        );
+        configure(&settings, &log, None)
             .map(drop)
             .map_err(|e| Error::Detail(e.to_string()))
     }
+    /// Opens only an archive it can write: the folder or bucket answers (a bucket honours
+    /// conditional writes; a folder takes this output's longest path), and a removal's hold
+    /// keeps it held, with who started the removal.
     async fn open(
         &mut self,
         log: LogId,
@@ -257,50 +313,66 @@ impl Backend for Native {
         _: Vec<MappingRow>,
         credentials: CredentialValues,
     ) -> Result<(), Error> {
-        self.0 = Some(
-            configure(&settings, &log.to_string(), Some(&credentials))
-                .map_err(|e| Error::Detail(e.to_string()))?,
-        );
+        let archive = configure(&settings, &log, Some(&credentials))
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        archive
+            .store
+            .reachable(&archive.longest())
+            .await
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        if let Some((_, m)) = archive.manifest().await.map_err(failure)?
+            && let Some(hold) = &m.hold
+        {
+            return Err(failure(archive.held(hold)));
+        }
+        self.archive = Some(archive);
         Ok(())
     }
+    /// Every record in the batch has its ledger row and raw copy; written records their row.
+    /// The first record refused (by the format, or a row over the file size) ends the batch:
+    /// the records before it are committed and it is reported refused, for the host to set
+    /// aside; a replay of it is refused again from the ledger.
     async fn deliver(&mut self, rows: Vec<Envelope>) -> Result<SeqId, Error> {
-        let through = rows.last().ok_or(Error::Protocol)?.id();
-        self.0
-            .as_ref()
+        self.archive
+            .as_mut()
             .ok_or(Error::Protocol)?
             .deliver(&rows)
             .await
-            .map_err(|e| match e.downcast::<Error>() {
-                Ok(refusal) => *refusal,
-                Err(other) => Error::Detail(other.to_string()),
-            })?;
-        Ok(through)
+            .map_err(failure)
     }
     fn lines(&mut self, lines: Vec<MappedLine>) {
-        self.1 = lines;
+        self.lines = lines;
     }
-    /// (a) The folder or bucket is there and may be written: a folder is proved by writing and
-    /// removing a probe file in it (`Destination::reachable`), a bucket by HEAD. (b) Every mapped field of the
-    /// asked containers, and each outside any container: the files are this output's own, so
-    /// each is answered as unchecked (a declared catalog schema is not read yet).
+    fn contract(&mut self, contract: Option<String>) {
+        if let Some(a) = self.archive.as_mut() {
+            a.writer.contract(contract.as_deref());
+        }
+    }
+    fn resume(&mut self, in_force: Envelope) {
+        if let Some(a) = self.archive.as_mut() {
+            a.writer.resume(&in_force);
+        }
+    }
+    /// (a) The folder or bucket is there and may be written. (b) The mapped lines whose field
+    /// the format writes for a reading (`Writer::answered`): the files are this output's own,
+    /// so each is answered as unchecked.
     async fn describe(&mut self, only: Vec<String>) -> Result<Vec<DescribedField>, Error> {
-        self.0
-            .as_ref()
-            .ok_or(Error::Protocol)?
-            .destination
-            .reachable()
+        let archive = self.archive.as_ref().ok_or(Error::Protocol)?;
+        archive
+            .store
+            .reachable(&archive.longest())
             .await
             .map_err(|e| Error::Detail(e.to_string()))?;
-        // It writes from the mapping lines its setup signed, not the contract's lines: only a
-        // line its columns really carry is answered; another is left unanswered (gone).
-        let written = &self.0.as_ref().ok_or(Error::Protocol)?.written;
-        Ok(asked(&self.1, &only)
-            .filter(|l| written.contains(&(l.part.clone(), l.field.clone())))
+        let lines: Vec<MappedLine> = asked(&self.lines, &only).cloned().collect();
+        Ok(archive
+            .writer
+            .answered(&lines)
+            .into_iter()
             .map(|l| DescribedField::self_made(l.field.clone()))
             .collect())
     }
     async fn close(&mut self) -> Result<(), Error> {
-        self.0 = None;
+        self.archive = None;
         Ok(())
     }
 }

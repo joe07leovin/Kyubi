@@ -1,20 +1,277 @@
+//! The storage port: a folder or a bucket, behind one [`Store`] seam the archive writes
+//! through. Tests put a fault-injecting bucket behind the same seam (`src/tests/fake.rs`).
 use crate::{Invalid, Result};
+use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::TryStreamExt;
 use kyubi_credentials::CredentialValues;
 use reqwest::{Client, Response, StatusCode, header::ETAG};
 use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
-use std::{num::NonZeroUsize, path::PathBuf, time::Duration};
+use std::{
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use url::Url;
 
-pub(crate) enum Destination {
-    Folder(PathBuf),
-    Bucket(Box<BucketSession>),
-}
-
+/// One read object: its bytes and, from a bucket, the version tag a conditional write names.
+#[derive(Debug, Clone)]
 pub(crate) struct Snapshot {
     pub bytes: Bytes,
-    etag: Option<String>,
+    pub etag: Option<String>,
+}
+
+/// How a write is made. Only the commit point (the manifest, and a closed chapter rewritten
+/// under a hold) is conditional; the caller says so, never the object's name.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Put<'a> {
+    /// A content-named part: a plain write; the same name always holds the same bytes.
+    Plain,
+    /// Create only: refused when the object exists (`If-None-Match: *`).
+    Create,
+    /// Replace exactly the version read (`If-Match`), or create when none was read.
+    Swap(Option<&'a Snapshot>),
+}
+
+/// What a conditional write found.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Written {
+    /// Written; a bucket's new version tag.
+    Done(Option<String>),
+    /// Another writer changed the object first (`412`).
+    Changed,
+}
+
+/// One listed object, by its name under the log folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Listed {
+    pub name: String,
+    pub bytes: u64,
+    /// Last modified, in milliseconds since the Unix epoch.
+    pub modified_ms: i64,
+}
+
+/// One page of a listing and where the next one starts.
+#[derive(Debug, Default)]
+pub(crate) struct Page {
+    pub entries: Vec<Listed>,
+    pub next: Option<String>,
+}
+
+/// How much one listing page may hold: names, and bytes of the answer.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PageBounds {
+    pub keys: usize,
+    pub bytes: usize,
+}
+
+/// Why a remove did not happen now (it is tried again later).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Removed {
+    Gone,
+    /// A reader holds the file open (a Windows sharing error): reported, retried later.
+    Busy(String),
+}
+
+/// Folder or bucket: the one difference the archive keeps is whether a lease exists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Folder,
+    Bucket,
+}
+
+#[async_trait]
+pub(crate) trait Store: Send + Sync {
+    fn kind(&self) -> Kind;
+    /// The folder lease (one writer at a time); none on a bucket.
+    fn lease(&self) -> Result<Option<kyubi_fs::FileLease>>;
+    /// Whether this archive can be written now, in words when it cannot.
+    async fn reachable(&self, longest: &str) -> Result<()>;
+    async fn read(&self, name: &str, limit: usize) -> Result<Option<Snapshot>>;
+    async fn put(&self, name: &str, data: Vec<u8>, put: Put<'_>) -> Result<Written>;
+    async fn remove(&self, name: &str) -> Result<Removed>;
+    /// One page of the names under `prefix`, after `after` (a previous page's `next`).
+    async fn list(&self, prefix: &str, after: Option<&str>, page: PageBounds) -> Result<Page>;
+}
+
+/// The store a setup names: an absolute folder, or `s3://bucket/prefix`.
+pub(crate) fn open(
+    location: &str,
+    region: &str,
+    endpoint: &str,
+    log: &str,
+    keys: Option<&CredentialValues>,
+    timeout: Duration,
+) -> Result<Box<dyn Store>> {
+    let directory = super::digest(log.as_bytes());
+    if !location.starts_with("s3://") {
+        let path = PathBuf::from(location);
+        ensure!(path.is_absolute(), "Choose an absolute archive directory");
+        return Ok(Box::new(Folder(path.join(directory))));
+    }
+    Ok(Box::new(BucketSession::new(
+        location, region, endpoint, &directory, keys, timeout,
+    )?))
+}
+
+/// A folder archive: `<dest>/<sha256(log)>`.
+pub(crate) struct Folder(pub PathBuf);
+
+impl Folder {
+    fn path(&self, name: &str) -> Result<PathBuf> {
+        ensure!(
+            !name.is_empty()
+                && name
+                    .split('/')
+                    .all(|p| !p.is_empty() && p != "." && p != ".." && !p.contains('\\')),
+            "Invalid archive object name"
+        );
+        Ok(name.split('/').fold(self.0.clone(), |p, part| p.join(part)))
+    }
+}
+
+fn walk(dir: &Path, base: &str, out: &mut Vec<Listed>) -> Result<()> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let full = if base.is_empty() {
+            name
+        } else {
+            format!("{base}/{name}")
+        };
+        let meta = entry.metadata()?;
+        if meta.is_dir() {
+            walk(&entry.path(), &full, out)?;
+        } else {
+            let modified_ms = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .and_then(|d| i64::try_from(d.as_millis()).ok())
+                .unwrap_or_default();
+            out.push(Listed {
+                name: full,
+                bytes: meta.len(),
+                modified_ms,
+            });
+        }
+    }
+    Ok(())
+}
+
+#[async_trait]
+impl Store for Folder {
+    fn kind(&self) -> Kind {
+        Kind::Folder
+    }
+    fn lease(&self) -> Result<Option<kyubi_fs::FileLease>> {
+        let dir = self.path("v2")?;
+        kyubi_fs::create_dir_durable(&dir)?;
+        Ok(Some(kyubi_fs::FileLease::acquire(
+            &dir.join("manifest.json"),
+        )?))
+    }
+    /// Proved by doing what a delivery does at its longest path: make the folders and write
+    /// and remove a probe file there. A permission bit says little on Windows or under an ACL,
+    /// and a path too long for the filesystem is found here, before any delivery.
+    async fn reachable(&self, longest: &str) -> Result<()> {
+        let dir = &self.0;
+        kyubi_fs::create_dir_durable(dir)
+            .map_err(|e| format!("the archive folder {} cannot be made: {e}", dir.display()))?;
+        let probe = dir.join(format!(".kyubi-probe-{}", std::process::id()));
+        kyubi_fs::save(&probe, b"").map_err(|e| {
+            format!(
+                "the archive folder {} cannot be written: {e}",
+                dir.display()
+            )
+        })?;
+        std::fs::remove_file(&probe).map_err(|e| {
+            format!(
+                "the archive folder {} keeps a probe file it cannot remove: {e}",
+                dir.display()
+            )
+        })?;
+        let path = self.path(longest)?;
+        let parent = path.parent().ok_or("Invalid archive object name")?;
+        let made = kyubi_fs::create_dir_durable(parent)
+            .and_then(|()| kyubi_fs::save(&path, b""))
+            .and_then(|()| std::fs::remove_file(&path));
+        // The probe folders are removed again, deepest first; a folder a delivery made stays.
+        let mut level = parent;
+        while level != dir.as_path() && std::fs::remove_dir(level).is_ok() {
+            level = level.parent().unwrap_or(dir);
+        }
+        made.map_err(|e| {
+            format!(
+                "the archive folder {} cannot hold this output's longest file path ({} \
+                 characters): {e}",
+                dir.display(),
+                path.as_os_str().len()
+            )
+            .into()
+        })
+    }
+    async fn read(&self, name: &str, limit: usize) -> Result<Option<Snapshot>> {
+        match kyubi_fs::read_bounded(
+            &self.path(name)?,
+            NonZeroUsize::new(limit).ok_or("Zero read limit")?,
+        ) {
+            Ok(value) => Ok(Some(Snapshot {
+                bytes: Bytes::from(value),
+                etag: None,
+            })),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+    /// The folder lease makes every write the only one: a condition has nothing to guard.
+    async fn put(&self, name: &str, data: Vec<u8>, _: Put<'_>) -> Result<Written> {
+        let path = self.path(name)?;
+        kyubi_fs::create_dir_durable(path.parent().ok_or("Invalid archive object name")?)?;
+        kyubi_fs::save(&path, &data)?;
+        Ok(Written::Done(None))
+    }
+    async fn remove(&self, name: &str) -> Result<Removed> {
+        let path = self.path(name)?;
+        match std::fs::remove_file(&path) {
+            Ok(()) => {
+                kyubi_fs::sync_dir(path.parent().ok_or("Invalid archive object name")?)?;
+                Ok(Removed::Gone)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Removed::Gone),
+            // A reader holding the file open (Windows sharing violation, or a permission
+            // the file has while open) leaves it for a later commit.
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                Ok(Removed::Busy(e.to_string()))
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+    async fn list(&self, prefix: &str, after: Option<&str>, bounds: PageBounds) -> Result<Page> {
+        let page = bounds.keys;
+        let mut all = Vec::new();
+        walk(&self.path(prefix)?, prefix, &mut all)?;
+        all.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut entries: Vec<Listed> = all
+            .into_iter()
+            .filter(|l| after.is_none_or(|a| l.name.as_str() > a))
+            .take(page.saturating_add(1))
+            .collect();
+        let next = if entries.len() > page {
+            entries.truncate(page);
+            entries.last().map(|l| l.name.clone())
+        } else {
+            None
+        };
+        Ok(Page { entries, next })
+    }
 }
 
 pub(crate) struct BucketSession {
@@ -25,97 +282,28 @@ pub(crate) struct BucketSession {
     timeout: Duration,
 }
 
-impl BucketSession {
-    fn key(&self, name: &str) -> String {
-        format!("{}/{name}", self.prefix)
-    }
-    fn credentials(&self) -> Result<&Credentials> {
-        self.credentials
-            .as_ref()
-            .ok_or_else(|| Invalid("Missing S3 credentials").into())
-    }
-    async fn send(&self, request: reqwest::RequestBuilder) -> Result<Response> {
-        Ok(request.send().await.map_err(reqwest::Error::without_url)?)
-    }
-    async fn read(&self, name: &str, limit: usize) -> Result<Option<Snapshot>> {
-        let key = self.key(name);
-        let action = self.bucket.get_object(Some(self.credentials()?), &key);
-        let res = self
-            .send(self.client.get(action.sign(self.timeout)))
-            .await?;
-        if res.status() == StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        ensure!(res.status().is_success(), "Bucket read failed");
-        ensure!(
-            res.content_length().is_none_or(|n| n <= limit as u64),
-            "Archive object exceeds read limit"
-        );
-        let etag = res
-            .headers()
-            .get(ETAG)
-            .ok_or("Missing bucket object ETag")?
-            .to_str()?
-            .to_owned();
-        let mut body = res.bytes_stream();
-        let mut buf = Vec::new();
-        while let Some(chunk) = body.try_next().await.map_err(reqwest::Error::without_url)? {
-            ensure!(
-                chunk.len() <= limit - buf.len(),
-                "Archive object exceeds read limit"
-            );
-            buf.extend_from_slice(&chunk);
-        }
-        Ok(Some(Snapshot {
-            bytes: Bytes::from(buf),
-            etag: Some(etag),
-        }))
-    }
-    async fn publish(&self, name: &str, data: Vec<u8>, previous: Option<&Snapshot>) -> Result<()> {
-        let key = self.key(name);
-        let mut action = self.bucket.put_object(Some(self.credentials()?), &key);
-        let condition = if name == "manifest.json" {
-            Some(match previous {
-                Some(s) => (
-                    "if-match",
-                    s.etag.as_deref().ok_or("Missing manifest ETag")?,
-                ),
-                None => ("if-none-match", "*"),
-            })
-        } else {
-            None
-        };
-        if let Some((k, v)) = condition {
-            action.headers_mut().insert(k, v);
-        }
-        let mut request = self.client.put(action.sign(self.timeout));
-        if let Some((k, v)) = condition {
-            request = request.header(k, v);
-        }
-        let response = self.send(request.body(data)).await?;
-        ensure!(
-            response.status().is_success(),
-            "Bucket refused file publication or its manifest condition"
-        );
-        Ok(())
-    }
+/// `2026-11-30T12:34:56.789Z` as milliseconds since the Unix epoch.
+fn iso_ms(text: &str) -> Option<i64> {
+    let (date, time) = text.trim_end_matches('Z').split_once('T')?;
+    let mut d = date.splitn(3, '-').map(str::parse::<i64>);
+    let (y, m, day) = (d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?);
+    let (clock, fraction) = time.split_once('.').unwrap_or((time, "0"));
+    let mut c = clock.splitn(3, ':').map(str::parse::<i64>);
+    let (h, min, s) = (c.next()?.ok()?, c.next()?.ok()?, c.next()?.ok()?);
+    let ms: i64 = format!("{fraction:0<3}").get(..3)?.parse().ok()?;
+    let days = kyubi_fs::calendar::days_from_civil(y, m, day);
+    Some((((days * 24 + h) * 60 + min) * 60 + s) * 1000 + ms)
 }
 
-impl Destination {
-    pub fn new(
+impl BucketSession {
+    fn new(
         location: &str,
         region: &str,
         endpoint: &str,
-        log: &str,
+        directory: &str,
         keys: Option<&CredentialValues>,
         timeout: Duration,
     ) -> Result<Self> {
-        let directory = super::digest(log.as_bytes());
-        if !location.starts_with("s3://") {
-            let path = PathBuf::from(location);
-            ensure!(path.is_absolute(), "Choose an absolute archive directory");
-            return Ok(Self::Folder(path.join(directory)));
-        }
         let url = Url::parse(location)?;
         ensure!(
             url.username().is_empty()
@@ -160,7 +348,7 @@ impl Destination {
             "Invalid bucket prefix"
         );
         let prefix = if path.is_empty() {
-            directory
+            directory.to_owned()
         } else {
             format!("{path}/{directory}")
         };
@@ -174,116 +362,214 @@ impl Destination {
                 k.get("secret_key")?.expose(),
             ))
         });
-        Ok(Self::Bucket(Box::new(BucketSession {
+        Ok(Self {
             bucket,
             client,
             credentials,
             prefix,
             timeout,
-        })))
+        })
     }
+    fn key(&self, name: &str) -> String {
+        format!("{}/{name}", self.prefix)
+    }
+    fn credentials(&self) -> Result<&Credentials> {
+        self.credentials
+            .as_ref()
+            .ok_or_else(|| Invalid("Missing S3 credentials").into())
+    }
+    async fn send(&self, request: reqwest::RequestBuilder) -> Result<Response> {
+        Ok(request.send().await.map_err(reqwest::Error::without_url)?)
+    }
+    async fn bounded(res: Response, limit: usize) -> Result<Vec<u8>> {
+        ensure!(
+            res.content_length().is_none_or(|n| n <= limit as u64),
+            "Archive object exceeds read limit"
+        );
+        let mut body = res.bytes_stream();
+        let mut buf = Vec::new();
+        while let Some(chunk) = body.try_next().await.map_err(reqwest::Error::without_url)? {
+            ensure!(
+                chunk.len() <= limit - buf.len(),
+                "Archive object exceeds read limit"
+            );
+            buf.extend_from_slice(&chunk);
+        }
+        Ok(buf)
+    }
+    async fn put_raw(&self, key: &str, data: Vec<u8>, put: Put<'_>) -> Result<Written> {
+        let mut action = self.bucket.put_object(Some(self.credentials()?), key);
+        let condition = match put {
+            Put::Plain => None,
+            Put::Create | Put::Swap(None) => Some(("if-none-match", "*")),
+            Put::Swap(Some(s)) => Some((
+                "if-match",
+                s.etag.as_deref().ok_or("Missing manifest ETag")?,
+            )),
+        };
+        if let Some((k, v)) = condition {
+            action.headers_mut().insert(k, v);
+        }
+        let mut request = self.client.put(action.sign(self.timeout));
+        if let Some((k, v)) = condition {
+            request = request.header(k, v);
+        }
+        let response = self.send(request.body(data)).await?;
+        if condition.is_some() && response.status() == StatusCode::PRECONDITION_FAILED {
+            return Ok(Written::Changed);
+        }
+        ensure!(
+            response.status().is_success(),
+            "Bucket refused file publication or its manifest condition"
+        );
+        Ok(Written::Done(
+            response
+                .headers()
+                .get(ETAG)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned),
+        ))
+    }
+    async fn delete_raw(&self, key: &str) -> Result<()> {
+        let action = self.bucket.delete_object(Some(self.credentials()?), key);
+        let res = self
+            .send(self.client.delete(action.sign(self.timeout)))
+            .await?;
+        ensure!(
+            res.status().is_success() || res.status() == StatusCode::NOT_FOUND,
+            "Bucket refused part removal"
+        );
+        Ok(())
+    }
+}
 
-    /// Whether this archive can be written now, said in plain words when it cannot: a folder
-    /// archive is made (as a delivery makes it), and an empty probe file `.kyubi-probe-<process
-    /// id>` is written in it and removed again, so each describe leaves a brief file a folder
-    /// watcher sees come and go; a bucket answers HEAD for these keys. No archive file is
-    /// written.
-    pub async fn reachable(&self) -> Result<()> {
-        match self {
-            Self::Folder(dir) => {
-                // Proved by doing what a delivery does, in the archive folder itself: make it
-                // (as a delivery would) and write and remove a probe file. A permission bit
-                // says little on Windows or under an ACL; a write says it on every platform.
-                kyubi_fs::create_dir_durable(dir).map_err(|e| {
-                    format!("the archive folder {} cannot be made: {e}", dir.display())
-                })?;
-                let probe = dir.join(format!(".kyubi-probe-{}", std::process::id()));
-                kyubi_fs::save(&probe, b"").map_err(|e| {
-                    format!(
-                        "the archive folder {} cannot be written: {e}",
-                        dir.display()
-                    )
-                })?;
-                std::fs::remove_file(&probe).map_err(|e| {
-                    format!(
-                        "the archive folder {} keeps a probe file it cannot remove: {e}",
-                        dir.display()
-                    )
-                })?;
-                Ok(())
-            }
-            Self::Bucket(b) => {
-                let action = b.bucket.head_bucket(Some(b.credentials()?));
-                let res = b.send(b.client.head(action.sign(b.timeout))).await?;
-                match res.status() {
-                    s if s.is_success() => Ok(()),
-                    StatusCode::NOT_FOUND => {
-                        Err(format!("bucket {} does not exist", b.bucket.name()).into())
-                    }
-                    StatusCode::FORBIDDEN => {
-                        Err(format!("these keys may not use bucket {}", b.bucket.name()).into())
-                    }
-                    other => Err(format!("bucket {} answered {other}", b.bucket.name()).into()),
-                }
-            }
-        }
+#[async_trait]
+impl Store for BucketSession {
+    fn kind(&self) -> Kind {
+        Kind::Bucket
     }
-
-    pub fn lock(&self) -> Result<Option<kyubi_fs::FileLease>> {
-        match self {
-            Self::Folder(dir) => {
-                kyubi_fs::create_dir_durable(dir)?;
-                Ok(Some(kyubi_fs::FileLease::acquire(
-                    &dir.join("manifest.json"),
-                )?))
+    fn lease(&self) -> Result<Option<kyubi_fs::FileLease>> {
+        Ok(None)
+    }
+    /// The bucket answers HEAD for these keys, then honours conditional writes: a create of
+    /// an existing probe and a swap naming a stale version are both refused (`412`). A bucket
+    /// that ignores either would let two writers both win a swap, so it is refused here.
+    async fn reachable(&self, _: &str) -> Result<()> {
+        let action = self.bucket.head_bucket(Some(self.credentials()?));
+        let res = self
+            .send(self.client.head(action.sign(self.timeout)))
+            .await?;
+        match res.status() {
+            s if s.is_success() => {}
+            StatusCode::NOT_FOUND => {
+                return Err(format!("bucket {} does not exist", self.bucket.name()).into());
             }
-            Self::Bucket(_) => Ok(None),
-        }
-    }
-    pub async fn read(&self, name: &str, limit: usize) -> Result<Option<Snapshot>> {
-        match self {
-            Self::Folder(dir) => match kyubi_fs::read_bounded(
-                &dir.join(name),
-                NonZeroUsize::new(limit).ok_or("Zero read limit")?,
-            ) {
-                Ok(value) => Ok(Some(Snapshot {
-                    bytes: Bytes::from(value),
-                    etag: None,
-                })),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                Err(e) => Err(e.into()),
-            },
-            Self::Bucket(s) => s.read(name, limit).await,
-        }
-    }
-    pub async fn publish(
-        &self,
-        name: &str,
-        data: Vec<u8>,
-        previous: Option<&Snapshot>,
-    ) -> Result<()> {
-        match self {
-            Self::Folder(dir) => Ok(kyubi_fs::save(&dir.join(name), &data)?),
-            Self::Bucket(s) => s.publish(name, data, previous).await,
-        }
-    }
-    pub async fn remove(&self, name: &str) -> Result<()> {
-        match self {
-            Self::Folder(dir) => match std::fs::remove_file(dir.join(name)) {
-                Ok(()) => kyubi_fs::sync_dir(dir)?,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-                Err(e) => return Err(e.into()),
-            },
-            Self::Bucket(s) => {
-                let key = s.key(name);
-                let action = s.bucket.delete_object(Some(s.credentials()?), &key);
-                let res = s.send(s.client.delete(action.sign(s.timeout))).await?;
-                ensure!(
-                    res.status().is_success() || res.status() == StatusCode::NOT_FOUND,
-                    "Bucket refused retired part cleanup"
-                );
+            StatusCode::FORBIDDEN => {
+                return Err(format!("these keys may not use bucket {}", self.bucket.name()).into());
             }
+            other => return Err(format!("bucket {} answered {other}", self.bucket.name()).into()),
+        }
+        let probe = self.key(&format!("v2/.kyubi-probe-{}", std::process::id()));
+        let first = self.put_raw(&probe, b"a".to_vec(), Put::Plain).await?;
+        let stale = Snapshot {
+            bytes: Bytes::new(),
+            etag: Some("\"kyubi-stale-probe\"".into()),
+        };
+        let again = self.put_raw(&probe, b"b".to_vec(), Put::Create).await?;
+        let swap = self.put_raw(&probe, b"c".to_vec(), Put::Swap(Some(&stale))).await?;
+        self.delete_raw(&probe).await?;
+        if !matches!(first, Written::Done(Some(_)))
+            || again != Written::Changed
+            || swap != Written::Changed
+        {
+            return Err(format!(
+                "bucket {} does not honour conditional writes (If-None-Match, If-Match), so \
+                 two writers could both commit; this output does not write to it",
+                self.bucket.name()
+            )
+            .into());
         }
         Ok(())
+    }
+    async fn read(&self, name: &str, limit: usize) -> Result<Option<Snapshot>> {
+        let key = self.key(name);
+        let action = self.bucket.get_object(Some(self.credentials()?), &key);
+        let res = self
+            .send(self.client.get(action.sign(self.timeout)))
+            .await?;
+        if res.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        ensure!(res.status().is_success(), "Bucket read failed");
+        let etag = res
+            .headers()
+            .get(ETAG)
+            .ok_or("Missing bucket object ETag")?
+            .to_str()?
+            .to_owned();
+        Ok(Some(Snapshot {
+            bytes: Bytes::from(Self::bounded(res, limit).await?),
+            etag: Some(etag),
+        }))
+    }
+    async fn put(&self, name: &str, data: Vec<u8>, put: Put<'_>) -> Result<Written> {
+        self.put_raw(&self.key(name), data, put).await
+    }
+    async fn remove(&self, name: &str) -> Result<Removed> {
+        self.delete_raw(&self.key(name)).await?;
+        Ok(Removed::Gone)
+    }
+    async fn list(&self, prefix: &str, after: Option<&str>, bounds: PageBounds) -> Result<Page> {
+        let page = bounds.keys;
+        let mut action = self.bucket.list_objects_v2(Some(self.credentials()?));
+        let root = format!("{}/", self.prefix);
+        action.with_prefix(format!("{root}{prefix}"));
+        action.with_max_keys(page);
+        if let Some(token) = after {
+            action.with_continuation_token(token.to_owned());
+        }
+        let res = self
+            .send(self.client.get(action.sign(self.timeout)))
+            .await?;
+        ensure!(res.status().is_success(), "Bucket listing failed");
+        let text = String::from_utf8(Self::bounded(res, bounds.bytes).await?)?;
+        let parsed = rusty_s3::actions::ListObjectsV2::parse_response(&text)
+            .map_err(|_| Invalid("Bucket listing does not read"))?;
+        ensure!(
+            parsed.contents.len() <= page,
+            "Bucket listing is longer than asked"
+        );
+        let entries = parsed
+            .contents
+            .into_iter()
+            .filter_map(|c| {
+                Some(Listed {
+                    name: c.key.strip_prefix(&root)?.to_owned(),
+                    bytes: c.size.unwrap_or_default(),
+                    modified_ms: c
+                        .last_modified
+                        .as_deref()
+                        .and_then(iso_ms)
+                        .unwrap_or_default(),
+                })
+            })
+            .collect();
+        Ok(Page {
+            entries,
+            next: parsed.next_continuation_token,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bucket_times_read_as_milliseconds() {
+        assert_eq!(super::iso_ms("1970-01-01T00:00:01.5Z"), Some(1500));
+        assert_eq!(
+            super::iso_ms("2026-11-30T00:00:00.000Z"),
+            Some(1_796_083_200_000)
+        );
+        assert_eq!(super::iso_ms("garbage"), None);
     }
 }

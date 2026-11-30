@@ -1,0 +1,5 @@
+# The form this output writes: Parquet files of named, typed columns, so the formats it takes
+# (the shapes its versions declaration serves, offered by the setup's `format` choice) are write
+# profiles of the `row` family (context/formats). Each row names its own table: one file series
+# per table the profile names.
+family = "row"

@@ -1,6 +1,6 @@
 [package]
 name = "native-parquet"
-description = "Sealed-reading archive built on Apache Arrow Parquet and rusty-s3"
+description = "Archive of every sealed record as the CLR writer's typed rows, a ledger and a raw copy, in Parquet on a folder or bucket"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,13 +14,15 @@ thiserror.workspace = true
 async-trait.workspace = true
 bytes.workspace = true
 arrow-array = "60.1"
+arrow-schema = "60.1"
+arrow-select = "60.1"
 futures-util.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-credentials.workspace = true
 kyubi-fs.workspace = true
 kyubi-package.workspace = true
-kyubi-presentation = {workspace=true, features=["arrow"]}
+kyubi-clr = { path = "../kyubi-clr" }
 parquet = {version="60.2", default-features=false, features=["arrow"]}
 kyubi-sink-process.workspace = true
 rusty-s3 = { version = "=0.12.0", default-features = false, features = ["rustcrypto"] }
@@ -32,13 +34,15 @@ sha2.workspace = true
 tokio = { workspace = true, features = ["io-std", "macros", "rt-multi-thread"] }
 toml.workspace = true
 url.workspace = true
-base64 = "0.22"
+ring = "0.17"
 
 [dev-dependencies]
 tempfile.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "macros", "rt-multi-thread"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
+kyubi-clr = { path = "../kyubi-clr", features = ["test-support"] }
+kyubi-context-contract = { workspace = true, features = ["test-support"] }
 
 # No missing_docs: a doc stays only where it says what the code cannot (comment audit 2026-11-30).
 [lints.rust]

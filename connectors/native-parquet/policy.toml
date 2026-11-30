@@ -1,7 +1,33 @@
 namespace = "parquet"
 credential_value_bytes = 4096
 runtime_threads = 2
+# Rows in one part file (data, ledger or raw); a part rolls at this or at `file_bytes`.
 max_rows = 8192
+# The largest `file_bytes` a setup may choose, and the read bound of any part.
 max_file_bytes = 16777216
-max_manifest_bytes = 67108864
+# The smallest `file_bytes` a setup may choose: one `_raw` chunk and its file framing fit.
+min_file_bytes = 65536
+# One `_raw` row holds at most this many bytes of an envelope; a longer one takes more rows.
+raw_chunk_bytes = 32768
+# The manifest holds only the open chapter, so it stays below this however old the archive is.
+max_manifest_bytes = 8388608
+# One closed chapter file (index/<first>.json).
+max_chapter_bytes = 8388608
 max_window_ms = 2678400000
+# A chapter closes every this many ledger rows (positions), never by time. On a bucket the open
+# chapter lists one part per batch per touched table, so this bounds the manifest.
+chapter_positions = 1024
+# A replay is checked against at most this many chapters back from the head.
+max_replay_chapters = 64
+# How often a bucket is listed for unused files (lost-swap parts); a folder is swept per commit.
+orphan_scan_s = 3600
+# One scan or sweep reads at most this many listing pages, carrying on from where it stopped.
+max_list_pages = 16
+list_page_keys = 1000
+list_page_bytes = 4194304
+# Rows of `_ledger` read in one replay check or one chapter check.
+max_ledger_rows = 1048576
+# A table name the profile gives, as a folder name.
+max_table_bytes = 48
+# A refusal or not-sent reason as the ledger keeps it.
+max_why_bytes = 1024

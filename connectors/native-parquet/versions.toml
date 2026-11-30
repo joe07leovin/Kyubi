@@ -1,3 +1,8 @@
 [[serves]]
-level = "1.0"
-shape = "sealed-readings"
+level = "2.0"
+shape = "readable-row@4"
+
+# Settings an earlier version saved: carried once into this version as a recorded upgrade.
+[[carries]]
+setting = "mapping_lines"
+why = "every record is written as the rows of the output's format; lines never reshape a row"
