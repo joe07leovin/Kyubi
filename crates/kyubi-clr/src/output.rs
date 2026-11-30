@@ -3275,9 +3275,13 @@ mod tests {
     #[test]
     fn a_value_metric_without_a_value_is_null_and_takes_its_birth_datatype() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let settings = std::fs::read_to_string(root.join("config/output-formats.toml")).unwrap();
-        let formats = Formats::new(&settings, &root.join("context/languages"))
+        // The shipped settings and context model, the Sparkplug language and codec injected as
+        // the output's composition root does.
+        let language =
+            std::fs::read_to_string(root.join("context/languages/sparkplug-b.json")).unwrap();
+        let formats = crate::writer::shipped_formats()
             .unwrap()
+            .with_language("sparkplug-b", &language)
             .with_metric_datatypes(
                 kyubi_sparkplug::DataType::value_kinds(),
                 kyubi_sparkplug::DataType::property_kinds(),
