@@ -1,6 +1,9 @@
-# The one reading the set-up's Schema step publishes as its preview, through the real payload
-# encoder (kyubi-payload), under the chosen schema's example names (owner 2026-11-22). Shown only:
-# never sealed, never sent. The site and names come from the pack's own example.
+# The one reading the set-up's Schema step publishes as its preview, written by the CLR writer in
+# the format below (the live-values output's: MQTT JSON's first served format, checked by
+# crates/kyubi-mqtt/tests/describe.rs), under the chosen schema's example names (owner
+# 2026-11-22). Shown only: never sealed, never sent. The site and names come from the pack's own
+# example.
+format = "readable-json@2"
 # The site id the sample comes from when the box has none configured yet; the topic's site and
 # the payload's `site` are always this one id.
 edge = "site-a"
@@ -12,6 +15,6 @@ value = 1482.0
 quality = "good"
 # When the source read it, UTC milliseconds since 1970.
 source_time_ms = 1795852800000
-# The message's slots a person reads first, in order (slot names of the publication layout);
-# every other field is folded under "More fields".
-lead = ["value", "quality", "source_time", "unit", "site"]
+# The message's keys a person reads first, in order (top-level keys of the format's message);
+# every other key is folded under "More fields".
+lead = ["readable", "site"]

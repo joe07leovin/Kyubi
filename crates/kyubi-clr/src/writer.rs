@@ -177,6 +177,24 @@ impl Writer {
                 serves.join(", ")
             ));
         }
+        let writer = Self::shipped(format)?;
+        let profile = writer.profile.profile();
+        if profile.family != accepted.family {
+            return Err(format!(
+                "format `{format}` writes {:?}, this output sends {:?}",
+                profile.family, accepted.family
+            ));
+        }
+        Ok(writer)
+    }
+
+    /// The writer of the shipped format `format` (`id@version`), at exactly that version: the
+    /// one place a format named by data becomes its writer.
+    ///
+    /// # Errors
+    /// The format names no version, is not shipped, does not load or is shipped at another
+    /// version.
+    pub fn shipped(format: &str) -> Result<Self, String> {
         let (id, version) = format
             .rsplit_once('@')
             .and_then(|(id, v)| Some((id, v.parse::<u64>().ok()?)))
@@ -191,12 +209,6 @@ impl Writer {
             return Err(format!(
                 "format `{format}` is not here: this output has `{}`",
                 writer.profile.cite()
-            ));
-        }
-        if profile.family != accepted.family {
-            return Err(format!(
-                "format `{format}` writes {:?}, this output sends {:?}",
-                profile.family, accepted.family
             ));
         }
         Ok(writer)
@@ -343,6 +355,32 @@ impl Writer {
                 }
                 _ => encode_message(record, &self.profile, &addressing.readings).map(|m| vec![m]),
             }
+        })
+    }
+
+    /// `envelopes` as message bodies with no address: what a screen shows of a message before
+    /// any output is chosen (a set-up preview). Never sent: an output sends only
+    /// [`Writer::messages`], addressed by its transport.
+    ///
+    /// # Errors
+    /// The writer is not open.
+    pub fn bodies(&self, envelopes: &[Envelope]) -> Result<Batch<EncodedMessage>, Error> {
+        let unaddressed = Addressing {
+            key: None,
+            topic: Vec::new(),
+            parts: None,
+            each: None,
+            escape: crate::output::Escape::new(crate::output::EscapeData {
+                keep: String::new(),
+                other: crate::output::Outside::Refuse,
+                refuse: Vec::new(),
+                max_bytes: None,
+                refuse_chars: String::new(),
+            })
+            .map_err(|_| Error::Document("the empty escape rule"))?,
+        };
+        self.each(envelopes, |record| {
+            encode_message(record, &self.profile, &unaddressed).map(|m| vec![m])
         })
     }
 

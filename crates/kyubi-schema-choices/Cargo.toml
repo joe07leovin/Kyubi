@@ -9,7 +9,8 @@ publish.workspace = true
 [dependencies]
 kyubi-context.workspace = true
 kyubi-engine-api.workspace = true
-kyubi-payload.workspace = true
+# The preview's sample is written by the one output encoding layer (hole 60).
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-core.workspace = true
 serde.workspace = true
 toml.workspace = true

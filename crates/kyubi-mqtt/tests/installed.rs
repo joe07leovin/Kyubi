@@ -478,7 +478,7 @@ async fn context_honors_the_same_selection_and_clears_previous_retained_ownershi
             .iter()
             .filter(|(topic, _, _)| topic.starts_with("kyubi/context/"))
             .collect();
-        assert_eq!(cleared.len(), 2, "{format:?}");
+        assert_eq!(cleared.len(), 2);
         assert!(
             cleared
                 .iter()

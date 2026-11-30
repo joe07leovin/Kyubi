@@ -60,3 +60,18 @@ async fn sparkplug_answers_only_what_its_metrics_carry_and_json_what_its_format_
         }
     }
 }
+
+/// The set-up's schema preview writes its sample in the format the live-values output writes by
+/// default (config/schema-preview.toml names it as data): the two never drift apart.
+#[test]
+fn the_schema_preview_writes_the_json_outputs_default_format() {
+    let preview: toml::Table =
+        toml::from_str(include_str!("../../../config/schema-preview.toml")).unwrap();
+    assert_eq!(
+        preview["format"].as_str().unwrap(),
+        kyubi_mqtt::package::json_writer(None)
+            .unwrap()
+            .profile()
+            .cite()
+    );
+}

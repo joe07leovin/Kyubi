@@ -2,7 +2,8 @@
 //!
 //! Each pack's card, levels and machine types come from the pack's own `[card]`; nothing here names
 //! a pack. How a name reads under a pack is rendered by the pack's own template from its example.
-//! [`preview`] shows a pack's structure and one sample signal as the real encoder publishes it.
+//! [`preview`] shows a pack's structure and one sample signal as the CLR writer writes it, under
+//! the format the preview settings name (the one place a message body is built, hole 60).
 
 use kyubi_context::schema_pack::{Catalog, Engine, Selection, render_template};
 use kyubi_engine_api::SchemaChoice;
@@ -196,14 +197,17 @@ struct Sample {
     value: f64,
     quality: String,
     source_time_ms: i64,
-    /// The message's slots a person reads first, in order; the rest fold under "More fields".
+    /// The format the sample is written in (`id@version`): the live-values output's.
+    format: String,
+    /// The message's keys a person reads first, in order; the rest fold under "More fields".
     #[serde(default)]
     lead: Vec<String>,
 }
 
 /// `pack`'s structure (its levels, or `levels` as the person customised them, and its machine
-/// types) and one sample signal named under it, encoded by the real payload encoder. `site` is
-/// the box's configured site id: the topic and the message carry the same one.
+/// types) and one sample signal named under it, written by the CLR writer in the preview's format
+/// (its body exactly as an output writing that format sends it). `site` is the box's configured
+/// site id: the topic and the message carry the same one.
 ///
 /// # Errors
 /// The pack cannot be read, its example cannot be rendered, or the sample does not encode.
@@ -255,16 +259,10 @@ pub fn preview(
         // what the template names below the levels (the signal).
         Some(custom) => customised(&engine, template, &fields, custom),
     };
-    let shipped = kyubi_payload::topics::Shipped::load()?;
     // The topic below the output's own root: the root and its leaf are the output's settings
     // (its publication layout), chosen with the output, not with the schema.
     let topic = topic_levels;
-    let payload = encode(
-        &sample,
-        &site_id,
-        &shipped,
-        card.machine_types.first().map(String::as_str),
-    )?;
+    let (payload, keys) = encode(&sample, &site_id)?;
     Ok(kyubi_engine_api::SchemaPreview {
         pack: pack_id.to_owned(),
         tree: kyubi_engine_api::SchemaTree {
@@ -274,10 +272,12 @@ pub fn preview(
         sample: kyubi_engine_api::SchemaSample {
             topic,
             payload,
+            // Only keys the format's message has.
             lead: sample
                 .lead
                 .iter()
-                .filter_map(|slot| shipped.keys.get(slot).cloned())
+                .filter(|key| keys.contains(key.as_str()))
+                .cloned()
                 .collect(),
         },
     })
@@ -323,16 +323,16 @@ fn customised(
     parts.join("/")
 }
 
+/// The sample sealed as one reading of a log of `site_id`, written by the CLR writer of the
+/// sample's format: the message (compact JSON) and its top-level keys.
 fn encode(
     sample: &Sample,
     site_id: &str,
-    shipped: &kyubi_payload::topics::Shipped,
-    kind: Option<&str>,
-) -> Result<String, String> {
+) -> Result<(String, std::collections::BTreeSet<String>), String> {
     use kyubi_core::{
-        ChannelAddress, DeviceId, EdgeId, Envelope, Hash32, LogId, MonoNs, Payload,
-        PayloadEncoding, QualityClass, RawReading, Record, RunId, SeqId, SourceChannel,
-        SourceQuality, TimestampMs,
+        ChannelAddress, DeviceId, EdgeId, Envelope, LogId, MonoNs, Payload, PayloadEncoding,
+        QualityClass, RawReading, Record, RunId, SeqId, SourceChannel, SourceQuality,
+        TimestampMs,
     };
     let class = match sample.quality.as_str() {
         "good" => QualityClass::Good,
@@ -361,17 +361,29 @@ fn encode(
     };
     let envelope = Envelope::seal(
         SeqId::new(sample.seq).map_err(|e| e.to_string())?,
-        Hash32::from_bytes([0; 32]),
+        log.genesis(),
         Record::RawPayload(reading),
     );
-    let identity = kyubi_payload::Identity {
-        mapped: true,
-        mapping_version: None,
-        kind,
-    };
-    kyubi_payload::encode(&log, &envelope, &identity, &shipped.spelling())
-        .map(kyubi_payload::KokonoeMessage::into_json)
-        .ok_or_else(|| "the sample does not encode".to_owned())
+    let mut writer = kyubi_clr::writer::Writer::shipped(&sample.format)?;
+    let keys = writer
+        .profile()
+        .emitted(kyubi_clr::output::Shape::Reading)
+        .map(|name| name.split('.').next().unwrap_or(name).to_owned())
+        .collect();
+    writer.open(log);
+    let batch = writer
+        .bodies(std::slice::from_ref(&envelope))
+        .map_err(|e| e.to_string())?;
+    if let Some((_, why)) = batch.refused {
+        return Err(format!("the sample does not encode: {why}"));
+    }
+    let (_, message) = batch
+        .items
+        .into_iter()
+        .next()
+        .ok_or("the sample's format writes no message for a reading")?;
+    let text = String::from_utf8(message.bytes().to_vec()).map_err(|e| e.to_string())?;
+    Ok((text, keys))
 }
 
 #[cfg(test)]

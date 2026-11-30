@@ -43,17 +43,43 @@ fn the_example_reads_in_the_chosen_schema() {
     assert_eq!(isa88.example, "Reactor 1/Agitator/speed");
 }
 
-/// The preview's sample, encoded directly by the payload crate, for comparison.
-fn encoded_directly(kind: Option<&str>) -> String {
+/// The preview's sample written straight through the CLR writer of its format (no copy of the
+/// body anywhere else), for comparison.
+fn encoded_directly() -> String {
     let sample: Sample =
         toml::from_str(include_str!("../../../config/schema-preview.toml")).unwrap();
-    let shipped = kyubi_payload::topics::Shipped::load().unwrap();
-    encode(&sample, &sample.edge, &shipped, kind).unwrap()
+    let log = kyubi_core::LogId::raw(kyubi_core::EdgeId::new(&sample.edge).unwrap());
+    let envelope = kyubi_core::Envelope::seal(
+        kyubi_core::SeqId::new(sample.seq).unwrap(),
+        log.genesis(),
+        kyubi_core::Record::RawPayload(kyubi_core::RawReading {
+            channel: kyubi_core::SourceChannel {
+                device: kyubi_core::DeviceId::new("preview").unwrap(),
+                adapter: "preview".into(),
+                address: kyubi_core::ChannelAddress::new("preview").unwrap(),
+                encoding: kyubi_core::PayloadEncoding::F64Be,
+            },
+            payload: kyubi_core::Payload::from(sample.value.to_be_bytes().to_vec()),
+            run: kyubi_core::RunId::new(1),
+            t_wall: kyubi_core::TimestampMs::new(sample.source_time_ms),
+            t_mono: kyubi_core::MonoNs::new(0),
+            t_origin: Some(kyubi_core::TimestampMs::new(sample.source_time_ms)),
+            source_id: None,
+            source_quality: Some(kyubi_core::SourceQuality {
+                class: kyubi_core::QualityClass::Good,
+                native: None,
+            }),
+            late: None,
+        }),
+    );
+    let mut writer = kyubi_clr::writer::Writer::shipped(&sample.format).unwrap();
+    writer.open(log);
+    let batch = writer.bodies(&[envelope]).unwrap();
+    String::from_utf8(batch.items[0].1.bytes().to_vec()).unwrap()
 }
 
 #[test]
 fn the_preview_shows_the_tree_and_the_sample_the_real_encoder_publishes() {
-    let layout = kyubi_payload::topics::Shipped::load().unwrap();
     let offered = offered();
     // The recommended pack (ISA-95) and one other.
     for pack in offered.iter().take(2) {
@@ -81,11 +107,6 @@ fn the_preview_shows_the_tree_and_the_sample_the_real_encoder_publishes() {
             "{} {differing:?}",
             pack.id
         );
-        assert!(
-            !shown.sample.topic.contains(&layout.topics.values),
-            "{}",
-            shown.sample.topic
-        );
         // Nothing of the program's own protocol names reaches the person.
         for shown_text in [&shown.sample.topic, &shown.sample.payload] {
             assert!(
@@ -93,12 +114,22 @@ fn the_preview_shows_the_tree_and_the_sample_the_real_encoder_publishes() {
                 "{shown_text}"
             );
         }
-        // The payload: exactly what the encoder gives for the sample, and valid JSON.
-        let kind = pack.machine_types.first().map(String::as_str);
-        assert_eq!(shown.sample.payload, encoded_directly(kind), "{}", pack.id);
+        // The payload: exactly what the CLR writer gives for the sample, and valid JSON; the
+        // keys read first are keys the message has.
+        assert_eq!(shown.sample.payload, encoded_directly(), "{}", pack.id);
         let json: serde_json::Value = serde_json::from_str(&shown.sample.payload).unwrap();
-        assert_eq!(json[layout.keys["value"].as_str()], 1482.0, "{}", pack.id);
-        assert_eq!(json[layout.keys["quality"].as_str()], "good", "{}", pack.id);
+        assert_eq!(json["readable"]["value"], 1482.0, "{}", pack.id);
+        assert_eq!(
+            json["readable"]["quality"],
+            kyubi_core::QualityClass::Good.code(),
+            "{}",
+            pack.id
+        );
+        assert_eq!(json["site"], "site-a", "{}", pack.id);
+        assert!(!shown.sample.lead.is_empty());
+        for key in &shown.sample.lead {
+            assert!(json.get(key).is_some(), "{key} in {json}");
+        }
     }
 }
 
