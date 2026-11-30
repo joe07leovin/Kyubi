@@ -588,14 +588,15 @@ async fn every_value_kind_goes_out_as_its_write_profile_says() {
     kyubi_clr::writer::matrix::assert_json_messages(&messages);
 }
 
-/// Hostile text (a topic or key aimed at Kafka's syntax, NUL, quotes, a JSON breaker) in a
-/// reading's address goes out as data: the key is the channel's identity, the topic the
-/// configured one, the body valid JSON holding the text exactly.
+/// Hostile text (a topic or key aimed at Kafka's syntax, a header break, NUL, quotes, a JSON
+/// breaker) in a reading goes out as data: the key is the channel's identity, the topic the
+/// configured one, the headers the audit set exactly (no text from the reading), the body valid
+/// JSON holding the text exactly.
 #[tokio::test]
 async fn hostile_text_in_a_reading_is_data_never_addressing() {
     let cluster = MockCluster::new(1).unwrap();
     let backend = opened(&cluster).await;
-    let hostile = "evidence/../x\"},{\"injected\":1} \u{0} \\ ; DROP TABLE";
+    let hostile = "evidence/../x\"},{\"injected\":1}\r\nX-Injected: 1 \u{0} \\ ; DROP TABLE";
     let messages = backend
         .records(&kyubi_clr::writer::matrix::readings(
             &sample_log(),
@@ -608,6 +609,24 @@ async fn hostile_text_in_a_reading_is_data_never_addressing() {
     let body: serde_json::Value = serde_json::from_slice(m.bytes()).unwrap();
     assert_eq!(body["readable"]["value"], hostile);
     assert!(body.get("injected").is_none(), "{body}");
+    let headers = m.audit().headers();
+    assert_eq!(
+        headers.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+        [
+            "kyubi-log",
+            "kyubi-log-genesis",
+            "kyubi-position",
+            "kyubi-hash",
+            "kyubi-format",
+            "kyubi-contract"
+        ]
+    );
+    for (name, value) in &headers {
+        assert!(
+            !value.contains("injected") && !value.contains("DROP TABLE") && !value.contains('\n'),
+            "{name}: {value}"
+        );
+    }
 }
 
 /// Load: the writer's cost per record does not grow with the batch, and a full batch of the
