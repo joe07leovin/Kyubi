@@ -56,6 +56,8 @@ struct Shared {
     /// How the other box's write log copy is read (hole 31): its storage settings and owners.
     storage: kyubi_adapter_contract::configuration::StoragePolicy,
     owners: kyubi_core::KindOwners,
+    /// The other box's copy as last carried over: a held tenure reads it again when it changed.
+    peer_copy: crate::peer::Watch,
 }
 /// One approved command waiting to be sent, who approved it and under which approval policy
 /// (checked again at sending).
@@ -379,6 +381,7 @@ pub(crate) async fn run(
         holder: None,
         storage: settings.storage,
         owners: owners.clone(),
+        peer_copy: crate::peer::Watch::default(),
     };
     let shared = Shared {
         holder: shared
@@ -1408,59 +1411,112 @@ fn tenure_of(generation: u64, highest: u64, mine: bool) -> Tenure {
     }
 }
 
+/// What decides a tenure (hole 31): the trust, the other box's copy and how it is read, and this
+/// box's name at the witness.
+struct TenureCheck<'a> {
+    trust: &'a Trust,
+    copy: Option<(&'a crate::config::PeerWriteLog, &'a crate::peer::Watch)>,
+    storage: kyubi_adapter_contract::configuration::StoragePolicy,
+    owners: &'a kyubi_core::KindOwners,
+    page: std::num::NonZeroU32,
+    me: &'a str,
+}
+
+impl TenureCheck<'_> {
+    fn now(&self, generation: u64) -> Tenure {
+        let trust = trust::lock(self.trust);
+        let ownership = trust.ownership();
+        tenure_of(
+            generation,
+            ownership.highest_tenure(),
+            ownership.tenure_holder() == self.me,
+        )
+    }
+
+    /// The tenure, decided after the other box's copy is carried over (its generations up to
+    /// `confirmed`, the highest the witness confirmed to this box): always for a new tenure,
+    /// and for a held one each time the import changed the copy or the witness confirmed more
+    /// (no copy read while neither did). A held tenure ends only on a higher generation the copy proves: one equal to it is
+    /// this box's own carried back by the other box, or forged, and is not carried
+    /// ([`crate::peer::carried`]). The coordinator stays locked from the carry to the seal.
+    async fn decide<'c, L: kyubi_core::LogStore>(
+        &self,
+        coordinator: &'c Mutex<CommandCoordinator<L>>,
+        generation: u64,
+        confirmed: u64,
+    ) -> Result<(
+        Tenure,
+        Option<tokio::sync::MutexGuard<'c, CommandCoordinator<L>>>,
+    )> {
+        match self.now(generation) {
+            Tenure::Held
+                if self
+                    .copy
+                    .is_none_or(|(peer, watch)| !watch.changed(&peer.path, confirmed)) =>
+            {
+                return Ok((Tenure::Held, None));
+            }
+            Tenure::Refused(highest) => return Ok((Tenure::Refused(highest), None)),
+            Tenure::Held | Tenure::New => {}
+        }
+        let mut coordinator = coordinator.lock().await;
+        if let Some((peer, watch)) = self.copy {
+            watch
+                .carry_over(
+                    &mut *coordinator,
+                    self.trust,
+                    peer,
+                    self.storage,
+                    self.owners,
+                    self.page,
+                    confirmed,
+                )
+                .await?;
+        }
+        Ok((self.now(generation), Some(coordinator)))
+    }
+}
+
 /// A new tenure begins with its first write (write-ownership.md, 2): the other box's log copy is
 /// carried over first (its generations up to the highest the witness confirmed to this box), then
 /// the generation is sealed before any request leaves under it, all under the coordinator, so a
 /// worker beginning the same tenure meanwhile is seen. Only the generation this box itself sealed
-/// last is written with again ([`tenure_of`]); otherwise `false`, and the tenure is given up.
+/// last is written with again ([`tenure_of`]); otherwise `false`, and the tenure is given up. A
+/// held tenure reads the copy again when it changed ([`TenureCheck::decide`]).
 async fn begin_tenure(shared: &Shared, generation: u64) -> Result<bool> {
     let me = shared
         .holder
         .as_ref()
         .map_or_else(|| shared.config.edge.clone(), |(me, _)| me.clone());
-    let decide = || {
-        let trust = trust::lock(&shared.trust);
-        let ownership = trust.ownership();
-        tenure_of(
-            generation,
-            ownership.highest_tenure(),
-            ownership.tenure_holder() == me,
-        )
-    };
-    match decide() {
-        Tenure::Held => return Ok(true),
-        Tenure::Refused(highest) => {
-            give_up(shared, generation, highest);
-            return Ok(false);
-        }
-        Tenure::New => {}
-    }
-    let mut coordinator = shared.coordinator.lock().await;
-    if let Some(peer) = &shared.config.peer_write_log {
-        let confirmed = shared
-            .lease
+    let confirmed = shared
+        .lease
+        .as_ref()
+        .map_or(generation, |lease| lease.seen().max(generation));
+    let check = TenureCheck {
+        trust: &shared.trust,
+        copy: shared
+            .config
+            .peer_write_log
             .as_ref()
-            .map_or(generation, |lease| lease.seen().max(generation));
-        crate::peer::carry_over(
-            &mut *coordinator,
-            &shared.trust,
-            peer,
-            shared.storage,
-            &shared.owners,
-            shared.policy.observation_rows,
-            confirmed,
-        )
-        .await?;
-    }
-    match decide() {
-        Tenure::Held => return Ok(true),
-        Tenure::Refused(highest) => {
+            .map(|peer| (peer, &shared.peer_copy)),
+        storage: shared.storage,
+        owners: &shared.owners,
+        page: shared.policy.observation_rows,
+        me: &me,
+    };
+    let mut coordinator = match check
+        .decide(&shared.coordinator, generation, confirmed)
+        .await?
+    {
+        (Tenure::Held, _) => return Ok(true),
+        (Tenure::Refused(highest), coordinator) => {
             drop(coordinator);
             give_up(shared, generation, highest);
             return Ok(false);
         }
-        Tenure::New => {}
-    }
+        (Tenure::New, Some(coordinator)) => coordinator,
+        (Tenure::New, None) => shared.coordinator.lock().await,
+    };
     let record = trust::record(TrustEvent::Tenure {
         generation,
         holder: me,
@@ -2750,6 +2806,77 @@ mod tests {
             "the other box's"
         );
         assert_eq!(tenure_of(0, 0, false), Tenure::Held, "no take-over yet");
+    }
+
+    /// Hole 31 follow-up: a held tenure reads the other box's copy again when the import changed
+    /// it or the witness confirmed more (and only then); a forged tenure equal to its own hands
+    /// nothing over, one above what the witness confirmed neither, and a higher one the witness
+    /// confirmed ends it.
+    #[tokio::test]
+    async fn a_held_tenure_ends_only_on_a_higher_witnessed_generation_in_the_changed_copy() {
+        use crate::peer::tests as p;
+        use kyubi_command_contract::testing as f;
+        use kyubi_security::approval::testing::{SoftKey, trust_state};
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let first = p::policy_event(&trust_state(), &root, &key);
+        let (mut coordinator, trust) = trust::tests::open(trust::tests::Store::new(f::log())).await;
+        coordinator
+            .seal(trust::record(first.clone()).unwrap())
+            .await
+            .unwrap();
+        let tenure = |generation: u64, holder: &str| TrustEvent::Tenure {
+            generation,
+            holder: holder.into(),
+            at_ms: 2,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        p::sealed_log(dir.path(), "box-a", &[first, tenure(7, "box-a")]).await;
+        let peer = crate::config::PeerWriteLog {
+            path: dir.path().to_path_buf(),
+            edge: "box-a".into(),
+        };
+        let watch = crate::peer::Watch::default();
+        let owners = Arc::new(kyubi_security::approval::trust::owners());
+        let check = TenureCheck {
+            trust: &trust,
+            copy: Some((&peer, &watch)),
+            storage: Default::default(),
+            owners: &owners,
+            page: std::num::NonZeroU32::new(2).unwrap(),
+            me: "box-b",
+        };
+        let coordinator = Mutex::new(coordinator);
+        let highest = || trust::lock(&trust).ownership().highest_tenure();
+        // The witness gives 8: above the copy's 7, so a new tenure, sealed by this box.
+        let (decided, guard) = check.decide(&coordinator, 8, 8).await.unwrap();
+        assert_eq!(decided, Tenure::New);
+        guard
+            .unwrap()
+            .seal(trust::record(tenure(8, "box-b")).unwrap())
+            .await
+            .unwrap();
+        // Held, the copy unchanged: not read.
+        let (decided, guard) = check.decide(&coordinator, 8, 8).await.unwrap();
+        assert_eq!(decided, Tenure::Held);
+        assert!(guard.is_none(), "an unchanged copy is not read again");
+        // A forged tenure equal to this box's own: read again, nothing handed over.
+        p::sealed_log(dir.path(), "box-a", &[tenure(8, "box-a")]).await;
+        assert!(watch.changed(&peer.path, 8));
+        let (decided, guard) = check.decide(&coordinator, 8, 8).await.unwrap();
+        assert_eq!(decided, Tenure::Held);
+        assert!(guard.is_some(), "a changed copy is read again");
+        drop(guard);
+        assert_eq!(trust::lock(&trust).ownership().tenure_holder(), "box-b");
+        // A higher one the witness never confirmed: not believed, still held.
+        p::sealed_log(dir.path(), "box-a", &[tenure(9, "box-a")]).await;
+        let (decided, _) = check.decide(&coordinator, 8, 8).await.unwrap();
+        assert_eq!(decided, Tenure::Held);
+        assert_eq!(highest(), 8);
+        // The witness saw the other box take 9: the copy is read again with it, and the tenure
+        // held here ends.
+        let (decided, _) = check.decide(&coordinator, 8, 9).await.unwrap();
+        assert_eq!(decided, Tenure::Refused(9));
+        assert_eq!(highest(), 9);
     }
 
     #[test]
