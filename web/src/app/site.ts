@@ -15,12 +15,12 @@ export type Connection = 'live' | 'stale' | 'offline';
 /** Kyubi's own box as the screens show it: from whether it answers and how fresh its values are, never assumed. */
 const boxStates = { live: 'ok', stale: 'warning', offline: 'stopped' } as const satisfies Record<Connection, NodeState>;
 export const boxNodeState = (connection: Connection): NodeState => boxStates[connection];
-/** A site as one node: stopped when any source or output is down, needing attention when any is stale, held or not known, else working. */
+/** A site as one node: stopped when any source or output is down or held (a fault), needing attention when any is stale or not known, else working. */
 export function siteNodeState(view: SourcesView, outputs: readonly { readonly state: NodeState }[]): NodeState {
   const sources = view.sources.map((source) => sourceNodeState(source.state));
   const all = [...sources, ...outputs.map((output) => output.state)];
-  if (all.includes('stopped')) { return 'stopped'; }
-  return all.some((state) => state === 'warning' || state === 'held' || state === 'not_set_up') ? 'warning' : 'ok';
+  if (all.includes('stopped') || all.includes('held')) { return 'stopped'; }
+  return all.some((state) => state === 'warning' || state === 'not_set_up') ? 'warning' : 'ok';
 }
 export function useSite() { return usePoll((client, signal) => client.sources(signal), 'sources'); }
 export function useReadings(source: string, pages: Pages, enabled = true) {

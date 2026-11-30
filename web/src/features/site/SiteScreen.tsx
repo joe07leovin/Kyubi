@@ -107,7 +107,6 @@ function Hub({ view }: { readonly view: SourcesView }) {
     <ul className="plain hub-parts">
       <li><Icon name="model" /><span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/site?tab=tags">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
     </ul>
-    <p className="hub-sec">{t.kept}</p>
     <ul className="plain hub-parts">
       <li><Icon name="log" /><span>{t.log}<small>{t.logHere}</small></span>{o.log_bytes === null || o.capacity_bytes === null ? <span /> : <a className="figure" href="#/site?tab=kept">{en.r2.storage(o.log_bytes, o.capacity_bytes)}</a>}</li>
     </ul>

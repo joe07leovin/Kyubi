@@ -25,7 +25,7 @@ import { Login, type Session } from '../features/auth/Login';
 import { FirstRun } from '../features/auth/FirstRun';
 import { forgetFirstRun, firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
-import { EngineContext, usePoll, type Engine } from './engine';
+import { EngineContext, useAskAgain, usePoll, type Engine } from './engine';
 import { useSite } from './site';
 import { useDecisionCount, useWaitingTagCount } from './decisions';
 import { useLeaving } from './motion';
@@ -242,7 +242,8 @@ function Workspace() {
   const waiting = useDecisionCount();
   const waitingTags = useWaitingTagCount();
   const attention = useAttention();
-  const faults = attention.state.kind === 'faults' ? attention.state.faults : [];
+  const askAgain = useAskAgain();
+  const faults =attention.state.kind === 'faults' ? attention.state.faults : [];
   const toast = useFaultToast(faults, attention.ready, active !== null || leaving, settings.notice_ms);
   const [priorFaults, setPriorFaults] = useState<readonly Fault[]>([]);
   const [earlier, setEarlier] = useState<readonly Fault[]>([]);
@@ -281,7 +282,7 @@ function Workspace() {
       />
       <main id="view">
         {/* Kyubi not answering, or every value old, bands every screen (design skill, banners). */}
-        {attention.state.kind === 'offline' || attention.state.kind === 'stale' ? <FaultBanner state={attention.state} now={attention.now} /> : null}
+        {attention.state.kind === 'offline' || attention.state.kind === 'stale' ? <FaultBanner state={attention.state} now={attention.now} onRetry={askAgain} /> : null}
         <RecoveryBanner />
         <DropAnywhere client={client}>
         <PageTabsHost.Provider value={tabsHost}>{Screen === null ? null : <Screen key={entry.route} />}</PageTabsHost.Provider>

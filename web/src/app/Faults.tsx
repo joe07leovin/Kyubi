@@ -28,18 +28,19 @@ export function useAttention() {
     const running = view.overview.outputs.filter((output) => output.profile.enabled).map((output) => output.id);
     const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, affectedOutputs: running, reaches: `${en.r2.routing} ${en.list(running)}`, action: { label: en.r2.openSource, href: `#/site?tab=in&selected=${encodeURIComponent(`source:${source.source}`)}` } }));
     if (view.overview.intake_paused_since_ms !== null) { faults.push({ id: 'storage', name: en.r2.diskLowName, reason: en.r2.diskLow(view.overview.set_aside_values, view.overview.reserve_bytes), says: `${en.r2.diskLowName}: ${en.r2.diskLow(view.overview.set_aside_values, view.overview.reserve_bytes)} ${en.r2.diskLowReaches}`, since: view.overview.intake_paused_since_ms, reaches: en.r2.diskLowReaches, action: { label: en.r2.openStorage, href: '#/site?tab=kept' } }); }
+    // An output stopped, or held until its cause is fixed (by the engine, or its map no longer
+    // fitting), is a fault (design system); what it reaches is said in plant words.
+    const outputFault = (id: string, reason: string, held: boolean): Fault => ({ id: `output:${id}`, name: id, reason, held, since: null, reaches: en.r3.outputReaches(id), action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${id}`)}` } });
     for (const output of view.overview.outputs) {
-      if (outputNodeState(output, now, settings.stale_after_ms) === 'stopped') { faults.push({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r2.stopped, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${output.id}`)}` } }); }
+      const node = outputNodeState(output, now, settings.stale_after_ms);
+      if (node === 'stopped' || node === 'held') { faults.push(outputFault(output.id, output.cause ?? (node === 'held' ? en.r2.notKnown : en.r2.stopped), node === 'held')); }
     }
     for (const held of contracts.kind === 'ready' ? contracts.data.outputs.filter((c) => c.paused !== null) : []) {
-      if (!faults.some((fault) => fault.id === `output:${held.output}`)) {
-        faults.push({ id: `output:${held.output}`, name: held.output, reason: `${en.source.map.heldBecause}${en.r3.colon}${held.paused ?? ''}`, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${held.output}`)}` } });
-      }
+      if (!faults.some((fault) => fault.id === `output:${held.output}`)) { faults.push(outputFault(held.output, held.paused ?? en.r2.notKnown, true)); }
     }
-    // An output held until its cause is fixed is a warning, unless its map hold already made it a fault.
     const warnings = [
       ...view.sources.filter((source) => source.state === 'stale' || source.state === 'unknown').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state] })),
-      ...view.overview.outputs.flatMap((output) => { const node = outputNodeState(output, now, settings.stale_after_ms); return (node === 'warning' || node === 'held') && !faults.some((fault) => fault.id === `output:${output.id}`) ? [{ id: `output:${output.id}`, name: output.id, reason: output.cause ?? (node === 'held' ? en.r2.held : en.r3.late) }] : []; }),
+      ...view.overview.outputs.flatMap((output) => outputNodeState(output, now, settings.stale_after_ms) === 'warning' ? [{ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r3.late }] : []),
     ];
     const impact = `#/?selected=${encodeURIComponent(`site:${view.overview.site?.id ?? view.overview.collector}`)}`;
     // Faults first; a whole view gone old next; warnings on their own when nothing worse is open.

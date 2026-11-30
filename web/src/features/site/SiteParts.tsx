@@ -50,7 +50,7 @@ function Head({ end, held = false }: { readonly end: FlowEnd; readonly held?: bo
   return (
     <div className="detail-head">
       <h2 className="detail-name"><AdapterIcon paths={end.icon} />{end.name}<small>{end.kind}</small></h2>
-      <StatusBadge tone={held ? 'fault' : tone(end.state)} label={held ? s.map.held : t.states[end.state]} />
+      <StatusBadge tone={tone(held ? 'held' : end.state)} label={t.states[held ? 'held' : end.state]} />
     </div>
   );
 }
@@ -148,7 +148,8 @@ export function OutputMap({ output, contract }: { readonly output: string; reado
   return (
     <section aria-labelledby="output-map">
       <h3 id="output-map" className="caption">{m.title}</h3>
-      {contract.paused === null ? null : <p className="field-problem" role="alert" aria-label={m.heldBecause}><strong>{m.heldBecause}</strong>{en.r3.colon}{contract.paused}</p>}
+      {/* Plain text, read in full: the fault banner above is the page's one announcement. */}
+      {contract.paused === null ? null : <p className="field-problem"><strong>{m.heldBecause}</strong>{en.r3.colon}{contract.paused}</p>}
       <DetailList rows={[
         { label: m.fit, value: <StatusBadge tone={fitTone[fit.state]} label={m.fits[fit.state]} /> },
         ...(fit.state === 'loses' ? [{ label: m.fits.loses, value: m.loses(fit.parts) }] : []),

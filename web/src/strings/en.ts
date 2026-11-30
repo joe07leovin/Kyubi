@@ -151,6 +151,8 @@ export const en = {
   at24: (at: number, now: number) => (new Date(at).toDateString() === new Date(now).toDateString() ? shortClock : shortDay).format(at),
   r3: {
     rightChevron: '\u203a', downChevron: '\u2304', fault: 'Fault.', colon: ': ', stoppedAt: (name: string) => `${name} stopped`, at: (time: string) => `at ${time}`,
+    heldBecause: (cause: string) => `Held until fixed: ${cause}`,
+    outputReaches: (output: string) => `Readings from this site do not reach ${output} until it is fixed; the sealed log keeps them.`,
     connected: (n: number) => `${count(n)} connected`, retry: 'Try again', seeImpact: 'See the impact', hideFault: 'Hide this fault until it changes', closeAsk: 'Hide Ask', lastKnown: 'Values are last known, not live.',
     more: (more: number, faults: number, warnings: number) => `Show ${count(more)} more: ${plural(faults, 'fault', 'faults')}, ${plural(warnings, 'warning', 'warnings')}`,
     questions: { Home: ['What depends on this site?', 'Which systems need attention?'], Sources: ['Why is this source stopped?', 'Which tags have no name yet?', 'Add a source'], Model: ['What does this machine measure?', 'Where do these readings go?', 'Add context from a drawing'] } satisfies Record<string, readonly string[]>,
@@ -234,7 +236,7 @@ export const en = {
   },
   settings: {
     title: 'Settings', viewer: 'Viewing as', person: 'Person', role: 'Role', otherRoles: 'Other roles', otherRolesNote: 'Each role comes with its own login.',
-    theme: 'Theme', light: 'Light', dark: 'Dark', session: 'This browser', logout: 'Log out', rest: 'Everything else',
+    theme: 'Theme', light: 'Light', dark: 'Dark', session: 'This browser', logout: 'Sign out', rest: 'Everything else',
     packages: 'Packages', installed: 'Installed', noInstalled: 'No package is installed yet.',
     packageLine: (version: string, side: 'in' | 'out') => `${version} · ${side === 'in' ? 'reads' : 'sends'}`,
     available: 'Came with Kyubi',
@@ -255,7 +257,7 @@ export const en = {
   },
   site: {
     tabs: { overview: 'Overview', in: 'In', out: 'Out', tags: 'Tags', kept: 'Sealed log', writes: 'Writes' }, sections: 'Parts of the site', soon: 'soon',
-    in: 'In', out: 'Out', kyubi: 'Kyubi', kept: 'Kept', boxes: (side: string, n: number) => `${side} · ${count(n)}`,
+    in: 'In', out: 'Out', kyubi: 'Kyubi', boxes: (side: string, n: number) => `${side} · ${count(n)}`,
     failing: (n: number) => `${count(n)} failing`, stale: (n: number) => `${count(n)} stale`, allWell: 'all working',
     notKnown: (n: number) => `${count(n)} not known`, off: (n: number) => `${count(n)} off`,
     held: (n: number) => `${count(n)} held`,
@@ -278,7 +280,7 @@ export const en = {
     tabs: { health: 'Health', signals: 'Signals', settings: 'Settings', history: 'History' },
     sections: 'About this source', now: 'Now', plant: 'Plant side',
     // An output's map against the model (docs/designs/output-mapping.md, the fit check).
-    map: { title: 'Map', fit: 'Fit', held: 'held', heldBecause: 'Held, nothing is sent', fix: 'Change the map in set-up', fixHelp: 'Opens it in set-up: change, check, then sign; it stays held until then.',
+    map: { title: 'Map', fit: 'Fit', heldBecause: 'Held until fixed, nothing is sent', fix: 'Change the map in set-up', fixHelp: 'Opens it in set-up: change, check, then sign; it stays held until then.',
       fits: { takes_everything: 'takes everything', loses: 'loses some parts', cant_take: 'can’t take it', unknown: 'fit not known' }, loses: (parts: readonly string[]) => `Not sent: ${parts.join(', ')}` },
     changeSettings: 'Change settings', changeHelp: 'Opens it in set-up: change, test, then sign; it keeps running as it is until then.', feeds: 'Feeds', pkg: 'Package', otherSide: 'Other side', pick: (side: string) => `Pick one of the boxes ${side} to see it here.`,
     facts: { state: 'State', last: 'Last reading', received: 'Readings so far', downSince: 'Down since', nextTry: 'Next try', protocol: 'Speaks', address: 'Address', tags: 'Tags', access: 'Access', readOnly: 'read only', adapter: 'Adapter', version: 'Version', enabled: 'Started', yes: 'yes', no: 'no',
@@ -415,7 +417,7 @@ export const en = {
     changeApply: 'Place them', cancel: 'Cancel',
     placeTitle: (n: number) => `Place ${plural(n, 'tag', 'tags')}?`,
     placeBody: 'Each goes where the pattern says. Kyubi records it as one change you can undo.',
-    countCheck: (n: number) => `Yes, place all ${count(n)} tags: more than one page at once`,
+    countCheck: (n: number) => `Yes, place all ${count(n)} tags in one change`,
     none: 'No tag names to read a pattern from yet. They appear once a source has sent its names.',
     noRows: 'No tag here.',
     olderPage: 'More tags', moreRows: (n: number) => `${count(n)} more; search to narrow them.`,
@@ -866,7 +868,7 @@ export const en = {
     submit: 'Sign in',
     checking: 'Checking…',
     refused: 'That token was not accepted. Check it and try again.',
-    logout: 'Log out',
+    logout: 'Sign out',
   },
   firstRun: {
     starting: 'Kyubi is starting',

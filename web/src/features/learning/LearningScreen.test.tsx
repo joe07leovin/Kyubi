@@ -51,6 +51,9 @@ describe('Learning', () => {
     const time = row.querySelector('time');
     expect(time?.textContent).toBe(en.shortWhen(Date.parse(time?.dateTime ?? '')));
     expect(row.querySelector('.reading-unit .figure')).not.toBeNull();
+    // The previous range like the reading: figures in the figure class, the unit quiet beside them.
+    const previous = within(row).getByText(t.band(49.1, 50.8), { selector: '.figure' });
+    expect(previous.closest('.reading-unit')?.querySelector('small')?.textContent).toBe('Hz');
     expect(within(row).getByRole('button', { name: t.noFault }).closest('.answer-acts')).not.toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: t.noFault }));
     expect(await within(row).findByText(t.answerSaved)).toBeTruthy();

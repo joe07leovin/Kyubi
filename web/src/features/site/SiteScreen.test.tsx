@@ -31,6 +31,9 @@ describe('Site', () => {
     // Kyubi holds the model and the sealed log; nothing not in this version is mentioned.
     expect(screen.getByText(t.uncertain(1))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
+    // The sealed log is called that, one word for one thing (never "Kept").
+    expect(document.body.textContent).toContain(t.log);
+    expect(screen.queryByText('Kept')).toBeNull();
     // Machines below.
     expect(await screen.findByText('Press 1')).toBeTruthy();
     // Something is down: the fault banner's fix is the screen's one filled action, never Add a source.
@@ -75,12 +78,22 @@ describe('Site', () => {
     const held = { outputs: [{ output: 'test-db', contract: null, fit: { state: 'unknown' }, proposal: null, paused: reason, parts: [], fields: [], objects: [], schema: null, template: null }] };
     const { node } = engineFor({ 'look:sources': ok({ ...healthy, overview: { ...healthy.overview, outputs: [db] } }), 'look:output_contracts': ok(held) }, <SiteScreen />);
     const { container } = render(node);
-    // The banner names it with the reason (it is not merely "late"), and its detail says held and how to fix it.
+    // The banner says held until fixed with the reason (never "stopped", never merely "late"),
+    // and what it reaches in plant words, never the box's id.
     const banner = await screen.findByRole('alert', { name: en.r2.faultTitle });
     expect(banner.textContent).toContain('test-db');
-    expect(banner.textContent).toContain(reason);
-    expect(await screen.findByText(en.source.map.held)).toBeTruthy();
+    expect(banner.textContent).toContain(en.r3.heldBecause(reason));
+    expect(banner.textContent).not.toContain(en.r3.stoppedAt('test-db'));
+    expect(banner.textContent).toContain(en.r3.outputReaches('test-db'));
+    expect(banner.textContent).not.toContain(sources.overview.collector);
+    // The detail's badge says held until fixed, in the fault colour, and how to fix it.
+    const badge = await screen.findByText(en.site.states.held);
+    expect(badge.className).toContain('state-fault');
     expect(screen.getByRole('link', { name: en.source.map.fix }).getAttribute('href')).toBe('#/setup?step=outputs&change=test-db');
+    // One announcement: the banner. The detail's cause is plain text, read in full.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    const cause = screen.getByText(reason, { exact: false, selector: '.field-problem' });
+    expect(cause.hasAttribute('aria-label')).toBe(false);
     expectAccessible(container);
   });
 

@@ -20,7 +20,7 @@ describe('log in', () => {
     cy.get('nav[aria-label="Main"]').should('not.exist');
   });
 
-  it('logs in to the home screen, and Log out in Settings goes back to the log-in page', () => {
+  it('logs in to the home screen, and Sign out in Settings goes back to the log-in page', () => {
     cy.visit('/#/');
     token().then((value) => {
       cy.contains('label', 'Front door token').click();
@@ -30,7 +30,7 @@ describe('log in', () => {
     cy.get('nav[aria-label="Main"]').should('be.visible');
     cy.location('hash').should('eq', '#/');
     cy.visit('/#/settings');
-    cy.contains('button', 'Log out').click();
+    cy.contains('button', 'Sign out').click();
     cy.contains('h1', 'Sign in to Kyubi').should('be.visible');
   });
   it('logs in with a token the browser filled in (no typing, no input event)', () => {

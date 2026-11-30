@@ -168,7 +168,7 @@ function LiveState({ connection, direction, flows }: { readonly connection: Draf
   const state: LiveState = source !== null ? sourceFlowLive(source, now(), settings.stale_after_ms) : output === null ? 'unknown' : outputFlowLive(output);
   const rate = source !== null ? (source.window_s > 0 ? source.window_readings / source.window_s : null) : output?.records_per_second ?? null;
   const words = { flowing: direction === 'in' ? t.live.reading : t.live.sending, stale: t.live.late, down: t.live.down, held: t.live.held, off: t.live.off, unknown: t.live.noDelivery } as const;
-  const toneOf = { flowing: 'ok', stale: 'warn', down: 'fault', held: 'warn', off: 'none', unknown: 'none' } as const;
+  const toneOf = { flowing: 'ok', stale: 'warn', down: 'fault', held: 'fault', off: 'none', unknown: 'none' } as const;
   return <span className="live-state">
     <StatusBadge tone={toneOf[state]} label={words[state]} />
     <span className="help">{t.live.line(rate, tags)}</span>
