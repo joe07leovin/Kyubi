@@ -34,7 +34,10 @@ fn changed() -> crate::BoxError {
 impl Archive {
     async fn swap(&self, m: &Manifest, before: &Snapshot) -> Result<Snapshot> {
         let json = crate::manifest::encode(m)?;
-        if self.store.put(MANIFEST, json.clone(), Put::Swap(Some(before))).await?
+        if self
+            .store
+            .put(MANIFEST, json.clone(), Put::Swap(Some(before)))
+            .await?
             == Written::Changed
         {
             return Err(changed());
@@ -70,7 +73,10 @@ impl Archive {
         self.trust
             .verify(&self.config.log, hold)
             .map_err(|why| format!("This removal is not signed as it must be: {why}"))?;
-        let (snapshot, mut m) = self.manifest().await?.ok_or("The archive has no manifest")?;
+        let (snapshot, mut m) = self
+            .manifest()
+            .await?
+            .ok_or("The archive has no manifest")?;
         match &m.hold {
             Some(h) if h == hold => Ok(snapshot),
             Some(h) => Err(format!("Another removal by {} holds this archive", h.signed_by).into()),
@@ -170,7 +176,11 @@ impl Archive {
             let name = chapter_path(c.first, &c.link);
             if self
                 .store
-                .put(&name, crate::manifest::encode(&c)?, Put::Swap(Some(&snapshot)))
+                .put(
+                    &name,
+                    crate::manifest::encode(&c)?,
+                    Put::Swap(Some(&snapshot)),
+                )
                 .await?
                 == Written::Changed
             {
@@ -205,7 +215,11 @@ impl Archive {
         // first position, merge across the chapter (each merged part filed by its own first).
         let own = |t: &str| t == LEDGER || t == RAW;
         for p in parts {
-            let key = if own(&p.table) { String::new() } else { p.key.clone() };
+            let key = if own(&p.table) {
+                String::new()
+            } else {
+                p.key.clone()
+            };
             groups
                 .entry((p.table.clone(), key, p.format.clone()))
                 .or_default()
@@ -298,19 +312,25 @@ impl Archive {
         for d in parts {
             if table == LEDGER {
                 for r in d.ledger()? {
-                    let (hash, _, _) = expected.get(&r.position).ok_or("A merged row is not in the ledger")?;
+                    let (hash, _, _) = expected
+                        .get(&r.position)
+                        .ok_or("A merged row is not in the ledger")?;
                     ensure!(&&r.hash == hash, "A merged row differs from the ledger");
                     out.push(r.position);
                 }
             } else if table == RAW {
                 for r in d.raw()? {
-                    let (hash, _, _) = expected.get(&r.position).ok_or("A merged row is not in the ledger")?;
+                    let (hash, _, _) = expected
+                        .get(&r.position)
+                        .ok_or("A merged row is not in the ledger")?;
                     ensure!(&&r.hash == hash, "A merged row differs from the ledger");
                     out.push(r.position);
                 }
             } else {
                 for (at, hash, sha) in d.data(&self.encoding)? {
-                    let (h, t, s) = expected.get(&at).ok_or("A merged row is not in the ledger")?;
+                    let (h, t, s) = expected
+                        .get(&at)
+                        .ok_or("A merged row is not in the ledger")?;
                     ensure!(
                         hash == kyubi_fs::hex::encode(*h) && *t == Some(table) && *s == Some(sha),
                         "A merged row differs from the ledger"

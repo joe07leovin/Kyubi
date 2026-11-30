@@ -36,7 +36,8 @@ impl Signers {
             let (name, key) = entry
                 .split_once(':')
                 .ok_or("A removal signer is not name:key")?;
-            let key = kyubi_fs::hex::decode(key.trim()).ok_or("A removal signer's key is not hex")?;
+            let key =
+                kyubi_fs::hex::decode(key.trim()).ok_or("A removal signer's key is not hex")?;
             ensure!(
                 !name.trim().is_empty() && key.len() == 32,
                 "A removal signer's key is not an Ed25519 public key"
@@ -58,6 +59,11 @@ impl Trust for Signers {
             .ok_or_else(|| "the removal's signature does not read".to_owned())?;
         ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
             .verify(&signed_bytes(log, hold), &signature)
-            .map_err(|_| format!("the removal's signature by {} does not verify", hold.signed_by))
+            .map_err(|_| {
+                format!(
+                    "the removal's signature by {} does not verify",
+                    hold.signed_by
+                )
+            })
     }
 }

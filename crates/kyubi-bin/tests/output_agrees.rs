@@ -670,7 +670,11 @@ fn a_parquet_file_has_the_columns_and_types_its_edge_schema_describes() {
     let readings = writer.profile().profile().tables.clone().unwrap().readings;
     // A folder and a bucket destination write these same bytes (one encoder, two places).
     let files = native_parquet::files(&log, &records(), None, Some("agrees@1")).unwrap();
-    assert!(files.contains_key(&readings), "no readings file: {:?}", files.keys());
+    assert!(
+        files.contains_key(&readings),
+        "no readings file: {:?}",
+        files.keys()
+    );
     for (table, bytes) in files {
         let reader = ParquetRecordBatchReaderBuilder::try_new(bytes::Bytes::from(bytes)).unwrap();
         if table != readings {

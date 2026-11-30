@@ -158,7 +158,12 @@ impl Archive {
         }
         let mut types = BTreeMap::new();
         let p = profile.profile();
-        for rule in p.fields.iter().chain(&p.context_fields).chain(&p.gap_fields) {
+        for rule in p
+            .fields
+            .iter()
+            .chain(&p.context_fields)
+            .chain(&p.gap_fields)
+        {
             let column = rule.column_type.ok_or("A row field without a type")?;
             let word = profile
                 .native("parquet", column)
@@ -244,7 +249,10 @@ impl Archive {
             .read(&p.path(), self.policy.max_file_bytes)
             .await?
             .ok_or("An archive part is missing")?;
-        ensure!(digest(&s.bytes) == p.sha, "An archive part's digest differs");
+        ensure!(
+            digest(&s.bytes) == p.sha,
+            "An archive part's digest differs"
+        );
         let d = Decoded::read(s.bytes, self.policy.max_rows)?;
         ensure!(
             d.rows() as u64 == p.rows,
@@ -1007,10 +1015,7 @@ impl Archive {
                     let r = &mut self.scan.running;
                     r.count += 1;
                     r.bytes += l.bytes;
-                    r.oldest_ms = Some(
-                        r.oldest_ms
-                            .map_or(l.modified_ms, |o| o.min(l.modified_ms)),
-                    );
+                    r.oldest_ms = Some(r.oldest_ms.map_or(l.modified_ms, |o| o.min(l.modified_ms)));
                 }
             }
             self.scan.token = page.next;

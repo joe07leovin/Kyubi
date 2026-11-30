@@ -476,7 +476,9 @@ impl Store for BucketSession {
             etag: Some("\"kyubi-stale-probe\"".into()),
         };
         let again = self.put_raw(&probe, b"b".to_vec(), Put::Create).await?;
-        let swap = self.put_raw(&probe, b"c".to_vec(), Put::Swap(Some(&stale))).await?;
+        let swap = self
+            .put_raw(&probe, b"c".to_vec(), Put::Swap(Some(&stale)))
+            .await?;
         self.delete_raw(&probe).await?;
         if !matches!(first, Written::Done(Some(_)))
             || again != Written::Changed
@@ -570,7 +572,10 @@ fn listing(text: &str, root: &str) -> Result<(Vec<Listed>, Option<String>)> {
         }
     }
     loop {
-        match reader.read_event().map_err(|_| Invalid("Bucket listing does not read"))? {
+        match reader
+            .read_event()
+            .map_err(|_| Invalid("Bucket listing does not read"))?
+        {
             Event::Start(e) => {
                 ensure!(path.len() < 8, "Bucket listing is nested too deep");
                 path.push(e.name().0.to_owned());
@@ -578,11 +583,16 @@ fn listing(text: &str, root: &str) -> Result<(Vec<Listed>, Option<String>)> {
             Event::End(_) => {
                 if path.len() == 2 && path[1] == "Contents" {
                     let fields = std::mem::take(&mut fields);
-                    let key = fields.get("Key").ok_or("Bucket listing entry without a key")?;
+                    let key = fields
+                        .get("Key")
+                        .ok_or("Bucket listing entry without a key")?;
                     if let Some(name) = key.strip_prefix(root) {
                         entries.push(Listed {
                             name: name.to_owned(),
-                            bytes: fields.get("Size").and_then(|s| s.parse().ok()).unwrap_or_default(),
+                            bytes: fields
+                                .get("Size")
+                                .and_then(|s| s.parse().ok())
+                                .unwrap_or_default(),
                             modified_ms: fields
                                 .get("LastModified")
                                 .and_then(|t| iso_ms(t))
@@ -599,10 +609,7 @@ fn listing(text: &str, root: &str) -> Result<(Vec<Listed>, Option<String>)> {
                 text_of(&path, &mut fields, &mut next, &value);
             }
             Event::GeneralRef(r) => {
-                let entity = format!(
-                    "&{};",
-                    <_ as AsRef<str>>::as_ref(&r)
-                );
+                let entity = format!("&{};", <_ as AsRef<str>>::as_ref(&r));
                 let value = quick_xml::escape::unescape(&entity)
                     .map_err(|_| Invalid("Bucket listing does not read"))?;
                 text_of(&path, &mut fields, &mut next, &value);

@@ -128,7 +128,11 @@ impl Encoding {
                 cells.push(text_as(&ty, value)?);
             }
             let array = array_of(&ty, &cells.iter().collect::<Vec<_>>())?;
-            fields.push(Field::new(Self::column(header), array.data_type().clone(), false));
+            fields.push(Field::new(
+                Self::column(header),
+                array.data_type().clone(),
+                false,
+            ));
             arrays.push(array);
         }
         let batch = RecordBatch::try_new(Arc::new(Schema::new(fields)), arrays)?;
@@ -243,7 +247,10 @@ impl Encoding {
             Arc::new(Schema::new(fields)),
             arrays.into_iter().map(|(_, a, _)| a).collect(),
         )?;
-        Ok((batch, vec![KeyValue::new(TABLE_KEY.into(), table.to_owned())]))
+        Ok((
+            batch,
+            vec![KeyValue::new(TABLE_KEY.into(), table.to_owned())],
+        ))
     }
 }
 
@@ -265,8 +272,17 @@ pub(crate) fn arrow_type(word: &str) -> Result<DataType> {
         None => (word, None),
     };
     let args = |l: &str, name: &str| -> Option<Vec<String>> {
-        let inner = l.strip_prefix(name)?.trim().strip_prefix('(')?.strip_suffix(')')?;
-        Some(inner.split(',').map(|a| a.trim().to_ascii_lowercase()).collect())
+        let inner = l
+            .strip_prefix(name)?
+            .trim()
+            .strip_prefix('(')?
+            .strip_suffix(')')?;
+        Some(
+            inner
+                .split(',')
+                .map(|a| a.trim().to_ascii_lowercase())
+                .collect(),
+        )
     };
     Ok(match (physical, logical) {
         ("BOOLEAN", None) => DataType::Boolean,
@@ -284,8 +300,15 @@ pub(crate) fn arrow_type(word: &str) -> Result<DataType> {
                 Some("false") => false,
                 _ => return Err("A Parquet integer type names no sign".into()),
             };
-            let fits = if physical == "INT32" { bits <= 32 } else { bits == 64 };
-            ensure!(fits, "A Parquet integer type is wider than its physical type");
+            let fits = if physical == "INT32" {
+                bits <= 32
+            } else {
+                bits == 64
+            };
+            ensure!(
+                fits,
+                "A Parquet integer type is wider than its physical type"
+            );
             match (bits, signed) {
                 (8, true) => DataType::Int8,
                 (16, true) => DataType::Int16,
@@ -324,7 +347,9 @@ pub(crate) fn type_name(t: ColumnType) -> Result<String> {
 }
 
 pub(crate) fn type_named(name: &str) -> Result<ColumnType> {
-    Ok(serde_json::from_value(serde_json::Value::String(name.to_owned()))?)
+    Ok(serde_json::from_value(serde_json::Value::String(
+        name.to_owned(),
+    ))?)
 }
 
 /// Whether a column of type `t` is held exactly by Arrow type `ty`.
@@ -338,8 +363,14 @@ pub(crate) fn holds(ty: &DataType, t: ColumnType) -> bool {
             | (C::I16, D::Int16 | D::Int32 | D::Int64)
             | (C::I32, D::Int32 | D::Int64)
             | (C::I64, D::Int64)
-            | (C::U8, D::UInt8 | D::UInt16 | D::UInt32 | D::UInt64 | D::Int16 | D::Int32 | D::Int64)
-            | (C::U16, D::UInt16 | D::UInt32 | D::UInt64 | D::Int32 | D::Int64)
+            | (
+                C::U8,
+                D::UInt8 | D::UInt16 | D::UInt32 | D::UInt64 | D::Int16 | D::Int32 | D::Int64
+            )
+            | (
+                C::U16,
+                D::UInt16 | D::UInt32 | D::UInt64 | D::Int32 | D::Int64
+            )
             | (C::U32, D::UInt32 | D::UInt64 | D::Int64)
             | (C::U64, D::UInt64)
             | (C::F32, D::Float32 | D::Float64)
@@ -748,8 +779,11 @@ impl Decoded {
     /// recomputed from its cells, read by the part's own column list.
     pub fn data(&self, encoding: &Encoding) -> Result<Vec<(u64, String, [u8; 32])>> {
         let table = self.kv.get(TABLE_KEY).ok_or("A data part names no table")?;
-        let columns: Vec<(String, String)> =
-            serde_json::from_str(self.kv.get(COLUMNS_KEY).ok_or("A data part names no columns")?)?;
+        let columns: Vec<(String, String)> = serde_json::from_str(
+            self.kv
+                .get(COLUMNS_KEY)
+                .ok_or("A data part names no columns")?,
+        )?;
         let columns: Vec<(String, ColumnType)> = columns
             .into_iter()
             .map(|(n, t)| Ok((n, type_named(&t)?)))
@@ -772,11 +806,7 @@ impl Decoded {
                     .zip(&arrays)
                     .map(|((_, t), a)| cell_of(a, i, *t))
                     .collect::<Result<_>>()?;
-                let sha = row_sha(
-                    table,
-                    at,
-                    columns.iter().map(|(_, t)| *t).zip(cells.iter()),
-                )?;
+                let sha = row_sha(table, at, columns.iter().map(|(_, t)| *t).zip(cells.iter()))?;
                 out.push((at, hash.value(i).to_owned(), sha));
             }
         }
@@ -805,14 +835,30 @@ fn cell_of(a: &ArrayRef, i: usize, t: ColumnType) -> Result<Cell> {
         return Ok(Cell::Null(t));
     }
     let int: Option<i128> = match a.data_type() {
-        DataType::Int8 => a.as_primitive_opt::<Int8Type>().map(|x| i128::from(x.value(i))),
-        DataType::Int16 => a.as_primitive_opt::<Int16Type>().map(|x| i128::from(x.value(i))),
-        DataType::Int32 => a.as_primitive_opt::<Int32Type>().map(|x| i128::from(x.value(i))),
-        DataType::Int64 => a.as_primitive_opt::<Int64Type>().map(|x| i128::from(x.value(i))),
-        DataType::UInt8 => a.as_primitive_opt::<UInt8Type>().map(|x| i128::from(x.value(i))),
-        DataType::UInt16 => a.as_primitive_opt::<UInt16Type>().map(|x| i128::from(x.value(i))),
-        DataType::UInt32 => a.as_primitive_opt::<UInt32Type>().map(|x| i128::from(x.value(i))),
-        DataType::UInt64 => a.as_primitive_opt::<UInt64Type>().map(|x| i128::from(x.value(i))),
+        DataType::Int8 => a
+            .as_primitive_opt::<Int8Type>()
+            .map(|x| i128::from(x.value(i))),
+        DataType::Int16 => a
+            .as_primitive_opt::<Int16Type>()
+            .map(|x| i128::from(x.value(i))),
+        DataType::Int32 => a
+            .as_primitive_opt::<Int32Type>()
+            .map(|x| i128::from(x.value(i))),
+        DataType::Int64 => a
+            .as_primitive_opt::<Int64Type>()
+            .map(|x| i128::from(x.value(i))),
+        DataType::UInt8 => a
+            .as_primitive_opt::<UInt8Type>()
+            .map(|x| i128::from(x.value(i))),
+        DataType::UInt16 => a
+            .as_primitive_opt::<UInt16Type>()
+            .map(|x| i128::from(x.value(i))),
+        DataType::UInt32 => a
+            .as_primitive_opt::<UInt32Type>()
+            .map(|x| i128::from(x.value(i))),
+        DataType::UInt64 => a
+            .as_primitive_opt::<UInt64Type>()
+            .map(|x| i128::from(x.value(i))),
         DataType::Timestamp(TimeUnit::Millisecond, _) => a
             .as_primitive_opt::<TimestampMillisecondType>()
             .map(|x| i128::from(x.value(i))),

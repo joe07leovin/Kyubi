@@ -61,19 +61,32 @@ async fn every_position_has_its_ledger_row_raw_copy_and_row_and_the_rebuild_chec
             a.policy.chapter_positions = 64;
             a.config.file_bytes = min_file_bytes();
         };
-        let mut a = archive(Shared(Arc::<dyn Store>::from(store())), Clock::default(), tune);
+        let mut a = archive(
+            Shared(Arc::<dyn Store>::from(store())),
+            Clock::default(),
+            tune,
+        );
         run(&mut a, &envelopes[..150], 37).await;
         drop(a);
         // A restart: a new writer resumed from the record in force, then a replay overlapping
         // what is already archived.
-        let mut a = archive(Shared(Arc::<dyn Store>::from(store())), Clock::default(), tune);
-        a.writer.resume(&in_force(&envelopes, envelopes[100].id()).unwrap());
+        let mut a = archive(
+            Shared(Arc::<dyn Store>::from(store())),
+            Clock::default(),
+            tune,
+        );
+        a.writer
+            .resume(&in_force(&envelopes, envelopes[100].id()).unwrap());
         run(&mut a, &envelopes[100..], 41).await;
         run(&mut a, &envelopes[290..], 10).await;
         let m = manifest_of(&a).await;
         assert_eq!(m.frontier.next, 301);
         assert_eq!(m.counts.total(), Some(300));
-        assert!(m.counts.written > 0 && m.counts.not_sent > 0, "{:?}", m.counts);
+        assert!(
+            m.counts.written > 0 && m.counts.not_sent > 0,
+            "{:?}",
+            m.counts
+        );
         assert_eq!(m.chapters.count, 4);
         let dir = if bucket {
             spill(&memory, temp.path())
@@ -99,7 +112,10 @@ async fn a_refused_position_is_refused_again_on_replay_and_delivery_goes_on_afte
         r.payload = Payload::from(big.into_bytes());
     }
     records.push(reading(4, 1_700_000_000_004));
-    let envelopes: Vec<Envelope> = records.into_iter().map(|r| chain.append(r).unwrap()).collect();
+    let envelopes: Vec<Envelope> = records
+        .into_iter()
+        .map(|r| chain.append(r).unwrap())
+        .collect();
     for bucket in [false, true] {
         let temp = tempfile::tempdir().unwrap();
         let store: Box<dyn Store> = if bucket {
@@ -110,7 +126,8 @@ async fn a_refused_position_is_refused_again_on_replay_and_delivery_goes_on_afte
         let shared: Arc<dyn Store> = Arc::from(store);
         let tune = |a: &mut Archive| a.config.file_bytes = min_file_bytes();
         let mut a = archive(Shared(shared.clone()), Clock::default(), tune);
-        let refused = |e: crate::BoxError| match *e.downcast::<kyubi_sink_process::Error>().unwrap() {
+        let refused = |e: crate::BoxError| match *e.downcast::<kyubi_sink_process::Error>().unwrap()
+        {
             kyubi_sink_process::Error::Refused { at, reason } => (at, reason),
             other => panic!("{other}"),
         };
@@ -145,7 +162,14 @@ async fn the_manifest_swap_is_conditional_and_the_second_writer_loses() {
     let a_seen = a_store.seen.clone();
     let mut a = archive(a_store, Clock::default(), |_| {});
     run(&mut a, &envelopes[..10], 10).await;
-    let first = a_seen.lock().unwrap().wire.iter().find(|w| w.name == MANIFEST).cloned().unwrap();
+    let first = a_seen
+        .lock()
+        .unwrap()
+        .wire
+        .iter()
+        .find(|w| w.name == MANIFEST)
+        .cloned()
+        .unwrap();
     assert_eq!(first.condition.as_deref(), Some("*"));
     let gate = fake::Gate::new();
     let mut b_store = Faulty::new(memory.clone());
@@ -163,7 +187,15 @@ async fn the_manifest_swap_is_conditional_and_the_second_writer_loses() {
     gate.release.add_permits(1);
     let (_, result) = paused.await.unwrap();
     assert_eq!(result.unwrap_err(), "Concurrent archive writer");
-    let swap = b_seen.lock().unwrap().wire.iter().rev().find(|w| w.name == MANIFEST).cloned().unwrap();
+    let swap = b_seen
+        .lock()
+        .unwrap()
+        .wire
+        .iter()
+        .rev()
+        .find(|w| w.name == MANIFEST)
+        .cloned()
+        .unwrap();
     assert_eq!(swap.condition, read, "the swap names the version it read");
     assert!(swap.refused);
     assert_eq!(manifest_of(&a).await.frontier.next, 31);
@@ -191,14 +223,21 @@ async fn a_kill_after_any_step_ends_as_an_uninterrupted_run() {
                     Box::new(Folder(folder(dir)))
                 }
             };
-            let mut a = archive(Shared(Arc::<dyn Store>::from(new_store(reference.path(), &memory))), Clock::default(), tune);
+            let mut a = archive(
+                Shared(Arc::<dyn Store>::from(new_store(reference.path(), &memory))),
+                Clock::default(),
+                tune,
+            );
             run(&mut a, &envelopes, 9).await;
             let want = snapshot(&a, bucket, reference.path(), &memory).await;
             let mut kill = 0;
             loop {
                 let temp = tempfile::tempdir().unwrap();
                 let memory = Memory::default();
-                let faulty = Faulty::new(Shared(Arc::<dyn Store>::from(new_store(temp.path(), &memory))));
+                let faulty = Faulty::new(Shared(Arc::<dyn Store>::from(new_store(
+                    temp.path(),
+                    &memory,
+                ))));
                 let seen = faulty.seen.clone();
                 seen.lock().unwrap().fail_at = Some(kill);
                 seen.lock().unwrap().fail_after_write = after;
@@ -220,7 +259,10 @@ async fn a_kill_after_any_step_ends_as_an_uninterrupted_run() {
                     }
                 }
                 let got = snapshot(&a, bucket, temp.path(), &memory).await;
-                assert_eq!(got, want, "kill at step {kill} (after write: {after}, bucket: {bucket})");
+                assert_eq!(
+                    got, want,
+                    "kill at step {kill} (after write: {after}, bucket: {bucket})"
+                );
                 if !killed {
                     break;
                 }
@@ -260,7 +302,14 @@ async fn snapshot(
     if !bucket {
         let mut all = Vec::new();
         crate::storage::Folder(folder(dir))
-            .list("v2", None, crate::storage::PageBounds { keys: 100_000, bytes: 0 })
+            .list(
+                "v2",
+                None,
+                crate::storage::PageBounds {
+                    keys: 100_000,
+                    bytes: 0,
+                },
+            )
             .await
             .unwrap()
             .entries
@@ -283,10 +332,20 @@ async fn a_busy_retired_part_is_reported_and_removed_later() {
     let mut a = archive(store, Clock::default(), |_| {});
     run(&mut a, &envelopes[..10], 10).await;
     let m = manifest_of(&a).await;
-    let ledger = m.open.parts.iter().find(|p| p.table == LEDGER).unwrap().path();
+    let ledger = m
+        .open
+        .parts
+        .iter()
+        .find(|p| p.table == LEDGER)
+        .unwrap()
+        .path();
     seen.lock().unwrap().busy.push(ledger.clone());
     run(&mut a, &envelopes[10..20], 10).await;
-    assert!(a.busy.iter().any(|b| b.starts_with(&ledger)), "{:?}", a.busy);
+    assert!(
+        a.busy.iter().any(|b| b.starts_with(&ledger)),
+        "{:?}",
+        a.busy
+    );
     assert!(manifest_of(&a).await.retired.contains(&ledger));
     assert!(folder(temp.path()).join(&ledger).exists());
     seen.lock().unwrap().busy.clear();
@@ -304,7 +363,10 @@ async fn an_empty_archive_never_quietly_begins_mid_log() {
     let envelopes = mixed(20);
     let mut a = archive(Memory::default(), Clock::default(), |_| {});
     let said = a.deliver(&envelopes[5..]).await.unwrap_err().to_string();
-    assert!(said.contains("must begin with the log's first record"), "{said}");
+    assert!(
+        said.contains("must begin with the log's first record"),
+        "{said}"
+    );
     let mut a = archive(Memory::default(), Clock::default(), |a| {
         a.config.evidence = Some(crate::manifest::Evidence {
             position: 3,
@@ -330,13 +392,24 @@ async fn a_version_1_archive_continues_into_version_2() {
     let v1 = &envelopes[..12];
     let schema = Arc::new(arrow_schema::Schema::new(vec![
         arrow_schema::Field::new("record", arrow_schema::DataType::UInt64, false),
-        arrow_schema::Field::new("evidence_hash", arrow_schema::DataType::FixedSizeBinary(32), false),
+        arrow_schema::Field::new(
+            "evidence_hash",
+            arrow_schema::DataType::FixedSizeBinary(32),
+            false,
+        ),
     ]));
     let batch = RecordBatch::try_new(
         schema.clone(),
         vec![
-            Arc::new(UInt64Array::from_iter_values(v1.iter().map(|e| e.id().get()))),
-            Arc::new(FixedSizeBinaryArray::try_from_iter(v1.iter().map(|e| e.hash().as_bytes().to_vec())).unwrap()),
+            Arc::new(UInt64Array::from_iter_values(
+                v1.iter().map(|e| e.id().get()),
+            )),
+            Arc::new(
+                FixedSizeBinaryArray::try_from_iter(
+                    v1.iter().map(|e| e.hash().as_bytes().to_vec()),
+                )
+                .unwrap(),
+            ),
         ],
     )
     .unwrap();
@@ -354,19 +427,28 @@ async fn a_version_1_archive_continues_into_version_2() {
     let v1_bytes = serde_json::to_vec(&v1_manifest).unwrap();
     std::fs::write(dir.join("manifest.json"), &v1_bytes).unwrap();
     let mut a = archive(Folder(dir.clone()), Clock::default(), |_| {});
-    a.writer.resume(&in_force(&envelopes, envelopes[12].id()).unwrap());
+    a.writer
+        .resume(&in_force(&envelopes, envelopes[12].id()).unwrap());
     // Overlapping the v1 range: checked against the v1 part, then continued in v2.
     run(&mut a, &envelopes[8..], 10).await;
     let m = manifest_of(&a).await;
     assert_eq!(m.start.position, 13);
-    assert_eq!(m.start.predecessor.as_ref().unwrap().manifest, digest(&v1_bytes));
+    assert_eq!(
+        m.start.predecessor.as_ref().unwrap().manifest,
+        digest(&v1_bytes)
+    );
     assert_eq!(std::fs::read(dir.join("manifest.json")).unwrap(), v1_bytes);
-    assert_eq!(std::fs::read(dir.join(format!("{sha}.parquet"))).unwrap(), bytes);
+    assert_eq!(
+        std::fs::read(dir.join(format!("{sha}.parquet"))).unwrap(),
+        bytes
+    );
     let (held, words) = rebuild(&dir, &[]);
     assert!(held, "{words}");
     // A replay into the v1 range that is not what v1 holds is refused.
     let mut other = Chain::new(sample_log());
-    let forged: Vec<Envelope> = (0..3).map(|i| other.append(reading(100 + i, 5)).unwrap()).collect();
+    let forged: Vec<Envelope> = (0..3)
+        .map(|i| other.append(reading(100 + i, 5)).unwrap())
+        .collect();
     let said = a.deliver(&forged).await.unwrap_err().to_string();
     assert!(said.contains("Replay evidence differs"), "{said}");
 }
@@ -378,7 +460,10 @@ async fn a_version_1_archive_continues_into_version_2() {
 #[tokio::test]
 async fn every_value_kind_lands_as_written_a_loss_or_refused_never_a_stall() {
     let log = sample_log();
-    let values: Vec<_> = kyubi_clr::writer::matrix::json_values().into_iter().map(|(v, _)| v).collect();
+    let values: Vec<_> = kyubi_clr::writer::matrix::json_values()
+        .into_iter()
+        .map(|(v, _)| v)
+        .collect();
     let mut chain = Chain::new(log.clone());
     let mut envelopes: Vec<Envelope> = kyubi_clr::writer::matrix::readings(&log, &values)
         .iter()
@@ -400,13 +485,22 @@ async fn every_value_kind_lands_as_written_a_loss_or_refused_never_a_stall() {
     assert!(held, "{words}");
     // The NUL text's loss is in its ledger row.
     let ledger: Vec<_> = futures_util::future::join_all(
-        m.open.parts.iter().filter(|p| p.table == LEDGER).map(|p| a.part(p)),
+        m.open
+            .parts
+            .iter()
+            .filter(|p| p.table == LEDGER)
+            .map(|p| a.part(p)),
     )
     .await
     .into_iter()
     .flat_map(|d| d.unwrap().ledger().unwrap())
     .collect();
-    assert!(ledger.iter().any(|r| r.losses.iter().any(|(f, _)| f == "value_text")), "no loss recorded");
+    assert!(
+        ledger
+            .iter()
+            .any(|r| r.losses.iter().any(|(f, _)| f == "value_text")),
+        "no loss recorded"
+    );
 }
 
 /// "Describe yourself" (hole 49): a writable folder answers each signed line whose field the
@@ -417,7 +511,12 @@ async fn describe_answers_the_lines_the_format_writes_and_says_an_unwritable_fol
     let dir = tempfile::tempdir().unwrap();
     let mut native = Native::default();
     native
-        .open(sample_log(), draft(dir.path().to_str().unwrap()), vec![], Default::default())
+        .open(
+            sample_log(),
+            draft(dir.path().to_str().unwrap()),
+            vec![],
+            Default::default(),
+        )
         .await
         .unwrap();
     let line = |field: &str| MappedLine {

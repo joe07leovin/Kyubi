@@ -11,7 +11,7 @@ use crate::storage::Store;
 use crate::*;
 use fake::{Clock, Memory};
 use kyubi_core::{
-    ChannelAddress, Chain, DataGap, DeviceId, GapCause, Lost, MonoNs, Payload, PayloadEncoding,
+    Chain, ChannelAddress, DataGap, DeviceId, GapCause, Lost, MonoNs, Payload, PayloadEncoding,
     QualityClass, RawReading, Record, RunId, SourceChannel, SourceQuality, TimestampMs,
     testing::sample_log,
 };
@@ -30,7 +30,11 @@ pub fn draft(destination: &str) -> SetupDraft {
 }
 
 /// An archive over `store` with the shipped policy, then `tune` applied to it.
-pub fn archive(store: impl Store + 'static, clock: Clock, tune: impl FnOnce(&mut Archive)) -> Archive {
+pub fn archive(
+    store: impl Store + 'static,
+    clock: Clock,
+    tune: impl FnOnce(&mut Archive),
+) -> Archive {
     let mut writer = writer(&draft("/unused")).unwrap();
     writer.open(sample_log());
     writer.contract(Some("agrees@1"));
@@ -139,9 +143,8 @@ pub fn spill(bucket: &Memory, dir: &Path) -> std::path::PathBuf {
 /// The offline rebuild check (`tests/readback.py`) on a log folder: its words, and whether it
 /// held.
 pub fn rebuild(dir: &Path, extra: &[&str]) -> (bool, String) {
-    let python = std::env::var_os("KYUBI_PARQUET_DUCKDB_PYTHON").expect(
-        "KYUBI_PARQUET_DUCKDB_PYTHON names a Python with duckdb (tools/build-tools.toml)",
-    );
+    let python = std::env::var_os("KYUBI_PARQUET_DUCKDB_PYTHON")
+        .expect("KYUBI_PARQUET_DUCKDB_PYTHON names a Python with duckdb (tools/build-tools.toml)");
     let out = std::process::Command::new(python)
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/readback.py"))
         .arg(dir)

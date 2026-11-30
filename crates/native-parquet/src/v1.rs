@@ -49,7 +49,11 @@ pub(crate) async fn read(
                 && expected.is_none_or(|id| id == p.first),
             "Invalid v1 archive manifest"
         );
-        expected = Some(p.first.checked_add(p.rows as u64).ok_or("Sequence overflow")?);
+        expected = Some(
+            p.first
+                .checked_add(p.rows as u64)
+                .ok_or("Sequence overflow")?,
+        );
     }
     Ok(Some((manifest, digest(&snapshot.bytes))))
 }
@@ -58,7 +62,10 @@ impl Manifest {
     /// The position after its last part and that part's last hash; none for an empty one.
     pub fn next(&self) -> Option<(u64, String)> {
         let last = self.files.last()?;
-        Some((last.first.checked_add(last.rows as u64)?, last.last_hash.clone()))
+        Some((
+            last.first.checked_add(last.rows as u64)?,
+            last.last_hash.clone(),
+        ))
     }
 
     /// Each replayed envelope below the v1 frontier against its sealed hash in its part.

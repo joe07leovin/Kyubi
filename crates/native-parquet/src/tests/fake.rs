@@ -60,15 +60,19 @@ impl Store for Memory {
             bytes: Bytes::new(),
             etag: Some("\"stale\"".into()),
         };
-        let swap = self.put(probe, b"c".to_vec(), Put::Swap(Some(&stale))).await?;
+        let swap = self
+            .put(probe, b"c".to_vec(), Put::Swap(Some(&stale)))
+            .await?;
         self.delete(probe);
         if !matches!(first, Written::Done(Some(_)))
             || again != Written::Changed
             || swap != Written::Changed
         {
-            return Err("bucket fake does not honour conditional writes (If-None-Match, If-Match), \
+            return Err(
+                "bucket fake does not honour conditional writes (If-None-Match, If-Match), \
                         so two writers could both commit; this output does not write to it"
-                .into());
+                    .into(),
+            );
         }
         Ok(())
     }

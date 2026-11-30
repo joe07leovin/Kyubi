@@ -55,15 +55,26 @@ pub(crate) struct Counts {
 
 impl Counts {
     pub fn total(&self) -> Option<u64> {
-        self.written.checked_add(self.not_sent)?.checked_add(self.refused)
+        self.written
+            .checked_add(self.not_sent)?
+            .checked_add(self.refused)
     }
     pub fn array(&self) -> [u64; 3] {
         [self.written, self.not_sent, self.refused]
     }
     pub fn add(&mut self, other: &Self) -> Result<()> {
-        self.written = self.written.checked_add(other.written).ok_or("Count overflow")?;
-        self.not_sent = self.not_sent.checked_add(other.not_sent).ok_or("Count overflow")?;
-        self.refused = self.refused.checked_add(other.refused).ok_or("Count overflow")?;
+        self.written = self
+            .written
+            .checked_add(other.written)
+            .ok_or("Count overflow")?;
+        self.not_sent = self
+            .not_sent
+            .checked_add(other.not_sent)
+            .ok_or("Count overflow")?;
+        self.refused = self
+            .refused
+            .checked_add(other.refused)
+            .ok_or("Count overflow")?;
         Ok(())
     }
 }
@@ -205,9 +216,7 @@ pub(crate) fn valid_table(name: &str, max: usize) -> bool {
     !name.is_empty()
         && name.len() <= max
         && !name.starts_with('_')
-        && name
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
 /// A part's folder key: `w=<integer>` for a data table, `p=<position>` for the archive's own.
@@ -254,7 +263,10 @@ fn check_parts(parts: &[PartRef], first: u64, last: Option<u64>, b: &Bounds) -> 
             b.tables.contains(&p.table),
             "An archive part names a table the format does not write"
         );
-        ensure!(valid_key(&p.table, &p.key), "An archive part's folder does not read");
+        ensure!(
+            valid_key(&p.table, &p.key),
+            "An archive part's folder does not read"
+        );
         hex32(&p.sha).map_err(|_| "An archive part's name is not a sha")?;
         ensure!(
             p.rows > 0
@@ -301,8 +313,7 @@ impl Manifest {
             "The archive's open chapter counts do not add up"
         );
         ensure!(
-            self.counts.total()
-                == self.frontier.next.checked_sub(self.start.position),
+            self.counts.total() == self.frontier.next.checked_sub(self.start.position),
             "The archive's counts do not add up to its range"
         );
         ensure!(
@@ -312,13 +323,18 @@ impl Manifest {
         if let Some(p) = &self.start.predecessor {
             hex32(&p.manifest)?;
             hex32(&p.last_hash)?;
-            ensure!(p.next == self.start.position, "The archive's predecessor ends elsewhere");
+            ensure!(
+                p.next == self.start.position,
+                "The archive's predecessor ends elsewhere"
+            );
         }
         if let Some(e) = &self.start.evidence {
             hex32(&e.hash)?;
         }
         ensure!(
-            self.retired.iter().all(|r| part_path(r, b.max_table).is_some()),
+            self.retired
+                .iter()
+                .all(|r| part_path(r, b.max_table).is_some()),
             "The archive's retired list names something that is not a part"
         );
         if let Some(h) = &self.hold {
@@ -335,7 +351,10 @@ impl Manifest {
 impl Chapter {
     pub fn check(&self, first: u64, b: &Bounds) -> Result<()> {
         ensure!(self.version == 2, "An archive chapter is not version 2");
-        ensure!(self.first == first, "An archive chapter is filed under another position");
+        ensure!(
+            self.first == first,
+            "An archive chapter is filed under another position"
+        );
         ensure!(
             self.last >= self.first
                 && self.last - self.first < b.chapter_positions.max(1)

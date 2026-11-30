@@ -96,7 +96,12 @@ async fn a_listing_that_never_ends_is_bounded() {
         async fn read(&self, n: &str, l: usize) -> Result<Option<crate::storage::Snapshot>> {
             self.0.read(n, l).await
         }
-        async fn put(&self, n: &str, d: Vec<u8>, p: crate::storage::Put<'_>) -> Result<crate::storage::Written> {
+        async fn put(
+            &self,
+            n: &str,
+            d: Vec<u8>,
+            p: crate::storage::Put<'_>,
+        ) -> Result<crate::storage::Written> {
             self.0.put(n, d, p).await
         }
         async fn remove(&self, n: &str) -> Result<crate::storage::Removed> {
@@ -111,7 +116,11 @@ async fn a_listing_that_never_ends_is_bounded() {
         }
     }
     let pages = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let mut a = archive(Endless(Memory::default(), pages.clone()), Clock::default(), |_| {});
+    let mut a = archive(
+        Endless(Memory::default(), pages.clone()),
+        Clock::default(),
+        |_| {},
+    );
     run(&mut a, &mixed(10), 10).await;
     assert_eq!(
         pages.load(std::sync::atomic::Ordering::SeqCst),
@@ -138,11 +147,20 @@ async fn a_tampered_archive_is_found_by_the_rebuild_check() {
     let (_, chapter) = a.chapter(&head).await.unwrap();
     let chapter_file = dir.join(crate::manifest::chapter_path(head.first, &head.link));
     let original = std::fs::read(&chapter_file).unwrap();
-    let readings = chapter.parts.iter().find(|p| p.table == "readings").unwrap().clone();
+    let readings = chapter
+        .parts
+        .iter()
+        .find(|p| p.table == "readings")
+        .unwrap()
+        .clone();
     let decoded = a.part(&readings).await.unwrap();
     let batch = decoded.batches[0].clone();
     let column = batch.schema().index_of("value_i64").unwrap();
-    let values = batch.column(column).as_any().downcast_ref::<arrow_array::Int64Array>().unwrap();
+    let values = batch
+        .column(column)
+        .as_any()
+        .downcast_ref::<arrow_array::Int64Array>()
+        .unwrap();
     let row = (0..values.len()).find(|&i| values.is_valid(i)).unwrap();
     let altered: arrow_array::Int64Array = values
         .iter()
@@ -172,13 +190,19 @@ async fn a_tampered_archive_is_found_by_the_rebuild_check() {
     let (held, words) = rebuild(&dir, &[]);
     assert!(!held);
     assert!(
-        words.contains(&format!("row_sha of position {position} in table readings differs")),
+        words.contains(&format!(
+            "row_sha of position {position} in table readings differs"
+        )),
         "{words}"
     );
     // Now the matching ledger row's row_sha too, and the chapter's digest after it.
     let ledger_part = c.parts.iter().find(|p| p.table == LEDGER).unwrap().clone();
     let mut rows = a.part(&ledger_part).await.unwrap().ledger().unwrap();
-    let forged_sha = Decoded::read(bytes::Bytes::from(bytes), 8192).unwrap().data(&a.encoding).unwrap()[row].2;
+    let forged_sha = Decoded::read(bytes::Bytes::from(bytes), 8192)
+        .unwrap()
+        .data(&a.encoding)
+        .unwrap()[row]
+        .2;
     for r in &mut rows {
         if r.position == position {
             r.row_sha = Some(forged_sha);
@@ -199,12 +223,20 @@ async fn a_tampered_archive_is_found_by_the_rebuild_check() {
     std::fs::write(&chapter_file, serde_json::to_vec(&c).unwrap()).unwrap();
     let (held, words) = rebuild(&dir, &[]);
     assert!(!held);
-    assert!(words.contains(&format!("chapter {}: its link differs", c.first)), "{words}");
+    assert!(
+        words.contains(&format!("chapter {}: its link differs", c.first)),
+        "{words}"
+    );
     // A raw byte altered (and the part renamed for it) breaks its seal.
     std::fs::write(&chapter_file, &original).unwrap();
     let (held, words) = rebuild(&dir, &[]);
     assert!(held, "{words}");
-    let raw_part = chapter.parts.iter().find(|p| p.table == RAW).unwrap().clone();
+    let raw_part = chapter
+        .parts
+        .iter()
+        .find(|p| p.table == RAW)
+        .unwrap()
+        .clone();
     let mut raw = a.part(&raw_part).await.unwrap().raw().unwrap();
     raw[3].bytes[50] ^= 1;
     let (batch, kv) = a.encoding.raw_batch(&raw).unwrap();
@@ -238,7 +270,12 @@ async fn a_destination_past_260_characters_writes_or_is_refused_in_words() {
     std::fs::create_dir_all(&long).unwrap();
     let mut native = Native::default();
     native
-        .open(sample_log(), draft(long.to_str().unwrap()), vec![], Default::default())
+        .open(
+            sample_log(),
+            draft(long.to_str().unwrap()),
+            vec![],
+            Default::default(),
+        )
         .await
         .unwrap();
     let a = native.archive.as_ref().unwrap();
@@ -258,9 +295,17 @@ async fn a_destination_past_260_characters_writes_or_is_refused_in_words() {
     let pad = target - folder(&deep).as_os_str().len() - 1;
     deep = deep.join("c".repeat(pad));
     let said = Native::default()
-        .open(sample_log(), draft(deep.to_str().unwrap()), vec![], Default::default())
+        .open(
+            sample_log(),
+            draft(deep.to_str().unwrap()),
+            vec![],
+            Default::default(),
+        )
         .await
         .unwrap_err()
         .to_string();
-    assert!(said.contains("cannot hold this output's longest file path"), "{said}");
+    assert!(
+        said.contains("cannot hold this output's longest file path"),
+        "{said}"
+    );
 }

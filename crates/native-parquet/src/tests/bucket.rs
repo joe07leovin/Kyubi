@@ -19,7 +19,10 @@ impl Signer {
         }
     }
     fn setting(&self, name: &str) -> String {
-        format!("{name}:{}", kyubi_fs::hex::encode(self.pair.public_key().as_ref()))
+        format!(
+            "{name}:{}",
+            kyubi_fs::hex::encode(self.pair.public_key().as_ref())
+        )
     }
     fn hold(&self, by: &str, merge: bool) -> Hold {
         let mut hold = Hold {
@@ -49,7 +52,8 @@ fn held_reason(e: crate::BoxError) -> String {
 /// Every part name the manifest and its chapters name.
 async fn named(a: &Archive) -> std::collections::BTreeSet<String> {
     let m = manifest_of(a).await;
-    let mut names: std::collections::BTreeSet<String> = m.open.parts.iter().map(|p| p.path()).collect();
+    let mut names: std::collections::BTreeSet<String> =
+        m.open.parts.iter().map(|p| p.path()).collect();
     let mut head = m.chapters.head.clone();
     while let Some(h) = head {
         let (_, c) = a.chapter(&h).await.unwrap();
@@ -112,9 +116,15 @@ async fn two_writers_on_one_bucket_delete_nothing_and_the_scan_reports_only_the_
     *clock.0.lock().unwrap() += 3_600_000;
     a.deliver(&envelopes[150..151]).await.unwrap();
     a.deliver(&envelopes[151..152]).await.unwrap();
-    assert!(a_seen.lock().unwrap().removes.is_empty(), "a bucket writer deleted");
+    assert!(
+        a_seen.lock().unwrap().removes.is_empty(),
+        "a bucket writer deleted"
+    );
     let named_now = named(&a).await;
-    let unnamed: Vec<String> = parts(&memory).into_iter().filter(|n| !named_now.contains(n)).collect();
+    let unnamed: Vec<String> = parts(&memory)
+        .into_iter()
+        .filter(|n| !named_now.contains(n))
+        .collect();
     let mut want: Vec<String> = lost.iter().map(|(n, _)| n.clone()).collect();
     want.sort();
     want.dedup();
@@ -123,7 +133,9 @@ async fn two_writers_on_one_bucket_delete_nothing_and_the_scan_reports_only_the_
     assert_eq!(gauges.count as usize, want.len());
     assert_eq!(
         gauges.bytes,
-        want.iter().map(|n| memory.bytes(n).unwrap().len() as u64).sum::<u64>()
+        want.iter()
+            .map(|n| memory.bytes(n).unwrap().len() as u64)
+            .sum::<u64>()
     );
     assert!(gauges.oldest_ms.is_some());
     gate.release.add_permits(1);
@@ -136,7 +148,10 @@ async fn two_writers_on_one_bucket_delete_nothing_and_the_scan_reports_only_the_
     b.writer.resume(&envelopes[3]);
     run(&mut b, &envelopes[20..200], 13).await;
     for name in named(&b).await {
-        assert!(memory.bytes(&name).is_some(), "{name} is named but not there");
+        assert!(
+            memory.bytes(&name).is_some(),
+            "{name} is named but not there"
+        );
     }
     let temp = tempfile::tempdir().unwrap();
     let (held, words) = rebuild(&spill(&memory, temp.path()), &[]);
@@ -166,12 +181,17 @@ async fn on_a_folder_only_the_lease_holder_writes_or_sweeps() {
     let mut b = archive(b_store, Clock::default(), |_| {});
     let said = b.deliver(&envelopes[..20]).await.unwrap_err().to_string();
     assert!(said.contains("destination already owned"), "{said}");
-    assert!(b_seen.lock().unwrap().writes.is_empty(), "the second writer uploaded");
+    assert!(
+        b_seen.lock().unwrap().writes.is_empty(),
+        "the second writer uploaded"
+    );
     gate.release.add_permits(1);
     let (_, r) = paused.await.unwrap();
     r.unwrap();
     // A leftover from a killed writer (a part named by nothing) is swept by the next commit.
-    let stray = dir.join("v2/t=readings/w=0").join(format!("{}.parquet", "a".repeat(64)));
+    let stray = dir
+        .join("v2/t=readings/w=0")
+        .join(format!("{}.parquet", "a".repeat(64)));
     std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
     std::fs::write(&stray, b"left by a killed writer").unwrap();
     let keep = dir.join("v2/notes.txt");
@@ -232,17 +252,26 @@ async fn a_signed_removal_holds_every_writer_and_deletes_only_unnamed_parts() {
     assert!(reason.contains("ana"), "{reason}");
     let (report, last) = remover.remove(&hold, held).await.unwrap();
     for name in &a_parts {
-        assert!(memory.bytes(name).is_none() || before_named.contains(name), "{name} left");
+        assert!(
+            memory.bytes(name).is_none() || before_named.contains(name),
+            "{name} left"
+        );
     }
     assert!(report.deleted >= 1);
     for name in &before_named {
-        assert!(memory.bytes(name).is_some(), "{name} is named and was deleted");
+        assert!(
+            memory.bytes(name).is_some(),
+            "{name} is named and was deleted"
+        );
     }
     remover.resume(&hold, &last, &report).await.unwrap();
     run(&mut a, &envelopes[40..80], 10).await;
     run(&mut b, &envelopes[40..120], 9).await;
     for name in named(&b).await {
-        assert!(memory.bytes(&name).is_some(), "{name} is named but not there");
+        assert!(
+            memory.bytes(&name).is_some(),
+            "{name} is named but not there"
+        );
     }
     let temp = tempfile::tempdir().unwrap();
     let (held, words) = rebuild(&spill(&memory, temp.path()), &[]);
@@ -274,15 +303,25 @@ async fn a_bad_or_unfinished_hold_keeps_writers_held_and_never_deletes_twice() {
     m.hold = None;
     memory.set(MANIFEST, serde_json::to_vec(&m).unwrap());
     // A stray part, then a removal killed after its first delete.
-    memory.set(&format!("v2/t=readings/w=0/{}.parquet", "b".repeat(64)), b"x".to_vec());
-    memory.set(&format!("v2/t=readings/w=0/{}.parquet", "c".repeat(64)), b"y".to_vec());
+    memory.set(
+        &format!("v2/t=readings/w=0/{}.parquet", "b".repeat(64)),
+        b"x".to_vec(),
+    );
+    memory.set(
+        &format!("v2/t=readings/w=0/{}.parquet", "c".repeat(64)),
+        b"y".to_vec(),
+    );
     let faulty = Faulty::new(memory.clone());
     let mut remover = archive(faulty.clone(), Clock::default(), |_| {});
     trusted(&mut remover, &signer);
     let hold = signer.hold("ana", false);
     faulty.seen.lock().unwrap().fail_at = Some(2);
     assert!(remover.removal(&hold).await.is_err());
-    assert_eq!(manifest_of(&w).await.hold.as_ref(), Some(&hold), "the hold stays");
+    assert_eq!(
+        manifest_of(&w).await.hold.as_ref(),
+        Some(&hold),
+        "the hold stays"
+    );
     held_reason(w.deliver(&envelopes[30..40]).await.unwrap_err());
     // Run again (a new process): it carries on under its own hold and resumes.
     let report = remover.removal(&hold).await.unwrap();
@@ -295,7 +334,11 @@ async fn a_bad_or_unfinished_hold_keeps_writers_held_and_never_deletes_twice() {
     let mut changed = manifest_of(&w).await;
     changed.orphans.count = 99;
     memory.set(MANIFEST, serde_json::to_vec(&changed).unwrap());
-    let said = remover.resume(&hold, &last, &report).await.unwrap_err().to_string();
+    let said = remover
+        .resume(&hold, &last, &report)
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(said.contains("changed under the hold"), "{said}");
 }
 
@@ -354,14 +397,33 @@ async fn a_merge_under_the_hold_keeps_every_row_and_link_and_leaves_no_dead_part
     assert!(report.merged > 0);
     assert_ne!(last.etag, held.etag, "the merge swapped the manifest");
     remover.resume(&hold, &last, &report).await.unwrap();
-    let resume = faulty.seen.lock().unwrap().wire.iter().rev().find(|w| w.name == MANIFEST).cloned().unwrap();
-    assert_eq!(resume.condition, last.etag, "the resume names the merge's last version");
+    let resume = faulty
+        .seen
+        .lock()
+        .unwrap()
+        .wire
+        .iter()
+        .rev()
+        .find(|w| w.name == MANIFEST)
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        resume.condition, last.etag,
+        "the resume names the merge's last version"
+    );
     assert!(!resume.refused);
     assert_eq!(links(&w).await, links_before, "chain links changed");
     let named_now = named(&w).await;
     let all = parts(&memory);
-    assert!(all.iter().all(|n| named_now.contains(n)), "a dead part is left");
-    assert!(all.len() * 10 < parts_before, "{} parts from {parts_before}", all.len());
+    assert!(
+        all.iter().all(|n| named_now.contains(n)),
+        "a dead part is left"
+    );
+    assert!(
+        all.len() * 10 < parts_before,
+        "{} parts from {parts_before}",
+        all.len()
+    );
     // Per chapter and table (and window), what file_bytes needs: here one part each.
     let m = manifest_of(&w).await;
     let mut head = m.chapters.head.clone();
@@ -369,10 +431,18 @@ async fn a_merge_under_the_hold_keeps_every_row_and_link_and_leaves_no_dead_part
         let (_, c) = w.chapter(&h).await.unwrap();
         let mut groups = std::collections::BTreeMap::new();
         for p in &c.parts {
-            let key = if p.table.starts_with('_') { String::new() } else { p.key.clone() };
+            let key = if p.table.starts_with('_') {
+                String::new()
+            } else {
+                p.key.clone()
+            };
             *groups.entry((p.table.clone(), key)).or_insert(0) += 1;
         }
-        assert!(groups.values().all(|n| *n == 1), "chapter {}: {groups:?}", c.first);
+        assert!(
+            groups.values().all(|n| *n == 1),
+            "chapter {}: {groups:?}",
+            c.first
+        );
         head = c.previous;
     }
     let temp = tempfile::tempdir().unwrap();
@@ -435,8 +505,11 @@ fn on_the_wire(port: &str) -> (SetupDraft, kyubi_credentials::CredentialValues) 
         .map(|(k, v)| {
             (
                 k.into(),
-                kyubi_credentials::SecretValue::new(v.into(), policy().unwrap().credential_value_bytes)
-                    .unwrap(),
+                kyubi_credentials::SecretValue::new(
+                    v.into(),
+                    policy().unwrap().credential_value_bytes,
+                )
+                .unwrap(),
             )
         })
         .collect();
@@ -460,13 +533,27 @@ async fn over_the_s3_wire_the_swap_names_the_version_it_read() {
         .unwrap();
     native.deliver(envelopes[..10].to_vec()).await.unwrap();
     let a = native.archive.as_ref().unwrap();
-    let read = a.store.read(MANIFEST, 1 << 20).await.unwrap().unwrap().etag.unwrap();
+    let read = a
+        .store
+        .read(MANIFEST, 1 << 20)
+        .await
+        .unwrap()
+        .unwrap()
+        .etag
+        .unwrap();
     native.deliver(envelopes[10..20].to_vec()).await.unwrap();
     let wire = std::fs::read_to_string(root.path().join("wire.log")).unwrap();
-    let swaps: Vec<&str> = wire.lines().filter(|l| l.contains("/v2/manifest.json\t")).collect();
+    let swaps: Vec<&str> = wire
+        .lines()
+        .filter(|l| l.contains("/v2/manifest.json\t"))
+        .collect();
     assert_eq!(swaps.len(), 2, "{wire}");
     assert!(swaps[0].ends_with("\t*\t"), "{}", swaps[0]);
-    assert!(swaps[1].ends_with(&format!("\t\t{read}")), "{} vs {read}", swaps[1]);
+    assert!(
+        swaps[1].ends_with(&format!("\t\t{read}")),
+        "{} vs {read}",
+        swaps[1]
+    );
     // Paged listing: three names a page, every name once.
     let a = native.archive.as_ref().unwrap();
     let mut token = None;
@@ -474,7 +561,14 @@ async fn over_the_s3_wire_the_swap_names_the_version_it_read() {
     loop {
         let page = a
             .store
-            .list("v2", token.as_deref(), crate::storage::PageBounds { keys: 3, bytes: 1 << 20 })
+            .list(
+                "v2",
+                token.as_deref(),
+                crate::storage::PageBounds {
+                    keys: 3,
+                    bytes: 1 << 20,
+                },
+            )
             .await
             .unwrap();
         assert!(page.entries.len() <= 3);
@@ -500,5 +594,8 @@ async fn over_the_s3_wire_the_swap_names_the_version_it_read() {
         .await
         .unwrap_err()
         .to_string();
-    assert!(said.contains("does not honour conditional writes"), "{said}");
+    assert!(
+        said.contains("does not honour conditional writes"),
+        "{said}"
+    );
 }

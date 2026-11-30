@@ -19,7 +19,9 @@ async fn one_record_batches_on_a_bucket_cost_the_batch_not_the_archive() {
         let memory = Memory::default();
         let store = Faulty::new(memory.clone());
         let seen = store.seen.clone();
-        let mut a = archive(store, Clock::default(), |a| a.policy.chapter_positions = chapter);
+        let mut a = archive(store, Clock::default(), |a| {
+            a.policy.chapter_positions = chapter
+        });
         let mut most = 0u64;
         for e in &envelopes {
             let before = seen.lock().unwrap().writes.iter().map(|w| w.1).sum::<u64>();
@@ -30,23 +32,23 @@ async fn one_record_batches_on_a_bucket_cost_the_batch_not_the_archive() {
             assert!(m_parts > 0);
         }
         {
-        let s = seen.lock().unwrap();
-        let part_reads = s
-            .reads
-            .iter()
-            .filter(|(n, _)| crate::manifest::part_path(n, 48).is_some())
-            .count();
-        assert_eq!(part_reads, 0, "an existing part was read");
-        let mut names: Vec<&String> = s
-            .writes
-            .iter()
-            .map(|w| &w.0)
-            .filter(|n| crate::manifest::part_path(n, 48).is_some())
-            .collect();
-        let total = names.len();
-        names.sort();
-        names.dedup();
-        assert_eq!(names.len(), total, "a part was written twice");
+            let s = seen.lock().unwrap();
+            let part_reads = s
+                .reads
+                .iter()
+                .filter(|(n, _)| crate::manifest::part_path(n, 48).is_some())
+                .count();
+            assert_eq!(part_reads, 0, "an existing part was read");
+            let mut names: Vec<&String> = s
+                .writes
+                .iter()
+                .map(|w| &w.0)
+                .filter(|n| crate::manifest::part_path(n, 48).is_some())
+                .collect();
+            let total = names.len();
+            names.sort();
+            names.dedup();
+            assert_eq!(names.len(), total, "a part was written twice");
         }
         let m = manifest_of(&a).await;
         assert!(m.open.parts.len() as u64 <= chapter * 5);
@@ -59,12 +61,18 @@ async fn one_record_batches_on_a_bucket_cost_the_batch_not_the_archive() {
             .sum();
         per_record.push(stored as f64 / n as f64);
         worst.push(most);
-        println!("{n} one-record batches: {:.0} bytes stored per record, at most {most} bytes written per batch", stored as f64 / n as f64);
+        println!(
+            "{n} one-record batches: {:.0} bytes stored per record, at most {most} bytes written per batch",
+            stored as f64 / n as f64
+        );
     }
     // Flat: the worst batch at 10k is the worst at 1k (the open chapter bounds the manifest),
     // and bytes per record stay within a fixed band.
     assert!(worst[1] <= worst[0] * 11 / 10, "{worst:?}");
-    assert!((per_record[1] / per_record[0] - 1.0).abs() < 0.1, "{per_record:?}");
+    assert!(
+        (per_record[1] / per_record[0] - 1.0).abs() < 0.1,
+        "{per_record:?}"
+    );
 }
 
 /// One-record batches on a folder rewrite the active parts: bytes written per batch are
@@ -77,7 +85,9 @@ async fn one_record_batches_on_a_folder_are_bounded_by_the_file_size() {
     let store = Faulty::new(crate::storage::Folder(folder(temp.path())));
     let seen = store.seen.clone();
     let file_bytes = policy().unwrap().min_file_bytes * 2;
-    let mut a = archive(store, Clock::default(), |a| a.config.file_bytes = file_bytes);
+    let mut a = archive(store, Clock::default(), |a| {
+        a.config.file_bytes = file_bytes
+    });
     let started = std::time::Instant::now();
     let mut most = 0u64;
     for e in &envelopes {
@@ -121,7 +131,11 @@ async fn a_growing_archive_costs_each_batch_the_same() {
         a.deliver(chunk).await.unwrap();
         let (r1, w1) = totals(&seen);
         cost.push((r1 - r0) + (w1 - w0));
-        manifests.push(std::fs::metadata(folder(temp.path()).join(MANIFEST)).unwrap().len());
+        manifests.push(
+            std::fs::metadata(folder(temp.path()).join(MANIFEST))
+                .unwrap()
+                .len(),
+        );
     }
     let tenth = cost.len() / 10;
     let early = cost[tenth..2 * tenth].iter().max().unwrap();
@@ -129,10 +143,15 @@ async fn a_growing_archive_costs_each_batch_the_same() {
     assert!(late <= &(early * 3 / 2), "early {early}, late {late}");
     let early_m = manifests[tenth..2 * tenth].iter().max().unwrap();
     let late_m = manifests[manifests.len() - tenth..].iter().max().unwrap();
-    assert!(late_m <= &(early_m * 3 / 2), "manifest grew: {early_m} -> {late_m}");
+    assert!(
+        late_m <= &(early_m * 3 / 2),
+        "manifest grew: {early_m} -> {late_m}"
+    );
     let m = manifest_of(&a).await;
     assert_eq!(m.counts.total(), Some(n as u64));
-    println!("{n} positions: at most {early} then {late} bytes per batch, manifest {early_m} then {late_m} bytes");
+    println!(
+        "{n} positions: at most {early} then {late} bytes per batch, manifest {early_m} then {late_m} bytes"
+    );
     let (held, words) = rebuild(&folder(temp.path()), &[]);
     assert!(held, "{words}");
     assert!(words.contains(&format!("\"positions\": {n}")), "{words}");
