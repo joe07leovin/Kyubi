@@ -1,6 +1,7 @@
 # Core slim: interfaces in the core, the model and the log format beside it
 
-Status: design rev 2, 2026-11-30 (rev 1 rejected by the critic; each point answered below).
+Status: design rev 3, 2026-11-30 (rev 1 rejected by the critic; rev 3 answers the approver's
+two must-fixes: vocab before chain/import leave, generic codecs at step 4).
 Tech design only; no code in this commit. Language: Rust (no web change). Measured on main
 851c9585.
 
@@ -39,7 +40,7 @@ I/O, hashing, model rules.
 | Item (today's file) | Decision | Why |
 |---|---|---|
 | `SeqId`, `Hash32`, `Limit` (id.rs:11,52,99), `TimestampMs`, `MonoNs` (time.rs), `EdgeId`, `LogKind`, `LogId`, `RecordRef` (log.rs:124,237), `CheckId`, `ActorId` (record.rs) | vocabulary | identifiers in port signatures (`replay(from: SeqId)`, `log() -> &LogId`, `Check::id`) |
-| `ChainHead` (chain.rs:21), `ImportReceipt` (import.rs:15) | vocabulary | plain values (id + hash; counts + head) returned by ports. `ChainHead::of(envelope)` moves to log-format |
+| `ChainHead` (chain.rs:21, with `new`, `id`, `hash`), `ImportReceipt` (import.rs:15, pub fields) | vocabulary, moved **at step 2**, before `chain.rs`/`import.rs` leave core | plain values (id + hash; counts + head) named by ports (ports.rs:16,21 imports; :117,124,143,146 `head`/`checked_head`; :183 `import`; :232 `head`). `ChainHead::of(&Envelope)` becomes log-format's free fn `head_of` (no inherent impl on a foreign type) |
 | `ScalarValue` (channel.rs:49) | vocabulary | plain value, no behaviour; `decode_scalar` moves to log-format |
 | `QualityClass`, `GapCause`, `PayloadEncoding`, `TombstoneReason`, `Severity`, `AlarmKind` | vocabulary: code tables | see below |
 | `Alarm`, `AlarmSite`, `Delivery` (alarm.rs) | vocabulary | the `AlarmSink` port's message, made only of ids and codes, never sealed. `Collapser` (alarm.rs:235) is behaviour: moves to kyubi-collector, its only user (`run_alarms.rs`) |
@@ -133,7 +134,7 @@ All in `crates/kyubi-connectors/tests/architecture.rs`. Per rules 16 approved he
   so the rule follows the code and no `unwrap` hits a missing file. Rows a move leaves stale
   are deleted in that commit (the test demands it).
 - **`CORE_CONTRACT_MODULES` (:54)** shrinks at each step to the modules left; `vocab` and
-  `traits` are added at step 3/4 (approved here). Final: `ports`, `traits`, `vocab`.
+  `traits` are added at step 2/4 (approved here). Final: `ports`, `traits`, `vocab`.
 - **`CORE_LINES_CAP`** is lowered at each step to the measured count rounded up to the next 50.
 - **New `core_holds_only_interfaces`** (syn). Fails if kyubi-core `src` (kit included)
   outside `vocab/` defines a `struct`, `enum` or `union` (type aliases pass); has an inherent
@@ -172,8 +173,13 @@ Each step is one commit; architecture changes are listed per step.
    both with lints. Architecture: `Tier::Format`, `CORE_FAMILY` row, the tier arm, `MODEL` in
    `NEW`, the bin-target admission, `CONTRACT_FILES`/`STILL_NAMED` as crate rows, the two new
    scanner tests with `STILL_IN_CORE`, `only_composition_roots_name_the_model`. Rule 18.
-2. **Sealed bytes to log-format, kinds straight there.** `encoding.rs`, `kinds/`, `build.rs`,
-   `chain.rs`, `import.rs` (`plan_import`, `ImportPlan`), Envelope sealing and wire form,
+2. **Sealed bytes to log-format, kinds straight there.** First, in the same commit, `ChainHead`
+   (struct, `new`, `id`, `hash`) and `ImportReceipt` (struct, pub fields) move into
+   `kyubi-core/src/vocab/`; `ports.rs:16,21` import them from there and :117, 124, 143, 146,
+   183, 232 compile unchanged, so no port ever names log-format. Only then do these leave:
+   `encoding.rs`, `kinds/`, `build.rs`, from `chain.rs` `ChainHead::of` (as free fn
+   `head_of`), `Chain`, `verify`, `verify_from`; from `import.rs` `ImportPlan` (its `receipt`
+   builds the vocab `ImportReceipt` from pub fields) and `plan_import`; Envelope sealing and wire form,
    every codec (today inherent `encode`/`decode`/`code`/`from_code` on core types; they become
    impls of a log-format-local `Sealed` trait for the core types, which the orphan rule
    allows), `DecodeError`, `source_origin`, `decode_scalar`, log fakes and contract suites
@@ -182,13 +188,14 @@ Each step is one commit; architecture changes are listed per step.
    `log_import_contract.rs`, `fixtures/*` (`git mv`, bytes untouched). `kinds.toml`: the seven
    rows (codes 1, 2, 3, 4, 12, 16, 65) change owner to `kyubi-log-format`; codes and names
    never change. Every crate naming `RecordKind`, `record_kind!`, `Encoder` or `Decoder` (25
-   today) repoints. Architecture: `CORE_CONTRACT_MODULES` 21 -> 17 (drop `encoding`, `kinds`,
-   `chain`, `import`); `CONTRACT_FILES` gains `(kyubi-log-format, record.rs)` and
+   today) repoints. The `Sealed` impls on core types are a step-2 bridge only; step 4 deletes
+   them. Architecture: `CORE_CONTRACT_MODULES` 21 -> 18 (drop `encoding`, `kinds`, `chain`,
+   `import`; add `vocab`); `CONTRACT_FILES` gains `(kyubi-log-format, record.rs)` and
    `(kyubi-log-format, envelope.rs)` with the words that moved; the kind-ownership tests
    (:2284, :2327) see log-format as owner; cap lowered.
 3. **Single homes and vocabulary.** `Collapser` to kyubi-collector; the six workspace structs
    to `kyubi-context/src/ports.rs`; `SealObserver` into `ports.rs`; ids, codes, errors, alarm
-   messages, `ChainHead`, `ImportReceipt`, `ScalarValue` into `vocab/` with explicit
+   messages, `ScalarValue` into `vocab/` (already holding `ChainHead`, `ImportReceipt`) with explicit
    discriminants. Architecture: `STILL_NAMED` rows for `ports.rs` recomputed (structs that
    carried `adapter`/`runtime` words leave); modules list; cap.
 4. **Traits and port associated types.** Core gains the narrow traits; core's concrete types
@@ -197,9 +204,31 @@ Each step is one commit; architecture changes are listed per step.
    `Envelope = kyubi_log_format::Envelope<kyubi_core::Record>` (mechanical; still concrete).
    The object-safety test (ports.rs:347) moves to `kyubi-log-format/tests/ports_object_safe.rs`
    (dev-dependency only; no cycle) with the same twelve assertions on the bound types.
+   **Codecs go generic in the same commit.** The step-2 `impl Sealed for <core type>` blocks
+   are deleted. Each built-in body codec becomes a pair of free functions over its narrow
+   trait: `encode_reading<T: Reading>(&T, &mut Encoder)` /
+   `decode_reading<T: Reading>(&mut Decoder) -> Result<T, DecodeError>` (built through the
+   trait's one constructor), and likewise for `Gap`, `SourcePosition`, `SourceLifecycle`,
+   `TranslationRevision`, `CheckResult`, `Tombstone`. Not `impl<T: Reading> Sealed for T`:
+   a second `impl<T: Gap> Sealed for T` overlaps it and coherence rejects the pair. The
+   record body is dispatched through `LogRecord`: `LogRecord::view(&self) ->
+   RecordView<'_, Self>` (a borrowed plain sum over its seven associated types, in core
+   `vocab/`) and one `from_*` constructor per meaning; `encode_record<R: LogRecord>` matches
+   the view and calls the body function, `decode_record<R: LogRecord>` reads the code and
+   calls the matching `decode_*::<R::Reading>` etc. Every associated type of `LogRecord` is
+   bounded by its narrow trait, so `R: LogRecord` is the only bound needed.
+   `Envelope<R>`: the struct is unbounded; `impl<R: LogRecord> Envelope<R>` holds seal,
+   `encode`, `decode`, `decode_old` and `encode_body`, and `impl<R: LogRecord>
+   SealedEnvelope for Envelope<R>`. Feature kinds keep `RecordKind` (`encode_body`/
+   `decode_body`, kinds/mod.rs:198,204) unchanged. Bytes: the known-answer fixtures run in
+   this commit. Scanner: the no-encoding check of `core_holds_only_interfaces` (no
+   `*Encoder`/`*Decoder`/`encode*`/`decode*`/`code`/`from_code`/`to_bytes`/`from_bytes`/
+   `hash*`/`digest*` with a body, no `to_/from_{be,le,ne}_bytes`) runs on kyubi-model from
+   step 1, so a codec can never land there when the types move at step 8. From this step
+   log-format names no concrete core type in `src` and is not in `STILL_NAMES_CONCRETE`.
    Architecture: `envelope.rs` leaves `CORE_CONTRACT_MODULES`; its `CONTRACT_FILES` row is
-   already on log-format; `libraries_name_no_concrete_core_type` starts with every crate that
-   names one.
+   already on log-format; `libraries_name_no_concrete_core_type` starts with every other
+   crate that names one.
 5. **Gate slice goes generic.** kyubi-log-format (already), kyubi-wal, kyubi-source-process,
    kyubi-sink-process: generic over `E`/`R` with the narrow traits; their bins pick
    `kyubi_core::Record`. They leave `STILL_NAMES_CONCRETE`.
@@ -222,7 +251,12 @@ Each step is one commit; architecture changes are listed per step.
 8. **Model out.** `git mv` the concrete types, `Record`, their trait impls, the test strategies
    and the sawtooth kit to kyubi-model; only bin targets and `tests/` repoint
    `kyubi_core::` -> `kyubi_model::`. `STILL_IN_CORE` and `STILL_NAMES_CONCRETE` are empty and
-   deleted with `libraries_name_no_concrete_core_type`; `(kyubi-core, record.rs)` row moves to
+   deleted with `libraries_name_no_concrete_core_type`. kyubi-log-format's `src` names no
+   model type and its `[dependencies]` stay kyubi-core, sha2, thiserror: it never depends on
+   kyubi-model (the exact-set tests reject it, since `MODEL` is never folded). Its `tests/`
+   (known answers, object safety) take `kyubi_model::Record` through `[dev-dependencies]`,
+   which `only_composition_roots_name_the_model` allows for `tests/`; kyubi-model depends on
+   core only, so no cycle. `(kyubi-core, record.rs)` row moves to
    kyubi-model; `CORE_CONTRACT_MODULES` = `ports`, `traits`, `vocab`; cap lowered (about 1,700).
 9. **Docs.** ADR 0001/0002/0003 crate names, `architecture.md` and `architecture-map.md` rows,
    `telemetry.md` "Where", `tools/kat/README.md`.
