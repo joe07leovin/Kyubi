@@ -1077,3 +1077,43 @@ fn an_output_named_like_another_connection_is_held_alone() {
         ]
     );
 }
+
+/// A held output that recovers labels by the label policy the site has now, never by the one
+/// captured when the host started.
+#[test]
+fn a_recovered_output_labels_by_the_current_label_policy() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let path = root.join("channels.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "[edge]
+id='labels-now'
+state_dir={:?}
+",
+            root.join("state")
+        ),
+    )
+    .unwrap();
+    let channels = Channels::load(&path).unwrap();
+    let pinned = Pinned::capture(&vec![], &channels, &[], &sample_log().edge, &path, &owners())
+        .unwrap();
+    let policy = |p: &Option<crate::site_language::LabelPolicy>| serde_json::to_value(p).unwrap();
+    let captured = policy(&channels.label_policy);
+    assert!(pinned.current_words(false).is_none(), "the host's start labels by the captured");
+    std::fs::write(
+        path.with_file_name("screens.toml"),
+        "[label_fallback]
+order = [\"alias\"]
+site_language = \"de\"
+",
+    )
+    .unwrap();
+    let now = pinned.current_words(true).unwrap().unwrap();
+    assert_ne!(policy(&now.label_policy), captured);
+    assert_eq!(
+        policy(&now.label_policy),
+        serde_json::json!({"order": ["alias"], "site_language": "de"})
+    );
+}

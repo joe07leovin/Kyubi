@@ -274,6 +274,12 @@ impl Pinned {
         }
         Ok(prepared)
     }
+    /// The workspace's words and label policy as they are now, when a held output is checked
+    /// again; none at the host's start (the captured ones are current then).
+    fn current_words(&self, rechecking: bool) -> Option<std::result::Result<Channels, String>> {
+        rechecking
+            .then(|| crate::channels::Channels::load(&self.path).map_err(|e| format!("{e:#}")))
+    }
     /// Every destination this revision can prepare now, and the ones it cannot, with why.
     /// `shared` is the host's, when one output is prepared again; `face` the face its
     /// supervisor reports to.
@@ -392,14 +398,14 @@ impl Pinned {
         // The site's words and label policy. Checking a held output again: the workspace's
         // current ones, so an output that recovers labels by today's policy, never by the one
         // captured when the host started.
-        let reloaded = rechecking.then(|| crate::channels::Channels::load(&self.path));
+        let reloaded = self.current_words(rechecking);
         let words: std::result::Result<_, String> = match &reloaded {
             None => Ok((
                 self.channels.ontology.as_ref(),
                 self.channels.label_policy.as_ref(),
             )),
             Some(Ok(current)) => Ok((current.ontology.as_ref(), current.label_policy.as_ref())),
-            Some(Err(e)) => Err(format!("{e:#}")),
+            Some(Err(e)) => Err(e.clone()),
         };
         for launch in launches {
             let id = launch.connection.id.clone();
