@@ -5,22 +5,16 @@ use kyubi_presentation::arrow::batch;
 use parquet::{arrow::ArrowWriter, file::properties::WriterProperties};
 use std::{future::poll_fn, io::Write, num::NonZeroUsize, ops::Range};
 
-/// Errors that prevent publication of a complete export.
 #[derive(Debug, thiserror::Error)]
 pub enum ExportError {
-    /// The source could not be read.
     #[error(transparent)]
     Replay(#[from] LogStoreError),
-    /// An expected sequence was absent from the source.
     #[error("WAL range is incomplete at record {0}")]
     Incomplete(SeqId),
-    /// The requested range has no records.
     #[error("WAL export range must be nonempty")]
     Empty,
-    /// Invalid caller-supplied output layout.
     #[error("{0}")]
     Layout(String),
-    /// Arrow or Parquet could not represent the projection.
     #[error(transparent)]
     Parquet(#[from] parquet::errors::ParquetError),
 }
@@ -35,7 +29,6 @@ pub async fn write_range(
 ) -> Result<(), ExportError> {
     write_range_with_layout(log, range, batch_rows, destination, &Layout::default()).await
 }
-/// Export using a validated caller-owned column and quality layout.
 pub async fn write_range_with_layout(
     log: &dyn LogReplay,
     range: Range<SeqId>,
