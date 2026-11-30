@@ -256,10 +256,7 @@ impl Keeper {
         }
         if let Ok(mut last) = self.last.lock() {
             if last.as_ref() != Some(&renewal) {
-                {
-                    use std::io::Write as _;
-                    let _ = writeln!(std::io::stderr(), "lease: {}", said(&renewal));
-                }
+                kyubi_fs::say!("lease: {}", said(&renewal));
             }
             *last = Some(renewal.clone());
         }

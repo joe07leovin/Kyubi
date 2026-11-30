@@ -174,10 +174,7 @@ pub fn run_with(
 /// with `parse` and write the result to standard output. Returns the process exit code.
 pub fn child(limits: Limits, parse: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>) -> i32 {
     if let Err(error) = confine(limits) {
-        {
-            use std::io::Write as _;
-            let _ = writeln!(std::io::stderr(), "{error}");
-        }
+        kyubi_process::say!("{error}");
         return 3;
     }
     let mut input = Vec::new();
@@ -187,10 +184,7 @@ pub fn child(limits: Limits, parse: impl FnOnce(&[u8]) -> Result<Vec<u8>, String
         .is_err()
         || input.len() > limits.input_bytes
     {
-        {
-            use std::io::Write as _;
-            let _ = writeln!(std::io::stderr(), "the document could not be read");
-        }
+        kyubi_process::say!("the document could not be read");
         return 2;
     }
     match parse(&input) {
@@ -205,10 +199,7 @@ pub fn child(limits: Limits, parse: impl FnOnce(&[u8]) -> Result<Vec<u8>, String
             0
         }
         Err(reason) => {
-            {
-                use std::io::Write as _;
-                let _ = writeln!(std::io::stderr(), "{}", reason.replace(['\r', '\n'], " "));
-            }
+            kyubi_process::say!("{}", reason.replace(['\r', '\n'], " "));
             1
         }
     }
