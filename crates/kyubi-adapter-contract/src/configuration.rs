@@ -372,11 +372,9 @@ pub struct ConfigurationPolicy {
     pub inspection: InspectionPolicy,
     /// Managed adapter installation and verification budgets.
     pub packages: PackagesPolicy,
-    /// Free space kept on the log's volume. A store from before it has the shipped values.
-    #[serde(default)]
+    /// Free space kept on the log's volume.
     pub disk: DiskPolicy,
-    /// Kyubi's own output. A store from before it has the shipped values.
-    #[serde(default)]
+    /// Kyubi's own output.
     pub logging: LoggingPolicy,
 }
 impl ConfigurationPolicy {

@@ -16,3 +16,17 @@ fn there_is_no_replay_window_setting_and_a_store_naming_one_is_refused() {
     policy["disk"]["replay_window_ms"] = 604_800_000.into();
     assert!(serde_json::from_value::<ConfigurationPolicy>(policy).is_err());
 }
+
+/// Missing values fail closed: a store without the disk or the logging settings is refused,
+/// never filled in with the shipped values.
+#[test]
+fn a_store_without_the_disk_or_logging_settings_is_refused() {
+    for group in ["disk", "logging"] {
+        let mut policy = shipped();
+        policy.as_object_mut().unwrap().remove(group).unwrap();
+        assert!(
+            serde_json::from_value::<ConfigurationPolicy>(policy).is_err(),
+            "{group}"
+        );
+    }
+}
