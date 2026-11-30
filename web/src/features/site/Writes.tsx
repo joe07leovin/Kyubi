@@ -114,6 +114,8 @@ function WritesBody({ view }: { readonly view: WritesView }) {
   const policy = view.policy;
   const approves = view.you_approve && policy !== null;
   const asking: WritesView = { ...view, points: view.points.filter((p) => !p.business) };
+  // A held point is a fault: its release is the page's one primary action.
+  const releasing = view.holds.some((h) => h.you_release);
   return <>
     <p className="writes-policy">
       <span>{w.policy(view.points.length)}</span>
@@ -133,10 +135,11 @@ function WritesBody({ view }: { readonly view: WritesView }) {
     {view.approvals === null ? null : <KeyNotices approvals={view.approvals} />}
     {decide.signed.toSign === null ? null : <SignStep key={decide.signed.toSign.review.digest} signing={decide.signed.toSign.signing} onAnswer={decide.signed.answer} onCancel={decide.signed.cancel} />}
     {shown === null ? null : <Receipt id={shown} view={view} close={closeReceipt} acknowledged={shown === decide.receipt} />}
+    {view.holds.length === 0 ? null : <Holds view={view} decide={decide} />}
     <div className="cols3">
       <section aria-labelledby="writes-points">
         <h3 id="writes-points" className="caption">{w.points}</h3>
-        <DetailList rows={view.points.map((p) => ({ label: p.alias, value: <span><Truncate text={`${p.source} ${p.address}`} mono /><span className="help writes-limits">{p.business ? w.business : w.limits(p.minimum, p.maximum, p.max_step)}</span></span> }))} />
+        <DetailList rows={view.points.map((p) => ({ label: p.alias, value: <span><Truncate text={`${p.source} ${p.address}`} mono /><span className="help writes-limits">{p.business ? w.business : w.limits(p.minimum, p.maximum, p.max_step)}</span>{p.owner === null ? null : <span className="help writes-limits">{w.owner(p.owner)}</span>}{p.deadband === null ? null : <span className="help writes-limits">{w.deadband(p.deadband, p.unit)}</span>}</span> }))} />
         {/* A business point is asked for by a rule or a requester's system, with its fields. */}
         {view.you_request && policy !== null && asking.points.length > 0 ? <Ask view={asking} policy={policy} decide={decide} /> : null}
       </section>
@@ -155,7 +158,7 @@ function WritesBody({ view }: { readonly view: WritesView }) {
                   <span className="acts">
                     <button type="button" className="btn-2" disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'refuse', id: r.id }); }}>{w.refuse}</button>
                     {/* One primary action on the page: the oldest request's, unless a fault's. */}
-                    <button type="button" className={i === 0 ? 'btn' : 'btn-2'} data-primary={i === 0 ? true : undefined} disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'approve', id: r.id }); }}>{w.approve}</button>
+                    <button type="button" className={i === 0 && !releasing ? 'btn' : 'btn-2'} data-primary={i === 0 && !releasing ? true : undefined} disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'approve', id: r.id }); }}>{w.approve}</button>
                   </span>
                 ) : null}
               </li>
@@ -182,6 +185,40 @@ function WritesBody({ view }: { readonly view: WritesView }) {
       </section>
     </div>
   </>;
+}
+
+/** Points another writer moved while Kyubi owns them: both values, when and where the other
+ * value was read, and the release an approver signs with their key. */
+function Holds({ view, decide }: { readonly view: WritesView; readonly decide: Decide }) {
+  const { now } = useEngine();
+  const digest = view.approvals?.digest ?? null;
+  const value = (n: number | null, unit: string | null) => (n === null ? en.keys.notWritten : en.keys.valueWith(n, unit));
+  return <section className="panel" aria-labelledby="writes-held">
+    <div className="panel-head"><h3 id="writes-held" className="h3">{w.held}</h3></div>
+    <div className="panel-body">
+      <p className="help">{w.heldMeans}</p>
+      <ul className="plain writes-list">
+        {view.holds.map((h, i) => (
+          <li key={h.hold}>
+            <strong>{h.point}</strong>
+            <StatusBadge tone="fault" label={w.heldSince(en.when(h.held_at_ms, now()))} />
+            <DetailList rows={[
+              { label: en.keys.kyubiValue, value: <span className="figure">{value(h.kyubi, h.unit)}</span> },
+              { label: en.keys.otherValue, value: <span className="figure">{value(h.other, h.unit)}</span> },
+              { label: en.keys.seenAt, value: en.when(h.seen_at_ms, now()) },
+              { label: w.seenWhere, value: <span className="mono">{h.source}</span> },
+            ]} />
+            <span className="help">{w.releasedBy(h.released_by, h.releases_needed)}</span>
+            {h.you_release && digest !== null ? (
+              <span className="acts">
+                <button type="button" className={i === 0 ? 'btn' : 'btn-2'} data-primary={i === 0 ? true : undefined} disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(digest, 'approvals', { change: 'release', point: h.point, hold: h.hold }); }}>{w.release}</button>
+              </span>
+            ) : <span className="help">{w.releaseWho}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>;
 }
 
 function Receipt({ id, view, close, acknowledged }: { readonly id: string; readonly view: WritesView; readonly close: () => void; readonly acknowledged: boolean }) {

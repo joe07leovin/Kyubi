@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../strings/en';
 import { engineFor, ok, refuse } from '../../test/fakeEngine';
 import { Writes } from './Writes';
+import contract from '../../api/contract.json';
 
 const w = en.writes;
 const point = { alias: 'speed', source: 'pump-1', address: 'speed-sp', minimum: 0, maximum: 100, max_step: 10, ttl_ms: 60000, business: false, unit: null };
@@ -136,5 +137,45 @@ describe('a write signed with the person\'s security key', () => {
     await userEvent.click(within(step).getByRole('button', { name: en.keys.sign }));
     expect((await within(step).findByRole('alert')).textContent).toBe(en.keys.refusals.cancelled());
     expect(fake.calls.some((call) => call.path === '/v1/writes/apply')).toBe(false);
+  });
+});
+
+describe('a point another writer moved', () => {
+  const held = { point: 'speed', kyubi: 40, other: 55, unit: 'rpm', seen_at_ms: 1, source: 'source log record 12', held_at_ms: 2, hold: 'ab'.repeat(32), released_by: [], releases_needed: 2, you_release: true };
+  const approvals = { ...contract.writes.approvals, digest: 'cd'.repeat(32) };
+  const holding = { ...view, you_request: false, you_approve: true, approvals, holds: [held], points: [{ ...point, owner: 'kyubi', deadband: 0.5 }] };
+
+  it('shows both values, when and where the other was read, and who released it so far', async () => {
+    const { node } = engineFor({ 'look:writes': ok(holding) }, <Writes />);
+    render(node);
+    const panel = await screen.findByRole('region', { name: w.held });
+    expect(within(panel).getByText(w.heldMeans)).toBeTruthy();
+    expect(within(panel).getByText(en.keys.valueWith(40, 'rpm'))).toBeTruthy();
+    expect(within(panel).getByText(en.keys.valueWith(55, 'rpm'))).toBeTruthy();
+    expect(within(panel).getByText('source log record 12')).toBeTruthy();
+    expect(within(panel).getByText(w.releasedBy([], 2))).toBeTruthy();
+    // The point says who writes it and its deadband.
+    expect(screen.getByText(w.owner('kyubi'))).toBeTruthy();
+    expect(screen.getByText(w.deadband(0.5, null))).toBeTruthy();
+  });
+
+  it('releases with one signed approval on the policy in force, naming the hold seen', async () => {
+    const { node, fake } = engineFor({ 'look:writes': ok(holding), '/v1/writes/review': refuse(409, 'conflict') }, <Writes />);
+    render(node);
+    const panel = await screen.findByRole('region', { name: w.held });
+    const release = within(panel).getByRole('button', { name: w.release });
+    expect(release.getAttribute('data-primary')).toBe('true');
+    await userEvent.click(release);
+    await screen.findByText(en.refused.conflict);
+    const asked = fake.calls.find((call) => call.path === '/v1/writes/review');
+    expect(asked?.body).toEqual({ resource: 'write', candidate: { id: 'approvals', digest: 'cd'.repeat(32) }, change: { change: 'release', point: 'speed', hold: 'ab'.repeat(32) } });
+  });
+
+  it('offers no release to someone the policy does not let release it', async () => {
+    const { node } = engineFor({ 'look:writes': ok({ ...holding, holds: [{ ...held, you_release: false }] }) }, <Writes />);
+    render(node);
+    const panel = await screen.findByRole('region', { name: w.held });
+    expect(within(panel).queryByRole('button', { name: w.release })).toBeNull();
+    expect(within(panel).getByText(w.releaseWho)).toBeTruthy();
   });
 });

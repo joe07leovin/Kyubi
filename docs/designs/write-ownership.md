@@ -186,3 +186,24 @@ digest the key signs, PIN required, refused on an IP address); key registration 
 change admins sign; first-admin enrolment with the recovery key and the fingerprint confirmed;
 the kill-switch clear and the recovery band; `kyubi first-run site-name` with a local authority
 (docs/command-gateway.md, "The front door's part"; tutorial 053).
+
+## Built (main-work/hole-31)
+Gateway piece (2): the witness's generation with the write log's floor (`max(counter, floor) + 1`,
+kept before the answer; a grant at or below the floor refused) sealed as a `Tenure` record before
+the first request under it; owners and declared behaviours in the signed approval policy, every
+point named or the gateway does not start; in the send step, under the write log's lock with the
+approval re-check: hold, permissive, compare before write (a fresh read when the reading is older
+than the age window); one tolerance per point shared by read-back (`ConfirmedWithin` seals it),
+compare before write and the other-writer check; `Held`, `ReleaseSigned`, `Unfenced` and
+`Reseeded` trust records in the write log, each checked again at replay against its own
+signature under the policy then in force; the other box's log copy (`peer_write_log`) read and
+checked the same way at start and at every new tenure, its holds and highest generation carried
+over. Screen piece (3): the Writes screen shows each hold with both values, when and where the
+other value was read, and who released it so far; the release is one signed approval per person
+of the point's class (the class's approver count is the two-person rule), handed to the gateway
+as the `release` action. Documented in docs/command-gateway.md; tutorial 054.
+
+Not built: the commissioning stale write per fenced point (section 11), and a conditional write
+at the controller where a protocol offers one (compare before write is checked at the gateway).
+Assumed, not proven: the other box's log copy is kept current by the link; a hold the other box
+sealed after the last copy reached this box is carried only at the next tenure or start.

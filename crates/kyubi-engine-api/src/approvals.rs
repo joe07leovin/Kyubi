@@ -201,6 +201,19 @@ pub enum Signed {
         /// That key's fingerprint.
         fingerprint: String,
     },
+    /// Releasing a point another writer moved: its writes are taken again.
+    Release {
+        /// The point.
+        point: String,
+        /// Kyubi's value, when it had one.
+        kyubi: Option<Number>,
+        /// The other writer's value.
+        other: Number,
+        /// The point's unit, when it declares one.
+        unit: Option<String>,
+        /// When the other value was read, UTC ms.
+        seen_at_ms: i64,
+    },
 }
 
 /// A write action a person signs.

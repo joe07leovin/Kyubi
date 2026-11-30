@@ -920,3 +920,109 @@ fn without_an_inbox_or_a_running_gateway_writes_cannot_be_asked_for() {
         );
     });
 }
+
+#[test]
+fn a_held_point_shows_both_values_and_is_released_by_one_signed_approval_of_its_class() {
+    let dir = TempDir::new().unwrap();
+    let keys = keys();
+    let held = TrustEvent::Held {
+        target: "speed-sp".into(),
+        kyubi: Some(40),
+        other: 55,
+        seen_at_ms: AT - 2_000,
+        source: "source log record 12".into(),
+        copied: None,
+        at_ms: AT - 1_000,
+    };
+    let (ports, inbox, _) = sealed_box(dir.path(), &keys, vec![trust(held.clone())]);
+    run(async {
+        let hold = TrustState::hold_digest_of(&held, 2);
+        let seen = writes(&ports, "bea");
+        let shown = &seen.holds[0];
+        assert_eq!(
+            (
+                shown.point.as_str(),
+                shown.kyubi,
+                shown.other,
+                shown.seen_at_ms
+            ),
+            (
+                "speed-sp",
+                Some(api::Number(40.0)),
+                api::Number(55.0),
+                AT - 2_000
+            )
+        );
+        assert_eq!(shown.source, "source log record 12");
+        assert_eq!(shown.hold, kyubi_fs::hex::encode(&hold));
+        assert!(shown.you_release);
+        assert!(
+            !writes(&ports, "ann").holds[0].you_release,
+            "ann approves no class"
+        );
+        let head = first_policy(&keys);
+        let in_force = digest_of(&kyubi_fs::hex::encode(&head.digest().unwrap()));
+        let release = |hold: String| {
+            change(
+                "approvals",
+                in_force,
+                api::WriteChange::Release {
+                    point: "speed-sp".into(),
+                    hold,
+                },
+            )
+        };
+        // Someone the policy does not let approve the point, or a hold not the one in force.
+        assert_eq!(
+            review(&ports, "ann", release(kyubi_fs::hex::encode(&hold)))
+                .await
+                .err(),
+            Some(api::Error::Forbidden)
+        );
+        assert_eq!(
+            review(&ports, "bea", release("ab".repeat(32))).await.err(),
+            Some(api::Error::Conflict)
+        );
+        let reviewed = review(&ports, "bea", release(kyubi_fs::hex::encode(&hold)))
+            .await
+            .unwrap();
+        let signing = reviewed.signing.clone().unwrap();
+        assert!(matches!(
+            &signing.what,
+            api::Signed::Release { point, other, .. } if point == "speed-sp" && *other == api::Number(55.0)
+        ));
+        // A signature by another key than bea's is refused here before it is handed over.
+        assert!(
+            apply(&ports, "bea", &reviewed, Some(answer(&keys.ann, &signing)))
+                .await
+                .is_err()
+        );
+        let reviewed = review(&ports, "bea", release(kyubi_fs::hex::encode(&hold)))
+            .await
+            .unwrap();
+        let signing = reviewed.signing.clone().unwrap();
+        apply(&ports, "bea", &reviewed, Some(answer(&keys.bea, &signing)))
+            .await
+            .unwrap();
+        let commands = left(&inbox);
+        assert_eq!(commands[0].action, "release");
+        assert_eq!(commands[0].body["hold"], kyubi_fs::hex::encode(&hold));
+        // The gateway's own check of the ownership record it would seal holds.
+        let mut state = TrustState::default();
+        state
+            .apply(
+                &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
+                1,
+            )
+            .unwrap();
+        state.apply(&held, 2).unwrap();
+        let sealed = TrustEvent::ReleaseSigned {
+            target: "speed-sp".into(),
+            hold: kyubi_fs::hex::encode(&hold),
+            signature: carried(&commands[0]).clone(),
+            person: "bea".into(),
+            at_ms: AT,
+        };
+        assert_eq!(state.admits(&sealed), Ok(()));
+    });
+}

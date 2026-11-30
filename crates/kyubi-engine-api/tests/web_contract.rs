@@ -146,6 +146,16 @@ fn signing_reviews() -> Vec<ReviewResult> {
             },
             None,
         ),
+        signing(
+            Signed::Release {
+                point: "speed-sp".into(),
+                kyubi: Some(Number(40.0)),
+                other: Number(55.0),
+                unit: Some("rpm".into()),
+                seen_at_ms: 1_799_999_900_000,
+            },
+            None,
+        ),
     ]
     .into_iter()
     .map(|signing| {
@@ -670,7 +680,7 @@ fn samples() -> serde_json::Value {
             KeptView { records: 3, kinds: vec![], head: None, check: ChainCheck::Broken { at: 2, reason: "previous hash mismatch".into() } },
             KeptView { records: 0, kinds: vec![], head: None, check: ChainCheck::Empty },
         ],
-        "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: Number(-100.0), maximum: Number(100.0), max_step: Number(10.0), ttl_ms: 30_000, business: false, unit: Some("rpm".into()) }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: Number(-5.5), by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into(), fields: vec![], signed_by: vec!["ann".into()], unit: Some("rpm".into()) }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000, receipt: None }, LastWrite { id: "w-2".into(), source: None, address: None, value: None, outcome: WriteOutcome::Cancelled, at_ms: 1_799_999_500_000, receipt: None }], not_kept: 0, policy: Some("5eed000000000000000000000000000000000000000000000000000000000001".into()), you_request: true, you_approve: false, approvals: Some(approvals_view()) },
+        "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: Number(-100.0), maximum: Number(100.0), max_step: Number(10.0), ttl_ms: 30_000, business: false, unit: Some("rpm".into()), owner: Some(PointOwnership::Kyubi), deadband: Some(Number(0.5)) }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: Number(-5.5), by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into(), fields: vec![], signed_by: vec!["ann".into()], unit: Some("rpm".into()) }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000, receipt: None }, LastWrite { id: "w-2".into(), source: None, address: None, value: None, outcome: WriteOutcome::Cancelled, at_ms: 1_799_999_500_000, receipt: None }], not_kept: 0, policy: Some("5eed000000000000000000000000000000000000000000000000000000000001".into()), you_request: true, you_approve: false, approvals: Some(approvals_view()), holds: vec![HeldPoint { point: "speed-sp".into(), kyubi: Some(Number(40.0)), other: Number(55.0), unit: Some("rpm".into()), seen_at_ms: 1_799_999_900_000, source: "source log record 12".into(), held_at_ms: 1_799_999_901_000, hold: "ab".repeat(32), released_by: vec![], releases_needed: 1, you_release: true }] },
         "write_changes": [
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("speed-sp"), digest: digest() }, change: WriteChange::Request { point: "speed-sp".into(), value: Number(-5.5), reason: "slow down".into(), replace: false } },
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("w-3"), digest: digest() }, change: WriteChange::Approve { id: "w-3".into() } },
@@ -680,6 +690,7 @@ fn samples() -> serde_json::Value {
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::DiscardPolicy {} },
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::ClearKill {} },
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::AcknowledgeRecovery {} },
+            WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::Release { point: "speed-sp".into(), hold: "ab".repeat(32) } },
         ],
         "document_upload": DocumentUpload { name: "P-101 datasheet.pdf".into(), kind: None, from: Some("machine:P-101".into()), content: "JVBERi0xLjc=".into() },
         "document_uploaded": DocumentUploaded { version: "ab".repeat(32), name: "P-101 datasheet.pdf".into(), kind: "datasheet".into(), known: false },

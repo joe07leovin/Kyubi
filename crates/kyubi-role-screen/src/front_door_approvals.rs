@@ -21,10 +21,10 @@ use kyubi_command_contract::command::CommandRequest;
 use kyubi_engine_api as api;
 use kyubi_security::approval::cbor::CborLimits;
 use kyubi_security::approval::digest::{
-    Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill,
+    Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill, release,
 };
 use kyubi_security::approval::policy::{
-    ApprovalPolicy, Key, Person, Recovery, SignedPolicy, TargetClass, admit,
+    ApprovalPolicy, Key, Owner, Person, Recovery, SignedPolicy, TargetClass, admit,
 };
 use kyubi_security::approval::trust::{TrustRecord, TrustState};
 use kyubi_security::approval::webauthn::{AssertionLimits, Site};
@@ -254,6 +254,65 @@ pub(crate) enum Step {
     ClearKill { engaged: [u8; 32], policy: [u8; 32] },
     /// The open recovery to acknowledge, under the policy in force.
     Acknowledge { policy: [u8; 32], subject: [u8; 32] },
+    /// A held point's release, of the hold in force under the policy in force (hole 31).
+    Release {
+        target: String,
+        hold: [u8; 32],
+        policy: [u8; 32],
+    },
+}
+
+/// Who writes a point, in the screens' words.
+pub(crate) fn ownership_of(owner: &Owner) -> api::PointOwnership {
+    match owner {
+        Owner::Kyubi => api::PointOwnership::Kyubi,
+        Owner::OtherWriter => api::PointOwnership::OtherWriter,
+        Owner::Handshake { .. } => api::PointOwnership::Handshake,
+    }
+}
+
+/// The held points as the gateway sealed them, values in each point's own value; `person` may
+/// release one when the policy lets them approve its class and they did not sign it yet.
+pub(crate) fn held_points(
+    trust: &TrustState,
+    declared: Option<&kyubi_config::gateway::Declared>,
+    person: Option<&str>,
+) -> Vec<api::HeldPoint> {
+    let Some(policy) = trust.policy() else {
+        return Vec::new();
+    };
+    trust
+        .ownership()
+        .holds()
+        .map(|hold| {
+            let point = declared.and_then(|d| d.points.iter().find(|p| p.alias == hold.target));
+            let encoding = point.and_then(|p| kyubi_core::PayloadEncoding::from_name(&p.datatype));
+            let number = |raw: i64| {
+                encoding
+                    .and_then(|e| kyubi_command_contract::command::value::number(e, raw))
+                    .map(api::Number)
+            };
+            let class = policy.class_of(&hold.target);
+            let me = person.and_then(|p| policy.person(p));
+            api::HeldPoint {
+                point: hold.target.clone(),
+                kyubi: hold.kyubi.and_then(number),
+                other: number(hold.other).unwrap_or(api::Number(f64::NAN)),
+                unit: point.and_then(|p| p.unit.clone()),
+                seen_at_ms: hold.seen_at_ms,
+                source: hold.source.clone(),
+                held_at_ms: hold.at_ms,
+                hold: kyubi_fs::hex::encode(&hold.digest),
+                released_by: hold.releasers.clone(),
+                releases_needed: class.map_or(0, |c| u64::from(c.approvers)),
+                you_release: me.is_some_and(|me| {
+                    !me.keys.is_empty()
+                        && class.is_some_and(|c| me.approves.contains(&c.name))
+                        && !hold.releasers.contains(&me.name)
+                }),
+            }
+        })
+        .collect()
 }
 
 impl Ports {
@@ -564,6 +623,57 @@ impl Ports {
                         }),
                     ))
                 }
+                api::WriteChange::Release { point, hold } => {
+                    fresh()?;
+                    let head = head.ok_or(api::Error::Unavailable)?;
+                    let held = trust.ownership().hold(point).ok_or(api::Error::NotFound)?;
+                    if kyubi_fs::hex::encode(&held.digest) != *hold {
+                        return Err(api::Error::Conflict);
+                    }
+                    // Only an approver of the point's class, once per hold.
+                    let class = head.policy.class_of(point).ok_or(api::Error::Forbidden)?;
+                    let me = me
+                        .filter(|p| p.approves.contains(&class.name))
+                        .ok_or(api::Error::Forbidden)?;
+                    if me.keys.is_empty() {
+                        return Err(api::Reason::NoSecurityKey.into());
+                    }
+                    if held.releasers.contains(&me.name) {
+                        return Err(api::Error::Conflict);
+                    }
+                    let subject = release(&held.digest, &head.digest);
+                    let view = held_points(
+                        trust,
+                        gateway_declared(&self.config, &self.screens)
+                            .map(|(_, d)| d)
+                            .as_ref(),
+                        Some(person),
+                    )
+                    .into_iter()
+                    .find(|h| &h.point == point)
+                    .ok_or(api::Error::NotFound)?;
+                    Ok((
+                        Step::Release {
+                            target: point.clone(),
+                            hold: held.digest,
+                            policy: head.digest,
+                        },
+                        Some(api::Signing {
+                            challenge: b64(&challenge(Purpose::Release, &subject)),
+                            site: head.policy.site.hostname.clone(),
+                            keys: credentials(Some(me)),
+                            register: None,
+                            what: api::Signed::Release {
+                                point: point.clone(),
+                                kyubi: view.kyubi,
+                                other: view.other,
+                                unit: view.unit,
+                                seen_at_ms: view.seen_at_ms,
+                            },
+                            digest: kyubi_fs::hex::encode(&subject),
+                        }),
+                    ))
+                }
                 _ => Err(api::Error::InvalidRequest),
             }
         })?;
@@ -785,6 +895,39 @@ impl Ports {
                     actor: person,
                     action: "acknowledge-recovery".into(),
                     body: serde_json::json!({}),
+                    assertion: Some(Assertion::Key(signature)),
+                }))
+            }
+            Step::Release {
+                target,
+                hold,
+                policy,
+            } => {
+                let signature = key_signature(answer)?;
+                self.with_trust(|_, trust| {
+                    let head = trust.head().ok_or(api::Error::Unavailable)?;
+                    // The hold and the policy the person saw, still in force.
+                    if head.digest != policy
+                        || trust.ownership().hold(&target).map(|h| h.digest) != Some(hold)
+                    {
+                        return Err(api::Error::Conflict);
+                    }
+                    verify(
+                        trust,
+                        &head.policy,
+                        &person,
+                        &signature,
+                        Purpose::Release,
+                        &release(&hold, &policy),
+                    )
+                })?;
+                Ok(Leave::Command(InboxCommand {
+                    actor: person,
+                    action: "release".into(),
+                    body: serde_json::json!({
+                        "target": target,
+                        "hold": kyubi_fs::hex::encode(&hold),
+                    }),
                     assertion: Some(Assertion::Key(signature)),
                 }))
             }

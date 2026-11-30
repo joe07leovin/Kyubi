@@ -43,6 +43,12 @@ export function signedRows(what: Signed, when: (at: number) => string): { readon
     ];
     case 'clear_kill': return [{ label: k.action, value: k.clearKill }];
     case 'acknowledge_recovery': return [{ label: k.action, value: k.acknowledge(what.fingerprint) }];
+    case 'release': return [
+      { label: k.action, value: k.release(what.point) },
+      { label: k.kyubiValue, value: what.kyubi === null ? k.notWritten : k.valueWith(what.kyubi, what.unit) },
+      { label: k.otherValue, value: k.valueWith(what.other, what.unit) },
+      { label: k.seenAt, value: when(what.seen_at_ms) },
+    ];
   }
 }
 
