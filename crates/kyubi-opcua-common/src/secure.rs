@@ -27,7 +27,6 @@ pub enum Policy {
     Aes256Sha256RsaPss,
 }
 
-/// Why a policy name is not accepted.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PolicyRefused {
     /// A policy OPC UA deprecated.
@@ -84,12 +83,7 @@ pub enum Identity {
         password: String,
     },
     /// An X.509 user certificate.
-    X509 {
-        /// The certificate file.
-        cert: PathBuf,
-        /// The private key file.
-        key: PathBuf,
-    },
+    X509 { cert: PathBuf, key: PathBuf },
 }
 
 /// The write production profile's channel mode. The network door opens only encrypted and
@@ -118,7 +112,6 @@ pub fn endpoint_host(url: &str) -> &str {
 pub struct WriteSecurity {
     /// Always signed and encrypted.
     pub mode: SecuredMode,
-    /// The policy.
     pub policy: PolicyChoice,
     /// The certificate store: `own/` and `private/` for this box's key pair, `trusted/` and
     /// `rejected/` for server certificates.
@@ -246,7 +239,6 @@ pub struct CanonicalSecurity {
     pub login: &'static str,
     /// The user name's credential reference.
     pub username: Option<String>,
-    /// The user certificate file.
     pub user_cert: Option<String>,
 }
 
@@ -258,7 +250,6 @@ mod native {
     use opcua::crypto::{CertificateStore, SecurityPolicy, X509};
     use opcua::types::{EndpointDescription, MessageSecurityMode, StatusCode, UserTokenType};
 
-    /// Why a secured session is not opened.
     #[derive(Debug, thiserror::Error)]
     pub enum SecureError {
         /// The client's own certificate or key is missing or unreadable.
@@ -272,7 +263,6 @@ mod native {
         /// The client's own certificate is not valid now.
         #[error("the client certificate {} expired at {not_after}", cert.display())]
         ClientCertificateExpired {
-            /// The certificate.
             cert: PathBuf,
             /// The end of its validity, RFC 3339.
             not_after: String,
@@ -291,7 +281,6 @@ mod native {
         /// The server certificate is trusted but not valid now.
         #[error("the server certificate {thumbprint} is valid from {not_before} to {not_after}")]
         ServerCertificateExpired {
-            /// Its thumbprint.
             thumbprint: String,
             /// Valid from (RFC 3339).
             not_before: String,
@@ -301,7 +290,6 @@ mod native {
         /// The server certificate does not name the host connected to.
         #[error("the server certificate {thumbprint} does not name the host {host}")]
         ServerCertificateHostname {
-            /// Its thumbprint.
             thumbprint: String,
             /// The configured host.
             host: String,
@@ -311,17 +299,11 @@ mod native {
         ServerCertificateInvalid {
             /// Its thumbprint, or "none".
             thumbprint: String,
-            /// Why.
             reason: String,
         },
         /// The user certificate or its key could not be read.
         #[error("cannot read the user certificate or key {}: {reason}", path.display())]
-        UserCertificate {
-            /// The file.
-            path: PathBuf,
-            /// Why.
-            reason: String,
-        },
+        UserCertificate { path: PathBuf, reason: String },
         /// The server offers no endpoint with the wanted security and login.
         #[error("{url} offers no endpoint for {wanted}; it offers: {}", offered.join("; "))]
         NoMatchingEndpoint {
