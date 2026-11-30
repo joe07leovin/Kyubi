@@ -56,9 +56,15 @@ fn a_pack_relabel_is_dated_at_its_sealed_time_and_keeps_the_previous_label() {
     let log = Writing::definitions(&config);
     let key = (NonZeroU32::new(151).unwrap(), None);
     let first = label("Temperature", LabelSource::Dictionary);
-    assert_eq!(seal_at(&log, std::slice::from_ref(&first), 1_000)[&key], 1_000);
+    assert_eq!(
+        seal_at(&log, std::slice::from_ref(&first), 1_000)[&key],
+        1_000
+    );
     let relabel = label("Air temperature", LabelSource::Dictionary);
-    assert_eq!(seal_at(&log, std::slice::from_ref(&relabel), 5_000)[&key], 5_000);
+    assert_eq!(
+        seal_at(&log, std::slice::from_ref(&relabel), 5_000)[&key],
+        5_000
+    );
     let sealed = records(&config);
     assert_eq!(
         sealed
