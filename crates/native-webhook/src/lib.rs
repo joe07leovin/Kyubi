@@ -55,6 +55,30 @@ fn describe_limits() -> Result<DescribeLimits, Error> {
     .map_err(failure)
 }
 
+/// How "Will send" shows a body (`connectors/native-webhook/preview.toml`).
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreviewLimits {
+    shown_bytes: std::num::NonZeroUsize,
+}
+
+fn preview_limits() -> Result<PreviewLimits, Error> {
+    toml::from_str(include_str!(
+        "../../../connectors/native-webhook/preview.toml"
+    ))
+    .map_err(failure)
+}
+
+/// One body as "Will send" shows it: a JSON object laid out with each line's key marked, any
+/// other body by its size and its first `shown_bytes` in hex (the rest is counted).
+fn shown_body(
+    body: &[u8],
+    lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    limits: &PreviewLimits,
+) -> Vec<kyubi_adapter_contract::adapter_sink::PreviewPiece> {
+    kyubi_sink_process::preview::body(body, lines, limits.shown_bytes.get())
+}
+
 /// The receiver's schema the setup names: the document's address (on the endpoint's own host
 /// and scheme, never another: a schema address cannot send the token elsewhere) and the JSON
 /// pointer to the body's schema inside it.
@@ -385,6 +409,7 @@ impl Backend for Native {
         let layout =
             kyubi_sql_sink::mapped::apply(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
         let url = self.url.as_ref().ok_or(Error::Protocol)?;
+        let shown = preview_limits()?;
         kyubi_sql_sink::mapped::preview::each(
             log,
             self.site_name.as_deref(),
@@ -393,11 +418,7 @@ impl Backend for Native {
             |row| {
                 Ok(kyubi_sink_process::preview::item(
                     format!("POST {url}"),
-                    kyubi_sink_process::preview::body(
-                        &layout.reading_body_of(row)?,
-                        &lines,
-                        usize::MAX,
-                    ),
+                    shown_body(&layout.reading_body_of(row)?, &lines, &shown),
                 ))
             },
         )

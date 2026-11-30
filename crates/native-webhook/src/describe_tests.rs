@@ -7,6 +7,32 @@ fn endpoint_url() -> reqwest::Url {
     reqwest::Url::parse("https://receiver.example/in").unwrap()
 }
 
+/// "Will send" shows a body that is not a JSON object by its size and only as many bytes in hex
+/// as `preview.toml` says, never the whole body; a JSON object is laid out whole.
+#[test]
+fn will_send_shows_a_body_only_as_far_as_its_setting() {
+    let limits = preview_limits().unwrap();
+    let shown = limits.shown_bytes.get();
+    let body = vec![0xabu8; shown * 4];
+    let text: String = shown_body(&body, &[], &limits)
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect();
+    assert_eq!(
+        text,
+        format!("{} bytes: {}\u{2026}\n", body.len(), "ab".repeat(shown))
+    );
+    let json = br#"{"readable":{"value":1}}"#;
+    let laid: String = shown_body(json, &[], &limits)
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&laid).unwrap(),
+        serde_json::from_slice::<serde_json::Value>(json).unwrap()
+    );
+}
+
 #[test]
 fn the_schema_must_be_on_the_endpoints_own_host_and_name_a_body_schema() {
     assert!(schema_address("", &endpoint_url()).unwrap().is_none());
