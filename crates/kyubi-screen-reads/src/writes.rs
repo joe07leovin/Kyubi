@@ -337,7 +337,7 @@ impl Feed for Writes {
                 let at = execution.at().get();
                 self.clock_ms = self.clock_ms.max(at);
                 let sequence = envelope.id();
-                if let Some((id, state)) = state_after(execution.event()) {
+                if let Some((id, state)) = execution.event().state_after() {
                     self.moved(id.as_str(), state);
                 }
                 match execution.event() {
@@ -389,37 +389,6 @@ impl Feed for Writes {
             }
         }
     }
-}
-
-/// The state an execution record leaves its command in, as far as whether it is still open
-/// goes: sending started, cancelled, or ended (`None`: no command named).
-fn state_after(
-    event: &ExecutionEvent,
-) -> Option<(&kyubi_command_contract::command::CommandId, CommandState)> {
-    Some(match event {
-        ExecutionEvent::Attempt { id, .. } | ExecutionEvent::Sending { id, .. } => {
-            (id, CommandState::Executing)
-        }
-        ExecutionEvent::Cancelled { id, reason, .. } => (id, CommandState::Cancelled(*reason)),
-        ExecutionEvent::Result { id, outcome, .. } => (
-            id,
-            match outcome {
-                ExecutionResult::Accepted(_) => CommandState::AwaitingReadback,
-                ExecutionResult::Uncertain => CommandState::Uncertain,
-                ExecutionResult::Rejected(_) | ExecutionResult::NotSent => CommandState::Failed,
-                ExecutionResult::Created(_) => CommandState::Confirmed,
-            },
-        ),
-        ExecutionEvent::ManualCheckRequired { id, .. } => (id, CommandState::Uncertain),
-        ExecutionEvent::Confirmed { id, .. } | ExecutionEvent::ConfirmedWithin { id, .. } => {
-            (id, CommandState::Confirmed)
-        }
-        ExecutionEvent::Found { id, .. } | ExecutionEvent::Reached { id, .. } => {
-            (id, CommandState::Reached)
-        }
-        ExecutionEvent::NotReached { id, .. } => (id, CommandState::NotReached),
-        ExecutionEvent::IngressRefused { .. } => return None,
-    })
 }
 
 #[cfg(test)]

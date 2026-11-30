@@ -159,6 +159,35 @@ impl CommandState {
         matches!(self, Self::Pending | Self::Approved)
     }
 }
+impl ExecutionEvent {
+    /// The command this event names and the state it leaves it in, once the reader has checked
+    /// the transition holds: the one rule the gateway's ledger and the screens both apply
+    /// (`None`: the event names no command).
+    #[must_use]
+    pub fn state_after(&self) -> Option<(&CommandId, CommandState)> {
+        Some(match self {
+            Self::Attempt { id, .. } | Self::Sending { id, .. } => (id, CommandState::Executing),
+            Self::Cancelled { id, reason, .. } => (id, CommandState::Cancelled(*reason)),
+            Self::Result { id, outcome, .. } => (
+                id,
+                match outcome {
+                    ExecutionResult::Accepted(_) => CommandState::AwaitingReadback,
+                    ExecutionResult::Uncertain => CommandState::Uncertain,
+                    ExecutionResult::Rejected(_) | ExecutionResult::NotSent => CommandState::Failed,
+                    // A business system created the record and named it: written.
+                    ExecutionResult::Created(_) => CommandState::Confirmed,
+                },
+            ),
+            Self::ManualCheckRequired { id, .. } => (id, CommandState::Uncertain),
+            Self::Confirmed { id, .. } | Self::ConfirmedWithin { id, .. } => {
+                (id, CommandState::Confirmed)
+            }
+            Self::Found { id, .. } | Self::Reached { id, .. } => (id, CommandState::Reached),
+            Self::NotReached { id, .. } => (id, CommandState::NotReached),
+            Self::IngressRefused { .. } => return None,
+        })
+    }
+}
 /// Why a request or an approved command was cancelled before it was sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CancelReason {

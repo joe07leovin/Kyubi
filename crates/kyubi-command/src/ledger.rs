@@ -236,14 +236,19 @@ impl Ledger {
             ));
         }
         let channel = entry.request.target().id();
+        // The state the event leaves the command in, by the command contract's one rule; each
+        // arm checks the transition holds before it is taken.
+        let Some((_, next)) = audit.event().state_after() else {
+            return Ok(());
+        };
         match audit.event() {
-            ExecutionEvent::Cancelled { reason, .. } => {
+            ExecutionEvent::Cancelled { .. } => {
                 if !entry.state.is_open() || self.active.get(&channel) == Some(id) {
                     return Err(CoordinatorError::InvalidHistory(
                         "only an unsent command can be cancelled",
                     ));
                 }
-                entry.state = CommandState::Cancelled(*reason);
+                entry.state = next;
             }
             ExecutionEvent::ManualCheckRequired { .. } => {
                 if !matches!(
@@ -258,7 +263,7 @@ impl Ledger {
                         "invalid uncertain target release",
                     ));
                 }
-                entry.state = CommandState::Uncertain;
+                entry.state = next;
                 self.active.remove(&channel);
             }
             ExecutionEvent::Attempt { baseline, .. } => {
@@ -270,7 +275,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid target claim"));
                 }
-                entry.state = CommandState::Executing;
+                entry.state = next;
                 entry.baseline = Some(baseline.clone());
                 entry.started_at = Some(audit.at());
                 self.active.insert(channel, id.clone());
@@ -285,7 +290,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid execution result"));
                 }
-                entry.state = match outcome {
+                match outcome {
                     // A business system created the record and named it: written. The
                     // target is free; the id is read back next (Found).
                     ExecutionResult::Created(external) => {
@@ -297,15 +302,13 @@ impl Ledger {
                         entry.created = Some(external.clone());
                         entry.confirmed_at = Some(audit.at());
                         self.active.remove(&channel);
-                        CommandState::Confirmed
                     }
-                    ExecutionResult::Accepted(_) => CommandState::AwaitingReadback,
-                    ExecutionResult::Uncertain => CommandState::Uncertain,
+                    ExecutionResult::Accepted(_) | ExecutionResult::Uncertain => {}
                     ExecutionResult::Rejected(_) | ExecutionResult::NotSent => {
                         self.active.remove(&channel);
-                        CommandState::Failed
                     }
-                };
+                }
+                entry.state = next;
             }
             ExecutionEvent::Sending { .. } => {
                 if entry.state != CommandState::Approved
@@ -314,7 +317,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid business send"));
                 }
-                entry.state = CommandState::Executing;
+                entry.state = next;
                 entry.started_at = Some(audit.at());
                 self.active.insert(channel, id.clone());
             }
@@ -331,7 +334,7 @@ impl Ledger {
                         "invalid business read-back",
                     ));
                 }
-                entry.state = CommandState::Reached;
+                entry.state = next;
             }
             ExecutionEvent::Confirmed { observation, .. }
             | ExecutionEvent::ConfirmedWithin { observation, .. } => {
@@ -373,7 +376,7 @@ impl Ledger {
                         "invalid command confirmation",
                     ));
                 }
-                entry.state = CommandState::Confirmed;
+                entry.state = next;
                 entry.confirmed_at = Some(audit.at());
                 self.active.remove(&channel);
             }
@@ -384,7 +387,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid reached record"));
                 }
-                entry.state = CommandState::Reached;
+                entry.state = next;
             }
             ExecutionEvent::NotReached { .. } => {
                 if entry.state != CommandState::Confirmed {
@@ -392,7 +395,7 @@ impl Ledger {
                         "invalid not-reached record",
                     ));
                 }
-                entry.state = CommandState::NotReached;
+                entry.state = next;
             }
             ExecutionEvent::IngressRefused { .. } => {}
         }
