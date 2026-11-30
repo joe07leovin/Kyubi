@@ -1,11 +1,12 @@
-# Sparkplug B metric values (the session protocol, births, aliases and sequence numbers stay in
-# the Sparkplug code). Datatypes are the specification's names; the session maps each to its
-# code (kyubi_sparkplug::DataType, one table). The quality property and its codes are the
-# Sparkplug language's own table (context/languages/sparkplug-b.json), read and written alike.
+# Sparkplug B metric values, a `metrics` profile (the session protocol, births, aliases and
+# sequence numbers stay in the Sparkplug code). Datatypes are the specification's names; the
+# session maps each to its code (the codec's one table, injected where the output is composed).
+# The quality property and its codes are the language's own table
+# (context/languages/sparkplug-b.json), read and written alike.
 id = "sparkplug-b"
 version = 1
 label = "Sparkplug B"
-family = "sparkplug"
+family = "metrics"
 
 [values]
 large_integers = "number"
@@ -14,11 +15,11 @@ bytes = "raw"
 json = "text"
 non_finite = "keep"
 
-[sparkplug]
+[metrics]
 int32 = "Int32"
 quality_language = "sparkplug-b"
 
-[sparkplug.datatypes]
+[metrics.datatypes]
 i8 = "Int8"
 i16 = "Int16"
 i32 = "Int32"

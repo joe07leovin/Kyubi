@@ -4,13 +4,15 @@
 
 Every record is posted as the message its write profile writes (the CLR output layer,
 `context/formats/`): the connection's one `format` setting names the profile and its version
-(`readable-json@1`, the only one this package serves, `versions.toml`). Only readings and
-context sets are posted; a gap or another record is confirmed without a post. Every post goes to
-the endpoint itself (`addressing.toml`) with the audit set as headers (`kyubi-log`,
-`kyubi-position`, `kyubi-hash`, `kyubi-format`, `kyubi-contract`) and `Idempotency-Key`
+(`readable-json@2`, the only one this package serves, `versions.toml`). Readings, context sets
+and gaps are posted; every other record kind the format declares not sent, with why ("Will send"
+shows each), and one it does not declare is refused and set aside. Every post goes to the
+endpoint itself (`addressing.toml`) with the audit set as headers (`kyubi-log`, the log's name,
+`kyubi-log-genesis`, `kyubi-position`, `kyubi-hash`, `kyubi-format`, `kyubi-contract`) and `Idempotency-Key`
 `<log>:<position>`; the body holds the contract's name and version. The signed lines never
 reshape the body: "describe yourself" answers a line only where the profile writes its field
-(`context/edge/webhook-json.toml` version 3 names exactly the profile's fields), and with the
+(`context/edge/webhook-json.toml` version 4 takes the profile's fields from the one shared file
+`context/edge/fields/readable-json.toml`), and with the
 receiver's schema named, only where that schema has it too.
 
 ## SQL over HTTP: select a site layout

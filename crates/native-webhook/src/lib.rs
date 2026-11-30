@@ -307,8 +307,12 @@ impl Backend for Native {
         let mut outcome = Ok(());
         for (_, message) in &batch.items {
             let audit = message.audit().headers();
-            // The receiver deduplicates by the sealed record: its log and position.
-            let key = format!("{}:{}", audit[0].1, audit[1].1);
+            // The receiver deduplicates by the sealed record: its log's genesis and position.
+            let key = format!(
+                "{}:{}",
+                message.audit().log_genesis(),
+                message.audit().position()
+            );
             let mut request = self
                 .client
                 .as_ref()
@@ -352,6 +356,11 @@ impl Backend for Native {
     fn contract(&mut self, contract: Option<String>) {
         if let Some(writer) = self.writer.as_mut() {
             writer.contract(contract.as_deref());
+        }
+    }
+    fn resume(&mut self, in_force: Envelope) {
+        if let Some(writer) = self.writer.as_mut() {
+            writer.resume(&in_force);
         }
     }
     /// Only the mapped fields the body really holds: the fields its write profile writes
@@ -463,13 +472,16 @@ impl Backend for Native {
             .ok_or(Error::Protocol)?
             .messages(&envelopes)
             .map_err(failure)?;
-        let more = batch.items.len().saturating_sub(limit.get());
-        let items = batch
-            .items
-            .iter()
-            .rev()
-            .take(limit.get())
-            .map(|(_, m)| {
+        let more = (batch.items.len() + batch.not_sent.len()).saturating_sub(limit.get());
+        // A record the format declares not sent is shown as such, with why: never hidden.
+        let declared = batch.not_sent.iter().map(|n| {
+            (
+                n.at,
+                kyubi_sink_process::preview::declared(n.at.get(), &n.kind, &n.why),
+            )
+        });
+        let mut items: Vec<_> = declared
+            .chain(batch.items.iter().map(|(at, m)| {
                 let mut pieces = shown_body(m.bytes(), &lines, &shown);
                 for loss in m.losses() {
                     kyubi_sink_process::preview::push(
@@ -477,8 +489,18 @@ impl Backend for Native {
                         format!("\nno value for {}: {}", loss.field, loss.reason),
                     );
                 }
-                kyubi_sink_process::preview::item(format!("POST {url}"), pieces)
-            })
+                (
+                    *at,
+                    kyubi_sink_process::preview::item(format!("POST {url}"), pieces),
+                )
+            }))
+            .collect();
+        // Newest first, in log order.
+        items.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        let items = items
+            .into_iter()
+            .take(limit.get())
+            .map(|(_, i)| i)
             .collect();
         Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
     }

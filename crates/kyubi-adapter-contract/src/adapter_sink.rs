@@ -203,6 +203,12 @@ pub enum Operation {
         /// signed (the layout applies).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         lines: Vec<MappedLine>,
+        /// Sent with the first batch after the package opens: the newest record sealed before
+        /// the batch whose kind stays in force until the next of its kind (a context set), as
+        /// the host passes envelopes ([`in_force_wire`]), so a package that resumes mid-log
+        /// reads the batch as it would have in one pass. Absent when none is sealed before it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        in_force: Option<Vec<u8>>,
     },
     /// Describe the opened target the way it describes itself (sent only to a package that
     /// declares [`Capability::Describe`]); nothing is delivered.
@@ -529,6 +535,20 @@ fn from_host_wire(bytes: &[u8]) -> Result<Envelope, &'static str> {
     let sealed = Envelope::from_wire(bytes.get(end..).ok_or(INVALID)?).map_err(|_| INVALID)?;
     kyubi_observation_contract::validate(&record).map_err(|_| "invalid observation evidence")?;
     Ok(sealed.opened(record))
+}
+
+/// A record in force as [`Operation::Deliver`]'s `in_force` carries it: the bytes the host
+/// passes any envelope as (its inner record too, when the host opened it at rest).
+pub fn in_force_wire(envelope: &Envelope) -> Vec<u8> {
+    host_wire(envelope)
+}
+
+/// The record in force a delivery carries ([`in_force_wire`]).
+///
+/// # Errors
+/// The bytes are not a sealed envelope, or an opened record in them does not read.
+pub fn decode_in_force(bytes: &[u8]) -> Result<Envelope, &'static str> {
+    from_host_wire(bytes)
 }
 
 /// The opened records of a batch, for [`Operation::Deliver`]'s `opened`.

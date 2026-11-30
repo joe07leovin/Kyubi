@@ -76,6 +76,7 @@ fn unsupported_version_carries_structured_context_and_the_same_diagnostic() {
             maximum: Some("2.0".into()),
         }],
         serves: vec![],
+        carries: vec![],
     };
     let error = declaration
         .check_peer(&[PeerVersion {

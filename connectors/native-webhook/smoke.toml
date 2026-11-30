@@ -7,8 +7,8 @@ feed = "connectors/template-source/smoke.toml"
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-source", "-p", "native-webhook"]]
 simulator_command = ["{python}", "{root}/connectors/native-webhook/simulate.py", "{port}", "{receipts}"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
-# The write profile writes readings and context sets only; a gap or another record is not
-# this format's to write, so only readings come back.
+# The write profile writes readings, context sets and gaps (each other kind it declares not
+# sent); the readings are checked back here, in order.
 consumed_kinds = ["reading"]
 duplicates = "identical-evidence"
 settings = {"endpoint" = "http://{endpoint}/events"}

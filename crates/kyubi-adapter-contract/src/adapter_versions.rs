@@ -51,6 +51,7 @@ pub enum VersionError {
 }
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 /// The setting that names the format a package writes (`id@version`, one of its served shapes):
 /// one setting per connection (hole 60).
 pub const FORMAT: &str = "format";
@@ -97,6 +98,29 @@ pub struct Compatibility {
     /// Supported protocol-level/payload-shape combinations.
     #[serde(default)]
     pub serves: Vec<Served>,
+    /// Settings an earlier version of this package saved that this version names otherwise:
+    /// how each carries over. A site's saved settings are rewritten once, as a recorded upgrade
+    /// revision ([`Self::carry`]); no reader ever takes the old name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carries: Vec<Carry>,
+}
+
+/// One setting an earlier version saved, and what this version makes of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Carry {
+    /// The setting as it was saved.
+    pub setting: String,
+    /// The setting it is now; none: it is no longer a setting (its meaning moved elsewhere,
+    /// said in `why`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Each saved value and the value it is now; empty: the value carries unchanged. A saved
+    /// value not listed does not carry, and is named.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, String>,
+    /// Why, in words, for the revision's record.
+    pub why: String,
 }
 fn token(value: &str) -> bool {
     !value.trim().is_empty() && !value.chars().any(char::is_control)
@@ -141,6 +165,53 @@ impl VersionRule {
     }
 }
 impl Compatibility {
+    /// `draft` as this version names its settings, with what changed in words for the upgrade
+    /// revision; `None` when it holds no setting an earlier version saved otherwise.
+    ///
+    /// # Errors
+    /// A saved value this version does not carry (named with its setting), or a setting carried
+    /// onto one the draft already holds.
+    pub fn carry(
+        &self,
+        draft: &crate::connection_setup::SetupDraft,
+    ) -> Result<Option<(crate::connection_setup::SetupDraft, Vec<String>)>, String> {
+        let mut out = draft.clone();
+        let mut said = Vec::new();
+        for carry in &self.carries {
+            let Some(old) = out.values.remove(&carry.setting) else {
+                continue;
+            };
+            let new = if carry.values.is_empty() {
+                old.clone()
+            } else {
+                carry.values.get(&old).cloned().ok_or_else(|| {
+                    format!(
+                        "saved setting `{}` = `{old}` does not carry into this version",
+                        carry.setting
+                    )
+                })?
+            };
+            match &carry.to {
+                Some(to) => {
+                    if out.values.insert(to.clone(), new.clone()).is_some() {
+                        return Err(format!(
+                            "saved setting `{}` carries onto `{to}`, which is saved too",
+                            carry.setting
+                        ));
+                    }
+                    said.push(format!(
+                        "`{}` = `{old}` is now `{to}` = `{new}` ({})",
+                        carry.setting, carry.why
+                    ));
+                }
+                None => said.push(format!(
+                    "`{}` = `{old}` is no longer a setting ({})",
+                    carry.setting, carry.why
+                )),
+            }
+        }
+        Ok((!said.is_empty()).then_some((out, said)))
+    }
     /// Preserve legacy manifest bytes when no version metadata was declared.
     pub fn is_empty(&self) -> bool {
         self.speaks.is_empty() && self.serves.is_empty()
@@ -360,6 +431,7 @@ mod tests {
                 level: "first".into(),
                 shape: "original".into(),
             }],
+            carries: vec![],
         }
     }
     #[test]
@@ -424,5 +496,58 @@ mod tests {
                 .to_string()
                 .contains("undeclared")
         );
+    }
+
+    /// A saved setting an earlier version named otherwise carries once: renamed with its value
+    /// mapped, or dropped, each said; a value the package does not carry is refused and named;
+    /// a draft with nothing to carry is left alone.
+    #[test]
+    fn saved_settings_carry_by_the_package_data_or_are_refused_by_name() {
+        let declared = Compatibility {
+            carries: vec![
+                Carry {
+                    setting: "payload_shape".into(),
+                    to: Some(FORMAT.into()),
+                    values: [("old@2".into(), "new@2".into())].into(),
+                    why: "one format".into(),
+                },
+                Carry {
+                    setting: "layout".into(),
+                    to: None,
+                    values: BTreeMap::new(),
+                    why: "the format says".into(),
+                },
+            ],
+            ..declared()
+        };
+        let draft = |values: &[(&str, &str)]| crate::connection_setup::SetupDraft {
+            adapter: "fixture".into(),
+            values: values
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+        };
+        let saved = draft(&[
+            ("payload_shape", "old@2"),
+            ("layout", "shipped"),
+            ("topic", "t"),
+        ]);
+        let (carried, said) = declared.carry(&saved).unwrap().unwrap();
+        assert_eq!(carried, draft(&[(FORMAT, "new@2"), ("topic", "t")]));
+        assert_eq!(said.len(), 2);
+        assert!(said[0].contains("`payload_shape` = `old@2` is now `format` = `new@2`"));
+        assert!(said[1].contains("`layout` = `shipped` is no longer a setting"));
+        assert_eq!(declared.carry(&carried).unwrap(), None, "carried once");
+        let unknown = declared
+            .carry(&draft(&[("payload_shape", "sealed@1")]))
+            .unwrap_err();
+        assert!(
+            unknown.contains("`payload_shape` = `sealed@1`"),
+            "{unknown}"
+        );
+        let both = declared
+            .carry(&draft(&[("payload_shape", "old@2"), (FORMAT, "new@2")]))
+            .unwrap_err();
+        assert!(both.contains("which is saved too"), "{both}");
     }
 }

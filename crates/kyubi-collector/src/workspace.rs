@@ -683,6 +683,60 @@ pub fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection> {
     })
 }
 
+/// An upgrade keeps a site's saved settings: a connection whose package now names a saved
+/// setting otherwise (its own data, `carries` in its versions declaration) is rewritten once, as
+/// a recorded revision by `upgrade` whose parent is the one it replaces and whose description
+/// names each old setting and value. The reader never takes an old name; a saved value the
+/// package does not carry is refused, named, and the collection is left as it was. `None` when
+/// nothing needed carrying.
+///
+/// # Errors
+/// The collection, settings or installed packages do not read, a value does not carry, or the
+/// revision cannot be committed.
+pub fn carry_settings(config: &Path) -> anyhow::Result<Option<String>> {
+    use kyubi_adapter_contract::adapter::PackageRepository as _;
+    let store = crate::state::store(config);
+    if mapping_bundle::read_collection(&store)?.is_none() {
+        return Ok(None);
+    }
+    let mut collection = capture(config, &store)?;
+    let Some(installed) = collection.installed.as_mut() else {
+        return Ok(None);
+    };
+    let policy = crate::settings::effective(config)?;
+    let packages = kyubi_config::packages::DirectoryPackages::in_state(
+        &crate::state::dir(config),
+        policy.packages,
+    )
+    .map_err(anyhow::Error::msg)?
+    .installed()
+    .map_err(anyhow::Error::msg)?;
+    let mut said = Vec::new();
+    for connection in &mut installed.connections {
+        let Some(package) = packages.iter().find(|p| {
+            p.manifest.id == connection.adapter && p.manifest.version == connection.version
+        }) else {
+            continue;
+        };
+        let carried = package
+            .manifest
+            .compatibility
+            .carry(&connection.settings)
+            .map_err(|why| anyhow!("{}: {why}", connection.id))?;
+        if let Some((settings, words)) = carried {
+            connection.settings = settings;
+            said.push(format!("{}: {}", connection.id, words.join("; ")));
+        }
+    }
+    if said.is_empty() {
+        return Ok(None);
+    }
+    let description = format!("upgrade carried saved settings: {}", said.join("; "));
+    let candidate = connection_change(config, &store, collection, None, description)?;
+    let digest = candidate.digest.clone();
+    commit_connection_change(config, candidate, &digest, Some("upgrade")).map(Some)
+}
+
 /// Shared admission for file and workspace package settings proposals; no execution.
 pub fn admit_packages(
     config: &Path,

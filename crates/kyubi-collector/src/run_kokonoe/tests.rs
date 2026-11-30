@@ -143,6 +143,7 @@ fn install_with(root: &Path, version: &str, token: bool) -> InstalledConnection 
                 .into_iter()
                 .collect(),
             serves: vec![],
+            carries: vec![],
         },
     )
     .unwrap();

@@ -16,8 +16,9 @@ use serde::Deserialize;
 
 use crate::Error;
 use crate::output::{
-    Addressing, Compiled, ContractRef, EncodedMessage, Formats, MetricList, OutputRecord,
-    ReadContext, Refused, Shape, TypedRow, encode_message, encode_metrics, encode_row,
+    Addressing, Compiled, ContractRef, Disposition, EncodedMessage, Formats, MetricList,
+    OutputRecord, ReadContext, Refused, Shape, TypedRow, encode_message, encode_metrics,
+    encode_row,
 };
 
 /// The shipped output-format settings (config/output-formats.toml), or the package's pinned
@@ -70,17 +71,30 @@ pub struct ShapeAddressing {
     pub context: Addressing,
 }
 
-/// What a batch encodes to: each written record with its position, the first record the
-/// profile refuses (nothing after it is encoded), and the reader as it stands after them.
+/// What a batch encodes to: each written record with its position, each record the profile
+/// declares not sent (with why, for the screens), the first record the profile refuses (nothing
+/// after it is encoded), and the reader as it stands after them. A record is never confirmed
+/// with neither a message nor a declaration.
 #[derive(Debug)]
 pub struct Batch<T> {
     /// The written records, in log order.
     pub items: Vec<(SeqId, T)>,
     /// The first record refused, with why: a loss the host records (set aside).
     pub refused: Option<(SeqId, String)>,
-    /// Records the format does not carry (neither a reading nor a context set): not written.
-    pub skipped: usize,
+    /// Records the profile declares not sent: position, kind name and why.
+    pub not_sent: Vec<NotSent>,
     reader: ReadContext,
+}
+
+/// A record the profile declares not sent, as the screens show it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotSent {
+    /// Where it is in the log.
+    pub at: SeqId,
+    /// Its kind, by name.
+    pub kind: String,
+    /// Why the format does not send it (the profile's words).
+    pub why: String,
 }
 
 /// One output's writer (see the module documentation).
@@ -231,6 +245,17 @@ impl Writer {
             .collect()
     }
 
+    /// Resume reading mid-log: `in_force` is the record in force before the next record (the
+    /// host reads it from the sealed log, [`ReadContext::resumed`]), so readings after a
+    /// restart resolve against the context they would have in one pass. Not open: nothing.
+    pub fn resume(&mut self, in_force: &Envelope) {
+        if let Some(reader) = &self.reader {
+            self.reader = Some(
+                ReadContext::new(reader.log().clone(), self.samples.clone()).resumed(in_force),
+            );
+        }
+    }
+
     /// Keep the reader of a batch the target confirmed.
     pub fn commit<T>(&mut self, batch: &Batch<T>) {
         self.reader = Some(batch.reader.clone());
@@ -280,7 +305,7 @@ impl Writer {
             .clone()
             .ok_or(Error::Document("the writer is not open"))?;
         let mut items = Vec::with_capacity(envelopes.len());
-        let mut skipped = 0;
+        let mut not_sent = Vec::new();
         for envelope in envelopes {
             let at = envelope.id();
             let record =
@@ -290,20 +315,30 @@ impl Writer {
                         return Ok(Batch {
                             items,
                             refused: Some((at, e.to_string())),
-                            skipped,
+                            not_sent,
                             reader,
                         });
                     }
                 };
-            match encode(&record) {
+            let result = match self.profile.disposition(&record) {
+                Disposition::Written => encode(&record).map_err(|e| e.to_string()),
+                Disposition::NotSent(why) => {
+                    not_sent.push(NotSent {
+                        at,
+                        kind: record.kind_name().unwrap_or_default().to_owned(),
+                        why: why.to_owned(),
+                    });
+                    continue;
+                }
+                Disposition::Refused(why) => Err(why),
+            };
+            match result {
                 Ok(item) => items.push((at, item)),
-                // Neither a reading nor a context set: not this format's to write.
-                Err(Refused::Kind("record")) => skipped += 1,
-                Err(e) => {
+                Err(why) => {
                     return Ok(Batch {
                         items,
-                        refused: Some((at, e.to_string())),
-                        skipped,
+                        refused: Some((at, why)),
+                        not_sent,
                         reader,
                     });
                 }
@@ -312,7 +347,7 @@ impl Writer {
         Ok(Batch {
             items,
             refused: None,
-            skipped,
+            not_sent,
             reader,
         })
     }
@@ -328,7 +363,7 @@ pub mod matrix {
         SourceChannel, TimestampMs,
     };
 
-    /// Each value with what `readable-json@1` writes as `readable.value` (its rules: integers
+    /// Each value with what `readable-json@2` writes as `readable.value` (its rules: integers
     /// beyond ±2^53 as text, bytes as base64, JSON embedded, NaN and infinity as no value):
     /// `None` is no value, a recorded loss.
     #[must_use]

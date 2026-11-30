@@ -1407,6 +1407,149 @@ fn the_shared_check_guard_rejects_what_does_not_run_the_check() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// The protocol words the CLR's output layer must not name: every codec's family (read from
+/// the workspace) and the transports and targets it serves, as people name them.
+const PROTOCOL_WORDS: [&str; 12] = [
+    "kafka",
+    "mqtt",
+    "sparkplug",
+    "webhook",
+    "rest_path",
+    "restpath",
+    "influx",
+    "postgres",
+    "mysql",
+    "sqlserver",
+    "parquet",
+    "opcua",
+];
+
+fn protocol_words(meta: &Metadata) -> BTreeSet<String> {
+    let mut words: BTreeSet<String> = PROTOCOL_WORDS.iter().map(|w| (*w).to_owned()).collect();
+    words.extend(
+        workspace_packages(meta)
+            .values()
+            .filter_map(|p| family(p))
+            .map(str::to_lowercase),
+    );
+    words
+}
+
+/// The protocol words named in `file`'s code: identifiers and text, never comments, and never
+/// in an item compiled only for tests or test support.
+fn protocol_words_in(file: &syn::File, words: &BTreeSet<String>) -> BTreeSet<String> {
+    use syn::visit::Visit;
+    struct Named<'a> {
+        words: &'a BTreeSet<String>,
+        found: BTreeSet<String>,
+    }
+    impl Named<'_> {
+        fn check(&mut self, text: &str) {
+            let text = text.to_lowercase();
+            for w in self.words {
+                if text.contains(w.as_str()) {
+                    self.found.insert(format!("{w} in `{text}`"));
+                }
+            }
+        }
+    }
+    fn test_only(attrs: &[syn::Attribute]) -> bool {
+        attrs.iter().any(|a| {
+            a.path().is_ident("cfg") && {
+                let tokens = a.meta.require_list().map(|l| l.tokens.to_string());
+                tokens.is_ok_and(|t| t.contains("test"))
+            }
+        })
+    }
+    impl<'ast> Visit<'ast> for Named<'_> {
+        // A doc comment is words for people, not code.
+        fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
+            if !attr.path().is_ident("doc") {
+                syn::visit::visit_attribute(self, attr);
+            }
+        }
+        fn visit_item(&mut self, item: &'ast syn::Item) {
+            let attrs = match item {
+                syn::Item::Mod(m) => &m.attrs,
+                syn::Item::Fn(f) => &f.attrs,
+                syn::Item::Impl(i) => &i.attrs,
+                syn::Item::Const(c) => &c.attrs,
+                syn::Item::Static(s) => &s.attrs,
+                syn::Item::Struct(s) => &s.attrs,
+                syn::Item::Enum(e) => &e.attrs,
+                syn::Item::Use(u) => &u.attrs,
+                _ => return syn::visit::visit_item(self, item),
+            };
+            if !test_only(attrs) {
+                syn::visit::visit_item(self, item);
+            }
+        }
+        fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+            self.check(&ident.to_string());
+        }
+        fn visit_lit_str(&mut self, lit: &'ast syn::LitStr) {
+            self.check(&lit.value());
+        }
+        fn visit_macro(&mut self, mac: &'ast syn::Macro) {
+            self.check(&mac.tokens.to_string());
+            syn::visit::visit_macro(self, mac);
+        }
+    }
+    let mut named = Named {
+        words,
+        found: BTreeSet::new(),
+    };
+    named.visit_file(file);
+    named.found
+}
+
+/// Shared code never knows a protocol (rules.md 8): the CLR's output layer (`output.rs`,
+/// `writer.rs`) names no codec family and no transport package in its code. A transport's
+/// rules (a topic's legal bytes and bound, how many parts it takes) are its own addressing data,
+/// and a metrics codec's datatypes are injected through a neutral port.
+#[test]
+fn the_clr_output_layer_names_no_protocol() {
+    let meta = metadata();
+    let words = protocol_words(&meta);
+    // The vocabulary is read, not kept: it holds the transports this layer serves today.
+    for known in ["kafka", "webhook", "sparkplug", "mqtt"] {
+        assert!(words.contains(known), "{known} not in {words:?}");
+    }
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kyubi-clr/src");
+    for name in ["output.rs", "writer.rs"] {
+        let text = std::fs::read_to_string(src.join(name)).unwrap();
+        let file = syn::parse_file(&text).unwrap();
+        let found = protocol_words_in(&file, &words);
+        assert!(
+            found.is_empty(),
+            "kyubi-clr/src/{name} names a protocol: {found:?}"
+        );
+    }
+}
+
+/// The guard above reads code, not comments, skips test-only items, and finds a protocol named
+/// in an identifier, a text or a macro.
+#[test]
+fn the_protocol_guard_finds_a_planted_protocol_and_skips_comments_and_tests() {
+    let words: BTreeSet<String> = ["kafka".to_owned()].into();
+    let found = |text: &str| protocol_words_in(&syn::parse_file(text).unwrap(), &words);
+    for planted in [
+        "enum E { KafkaTopic }",
+        "fn f() -> &'static str { \"a Kafka topic\" }",
+        "const KAFKA_MAX: usize = 1;",
+        "fn f() { let _ = format!(\"kafka {}\", 1); }",
+    ] {
+        assert!(!found(planted).is_empty(), "{planted}");
+    }
+    for clean in [
+        "/// A Kafka topic.\nfn f() {}",
+        "#[cfg(test)] mod t { fn kafka() {} }",
+        "#[cfg(feature = \"test-support\")] pub mod m { const K: &str = \"kafka\"; }",
+    ] {
+        assert!(found(clean).is_empty(), "{clean}");
+    }
+}
+
 /// Kafka and the webhook send only what the CLR writer builds (`kyubi_clr::writer::Writer::
 /// messages`, hole 60): each crate's library calls it, and neither builds a body itself (a
 /// readings layout's `reading_body` or `object`, `Row::from_envelope`, or a `serde_json`

@@ -1,7 +1,9 @@
-# The readable JSON body (Kafka, webhook, MQTT JSON): the reading, its confirmed context and the
-# contract it is written under; a context record carries its whole set.
+# The readable JSON body of every message output: the reading, its confirmed context and the
+# contract it is written under; a context record carries its whole set; a gap says which channel
+# may be missing values, from when and why. Version 2 writes gaps and names, with why, each record
+# kind it does not send (the screens show them; any other kind is refused, never dropped).
 id = "readable-json"
-version = 1
+version = 2
 label = "Readable JSON"
 family = "json"
 content_type = "application/json"
@@ -98,3 +100,54 @@ part = "contract"
 [[context_field]]
 name = "contract_version"
 part = "contract_version"
+
+[[gap_field]]
+name = "gap.point_id"
+part = "point_id"
+[[gap_field]]
+name = "gap.cause"
+part = "gap_cause"
+[[gap_field]]
+name = "gap.from"
+part = "gap_from"
+[[gap_field]]
+name = "gap.detected"
+part = "gap_detected"
+[[gap_field]]
+name = "gap.lost"
+part = "gap_lost"
+[[gap_field]]
+name = "site"
+part = "site"
+[[gap_field]]
+name = "position"
+part = "position"
+[[gap_field]]
+name = "contract"
+part = "contract"
+[[gap_field]]
+name = "contract_version"
+part = "contract_version"
+
+# The record kinds this format does not send, each with why (shown on the output's screens).
+[not_sent]
+CheckResult = "a check's outcome on an earlier record; the log view shows it"
+Tombstone = "an earlier record marked not to be trusted; the log view shows it"
+MappingChange = "a change to the site's mapping; its result goes out as the next context set"
+MappingChangeProvenance = "where a mapping change came from; the log view shows it"
+GapRecovery = "history recovery bookkeeping; the recovered readings go out as readings"
+GapRecoveryDedupe = "history recovery bookkeeping; the recovered readings go out as readings"
+CommandAudit = "a command's audit; the write log shows it"
+CommandExecution = "a command's outcome; the write log shows it"
+RuntimeConfig = "a settings change; the settings history shows it"
+SourceLifecycle = "a source starting or stopping; Sources shows it"
+SourcePosition = "a source's resume bookmark, for its own restart"
+BusinessObservation = "a business-system record; business outputs send it"
+BusinessActionAudit = "a business action's audit; business outputs send it"
+BusinessExecution = "a business action's outcome; business outputs send it"
+AccessAudit = "who read what; the audit shows it"
+TranslationTableRevision = "a translation table boundary; its words go out with the context set"
+NamesConfirmed = "names a person confirmed; they go out with the next context set"
+ReportingPolicy = "how a source reports by exception; Sources shows it"
+StorageCompressed = "storage bookkeeping of the log itself"
+Encrypted = "a record sealed for readers this output is not authorised as"

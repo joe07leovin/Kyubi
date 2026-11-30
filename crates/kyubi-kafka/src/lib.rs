@@ -233,13 +233,17 @@ impl Backend for Producer {
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
         // The records the delivery would produce, by its own writer; nothing is produced and
         // the writer's reader is left as it was.
-        let records = self.records(&envelopes)?;
-        let more = records.len().saturating_sub(limit.get());
-        let items = records
-            .iter()
-            .rev()
-            .take(limit.get())
-            .map(|(_, m)| {
+        let (records, not_sent) = self.records(&envelopes)?;
+        let more = (records.len() + not_sent.len()).saturating_sub(limit.get());
+        // A record the format declares not sent is shown as such, with why: never hidden.
+        let declared = not_sent.iter().map(|n| {
+            (
+                n.at,
+                kyubi_sink_process::preview::declared(n.at.get(), &n.kind, &n.why),
+            )
+        });
+        let mut items: Vec<_> = declared
+            .chain(records.iter().map(|(at, m)| {
                 let mut pieces = Vec::new();
                 let head = m.audit().headers().iter().fold(
                     format!("key {}\n", m.key().unwrap_or_default()),
@@ -257,8 +261,21 @@ impl Backend for Producer {
                         format!("\nno value for {}: {}", loss.field, loss.reason),
                     );
                 }
-                kyubi_sink_process::preview::item(format!("topic {}", m.topic().join("")), pieces)
-            })
+                (
+                    *at,
+                    kyubi_sink_process::preview::item(
+                        format!("topic {}", m.topic().join("")),
+                        pieces,
+                    ),
+                )
+            }))
+            .collect();
+        // Newest first, in log order.
+        items.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        let items = items
+            .into_iter()
+            .take(limit.get())
+            .map(|(_, i)| i)
             .collect();
         Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
     }
@@ -305,6 +322,11 @@ impl Backend for Producer {
     fn contract(&mut self, contract: Option<String>) {
         if let Some(writer) = self.writer.as_mut() {
             writer.contract(contract.as_deref());
+        }
+    }
+    fn resume(&mut self, in_force: Envelope) {
+        if let Some(writer) = self.writer.as_mut() {
+            writer.resume(&in_force);
         }
     }
     async fn open(
@@ -438,12 +460,20 @@ impl Backend for Producer {
     }
 }
 impl Producer {
-    /// What a delivery of `envelopes` sends, in order: one writer for delivering and for "Will
-    /// send". A record the writer refuses ends the list (the host sets it aside).
+    /// What a delivery of `envelopes` sends, in order, and what its format declares not sent:
+    /// one writer for delivering and for "Will send". A record the writer refuses ends the list
+    /// (the host sets it aside).
+    #[allow(clippy::type_complexity)]
     fn records(
         &self,
         envelopes: &[Envelope],
-    ) -> Result<Vec<(SeqId, kyubi_clr::output::EncodedMessage)>, Error> {
+    ) -> Result<
+        (
+            Vec<(SeqId, kyubi_clr::output::EncodedMessage)>,
+            Vec<kyubi_clr::writer::NotSent>,
+        ),
+        Error,
+    > {
         let batch = self
             .writer
             .as_ref()
@@ -451,7 +481,7 @@ impl Producer {
             .messages(envelopes)
             .map_err(|e| Error::Detail(e.to_string()))?;
         self.check_sizes(&batch.items)?;
-        Ok(batch.items)
+        Ok((batch.items, batch.not_sent))
     }
     /// Every message within the size Kafka takes, counted as Kafka counts it.
     fn check_sizes(

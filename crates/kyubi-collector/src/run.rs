@@ -74,6 +74,10 @@ pub fn prepare_setup(
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
     }
+    // Saved settings an upgrade renamed are carried first, as their own recorded revision.
+    if let Some(carried) = crate::workspace::carry_settings(config)? {
+        kyubi_fs::say!("{carried}");
+    }
     let _revision_lock = crate::files::lock_destination(&store)?;
     crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
     let channels = crate::workspace::load(config)?;

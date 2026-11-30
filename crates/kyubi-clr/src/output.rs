@@ -5,14 +5,14 @@
 //! renders a value, builds a body or reads the record itself.
 //!
 //! - [`EncodedMessage`]: bytes, the addressing values and the audit set, for message transports
-//!   (Kafka, MQTT JSON, webhook and REST).
-//! - [`TypedRow`]: named cells of a fixed declared type and role, for schema-bound targets (SQL,
-//!   Parquet, InfluxDB) whose own driver writes the cells; it says which shape (readings or
+//!   (brokers, topics and posts).
+//! - [`TypedRow`]: named cells of a fixed declared type and role, for schema-bound targets (SQL
+//!   databases, columnar files, time-series stores) whose own driver writes the cells; it says which shape (readings or
 //!   context) and which table it is.
-//! - [`MetricList`]: metrics with their Sparkplug datatype name, source time and properties;
-//!   framing, births and sequence numbers stay in the Sparkplug session code, which maps the
-//!   datatype names to their codes (one table, `kyubi_sparkplug::DataType`, whose names and the
-//!   kinds they carry are injected through [`Formats::with_sparkplug_datatypes`] and checked when
+//! - [`MetricList`]: metrics with their codec's datatype name, source time and properties;
+//!   framing, births and sequence numbers stay in the transport's session code, which maps the
+//!   datatype names to their codes (one table, the codec's, whose names and the kinds they
+//!   carry are injected through [`Formats::with_metric_datatypes`] and checked when
 //!   a profile loads).
 //!
 //! Only a reading or a context set is written; any other record is refused as a recorded loss
@@ -23,6 +23,7 @@
 //!
 //! ```compile_fail
 //! let _ = kyubi_clr::output::Audit {
+//!     log_name: String::new(),
 //!     log: String::new(),
 //!     position: 1_u64,
 //!     hash: String::new(),
@@ -53,6 +54,7 @@
 //!     OutputRecord {
 //!         shape: Some(Shape::Reading),
 //!         kind: 0_u8,
+//!         kind_name: None::<String>,
 //!         site: String::new(),
 //!         site_name: None::<String>,
 //!         log_name: String::new(),
@@ -73,6 +75,7 @@
 //!         status: Vec::<String>::new(),
 //!         quality_refused: false,
 //!         message_count: 0_u64,
+//!         gap: None::<kyubi_core::DataGap>,
 //!         context: None::<kyubi_context_contract::context_rows::Snapshot>,
 //!         index: Ok::<_, &'static str>(index),
 //!         contract,
@@ -303,6 +306,47 @@ impl ReadContext {
         Ok(self)
     }
 
+    /// The log this reader reads.
+    pub fn log(&self) -> &LogId {
+        &self.log
+    }
+
+    /// The record in force the host hands a reader that resumes mid-log (the newest context
+    /// record sealed before where delivery resumes, from the sealed log): in force for every
+    /// record read after its position, as if the log had been read from its start. A record
+    /// that is another log's (its site is not this log's, or a first record not on this log's
+    /// genesis), not a context record, or older than the context already in force is not taken:
+    /// the readings after it then say why they have no context, never resolve a wrong one.
+    #[must_use]
+    pub fn resumed(mut self, envelope: &Envelope) -> Self {
+        let taken = (|| {
+            envelope
+                .site(&self.log)
+                .map_err(|_| "the record in force is from another log")?;
+            if envelope.id() == SeqId::FIRST && *envelope.prev_hash() != self.log.genesis() {
+                return Err("the record in force is from another log");
+            }
+            let snapshot = envelope
+                .open::<Snapshot>()
+                .ok_or("the record in force is not a context record")?
+                .map_err(|_| "the record in force does not open")?;
+            let position = envelope.id().get();
+            if self
+                .in_force
+                .as_ref()
+                .is_some_and(|f| f.position > position)
+            {
+                return Err("a newer context than the record in force is already held");
+            }
+            Ok((snapshot, position))
+        })();
+        match taken {
+            Ok((snapshot, position)) => self.held(&snapshot, position),
+            Err(reason) => self.refused = Some(reason),
+        }
+        self
+    }
+
     /// The first record read decides a given context: in force when `envelope` is it or links
     /// to it, dropped otherwise.
     fn link(&mut self, envelope: &Envelope) {
@@ -355,6 +399,7 @@ impl ReadContext {
 pub struct OutputRecord {
     shape: Option<Shape>,
     kind: u8,
+    kind_name: Option<String>,
     site: String,
     site_name: Option<String>,
     log_name: String,
@@ -375,12 +420,13 @@ pub struct OutputRecord {
     status: Vec<String>,
     quality_refused: bool,
     message_count: u64,
+    gap: Option<kyubi_core::DataGap>,
     context: Option<Snapshot>,
     index: Result<Arc<ContextIndex>, &'static str>,
     contract: ContractRef,
 }
 
-/// Which of the two written shapes a record is: a reading, or a context set.
+/// Which written shape a record is: a reading, a context set or a gap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Shape {
@@ -388,6 +434,8 @@ pub enum Shape {
     Reading,
     /// A context set, written with the profile's `context_field`s.
     Context,
+    /// A gap (values of a channel may be missing), written with the profile's `gap_field`s.
+    Gap,
 }
 
 impl OutputRecord {
@@ -427,6 +475,7 @@ impl OutputRecord {
         let mut record = Self {
             shape: context.is_some().then_some(Shape::Context),
             kind: envelope.record().kind().code(),
+            kind_name: envelope.record().kind().name().map(str::to_owned),
             site,
             site_name: None,
             log_name: log.to_string(),
@@ -447,10 +496,16 @@ impl OutputRecord {
             status: Vec::new(),
             quality_refused: false,
             message_count,
+            gap: None,
             context,
             index: read.at(position),
             contract,
         };
+        if let kyubi_core::Record::DataGap(gap) = envelope.record() {
+            record.shape = Some(Shape::Gap);
+            record.point_id = Some(gap.channel.to_string());
+            record.gap = Some(gap.clone());
+        }
         let reading = kyubi_observation_contract::latest(envelope.record())
             .map_err(|_| Error::Wire("the record's observation does not open"))?;
         if let Some(v) = reading {
@@ -511,7 +566,13 @@ impl OutputRecord {
     pub fn kind(&self) -> u8 {
         self.kind
     }
-    /// A reading or a context set; `None` for any other record (refused by every output).
+    /// Record kind name (the kinds table's, or a named kind's); `None` for a code no table
+    /// lists.
+    pub fn kind_name(&self) -> Option<&str> {
+        self.kind_name.as_deref()
+    }
+    /// A reading, a context set or a gap; `None` for any other record (written by no field: a
+    /// profile declares it not sent, or it is refused).
     pub fn shape(&self) -> Option<Shape> {
         self.shape
     }
@@ -612,6 +673,14 @@ pub enum Part {
     ContextDocument,
     /// How many things a context record holds.
     ContextThings,
+    /// A gap's cause, by its code (the kinds table's `gap_cause`).
+    GapCause,
+    /// When a gap's channel was last seen (the start of what may be missing).
+    GapFrom,
+    /// When the gap was detected.
+    GapDetected,
+    /// How many values a gap counts as lost (only a gap that counts them; else no value).
+    GapLost,
     /// Contract name.
     Contract,
     /// Contract version.
@@ -619,6 +688,27 @@ pub enum Part {
 }
 
 impl Part {
+    /// A part only a gap has.
+    fn of_gap(self) -> bool {
+        matches!(
+            self,
+            Self::GapCause | Self::GapFrom | Self::GapDetected | Self::GapLost
+        )
+    }
+
+    /// Whether a field of `shape` may write this part: a shape's own parts and the parts every
+    /// record has (a gap also its channel's identity and device).
+    fn fits(self, shape: Shape) -> bool {
+        match shape {
+            Shape::Reading => !self.of_context_record() && !self.of_gap(),
+            Shape::Context => !self.of_reading() && !self.of_gap(),
+            Shape::Gap => {
+                !self.of_context_record()
+                    && (self.of_gap() || !self.of_reading() || self == Self::PointId)
+            }
+        }
+    }
+
     /// A part only a context record has.
     fn of_context_record(self) -> bool {
         matches!(
@@ -667,7 +757,7 @@ pub enum LargeIntegers {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BytesRule {
-    /// As the bytes themselves, where the format carries bytes (rows, Sparkplug).
+    /// As the bytes themselves, where the format carries bytes (rows, metrics).
     Raw,
     /// Standard base64 text.
     Base64,
@@ -691,7 +781,7 @@ pub enum JsonRule {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NonFinite {
-    /// As it is, in a format that carries it (Sparkplug, Parquet, SQL).
+    /// As it is, in a format that carries it (metrics, rows).
     Keep,
     /// As no value, recorded as a loss with the record.
     NoValue,
@@ -725,7 +815,7 @@ pub enum TextNul {
     #[default]
     Keep,
     /// As no value, recorded as a loss with the record, where a target's text cannot hold NUL
-    /// (PostgreSQL `text` refuses it): the insert never fails on it.
+    /// (a database whose `text` refuses it): the insert never fails on it.
     NoValue,
 }
 
@@ -773,13 +863,13 @@ pub enum ColumnType {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
-    /// An identifying column (an InfluxDB tag).
+    /// An identifying column (a time-series tag).
     Tag,
-    /// A value column (an InfluxDB field).
+    /// A value column (a time-series field).
     Field,
     /// The record's time column.
     Time,
-    /// A Sparkplug metric.
+    /// A metric.
     Metric,
     /// A property of the profile's value metric.
     Property,
@@ -799,7 +889,7 @@ pub struct FieldRule {
     /// Row profiles: the column's declared type.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub column_type: Option<ColumnType>,
-    /// Row and Sparkplug profiles: the field's role.
+    /// Row and metrics profiles: the field's role.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<Role>,
     /// Row value columns: the value kinds written to this column (others leave it null).
@@ -819,21 +909,22 @@ pub enum Family {
     Json,
     /// Named typed cells ([`TypedRow`]).
     Row,
-    /// Sparkplug metrics ([`MetricList`]).
-    Sparkplug,
+    /// Named, typed metrics with properties ([`MetricList`]).
+    Metrics,
 }
 
-/// Sparkplug datatype names per value kind (the specification's names; the session maps them to
-/// codes), and the Sparkplug language whose quality table the quality property uses.
+/// A metrics profile's datatype names per value kind (the names its codec writes; the codec,
+/// injected by the output's composition root, maps them to its codes), and the language whose
+/// quality table the quality property uses. The CLR holds no datatype table of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SparkplugRules {
-    /// Value kind name (`i64`, `text`, ... and `time`) → Sparkplug datatype name.
+pub struct MetricRules {
+    /// Value kind name (`i64`, `text`, ... and `time`) → the codec's datatype name.
     pub datatypes: BTreeMap<String, String>,
     /// The datatype name of an Int32 property.
     pub int32: String,
-    /// The Sparkplug language (context/languages/<name>.json) whose numeric quality rule gives
-    /// the property's name and the code each quality class is sent as: one table, read and write.
+    /// The language (context/languages/<name>.json) whose numeric quality rule gives the
+    /// property's name and the code each quality class is sent as: one table, read and write.
     pub quality_language: String,
 }
 
@@ -857,6 +948,9 @@ pub struct RowTables {
     /// The table of context sets (a profile with context fields names it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
+    /// The table of gaps (a profile with gap fields names it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gaps: Option<String>,
 }
 
 /// A write profile: how one output format writes a record. Data, versioned, fingerprinted.
@@ -879,9 +973,9 @@ pub struct WriteProfile {
     pub content_type: Option<String>,
     /// Value rules.
     pub values: ValueRules,
-    /// Sparkplug datatypes and quality (family `sparkplug` only).
+    /// Metric datatypes and quality (family `metrics` only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sparkplug: Option<SparkplugRules>,
+    pub metrics: Option<MetricRules>,
     /// Context resolution, when a field writes a reading's context.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<ContextRules>,
@@ -895,13 +989,23 @@ pub struct WriteProfile {
     /// A reading's fields, in output order.
     #[serde(rename = "field")]
     pub fields: Vec<FieldRule>,
-    /// A context record's fields, in output order; none: context records are refused (a loss).
+    /// A context record's fields, in output order; none: context records are not written (the
+    /// profile declares them not sent, or they are refused, a loss).
     #[serde(
         default,
         rename = "context_field",
         skip_serializing_if = "Vec::is_empty"
     )]
     pub context_fields: Vec<FieldRule>,
+    /// A gap's fields, in output order; none: gaps are not written (declared not sent, or
+    /// refused).
+    #[serde(default, rename = "gap_field", skip_serializing_if = "Vec::is_empty")]
+    pub gap_fields: Vec<FieldRule>,
+    /// The record kinds (the kinds table's names) this format declares it does not send, each
+    /// with why, which the screens show. Nothing is dropped silently: a record no field writes
+    /// and this does not name is refused (a recorded loss the host sets aside).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub not_sent: BTreeMap<String, String>,
 }
 
 /// Bounds on a write profile and on one encoded record: settings (config/output-formats.toml).
@@ -916,7 +1020,7 @@ pub struct OutputLimits {
     pub max_profile_bytes: usize,
     /// Most bytes of one encoded record (message bytes, or the cells' sizes of a row or metrics).
     pub max_record_bytes: usize,
-    /// Most bytes of a Sparkplug language document a profile reads its quality table from.
+    /// Most bytes of a metric language document a profile reads its quality table from.
     pub max_language_bytes: usize,
 }
 
@@ -950,38 +1054,38 @@ impl OutputLimits {
     }
 }
 
-/// The one loading path of write profiles: the limits from settings, the folder the Sparkplug
+/// The one loading path of write profiles: the limits from settings, the folder the metric
 /// languages are read from, the context model context paths are checked against (the selected
-/// packs' shapes) and the datatype names the Sparkplug codec writes, both injected by the
-/// composition root.
+/// packs' shapes) and the datatype names a metrics codec writes, both injected by the
+/// composition root (a port: the CLR names no codec).
 #[derive(Debug, Clone)]
 pub struct Formats {
     limits: OutputLimits,
-    /// Where Sparkplug languages are read from; `None` for an output that writes no Sparkplug
-    /// (its Sparkplug profile does not load).
+    /// Where metric languages are read from; `None` for an output that writes no metrics (its
+    /// metrics profile does not load).
     languages: Option<PathBuf>,
     model: BTreeMap<String, Definition>,
-    /// Sparkplug datatype name → the value kind it carries (`time` for a date-time).
+    /// The codec's datatype name → the value kind it carries (`time` for a date-time).
     datatypes: BTreeMap<String, String>,
+    /// The value kinds (and `time`) the codec's metric properties carry.
+    property_kinds: std::collections::BTreeSet<String>,
 }
 
 impl Formats {
     /// Profiles loaded under `settings` (an output-formats settings document), reading languages
-    /// from `languages` (context/languages); no context model and no Sparkplug datatypes yet.
+    /// from `languages` (context/languages); no context model and no metric datatypes yet.
     ///
     /// # Errors
     /// The settings do not read.
     pub fn new(settings: &str, languages: &Path) -> Result<Self, Error> {
         Ok(Self {
-            limits: OutputLimits::from_settings(settings)?,
             languages: Some(languages.to_owned()),
-            model: BTreeMap::new(),
-            datatypes: BTreeMap::new(),
+            ..Self::without_languages(settings)?
         })
     }
 
     /// Profiles loaded under `settings` for an output that writes messages or rows only: no
-    /// languages folder is read, so a Sparkplug profile does not load through it.
+    /// languages folder is read, so a metrics profile does not load through it.
     ///
     /// # Errors
     /// The settings do not read.
@@ -991,6 +1095,7 @@ impl Formats {
             languages: None,
             model: BTreeMap::new(),
             datatypes: BTreeMap::new(),
+            property_kinds: std::collections::BTreeSet::new(),
         })
     }
 
@@ -1002,19 +1107,22 @@ impl Formats {
         self
     }
 
-    /// The datatypes the Sparkplug codec writes a value as, each with the value kind it carries
-    /// (`kyubi_sparkplug::DataType::value_kinds`: `("Int16", "i16")`, `("DateTime", "time")`,
-    /// ...); a profile's datatype must carry its kind as the profile writes it. With none, a
-    /// Sparkplug profile does not load.
+    /// What a metrics codec writes, injected by the output's composition root: each datatype a
+    /// value is written as with the value kind it carries (`("Int16", "i16")`, `("DateTime",
+    /// "time")`, ...), and the kinds a metric property can carry. A profile's datatype must
+    /// carry its kind as the profile writes it, and a property only a kind the codec's
+    /// properties carry. With none, a metrics profile does not load.
     #[must_use]
-    pub fn with_sparkplug_datatypes<'a>(
+    pub fn with_metric_datatypes<'a>(
         mut self,
         datatypes: impl IntoIterator<Item = (&'a str, &'a str)>,
+        property_kinds: impl IntoIterator<Item = &'a str>,
     ) -> Self {
         self.datatypes = datatypes
             .into_iter()
             .map(|(name, kind)| (name.to_owned(), kind.to_owned()))
             .collect();
+        self.property_kinds = property_kinds.into_iter().map(str::to_owned).collect();
         self
     }
 
@@ -1028,7 +1136,7 @@ impl Formats {
     /// # Errors
     /// Malformed, over its bounds, a field name empty or repeated, a nesting conflict (a name
     /// both a leaf and an object, or one object's fields not listed together), a rule the family
-    /// cannot carry, a context path the context model does not hold, a Sparkplug profile without
+    /// cannot carry, a context path the context model does not hold, a metrics profile without
     /// its datatypes or quality language or naming a datatype the codec does not write, or a
     /// language that cannot be read within its bound.
     pub fn load(&self, profile: &[u8]) -> Result<Compiled, Error> {
@@ -1074,7 +1182,7 @@ impl Formats {
     }
 }
 
-/// The quality property of a Sparkplug language: its name and the code each class is sent as,
+/// The quality property of a metric language: its name and the code each class is sent as,
 /// the first code a class is listed with (a reader may know several, all legitimate).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct QualityCodes {
@@ -1127,13 +1235,13 @@ impl QualityCodes {
             quality: Vec<Rule>,
         }
         let language: Language = serde_json::from_str(text)
-            .map_err(|_| Error::Document("Sparkplug language does not read"))?;
+            .map_err(|_| Error::Document("the metric language does not read"))?;
         let rule = language
             .quality
             .into_iter()
             .find(|r| r.table.0.iter().all(|(k, _)| k.parse::<i32>().is_ok()))
             .ok_or(Error::Document(
-                "the Sparkplug language has no numeric quality rule",
+                "the metric language has no numeric quality rule",
             ))?;
         let mut codes = BTreeMap::new();
         for (code, class) in rule.table.0 {
@@ -1156,6 +1264,7 @@ pub struct Compiled {
     digest: String,
     tree: Vec<Node>,
     context_tree: Vec<Node>,
+    gap_tree: Vec<Node>,
     quality: Option<QualityCodes>,
     limits: OutputLimits,
 }
@@ -1185,10 +1294,19 @@ fn natural_type(part: Part, rules: &ValueRules) -> Option<ColumnType> {
         | Part::ContextVersion
         | Part::ContextDocument
         | Part::Contract => C::Text,
-        Part::Position | Part::MessageCount | Part::ContractVersion | Part::ContextThings => C::U64,
-        Part::Kind | Part::Quality => C::U8,
+        Part::Position
+        | Part::MessageCount
+        | Part::ContractVersion
+        | Part::ContextThings
+        | Part::GapLost => C::U64,
+        Part::Kind | Part::Quality | Part::GapCause => C::U8,
         Part::NativeStatus => C::U32,
-        Part::SourceTime | Part::ObservedTime | Part::Time | Part::ContextValidFrom => C::TimeMs,
+        Part::SourceTime
+        | Part::ObservedTime
+        | Part::Time
+        | Part::ContextValidFrom
+        | Part::GapFrom
+        | Part::GapDetected => C::TimeMs,
         Part::Evidence => return bytes_type(rules),
         Part::Value => return None,
     })
@@ -1223,7 +1341,9 @@ impl Compiled {
         if profile.fields.is_empty() {
             return Err(Error::Document("a write profile writes at least one field"));
         }
-        if profile.fields.len() + profile.context_fields.len() > limits.max_fields {
+        if profile.fields.len() + profile.context_fields.len() + profile.gap_fields.len()
+            > limits.max_fields
+        {
             return Err(Error::Budget("write profile fields"));
         }
         let family = profile.family;
@@ -1239,26 +1359,26 @@ impl Compiled {
                 return Err(Error::Document("a JSON profile names its content type"));
             }
         }
-        let quality = match (family, &profile.sparkplug) {
-            (Family::Sparkplug, None) => {
+        let quality = match (family, &profile.metrics) {
+            (Family::Metrics, None) => {
                 return Err(Error::Document(
-                    "a Sparkplug profile names its datatypes and quality language",
+                    "a metrics profile names its datatypes and quality language",
                 ));
             }
-            (Family::Sparkplug, Some(sp)) => {
+            (Family::Metrics, Some(sp)) => {
                 let carried = |name: &str| {
                     formats
                         .datatypes
                         .get(name)
                         .map(String::as_str)
                         .ok_or(Error::Document(
-                            "a Sparkplug datatype name is not one the codec writes",
+                            "a metric datatype name is not one the codec writes",
                         ))
                 };
                 for (kind, name) in &sp.datatypes {
                     if carried(name)? != written_kind(kind, values)? {
                         return Err(Error::Document(
-                            "a Sparkplug datatype does not carry its kind as the profile writes it",
+                            "a metric datatype does not carry its kind as the profile writes it",
                         ));
                     }
                 }
@@ -1274,9 +1394,7 @@ impl Compiled {
                 Some(codes)
             }
             (_, Some(_)) => {
-                return Err(Error::Document(
-                    "only a Sparkplug profile has Sparkplug rules",
-                ));
+                return Err(Error::Document("only a metrics profile has metric rules"));
             }
             _ => None,
         };
@@ -1302,19 +1420,21 @@ impl Compiled {
                 if t.readings.is_empty()
                     || t.context.as_deref() == Some("")
                     || t.context.is_some() == profile.context_fields.is_empty()
+                    || t.gaps.as_deref() == Some("")
+                    || t.gaps.is_some() == profile.gap_fields.is_empty()
                 {
                     return Err(Error::Document(
-                        "a row profile names its readings table, and a context table when it writes context records",
+                        "a row profile names its readings table, and a context or gaps table when it writes those records",
                     ));
                 }
             }
             (_, Some(_)) => return Err(Error::Document("only a row profile names tables")),
             _ => {}
         }
-        let check = |f: &FieldRule, reading: bool| -> Result<(), Error> {
-            if (reading && f.part.of_context_record()) || (!reading && f.part.of_reading()) {
+        let check = |f: &FieldRule, shape: Shape| -> Result<(), Error> {
+            if !f.part.fits(shape) {
                 return Err(Error::Document(
-                    "a reading field writes no context-record part; a context field no reading part",
+                    "a field writes only its own record's parts (a reading's, a context set's or a gap's)",
                 ));
             }
             if (f.part == Part::Context) != f.path.is_some() {
@@ -1379,46 +1499,67 @@ impl Compiled {
                         }
                     }
                 }
-                Family::Sparkplug => {
+                Family::Metrics => {
                     if f.column_type.is_some() || f.kinds.is_some() {
-                        return Err(Error::Document("a Sparkplug field has no type or kinds"));
+                        return Err(Error::Document("a metric field has no type or kinds"));
                     }
                     if matches!(f.role, Some(Role::Tag | Role::Field | Role::Time)) {
                         return Err(Error::Document(
-                            "a Sparkplug field is a metric or a property",
+                            "a metrics profile field is a metric or a property",
                         ));
                     }
-                    if sparkplug_role(f) == Role::Property {
+                    if metric_role(f) == Role::Property {
                         if f.part == Part::Value {
                             return Err(Error::Document("the value is a metric, never a property"));
                         }
-                        // The specification has no bytes property (kyubi_sparkplug::PropertyValue).
-                        if natural_type(f.part, values) == Some(ColumnType::Bytes) {
-                            return Err(Error::Document("a Sparkplug property carries no bytes"));
+                        // Only what the codec's properties carry (injected, never known here).
+                        let kind = natural_type(f.part, values).map(column_kind);
+                        if !kind.is_some_and(|k| formats.property_kinds.contains(k)) {
+                            return Err(Error::Document(
+                                "a metric property carries a kind the codec's properties cannot",
+                            ));
                         }
                     }
                 }
             }
             Ok(())
         };
-        let tree = build_tree(&profile.fields, family, limits, |f| check(f, true))?;
-        let context_tree =
-            build_tree(&profile.context_fields, family, limits, |f| check(f, false))?;
+        let tree = build_tree(&profile.fields, family, limits, |f| {
+            check(f, Shape::Reading)
+        })?;
+        let context_tree = build_tree(&profile.context_fields, family, limits, |f| {
+            check(f, Shape::Context)
+        })?;
+        let gap_tree = build_tree(&profile.gap_fields, family, limits, |f| {
+            check(f, Shape::Gap)
+        })?;
+        for (kind, why) in &profile.not_sent {
+            // The words are bounded with the whole profile (`max_profile_bytes`).
+            if kind.is_empty() || why.trim().is_empty() {
+                return Err(Error::Document(
+                    "a kind not sent is named, with why in words",
+                ));
+            }
+        }
         check_native(&profile)?;
-        for fields in [&profile.fields, &profile.context_fields] {
+        for fields in [
+            &profile.fields,
+            &profile.context_fields,
+            &profile.gap_fields,
+        ] {
             if family == Family::Row
                 && fields.iter().filter(|f| f.role == Some(Role::Time)).count() > 1
             {
                 return Err(Error::Document("a row has at most one time column"));
             }
-            if family == Family::Sparkplug
-                && fields.iter().any(|f| sparkplug_role(f) == Role::Property)
+            if family == Family::Metrics
+                && fields.iter().any(|f| metric_role(f) == Role::Property)
                 && !fields
                     .iter()
-                    .any(|f| f.part == Part::Value && sparkplug_role(f) == Role::Metric)
+                    .any(|f| f.part == Part::Value && metric_role(f) == Role::Metric)
             {
                 return Err(Error::Document(
-                    "Sparkplug properties need the value metric they belong to",
+                    "properties need the value metric they belong to",
                 ));
             }
         }
@@ -1426,7 +1567,7 @@ impl Compiled {
         canonical.label = String::new();
         let mut canonical = serde_json::to_vec(&canonical)
             .map_err(|_| Error::Document("write profile does not serialise"))?;
-        // The quality table a Sparkplug profile writes from is part of what it means.
+        // The quality table a metrics profile writes from is part of what it means.
         if let Some(q) = &quality {
             canonical.extend_from_slice(&q.canonical());
         }
@@ -1436,6 +1577,7 @@ impl Compiled {
             digest,
             tree,
             context_tree,
+            gap_tree,
             quality,
             limits,
         })
@@ -1464,6 +1606,7 @@ impl Compiled {
         match shape {
             Shape::Reading => &self.profile.fields,
             Shape::Context => &self.profile.context_fields,
+            Shape::Gap => &self.profile.gap_fields,
         }
         .iter()
         .map(|f| f.name.as_str())
@@ -1510,6 +1653,7 @@ fn check_native(profile: &WriteProfile) -> Result<(), Error> {
         .fields
         .iter()
         .chain(&profile.context_fields)
+        .chain(&profile.gap_fields)
         .filter_map(|f| f.column_type)
         .collect();
     for types in profile.native.values() {
@@ -1604,7 +1748,7 @@ const KIND_NAMES: [&str; 14] = [
     "bytes",
 ];
 
-/// The kind a Sparkplug profile's datatype key (a value kind, or `time`) is written as: JSON as
+/// The kind a metrics profile's datatype key (a value kind, or `time`) is written as: JSON as
 /// text, bytes as bytes when raw and as text under hex or base64. Refused bytes and an unknown key
 /// name no datatype.
 fn written_kind(key: &str, rules: &ValueRules) -> Result<&'static str, Error> {
@@ -1614,14 +1758,14 @@ fn written_kind(key: &str, rules: &ValueRules) -> Result<&'static str, Error> {
         "bytes" => match rules.bytes {
             BytesRule::Raw => Ok("bytes"),
             BytesRule::Base64 | BytesRule::Hex => Ok("text"),
-            BytesRule::Refuse => Err(Error::Document("refused bytes name no Sparkplug datatype")),
+            BytesRule::Refuse => Err(Error::Document("refused bytes name no metric datatype")),
         },
         key => KIND_NAMES
             .iter()
             .copied()
             .find(|k| *k == key)
             .ok_or(Error::Document(
-                "a Sparkplug datatype key is not a value kind or time",
+                "a metric datatype key is not a value kind or time",
             )),
     }
 }
@@ -1673,8 +1817,8 @@ fn fits_kind(kind: &str, declared: ColumnType, rules: &ValueRules) -> bool {
     widens(kind_type(kind), declared)
 }
 
-/// A Sparkplug field's role: as declared, else the value is a metric and the rest properties.
-fn sparkplug_role(f: &FieldRule) -> Role {
+/// A metrics field's role: as declared, else the value is a metric and the rest properties.
+fn metric_role(f: &FieldRule) -> Role {
     f.role.unwrap_or(if f.part == Part::Value {
         Role::Metric
     } else {
@@ -1710,6 +1854,7 @@ fn widens(from: ColumnType, to: ColumnType) -> bool {
 /// The audit set every transport carries where it has headers, properties, columns or metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Audit {
+    log_name: String,
     log: String,
     position: u64,
     hash: String,
@@ -1720,6 +1865,7 @@ pub struct Audit {
 impl Audit {
     fn of(record: &OutputRecord, profile: &Compiled) -> Self {
         Self {
+            log_name: record.log_name.clone(),
             log: record.log.clone(),
             position: record.position,
             hash: record.hash.clone(),
@@ -1728,10 +1874,24 @@ impl Audit {
         }
     }
 
-    /// The audit set as (header name, value) pairs, in a fixed order.
-    pub fn headers(&self) -> [(&'static str, String); 5] {
+    /// The log's genesis identity (which log of its name).
+    pub fn log_genesis(&self) -> &str {
+        &self.log
+    }
+
+    /// The record's position in its log.
+    pub fn position(&self) -> u64 {
+        self.position
+    }
+
+    /// The audit set as (header name, value) pairs, in a fixed order: `kyubi-log` is the log's
+    /// name (`<site>/<log>`, what consumers key on), `kyubi-log-genesis` its genesis identity
+    /// (which log of that name: a re-created log has a new one), then the record's position and
+    /// hash, the format and the contract.
+    pub fn headers(&self) -> [(&'static str, String); 6] {
         [
-            ("kyubi-log", self.log.clone()),
+            ("kyubi-log", self.log_name.clone()),
+            ("kyubi-log-genesis", self.log.clone()),
             ("kyubi-position", self.position.to_string()),
             ("kyubi-hash", self.hash.clone()),
             ("kyubi-format", self.format.clone()),
@@ -1803,20 +1963,34 @@ impl AddressPart {
 }
 
 /// How a message transport addresses a record (its key and its topic or path parts): the
-/// transport's own data; the CLR computes the values, so the transport never reads the record.
-/// Checked when it loads: a Kafka topic is exactly one part (Kafka has one name per topic and
-/// no way to join parts), so none or more than one is refused there, not at the first record.
+/// transport's own data; the CLR computes the values, so the transport never reads the record,
+/// and applies the transport's rules as data, so it names no transport. Checked when it loads: a
+/// transport that takes a fixed number of parts says so (`parts`), and any other number is
+/// refused there, not at the first record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "AddressingData")]
 pub struct Addressing {
-    /// The message key (Kafka key, ordering key).
+    /// The message key (a broker's key, an ordering key).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<AddressPart>,
     /// The topic or path parts, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub topic: Vec<AddressPart>,
+    /// How many topic or path parts the transport takes (its own fact); none: any number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Parts>,
     /// How each topic or path part is written in this transport's syntax.
     pub escape: Escape,
+}
+
+/// The number of topic or path parts a transport takes, as data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Parts {
+    /// The fewest.
+    pub min: usize,
+    /// The most.
+    pub max: usize,
 }
 
 /// [`Addressing`] as written, before it is checked.
@@ -1827,6 +2001,8 @@ struct AddressingData {
     key: Option<AddressPart>,
     #[serde(default)]
     topic: Vec<AddressPart>,
+    #[serde(default)]
+    parts: Option<Parts>,
     escape: Escape,
 }
 
@@ -1836,6 +2012,7 @@ impl TryFrom<AddressingData> for Addressing {
         let addressing = Self {
             key: d.key,
             topic: d.topic,
+            parts: d.parts,
             escape: d.escape,
         };
         addressing.check().map_err(|e| e.to_string())?;
@@ -1846,9 +2023,11 @@ impl TryFrom<AddressingData> for Addressing {
 impl Addressing {
     /// The shape rules of an addressing (also applied to one built in code, when it encodes).
     fn check(&self) -> Result<(), Refused> {
-        if matches!(self.escape, Escape::KafkaTopic { .. }) && self.topic.len() != 1 {
+        if let Some(parts) = self.parts
+            && !(parts.min..=parts.max).contains(&self.topic.len())
+        {
             return Err(Refused::Escape(
-                "a Kafka topic is exactly one part, neither none nor more than one",
+                "the addressing names a number of parts its transport does not take",
             ));
         }
         Ok(())
@@ -1879,117 +2058,115 @@ impl Addressing {
                 .iter()
                 .map(|t| bind(t, true))
                 .collect::<Result<_, _>>()?,
-            escape: self.escape,
+            parts: self.parts,
+            escape: self.escape.clone(),
         })
     }
 }
 
-/// How a transport writes one topic or path part so it stays one part: the transport's own
-/// rule, named by its addressing data; the CLR holds the functions.
+/// What a transport does with a byte its parts cannot hold as it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "rule", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Escape {
-    /// One MQTT topic level ([`mqtt_topic_level`]): the rule MQTT outputs have always used, so
-    /// no existing topic or subscription changes.
-    MqttTopic,
-    /// One REST path segment ([`rest_path_segment`], RFC 3986 section 3.3).
-    RestPath,
-    /// A Kafka topic name ([`kafka_topic_name`]): Kafka has no escape, so what it cannot
-    /// represent is refused. A Kafka topic is one name, so its addressing names exactly one
-    /// topic part; parts are never joined, and more than one is refused.
-    KafkaTopic {
-        /// The longest topic name the cluster takes, 1 to Kafka's own limit of 249 (checked
-        /// when the addressing loads).
-        #[serde(deserialize_with = "kafka_topic_bound")]
-        max_bytes: usize,
-    },
+#[serde(rename_all = "snake_case")]
+pub enum Outside {
+    /// Written as `%` and two upper-case hex digits, so the part reads back exactly.
+    Percent,
+    /// Refused: the transport has no escape.
+    Refuse,
 }
 
-/// Kafka's own limit on a topic name's length.
-const KAFKA_TOPIC_MAX_BYTES: usize = 249;
+/// How a transport writes one topic or path part so it stays one part: the transport's own rule,
+/// as data (the bytes it keeps, what becomes of any other, the values it cannot hold and its
+/// longest part); the CLR applies it and knows no transport.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "EscapeData", into = "EscapeData")]
+pub struct Escape {
+    data: EscapeData,
+    kept: [bool; 128],
+}
 
-fn kafka_topic_bound<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error> {
-    let bound = usize::deserialize(d)?;
-    if (1..=KAFKA_TOPIC_MAX_BYTES).contains(&bound) {
-        Ok(bound)
-    } else {
-        Err(serde::de::Error::custom(format!(
-            "a Kafka topic bound is 1 to {KAFKA_TOPIC_MAX_BYTES} bytes"
-        )))
+/// [`Escape`] as written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EscapeData {
+    /// The ASCII bytes a part keeps as they are: characters and `a-z` style ranges.
+    pub keep: String,
+    /// What becomes of any other byte.
+    pub other: Outside,
+    /// Values a part can never be, as written (`""`, `"."`, `".."`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refuse: Vec<String>,
+    /// The longest part in bytes, as written; none: no bound of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<usize>,
+}
+
+impl TryFrom<EscapeData> for Escape {
+    type Error = String;
+    fn try_from(data: EscapeData) -> Result<Self, String> {
+        let mut kept = [false; 128];
+        let spec = data.keep.as_bytes();
+        let mut i = 0;
+        while let Some(&b) = spec.get(i) {
+            let (from, to, step) = match (spec.get(i + 1), spec.get(i + 2)) {
+                (Some(b'-'), Some(&to)) => (b, to, 3),
+                _ => (b, b, 1),
+            };
+            if !from.is_ascii() || !to.is_ascii() || from > to {
+                return Err("an escape keeps ASCII characters and ranges only".into());
+            }
+            for c in from..=to {
+                kept[usize::from(c)] = true;
+            }
+            i += step;
+        }
+        if data.max_bytes == Some(0) {
+            return Err("an escape's longest part is at least one byte".into());
+        }
+        Ok(Self { data, kept })
+    }
+}
+
+impl From<Escape> for EscapeData {
+    fn from(e: Escape) -> Self {
+        e.data
     }
 }
 
 impl Escape {
+    /// The rule `data` describes.
+    ///
+    /// # Errors
+    /// It keeps a byte that is not ASCII, names a range backwards, or bounds a part at zero.
+    pub fn new(data: EscapeData) -> Result<Self, String> {
+        Self::try_from(data)
+    }
+
     /// `value` as one part under this rule.
     ///
     /// # Errors
     /// The rule cannot represent `value` ([`Refused::Escape`]).
-    pub fn apply(self, value: &str) -> Result<String, Refused> {
-        match self {
-            Self::MqttTopic => Ok(mqtt_topic_level(value)),
-            Self::RestPath => rest_path_segment(value),
-            Self::KafkaTopic { max_bytes } => kafka_topic_name(value, max_bytes),
+    pub fn apply(&self, value: &str) -> Result<String, Refused> {
+        if self.data.refuse.iter().any(|r| r == value) {
+            return Err(Refused::Escape("a value this transport's parts cannot be"));
         }
-    }
-}
-
-/// Every byte outside RFC 3986's unreserved set (`A-Z a-z 0-9 - _ . ~`) as `%` and two
-/// upper-case hex digits.
-fn percent_unreserved(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
+        let mut out = String::with_capacity(value.len());
+        for byte in value.bytes() {
+            if self.kept.get(usize::from(byte)).copied().unwrap_or(false) {
+                out.push(char::from(byte));
+            } else if self.data.other == Outside::Percent {
+                out.push_str(&format!("%{byte:02X}"));
+            } else {
+                return Err(Refused::Escape(
+                    "a character this transport's parts cannot hold",
+                ));
+            }
         }
+        if self.data.max_bytes.is_some_and(|max| out.len() > max) {
+            return Err(Refused::Escape("a part over this transport's bound"));
+        }
+        Ok(out)
     }
-    out
 }
-
-/// One MQTT topic level, reversibly: every byte outside the unreserved set percent-encoded, so
-/// no `/`, `+`, `#`, NUL or space survives (`tank/level` is `tank%2Flevel`). Never refuses: an
-/// empty level is legal MQTT.
-pub fn mqtt_topic_level(value: &str) -> String {
-    percent_unreserved(value)
-}
-
-/// One REST path segment: every byte outside the unreserved set percent-encoded (so `/`, `?`,
-/// `#`, `;` and `=` never reach the router), and the segments a path cannot hold refused.
-///
-/// # Errors
-/// The value is empty, `.` or `..` (a dot-segment the server would resolve away).
-pub fn rest_path_segment(value: &str) -> Result<String, Refused> {
-    if matches!(value, "" | "." | "..") {
-        return Err(Refused::Escape("an empty, `.` or `..` path segment"));
-    }
-    Ok(percent_unreserved(value))
-}
-
-/// A Kafka topic name as it is: only `A-Z a-z 0-9 . _ -` (Kafka's legal set), at most
-/// `max_bytes` bytes and never over Kafka's own 249.
-///
-/// # Errors
-/// The value is empty, `.` or `..`, longer than `max_bytes`, or holds a character Kafka's
-/// topic names cannot (Kafka has no escape).
-pub fn kafka_topic_name(value: &str, max_bytes: usize) -> Result<String, Refused> {
-    if matches!(value, "" | "." | "..") {
-        return Err(Refused::Escape("an empty, `.` or `..` Kafka topic name"));
-    }
-    if value.len() > max_bytes.min(KAFKA_TOPIC_MAX_BYTES) {
-        return Err(Refused::Escape("a Kafka topic name over its bound"));
-    }
-    if !value
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-    {
-        return Err(Refused::Escape(
-            "a character a Kafka topic name cannot hold",
-        ));
-    }
-    Ok(value.to_owned())
-}
-
 /// Bytes, addressing values and the audit set: only [`encode_message`] builds one.
 #[derive(Debug, Clone)]
 pub struct EncodedMessage {
@@ -2218,7 +2395,7 @@ impl TypedRow {
     }
 }
 
-/// A property of a Sparkplug metric: name, datatype name, value.
+/// A property of a metric: name, datatype name, value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Property {
     name: String,
@@ -2231,7 +2408,7 @@ impl Property {
     pub fn name(&self) -> &str {
         &self.name
     }
-    /// Its Sparkplug datatype name.
+    /// Its datatype name.
     pub fn datatype(&self) -> &str {
         &self.datatype
     }
@@ -2241,7 +2418,7 @@ impl Property {
     }
 }
 
-/// One Sparkplug metric: name, datatype name, typed value, source time, alias and properties.
+/// One metric: name, datatype name, typed value, source time, alias and properties.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Metric {
     name: String,
@@ -2258,7 +2435,7 @@ impl Metric {
     pub fn name(&self) -> &str {
         &self.name
     }
-    /// Sparkplug datatype name (the session maps it to its code). `None` only for a value metric
+    /// The codec's datatype name (the session maps it to its code). `None` only for a value metric
     /// whose record carries no value: it goes out null (`is_null`) under the datatype its birth
     /// announced, which only the session knows; never as a guessed type.
     pub fn datatype(&self) -> Option<&str> {
@@ -2286,7 +2463,7 @@ impl Metric {
     }
 }
 
-/// Sparkplug metrics plus the audit set: only [`encode_metrics`] builds one.
+/// Metrics plus the audit set: only [`encode_metrics`] builds one.
 #[derive(Debug, Clone)]
 pub struct MetricList {
     metrics: Vec<Metric>,
@@ -2307,7 +2484,7 @@ impl MetricList {
     pub fn losses(&self) -> &[Loss] {
         &self.losses
     }
-    /// The same metrics carrying the aliases the Sparkplug session announced in its birth (the
+    /// The same metrics carrying the aliases the transport's session announced in its birth (the
     /// session owns aliases; it changes nothing else).
     #[must_use]
     pub fn aliased(mut self, alias: impl Fn(&str) -> Option<u64>) -> Self {
@@ -2414,6 +2591,7 @@ fn part_cell(
     let text = |v: &Option<String>| v.clone().map_or(Cell::Null(C::Text), Cell::Text);
     let time = |v: Option<i64>| v.map_or(Cell::Null(C::TimeMs), Cell::TimeMs);
     let snapshot = record.context.as_ref();
+    let gap = record.gap.as_ref();
     Ok(match field.part {
         Part::Site => Cell::Text(record.site.clone()),
         Part::SiteName => text(&record.site_name),
@@ -2484,26 +2662,64 @@ fn part_cell(
         }),
         Part::Contract => Cell::Text(record.contract.name.clone()),
         Part::ContractVersion => Cell::U64(record.contract.version),
+        Part::GapCause => gap.map_or(Cell::Null(C::U8), |g| Cell::U8(g.cause.code())),
+        Part::GapFrom => gap.map_or(Cell::Null(C::TimeMs), |g| Cell::TimeMs(g.last_seen.get())),
+        Part::GapDetected => {
+            gap.map_or(Cell::Null(C::TimeMs), |g| Cell::TimeMs(g.detected_at.get()))
+        }
+        Part::GapLost => gap
+            .and_then(|g| g.lost)
+            .map_or(Cell::Null(C::U64), |l| Cell::U64(l.values)),
     })
 }
 
-/// The shape and fields a record is written with: a reading's, or a context record's (a profile
-/// without context fields refuses it); any other record is refused, never written as nulls.
+/// The shape and fields a record is written with: a reading's, a context record's or a gap's
+/// (a profile without fields for that shape writes none of it); any other record is not written
+/// by any field, never written as nulls ([`Compiled::disposition`] says whether it is declared
+/// not sent or refused).
 fn fields_of<'a>(
     record: &OutputRecord,
     profile: &'a Compiled,
 ) -> Result<(Shape, &'a [Node], &'a [FieldRule]), Refused> {
+    let p = &profile.profile;
     match record.shape {
         None => Err(Refused::Kind("record")),
-        Some(Shape::Context) if profile.profile.context_fields.is_empty() => {
-            Err(Refused::Kind("context"))
+        Some(Shape::Context) if p.context_fields.is_empty() => Err(Refused::Kind("context")),
+        Some(Shape::Gap) if p.gap_fields.is_empty() => Err(Refused::Kind("gap")),
+        Some(Shape::Context) => Ok((Shape::Context, &profile.context_tree, &p.context_fields)),
+        Some(Shape::Gap) => Ok((Shape::Gap, &profile.gap_tree, &p.gap_fields)),
+        Some(Shape::Reading) => Ok((Shape::Reading, &profile.tree, &p.fields)),
+    }
+}
+
+/// What a profile does with one record: writes it, declares it not sent (why, in the
+/// profile's words, which the screens show), or refuses it (a recorded loss the host sets
+/// aside). Nothing is confirmed without either a message or a declaration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Disposition<'a> {
+    /// A field set writes it.
+    Written,
+    /// The profile declares this kind not sent.
+    NotSent(&'a str),
+    /// No field writes it and the profile does not declare it: refused, with why.
+    Refused(String),
+}
+
+impl Compiled {
+    /// What this profile does with `record` (see [`Disposition`]).
+    pub fn disposition(&self, record: &OutputRecord) -> Disposition<'_> {
+        if fields_of(record, self).is_ok() {
+            return Disposition::Written;
         }
-        Some(Shape::Context) => Ok((
-            Shape::Context,
-            &profile.context_tree,
-            &profile.profile.context_fields,
-        )),
-        Some(Shape::Reading) => Ok((Shape::Reading, &profile.tree, &profile.profile.fields)),
+        let kind = record.kind_name();
+        match kind.and_then(|k| self.profile.not_sent.get(k)) {
+            Some(why) => Disposition::NotSent(why),
+            None => Disposition::Refused(format!(
+                "format {} writes no {} record and does not declare it not sent",
+                self.cite(),
+                kind.map_or_else(|| format!("kind {}", record.kind), str::to_owned)
+            )),
+        }
     }
 }
 
@@ -2778,6 +2994,7 @@ pub fn encode_row(record: &OutputRecord, profile: &Compiled) -> Result<TypedRow,
     let table = match shape {
         Shape::Reading => tables.readings.clone(),
         Shape::Context => tables.context.clone().ok_or(Refused::Kind("context"))?,
+        Shape::Gap => tables.gaps.clone().ok_or(Refused::Kind("gap"))?,
     };
     let kind = record.value.as_ref().map(kind_name);
     if let Some(kind) = kind
@@ -2843,40 +3060,38 @@ pub fn encode_row(record: &OutputRecord, profile: &Compiled) -> Result<TypedRow,
     })
 }
 
-fn sparkplug_datatype(
+fn metric_datatype(
     cell: &Cell,
     kind: Option<&'static str>,
-    sp: &SparkplugRules,
+    sp: &MetricRules,
 ) -> Result<String, Refused> {
-    let name = match (kind, cell.type_of()) {
-        (Some(kind), _) => kind,
-        (None, ColumnType::TimeMs) => "time",
-        (None, t) => KIND_NAMES
-            .iter()
-            .copied()
-            .find(|k| kind_type(k) == t && *k != "json")
-            .unwrap_or("text"),
-    };
-    sp.datatypes.get(name).cloned().ok_or(Refused::Kind(
-        KIND_NAMES
-            .iter()
-            .copied()
-            .find(|k| *k == name)
-            .unwrap_or("time"),
-    ))
+    let name = kind.unwrap_or_else(|| column_kind(cell.type_of()));
+    sp.datatypes.get(name).cloned().ok_or(Refused::Kind(name))
 }
 
-/// The record as Sparkplug metrics, under a `sparkplug` profile: the metric fields become
+/// The kind name a cell of type `t` is written as (`time` for a time, never `json`).
+fn column_kind(t: ColumnType) -> &'static str {
+    if t == ColumnType::TimeMs {
+        return "time";
+    }
+    KIND_NAMES
+        .iter()
+        .copied()
+        .find(|k| kind_type(k) == t && *k != "json")
+        .unwrap_or("text")
+}
+
+/// The record as metrics, under a `metrics` profile: the metric fields become
 /// metrics (with the reading's source time), the property fields properties of the value metric,
 /// and the value metric carries the Int32 quality property from the profile's quality language.
 ///
 /// # Errors
-/// The profile is not a `sparkplug` profile, has no datatype for a kind it writes, refuses a
+/// The profile is not a `metrics` profile, has no datatype for a kind it writes, refuses a
 /// kind, or the metrics are over their bound.
 pub fn encode_metrics(record: &OutputRecord, profile: &Compiled) -> Result<MetricList, Refused> {
-    let (Family::Sparkplug, Some(sp), Some(quality)) = (
+    let (Family::Metrics, Some(sp), Some(quality)) = (
         profile.profile.family,
-        profile.profile.sparkplug.as_ref(),
+        profile.profile.metrics.as_ref(),
         profile.quality.as_ref(),
     ) else {
         return Err(Refused::Family(profile.profile.family));
@@ -2893,11 +3108,11 @@ pub fn encode_metrics(record: &OutputRecord, profile: &Compiled) -> Result<Metri
         };
         let value = part_cell(record, f, profile, &mut l)?;
         size += f.name.len() + value.size();
-        if sparkplug_role(f) == Role::Property {
+        if metric_role(f) == Role::Property {
             // Never the value (refused at load): a part of its own natural type.
             properties.push(Property {
                 name: f.name.clone(),
-                datatype: sparkplug_datatype(&value, None, sp)?,
+                datatype: metric_datatype(&value, None, sp)?,
                 value,
             });
             continue;
@@ -2905,8 +3120,8 @@ pub fn encode_metrics(record: &OutputRecord, profile: &Compiled) -> Result<Metri
         let datatype = match (f.part, record.value.as_ref()) {
             // No value: a null metric under the datatype its birth announced (the session's).
             (Part::Value, None) => None,
-            (Part::Value, Some(v)) => Some(sparkplug_datatype(&value, Some(kind_name(v)), sp)?),
-            _ => Some(sparkplug_datatype(&value, None, sp)?),
+            (Part::Value, Some(v)) => Some(metric_datatype(&value, Some(kind_name(v)), sp)?),
+            _ => Some(metric_datatype(&value, None, sp)?),
         };
         let mut own = Vec::new();
         if f.part == Part::Value
@@ -2918,7 +3133,7 @@ pub fn encode_metrics(record: &OutputRecord, profile: &Compiled) -> Result<Metri
                     datatype: sp.int32.clone(),
                     value: Cell::I32(*code),
                 }),
-                None => l.add("the quality class has no Sparkplug code"),
+                None => l.add("the quality class has no code in the metric language"),
             }
         }
         metrics.push(Metric {
@@ -2982,7 +3197,10 @@ mod tests {
         let settings = std::fs::read_to_string(root.join("config/output-formats.toml")).unwrap();
         let formats = Formats::new(&settings, &root.join("context/languages"))
             .unwrap()
-            .with_sparkplug_datatypes(kyubi_sparkplug::DataType::value_kinds());
+            .with_metric_datatypes(
+                kyubi_sparkplug::DataType::value_kinds(),
+                kyubi_sparkplug::DataType::property_kinds(),
+            );
         let text = std::fs::read_to_string(root.join("context/formats/sparkplug-b.toml")).unwrap();
         let profile = formats.load(text.as_bytes()).unwrap();
         let (encoding, payload) = crate::seal::seal(&Typed::F64(1.0));

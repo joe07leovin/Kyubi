@@ -1,6 +1,6 @@
 # Receive readable webhook events
 
-Like posting an indexed receipt to a receiving desk, this destination posts each reading and each approved context set as one message of its write profile ("Readable JSON 1", the connection's **Format** setting), with the sealed record it came from in its headers (`kyubi-log`, `kyubi-position`, `kyubi-hash`, `kyubi-format`, `kyubi-contract`). The receiver must durably deduplicate the Idempotency-Key (`<log>:<position>`) before returning 2xx; the adapter cannot impose durability on a third-party receiver. Non-2xx, redirects and disconnects leave delivery unconfirmed. TLS certificates are verified. How each value kind is written is in [One message format for Kafka and webhooks](053-message-format.md).
+Like posting an indexed receipt to a receiving desk, this destination posts each reading and each approved context set as one message of its write profile ("Readable JSON 2", the connection's **Format** setting; gaps too), with the sealed record it came from in its headers (`kyubi-log`, `kyubi-log-genesis`, `kyubi-position`, `kyubi-hash`, `kyubi-format`, `kyubi-contract`). The receiver must durably deduplicate the Idempotency-Key (`<log>:<position>`) before returning 2xx; the adapter cannot impose durability on a third-party receiver. Non-2xx, redirects and disconnects leave delivery unconfirmed. TLS certificates are verified. How each value kind is written is in [One message format for Kafka and webhooks](054-message-format.md).
 
 ## Try it
 

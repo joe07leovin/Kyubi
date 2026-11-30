@@ -48,10 +48,12 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
   the readings table (it is in the model's point tables).
 - InfluxDB writes quality as the code (`Field::Quality`, layout.rs); its edge fields are
   `integer`. Kafka and the webhook write every record through the CLR writer under the
-  connection's `format` (`readable-json@1`, hole 60): quality as its code, the audit set
-  (`kyubi-log`, `kyubi-position`, `kyubi-hash`, `kyubi-format`, `kyubi-contract`) in headers.
-  `kafka-json@3` and `webhook-json@3` name exactly the profile's fields; a contract signed on
-  version 2 is refused and signed again.
+  connection's `format` (`readable-json@2`, hole 60): quality as its code, the audit set
+  (`kyubi-log` the log's name, `kyubi-log-genesis`, `kyubi-position`, `kyubi-hash`,
+  `kyubi-format`, `kyubi-contract`) in headers; gaps are written, every other kind is declared
+  not sent with why. `kafka-json@4` and `webhook-json@4` take the profile's fields from one
+  shared file (`context/edge/fields/readable-json.toml`) and keep only their own addressing; a
+  contract signed on version 3 is refused and signed again.
 - Every non-SQL output has an agreement test (`crates/kyubi-bin/tests/output_agrees.rs`): each
   package's own encoder, its bytes read back in the target's terms, compared with its edge schema.
 

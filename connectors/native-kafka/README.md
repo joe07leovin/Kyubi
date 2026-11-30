@@ -17,17 +17,20 @@ with independent progress and package state.
 
 Every record goes out as the message its write profile writes (the CLR output layer,
 `context/formats/`): the connection's one `format` setting names the profile and its version
-(`readable-json@1`, the only one this package serves, `versions.json`; `formats.toml` says it
-sends the `json` family). Only readings and context sets are written; a gap or another record is
-not this format's and is confirmed without a message. A reading goes to the `topic` setting, keyed
-by its point's channel identity; a context set goes to the context stream, keyed by its log
-(`addressing.toml`, the package's own data; a topic is a Kafka topic name as it is, so one Kafka
-cannot hold is refused when the output opens). The signed mapping's lines never reshape the body:
-they say which of the profile's fields the contract maps (`context/edge/kafka-json.toml`,
-version 3, names exactly the profile's fields), and "describe yourself" answers a line only where
+(`readable-json@2`, the only one this package serves, `versions.json`; `formats.toml` says it
+sends the `json` family). Readings, context sets and gaps are written; every other record kind the
+format declares not sent, with why ("Will send" shows each), and one it does not declare is
+refused and set aside, never confirmed unsaid. A reading and a gap go to the `topic` setting,
+keyed by their point's channel identity; a context set goes to the context stream, keyed by its
+log's name (`addressing.toml`, the package's own data: Kafka's legal name bytes, its one topic part
+and its 249-byte limit; a name Kafka cannot hold is refused when the output opens). After a
+restart the host hands the output the context set in force where it resumes, so the readings it
+sends next carry the same context they would have in one pass. The signed mapping's lines never reshape the body:
+they say which of the profile's fields the contract maps (`context/edge/kafka-json.toml`
+version 4 takes the profile's fields from the one shared file `context/edge/fields/readable-json.toml`), and "describe yourself" answers a line only where
 the profile writes its field. Every message carries the audit set in headers: `kyubi-log` (the
-log's genesis), `kyubi-position`, `kyubi-hash` (the sealed record), `kyubi-format` (the profile,
-`readable-json@1`) and `kyubi-contract` (`name@version` of the signed contract); the body holds
+log's name, as before), `kyubi-log-genesis` (which log of that name), `kyubi-position`, `kyubi-hash` (the sealed record), `kyubi-format` (the profile,
+`readable-json@2`) and `kyubi-contract` (`name@version` of the signed contract); the body holds
 the contract name and version too. A consumer checks each message against the log by them. A
 message larger than `max_message_bytes` (`connection.toml`), counted as Kafka counts it (key,
 header keys and values, body, and Kafka's own record and header fields), is refused plainly with

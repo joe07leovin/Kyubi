@@ -221,6 +221,9 @@ pub trait Delivery: Send {
     ) -> Result<Option<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>>, Error> {
         Ok(None)
     }
+    /// The record in force before the next delivery ([`kyubi_adapter_contract::adapter_sink::in_force_wire`]
+    /// bytes), handed once after the session opens: sent with the next batch only.
+    fn resume(&mut self, _in_force: Vec<u8>) {}
     /// The contract (`output@version`) the next deliveries are made under, and its lines.
     fn cite(
         &mut self,
@@ -241,6 +244,13 @@ pub trait DeliveryFactory: Send + Sync {
 
     /// Open a session for exactly this sealed log.
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error>;
+
+    /// Whether a record of `kind` stays in force until the next of its kind for this
+    /// destination (its owner says; the host names no kind), so a session that opens mid-log is
+    /// handed the newest one before where it resumes.
+    fn in_force(&self, _kind: &kyubi_core::Kind) -> bool {
+        false
+    }
 }
 
 /// Reviewed child factory shared across sessions; mutable resources remain session-owned.
@@ -305,6 +315,14 @@ impl Gates {
             .and_then(|owner| owner.gate())
             .filter(|gate| !self.declared.contains(gate.capability))
     }
+    /// Whether a record of `kind` stays in force until the next of its kind (its owner says;
+    /// the host names no kind), and this package is handed such records at all.
+    fn in_force(&self, kind: &kyubi_core::Kind) -> bool {
+        self.owners
+            .iter()
+            .any(|owner| owner.owns(kind) && owner.in_force())
+            && self.undeclared(kind).is_none()
+    }
     /// The capability opening `log` needs that this package does not declare, if any.
     fn refused_log(&self, log: &LogId) -> Option<&'static str> {
         self.logs
@@ -338,6 +356,7 @@ fn evidence_support(
                 .cloned()
                 .collect(),
             serves: vec![],
+            carries: vec![],
         };
         if compatibility.speaks.is_empty()
             || compatibility
@@ -647,6 +666,7 @@ impl Host {
                 }),
             contract: None,
             lines: Vec::new(),
+            in_force: None,
             maps: self
                 .configuration
                 .package
@@ -696,6 +716,10 @@ impl DeliveryFactory for Host {
             hash.update(value.as_bytes());
         }
         Some(kyubi_fs::hex::encode(&hash.finalize()))
+    }
+
+    fn in_force(&self, kind: &kyubi_core::Kind) -> bool {
+        self.gates.in_force(kind)
     }
 
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
@@ -753,6 +777,8 @@ struct Session {
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
     /// Whether the package writes from the contract's lines.
     maps: bool,
+    /// The record in force to send with the next batch only (see [`Delivery::resume`]).
+    in_force: Option<Vec<u8>>,
     gates: Gates,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
@@ -808,6 +834,7 @@ impl Session {
         let first = expected + 1 - run.len() as u64;
         let (envelopes, old_layouts) = kyubi_adapter_contract::adapter_sink::to_delivery(&run);
         let opened = kyubi_adapter_contract::adapter_sink::opened_of(&run);
+        let in_force = self.in_force.take();
         match self
             .exchange(
                 Operation::Deliver {
@@ -825,6 +852,7 @@ impl Session {
                     } else {
                         Vec::new()
                     },
+                    in_force,
                 },
                 None,
             )
@@ -949,6 +977,9 @@ impl Delivery for Session {
     ) {
         self.contract = contract;
         self.lines = lines;
+    }
+    fn resume(&mut self, in_force: Vec<u8>) {
+        self.in_force = Some(in_force);
     }
     async fn close(&mut self) -> Result<(), Error> {
         match self.close_once().await {
@@ -1094,6 +1125,11 @@ pub struct ProcessSink {
     describe_failing: Option<tokio::time::Instant>,
     /// Whether unchecked fields were reported for a contract: cleared once it is gone.
     unchecked_said: bool,
+    /// The newest record in force at or before a position (the position, and the record):
+    /// read from the log once when a session first resumes, then kept as batches confirm.
+    in_force: Option<(Option<SeqId>, Option<kyubi_core::Envelope>)>,
+    /// A session opened and has not yet been handed the record in force where it resumes.
+    resume_pending: bool,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -1124,6 +1160,8 @@ impl ProcessSink {
             saving: None,
             describe_failing: None,
             unchecked_said: false,
+            in_force: None,
+            resume_pending: true,
             contract: None,
             updates: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
@@ -1448,6 +1486,15 @@ impl ProcessSink {
             Some(id) => id.next().map_err(|_| Error::Protocol)?,
             None => SeqId::FIRST,
         };
+        // A session that opened mid-log is handed the record in force before `from`, once.
+        let in_force = if self.resume_pending {
+            self.in_force_before(log, from)
+                .await?
+                .map(|e| kyubi_adapter_contract::adapter_sink::in_force_wire(&e))
+        } else {
+            None
+        };
+        let mut newest_in_force = None;
         let mut replay = log.replay(from);
         let mut batch = Vec::new();
         let mut old_hints = 0;
@@ -1470,6 +1517,8 @@ impl ProcessSink {
                     .as_ref()
                     .map(|(check, _)| check.lines())
                     .unwrap_or_default(),
+                // Room for the record in force, sent with this batch only.
+                in_force: in_force.clone(),
             },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
@@ -1557,6 +1606,9 @@ impl ProcessSink {
             used += comma + encoded.len() + hint;
             old_hints += usize::from(hint > 0);
             last = encoded.len() + 1;
+            if self.factory.in_force(&envelope.kind()) {
+                newest_in_force = Some(envelope.clone());
+            }
             batch.push(kyubi_adapter_contract::adapter_sink::host_wire(&envelope));
             through = Some(id);
         }
@@ -1579,6 +1631,9 @@ impl ProcessSink {
         let held = memory.take(used).await.ok_or(Error::Protocol)?;
         self.windowed = std::num::NonZeroUsize::new(self.sizes.window())
             .is_some_and(|window| session.window(window));
+        if let Some(in_force) = in_force {
+            session.resume(in_force);
+        }
         let started = tokio::time::Instant::now();
         let deadline = Duration::from_millis(self.policy.ack_timeout_ms.get());
         let answer = tokio::time::timeout(deadline, session.deliver(batch)).await;
@@ -1587,6 +1642,10 @@ impl ProcessSink {
         let ack = match answer {
             Ok(Err(Error::Refused { at, reason })) if from <= at && at <= through => {
                 self.cut(count);
+                // The package took the record in force; what is in force after the set-aside
+                // record is read again when needed.
+                self.resume_pending = false;
+                self.in_force = None;
                 return self.refused(log, from, at, reason).await;
             }
             Err(_) | Ok(Err(Error::Timeout)) => {
@@ -1600,6 +1659,13 @@ impl ProcessSink {
         };
         if ack != through {
             return Err(Error::Protocol);
+        }
+        self.resume_pending = false;
+        let before = self.in_force.take().and_then(|(at, record)| {
+            (at == from.get().checked_sub(1).and_then(|p| SeqId::new(p).ok())).then_some(record)
+        });
+        if let Some(record) = newest_in_force.map(Some).or(before) {
+            self.in_force = Some((Some(ack), record));
         }
         self.answered();
         self.slow = 0;
@@ -1623,6 +1689,42 @@ impl ProcessSink {
     }
 }
 impl ProcessSink {
+    /// A new session opened: its first batch is preceded by the record in force where it
+    /// resumes (the run loop calls this on every open).
+    pub fn reopened(&mut self) {
+        self.resume_pending = true;
+    }
+    /// The newest record in force sealed before `from`: kept from the batches this destination
+    /// confirmed, else read from the log once (a restart resumes mid-log).
+    async fn in_force_before(
+        &mut self,
+        log: &mut dyn LogReplay,
+        from: SeqId,
+    ) -> Result<Option<kyubi_core::Envelope>, Error> {
+        let before = from.get().checked_sub(1).and_then(|p| SeqId::new(p).ok());
+        if before.is_none() {
+            return Ok(None);
+        }
+        if let Some((at, record)) = &self.in_force
+            && *at == before
+        {
+            return Ok(record.clone());
+        }
+        let mut newest = None;
+        let mut replay = log.replay(SeqId::FIRST);
+        while let Some(next) = replay.next().await {
+            let envelope = next.map_err(|error| Error::Detail(error.to_string()))?;
+            if envelope.id() >= from {
+                break;
+            }
+            if self.factory.in_force(&envelope.kind()) {
+                newest = Some(envelope);
+            }
+        }
+        drop(replay);
+        self.in_force = Some((before, newest.clone()));
+        Ok(newest)
+    }
     /// Read the bookmark once. Only a missing bookmark is a new destination, which starts
     /// where the settings say. Damaged, unreadable, another log's, or ahead of the log:
     /// stop with the cause and wait for a person. A head that cannot be read is retried.
@@ -1886,6 +1988,7 @@ impl Sink for ProcessSink {
                 last = Some(error.to_string());
             }
             if let Ok(mut session) = opened {
+                self.reopened();
                 if let Some(observer) = &self.observer {
                     observer.versions(session.peer_versions());
                     observer.link(kyubi_adapter_contract::operations::LinkState::Up);

@@ -20,7 +20,7 @@ pub struct OutputLayer {
 impl OutputLayer {
     /// Limits from `settings` (an output-formats settings document), Sparkplug languages from
     /// `languages`, context paths checked against `model` (the selected packs' shapes),
-    /// Sparkplug datatypes from the codec (`DataType::value_kinds`), and the shipped sample
+    /// Sparkplug datatypes from the codec (`DataType::value_kinds` and `property_kinds`), and the shipped sample
     /// sources, read once here.
     ///
     /// # Errors
@@ -33,7 +33,10 @@ impl OutputLayer {
         Ok(Self {
             formats: Formats::new(settings, languages)?
                 .with_context_model(model)
-                .with_sparkplug_datatypes(kyubi_sparkplug::DataType::value_kinds()),
+                .with_metric_datatypes(
+                    kyubi_sparkplug::DataType::value_kinds(),
+                    kyubi_sparkplug::DataType::property_kinds(),
+                ),
             samples: Sources::shipped(),
         })
     }
@@ -118,7 +121,7 @@ mod tests {
             assert!(matches!(
                 layer.formats().load(other.as_bytes()),
                 Err(kyubi_clr::Error::Document(
-                    "a Sparkplug datatype name is not one the codec writes"
+                    "a metric datatype name is not one the codec writes"
                 ))
             ));
         }

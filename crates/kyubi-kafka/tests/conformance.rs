@@ -164,7 +164,7 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
             let at = position(&message);
             // The body names the record its audit headers name.
             assert_eq!(body["position"], at, "{body}");
-            assert_eq!(header(&message, "kyubi-format"), "readable-json@1");
+            assert_eq!(header(&message, "kyubi-format"), "readable-json@2");
             if message.topic() == layout.stream {
                 let key = std::str::from_utf8(message.key().unwrap())
                     .unwrap()

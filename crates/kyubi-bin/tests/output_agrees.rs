@@ -430,6 +430,7 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
                 opened: opened_of(&envelopes),
                 contract: Some("agrees@1".into()),
                 lines: lines.clone(),
+                in_force: None,
             },
         ),
         // As the host asks before a batch: the containers the contract maps, with its lines.
@@ -473,7 +474,8 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
         assert_body("kafka", &schema, &body, envelope);
         assert_eq!(m.headers["kyubi-position"], envelope.id().get().to_string());
         assert_eq!(m.headers["kyubi-hash"], envelope.hash().to_string());
-        assert_eq!(m.headers["kyubi-log"], log.genesis().to_string());
+        assert_eq!(m.headers["kyubi-log"], log.to_string());
+        assert_eq!(m.headers["kyubi-log-genesis"], log.genesis().to_string());
         assert_eq!(m.headers["kyubi-contract"], "agrees@1");
         assert_eq!(body["contract"], "agrees");
         let kyubi_core::Record::RawPayload(raw) = envelope.record() else {
@@ -484,7 +486,7 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
             raw.channel.id().to_string().into_bytes(),
             "keyed by point"
         );
-        assert_eq!(m.headers["kyubi-format"], "readable-json@1");
+        assert_eq!(m.headers["kyubi-format"], "readable-json@2");
     }
     let context = cluster.read(&stream, std::time::Duration::from_secs(10));
     assert_eq!(context.len(), 2, "one message per context set");

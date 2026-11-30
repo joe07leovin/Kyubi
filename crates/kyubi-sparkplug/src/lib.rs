@@ -200,11 +200,32 @@ impl DataType {
 
     /// Each datatype a value is written as, by its specification name, with the value kind it
     /// carries: what the composition root injects into the CLR's write profiles
-    /// (`kyubi_clr::output::Formats::with_sparkplug_datatypes`), checked when a profile loads.
+    /// (`kyubi_clr::output::Formats::with_metric_datatypes`), checked when a profile loads.
     pub fn value_kinds() -> impl Iterator<Item = (&'static str, &'static str)> {
         Self::WRITTEN
             .into_iter()
             .filter_map(|datatype| Some((Self::name_of(datatype.code())?, datatype.carries()?)))
+    }
+
+    /// The datatypes a metric property is written as ([`PropertyValue`]'s; the specification
+    /// has no bytes or template property).
+    pub const PROPERTY: [Self; 10] = [
+        Self::UInt8,
+        Self::Int32,
+        Self::Int64,
+        Self::UInt32,
+        Self::UInt64,
+        Self::String,
+        Self::Float,
+        Self::Double,
+        Self::Boolean,
+        Self::DateTime,
+    ];
+
+    /// The value kinds a metric property carries: what the composition root injects beside
+    /// [`Self::value_kinds`], so the CLR never knows which kinds a property cannot hold.
+    pub fn property_kinds() -> impl Iterator<Item = &'static str> {
+        Self::PROPERTY.into_iter().filter_map(Self::carries)
     }
 
     /// The proto `DataType` code.

@@ -156,3 +156,17 @@ pub fn item(place: impl Into<String>, pieces: Vec<PreviewPiece>) -> PreviewItem 
         pieces,
     }
 }
+
+/// A record the output's format declares it does not send, as "Will send" shows it: where it
+/// is, its kind and why (the format's own words), so nothing leaves the log unseen.
+#[must_use]
+pub fn declared(at: u64, kind: &str, why: &str) -> PreviewItem {
+    item(
+        "not sent",
+        vec![PreviewPiece {
+            text: format!("record {at} ({kind}) is not sent: {why}"),
+            field: None,
+            value: None,
+        }],
+    )
+}

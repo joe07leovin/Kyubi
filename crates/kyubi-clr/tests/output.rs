@@ -10,8 +10,8 @@ use kyubi_adapter_contract::sample_reading::Sources;
 use kyubi_clr::Error;
 use kyubi_clr::output::{
     AddressPart, Addressing, Cell, ColumnType, Compiled, ContractRef, Escape, Formats,
-    OutputRecord, Part, ReadContext, Refused, Role, Shape, encode_message, encode_metrics,
-    encode_row, kafka_topic_name, mqtt_topic_level, rest_path_segment, typed_from_sealed,
+    OutputRecord, Part, Parts, ReadContext, Refused, Role, Shape, encode_message, encode_metrics,
+    encode_row, typed_from_sealed,
 };
 use kyubi_clr::seal::{Typed, seal};
 use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing};
@@ -49,7 +49,10 @@ fn formats_with(settings: &str, languages: &Path) -> Formats {
         .unwrap()
         .with_context_model(model())
         // The codec's own table, as the composition root injects it.
-        .with_sparkplug_datatypes(kyubi_sparkplug::DataType::value_kinds())
+        .with_metric_datatypes(
+            kyubi_sparkplug::DataType::value_kinds(),
+            kyubi_sparkplug::DataType::property_kinds(),
+        )
 }
 
 fn formats() -> Formats {
@@ -197,7 +200,8 @@ fn no_address() -> Addressing {
     Addressing {
         key: None,
         topic: Vec::new(),
-        escape: Escape::MqttTopic,
+        parts: None,
+        escape: escape_of("native-mqtt"),
     }
 }
 
@@ -307,9 +311,16 @@ fn the_json_message_is_byte_exact_in_profile_order_with_its_escapes() {
     assert_eq!(std::str::from_utf8(m.bytes()).unwrap(), expected);
     assert_eq!(m.content_type(), "application/json");
     let headers = m.audit().headers();
-    assert_eq!(headers[1], ("kyubi-position", "7".to_owned()));
-    assert_eq!(headers[3], ("kyubi-format", "readable-json@1".to_owned()));
-    assert_eq!(headers[4], ("kyubi-contract", "test-db@3".to_owned()));
+    // The log by its name (what consumers key on) and by its genesis (which log of that name).
+    assert_eq!(headers[0], ("kyubi-log", log().to_string()));
+    assert_eq!(
+        headers[1],
+        ("kyubi-log-genesis", log().genesis().to_string())
+    );
+    assert_ne!(headers[0].1, headers[1].1);
+    assert_eq!(headers[2], ("kyubi-position", "7".to_owned()));
+    assert_eq!(headers[4], ("kyubi-format", "readable-json@2".to_owned()));
+    assert_eq!(headers[5], ("kyubi-contract", "test-db@3".to_owned()));
 }
 
 #[test]
@@ -562,13 +573,13 @@ fn a_sparkplug_profile_names_only_datatypes_the_codec_writes_and_refuses_what_it
     let wrong = text.replace("time = \"DateTime\"", "time = \"Datetime\"");
     refused(
         formats().load(wrong.as_bytes()),
-        "a Sparkplug datatype name is not one the codec writes",
+        "a metric datatype name is not one the codec writes",
     );
     // Without the codec's names nothing is taken on trust.
     let bare = Formats::new(&settings(), &root().join("context/languages")).unwrap();
     refused(
         bare.load(text.as_bytes()),
-        "a Sparkplug datatype name is not one the codec writes",
+        "a metric datatype name is not one the codec writes",
     );
     let with = |field: &str| format!("{text}\n{field}");
     // The value is a metric, never a property.
@@ -586,12 +597,12 @@ fn a_sparkplug_profile_names_only_datatypes_the_codec_writes_and_refuses_what_it
     );
     refused(
         formats().load(no_value.as_bytes()),
-        "Sparkplug properties need the value metric they belong to",
+        "properties need the value metric they belong to",
     );
     // The specification has no bytes property.
     refused(
         formats().load(with("[[field]]\nname = \"evidence\"\npart = \"evidence\"\n").as_bytes()),
-        "a Sparkplug property carries no bytes",
+        "a metric property carries a kind the codec's properties cannot",
     );
     // A property of its own natural type travels with the value metric.
     let site = formats()
@@ -621,7 +632,7 @@ fn a_sparkplug_profile_takes_its_quality_codes_from_the_language_only_and_its_fi
     std::fs::write(none.path().join("sparkplug-b.json"), r#"{"quality":[]}"#).unwrap();
     refused(
         formats_with(&settings(), none.path()).load(text.as_bytes()),
-        "the Sparkplug language has no numeric quality rule",
+        "the metric language has no numeric quality rule",
     );
     let one = languages_with(r#"{"1":1,"2":2,"3":3}"#);
     let c = formats_with(&settings(), one.path())
@@ -936,7 +947,8 @@ fn a_message_carries_its_addressing_values_and_a_missing_part_is_refused() {
             AddressPart::record(Part::Site),
             AddressPart::record(Part::Point),
         ],
-        escape: Escape::MqttTopic,
+        parts: None,
+        escape: escape_of("native-mqtt"),
     };
     let m = encode_message(
         &record(&Typed::Bool(true)),
@@ -950,7 +962,8 @@ fn a_message_carries_its_addressing_values_and_a_missing_part_is_refused() {
     let unit = Addressing {
         key: Some(AddressPart::record(Part::Unit)),
         topic: Vec::new(),
-        escape: Escape::MqttTopic,
+        parts: None,
+        escape: escape_of("native-mqtt"),
     };
     assert!(matches!(
         encode_message(
@@ -982,7 +995,8 @@ fn a_topic_part_escapes_every_wildcard_and_separator() {
     let addressing = Addressing {
         key: None,
         topic: vec![AddressPart::record(Part::SampleKey)],
-        escape: Escape::MqttTopic,
+        parts: None,
+        escape: escape_of("native-mqtt"),
     };
     let m = encode_message(&r, &profile("readable-json"), &addressing).unwrap();
     assert_eq!(m.topic(), ["a%2Fb%2Bc%23d%25e%00".to_owned()]);
@@ -1062,7 +1076,7 @@ fn a_row_has_one_time_column_per_shape_and_names_its_tables() {
     let no_context_table = text.replace("context = \"context_sets\"\n", "");
     refused(
         formats().load(no_context_table.as_bytes()),
-        "a row profile names its readings table, and a context table when it writes context records",
+        "a row profile names its readings table, and a context or gaps table when it writes those records",
     );
 }
 
@@ -1176,7 +1190,8 @@ fn the_key_and_topic_count_in_the_record_bound() {
     let by_key = |part: Part| Addressing {
         key: Some(AddressPart::record(part)),
         topic: Vec::new(),
-        escape: Escape::MqttTopic,
+        parts: None,
+        escape: escape_of("native-mqtt"),
     };
     assert!(matches!(
         encode_message(&r, &bound, &by_key(Part::SampleKey)),
@@ -1185,7 +1200,8 @@ fn the_key_and_topic_count_in_the_record_bound() {
     let by_topic = Addressing {
         key: None,
         topic: vec![AddressPart::record(Part::SampleKey)],
-        escape: Escape::MqttTopic,
+        parts: None,
+        escape: escape_of("native-mqtt"),
     };
     assert!(matches!(
         encode_message(&r, &bound, &by_topic),
@@ -1196,13 +1212,32 @@ fn the_key_and_topic_count_in_the_record_bound() {
 /// The hostile values every transport's escaping is proved against.
 const HOSTILE: [&str; 8] = ["ns=2;s=x", "ä", "/", "+", "#", "?", " ", ".."];
 
+/// A transport package's shipped addressing (`connectors/<package>/addressing.toml`): its
+/// escape rule is its own data, never a rule the CLR holds.
+fn shipped_addressing(package: &str) -> kyubi_clr::writer::ShapeAddressing {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../connectors")
+        .join(package)
+        .join("addressing.toml");
+    toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn escape_of(package: &str) -> Escape {
+    shipped_addressing(package).readings.escape
+}
+
 #[test]
-fn mqtt_keeps_its_rule_exactly_rest_escapes_path_segments_and_kafka_refuses_what_it_cannot_hold() {
-    // MQTT: every byte outside the unreserved set as %XX, as MQTT topics always were; never
-    // refused (`..` is a legal level, unchanged).
-    let mqtt: Vec<String> = HOSTILE.iter().map(|v| mqtt_topic_level(v)).collect();
+fn each_transport_keeps_its_own_rule_as_data_and_refuses_what_it_cannot_hold() {
+    let (mqtt, rest, kafka) = (
+        escape_of("native-mqtt"),
+        escape_of("native-webhook"),
+        escape_of("native-kafka"),
+    );
+    // A topic level: every byte outside the unreserved set as %XX, as these topics always were;
+    // never refused (`..` is a legal level, unchanged).
+    let levels: Vec<String> = HOSTILE.iter().map(|v| mqtt.apply(v).unwrap()).collect();
     assert_eq!(
-        mqtt,
+        levels,
         [
             "ns%3D2%3Bs%3Dx",
             "%C3%A4",
@@ -1214,43 +1249,52 @@ fn mqtt_keeps_its_rule_exactly_rest_escapes_path_segments_and_kafka_refuses_what
             ".."
         ]
     );
-    assert_eq!(mqtt_topic_level("Tank-1_a.b~c"), "Tank-1_a.b~c");
-    // REST: one RFC 3986 path segment; dot-segments and the empty segment are refused.
-    for (value, escaped) in HOSTILE.iter().zip(&mqtt).take(7) {
-        assert_eq!(rest_path_segment(value).as_ref(), Ok(escaped), "{value}");
+    assert_eq!(mqtt.apply("Tank-1_a.b~c").unwrap(), "Tank-1_a.b~c");
+    // A path segment: the same, and dot-segments and the empty segment are refused.
+    for (value, escaped) in HOSTILE.iter().zip(&levels).take(7) {
+        assert_eq!(rest.apply(value).as_ref(), Ok(escaped), "{value}");
     }
+    let cannot_be = Refused::Escape("a value this transport's parts cannot be");
     for value in ["..", ".", ""] {
-        assert!(matches!(
-            rest_path_segment(value),
-            Err(Refused::Escape("an empty, `.` or `..` path segment"))
-        ));
+        assert_eq!(rest.apply(value), Err(cannot_be.clone()));
     }
-    // Kafka: its legal set only, nothing escaped; anything else refused, never rewritten.
+    // A name with no escape: its legal set only, nothing rewritten; anything else refused.
     for value in &HOSTILE[..7] {
-        assert!(
-            matches!(
-                kafka_topic_name(value, 249),
-                Err(Refused::Escape(
-                    "a character a Kafka topic name cannot hold"
-                ))
-            ),
+        assert_eq!(
+            kafka.apply(value),
+            Err(Refused::Escape(
+                "a character this transport's parts cannot hold"
+            )),
             "{value}"
         );
     }
     for value in ["..", ".", ""] {
-        assert!(matches!(
-            kafka_topic_name(value, 249),
-            Err(Refused::Escape("an empty, `.` or `..` Kafka topic name"))
-        ));
+        assert_eq!(kafka.apply(value), Err(cannot_be.clone()));
     }
+    assert_eq!(kafka.apply("site-a.tank_1").as_deref(), Ok("site-a.tank_1"));
     assert_eq!(
-        kafka_topic_name("site-a.tank_1", 249).as_deref(),
-        Ok("site-a.tank_1")
+        kafka.apply(&"a".repeat(250)),
+        Err(Refused::Escape("a part over this transport's bound"))
     );
-    assert!(matches!(
-        kafka_topic_name(&"a".repeat(250), 249),
-        Err(Refused::Escape("a Kafka topic name over its bound"))
-    ));
+    assert_eq!(kafka.apply(&"a".repeat(249)).map(|n| n.len()), Ok(249));
+}
+
+#[test]
+fn an_escape_is_data_checked_when_it_loads() {
+    let load = |text: &str| toml::from_str::<Addressing>(text).map_err(|e| e.message().to_owned());
+    for bad in [
+        "escape = { keep = \"a-z\", other = \"percent\", max_bytes = 0 }\n",
+        "escape = { keep = \"z-a\", other = \"percent\" }\n",
+        "escape = { keep = \"ä\", other = \"percent\" }\n",
+        "escape = { keep = \"a\", other = \"slug\" }\n",
+        "escape = { keep = \"a\" }\n",
+        "[[topic]]\npart = \"site\"\n",
+    ] {
+        assert!(load(bad).is_err(), "{bad}");
+    }
+    let one = load("escape = { keep = \"a-c\", other = \"refuse\" }\n").unwrap();
+    assert_eq!(one.escape.apply("abc").as_deref(), Ok("abc"));
+    assert!(one.escape.apply("abcd").is_err());
 }
 
 #[test]
@@ -1271,67 +1315,60 @@ fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_ref
             &mut samples(),
         )
     };
-    let by = |escape: Escape| Addressing {
+    let by = |escape: Escape, parts: Option<Parts>| Addressing {
         key: None,
         topic: vec![AddressPart::record(Part::SampleKey)],
+        parts,
         escape,
     };
     let json = profile("readable-json");
-    let topic = |key: &str, escape| {
-        encode_message(&r(key), &json, &by(escape)).map(|m| m.topic()[0].clone())
+    let topic = |key: &str, escape: Escape| {
+        encode_message(&r(key), &json, &by(escape, None)).map(|m| m.topic()[0].clone())
     };
-    assert_eq!(topic("a b?", Escape::MqttTopic).unwrap(), "a%20b%3F");
-    assert_eq!(topic("a b?", Escape::RestPath).unwrap(), "a%20b%3F");
+    let cannot_be = Refused::Escape("a value this transport's parts cannot be");
+    assert_eq!(topic("a b?", escape_of("native-mqtt")).unwrap(), "a%20b%3F");
     assert_eq!(
-        topic("..", Escape::RestPath),
-        Err(Refused::Escape("an empty, `.` or `..` path segment"))
+        topic("a b?", escape_of("native-webhook")).unwrap(),
+        "a%20b%3F"
     );
-    let kafka = Escape::KafkaTopic { max_bytes: 249 };
-    assert_eq!(topic("tank.level", kafka).unwrap(), "tank.level");
+    assert_eq!(topic("..", escape_of("native-webhook")), Err(cannot_be));
+    let kafka = shipped_addressing("native-kafka").readings;
     assert_eq!(
-        topic("tank/level", kafka),
+        topic("tank.level", kafka.escape.clone()).unwrap(),
+        "tank.level"
+    );
+    assert_eq!(
+        topic("tank/level", kafka.escape.clone()),
         Err(Refused::Escape(
-            "a character a Kafka topic name cannot hold"
+            "a character this transport's parts cannot hold"
         ))
     );
-    // A Kafka topic is one name: its parts are never joined, a second part is refused, and so
-    // is none; when the addressing loads, and again for one built in code.
-    let one = Refused::Escape("a Kafka topic is exactly one part, neither none nor more than one");
-    let mut two = by(kafka);
+    // A transport that takes one part (its own `parts`): a second part is refused, and so is
+    // none; when the addressing loads, and again for one built in code.
+    let one = Refused::Escape("the addressing names a number of parts its transport does not take");
+    let mut two = by(kafka.escape.clone(), kafka.parts);
     two.topic.push(AddressPart::record(Part::Site));
     assert_eq!(
         encode_message(&r("tank"), &json, &two).map(|m| m.topic().to_vec()),
         Err(one.clone())
     );
-    let mut none = by(kafka);
+    let mut none = by(kafka.escape.clone(), kafka.parts);
     none.topic.clear();
     assert_eq!(
         encode_message(&r("tank"), &json, &none).map(|m| m.topic().to_vec()),
         Err(one.clone())
     );
+    let rule = "parts = { min = 1, max = 1 }\nescape = { keep = \"a-z.\", other = \"refuse\" }\n";
     for parts in [
         "",
-        "[[topic]]
-part = \"site\"
-[[topic]]
-part = \"point\"
-",
+        "[[topic]]\npart = \"site\"\n[[topic]]\npart = \"point\"\n",
     ] {
-        let e = toml::from_str::<Addressing>(&format!(
-            "escape = {{ rule = \"kafka_topic\", max_bytes = 249 }}
-{parts}"
-        ))
-        .unwrap_err();
+        let e = toml::from_str::<Addressing>(&format!("{rule}{parts}")).unwrap_err();
         assert!(e.message().contains(&one.to_string()), "{e}");
     }
     // A topic from the transport's own setting is bound once, at open, under the same rule.
-    let setting: Addressing = toml::from_str(
-        "escape = { rule = \"kafka_topic\", max_bytes = 249 }
-[[topic]]
-setting = \"topic\"
-",
-    )
-    .unwrap();
+    let setting: Addressing =
+        toml::from_str(&format!("{rule}[[topic]]\nsetting = \"topic\"\n")).unwrap();
     let bound = setting.bind(|_| Some("plant.readings".into())).unwrap();
     assert_eq!(
         encode_message(&r("tank"), &json, &bound).map(|m| m.topic().to_vec()),
@@ -1340,7 +1377,7 @@ setting = \"topic\"
     assert_eq!(
         setting.bind(|_| Some("plant/readings".into())),
         Err(Refused::Escape(
-            "a character a Kafka topic name cannot hold"
+            "a character this transport's parts cannot hold"
         ))
     );
     assert_eq!(setting.bind(|_| None), Err(Refused::Address("setting")));
@@ -1348,32 +1385,10 @@ setting = \"topic\"
         encode_message(&r("tank"), &json, &setting).map(|m| m.topic().to_vec()),
         Err(Refused::Address("unbound setting"))
     );
-    // The bound is 1 to Kafka's own 249 when the addressing loads, and never over 249 in use.
-    for bound in [0, 250] {
-        let e = toml::from_str::<Addressing>(&format!(
-            "escape = {{ rule = \"kafka_topic\", max_bytes = {bound} }}\n"
-        ))
-        .unwrap_err();
-        assert!(
-            e.message()
-                .contains("a Kafka topic bound is 1 to 249 bytes"),
-            "{e}"
-        );
-    }
-    assert_eq!(
-        kafka_topic_name(&"a".repeat(250), 1000),
-        Err(Refused::Escape("a Kafka topic name over its bound"))
-    );
     // The rule is the transport's data, and it has to name one.
-    let addressing: Addressing = toml::from_str(
-        "escape = { rule = \"kafka_topic\", max_bytes = 249 }\n[[topic]]\npart = \"site\"\n",
-    )
-    .unwrap();
-    assert_eq!(addressing.escape, kafka);
     let missing = toml::from_str::<Addressing>("[[topic]]\npart = \"site\"\n").unwrap_err();
     assert!(missing.message().contains("escape"), "{missing}");
 }
-
 #[test]
 fn each_sparkplug_datatype_fits_its_kind_as_written_and_bytes_follow_the_bytes_rule() {
     let text = profile_text("sparkplug-b");
@@ -1390,9 +1405,9 @@ fn each_sparkplug_datatype_fits_its_kind_as_written_and_bytes_follow_the_bytes_r
             )
             .as_bytes(),
         ),
-        "a Sparkplug datatype key is not a value kind or time",
+        "a metric datatype key is not a value kind or time",
     );
-    let misfit = "a Sparkplug datatype does not carry its kind as the profile writes it";
+    let misfit = "a metric datatype does not carry its kind as the profile writes it";
     for (from, to) in [
         ("bool = \"Boolean\"", "bool = \"Int8\""),
         ("i8 = \"Int8\"", "i8 = \"Boolean\""),
@@ -1405,7 +1420,7 @@ fn each_sparkplug_datatype_fits_its_kind_as_written_and_bytes_follow_the_bytes_r
     // Never a Template: the codec writes no value as one.
     refused(
         formats().load(swap("i16 = \"Int16\"", "i16 = \"Template\"").as_bytes()),
-        "a Sparkplug datatype name is not one the codec writes",
+        "a metric datatype name is not one the codec writes",
     );
     refused(
         formats().load(swap("int32 = \"Int32\"", "int32 = \"Int16\"").as_bytes()),
@@ -1432,7 +1447,7 @@ fn each_sparkplug_datatype_fits_its_kind_as_written_and_bytes_follow_the_bytes_r
     );
     refused(
         formats().load(swap("bytes = \"raw\"", "bytes = \"refuse\"").as_bytes()),
-        "refused bytes name no Sparkplug datatype",
+        "refused bytes name no metric datatype",
     );
 }
 
