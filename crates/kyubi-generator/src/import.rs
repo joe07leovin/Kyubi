@@ -31,7 +31,6 @@ pub struct FieldSpec {
     pub unmap: Option<String>,
 }
 
-/// How an export is read.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Spec {
@@ -39,7 +38,6 @@ pub struct Spec {
     pub children: String,
     /// The key holding an item's name.
     pub name: String,
-    /// What makes an item a folder.
     pub folder: Folder,
     /// The fields read as evidence.
     #[serde(rename = "field")]
@@ -53,7 +51,6 @@ pub struct Evidence {
     pub kind: String,
     /// The item's path (folders and name joined with `/`).
     pub subject: String,
-    /// What it says.
     pub value: String,
     /// Where: the item's JSON pointer.
     pub place: String,
