@@ -14,9 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Header {
-    /// Header name.
     pub name: String,
-    /// A plain value.
     #[serde(default)]
     pub value: Option<String>,
     /// A credential reference (`env:NAME`), never written anywhere.
@@ -30,7 +28,6 @@ pub struct Header {
 pub struct Accept {
     /// JSON pointer into the answer.
     pub pointer: String,
-    /// The value it must hold.
     pub equals: Value,
 }
 
@@ -42,23 +39,16 @@ pub enum FieldKind {
     Text {
         /// Longest value, in bytes.
         max_bytes: usize,
-        /// Whether the field must be given.
         #[serde(default)]
         required: bool,
     },
-    /// A whole number.
     Integer {
-        /// Smallest value.
         min: i64,
-        /// Largest value.
         max: i64,
-        /// Whether the field must be given.
         #[serde(default)]
         required: bool,
     },
-    /// True or false.
     Boolean {
-        /// Whether the field must be given.
         #[serde(default)]
         required: bool,
     },
@@ -103,7 +93,6 @@ pub struct Revision {
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Escape {
-    /// As it is.
     #[default]
     None,
     /// As the inside of a JSON string (for a query value that holds a JSON filter).
@@ -127,21 +116,17 @@ pub struct Param {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HeaderTemplate {
-    /// Header name.
     pub name: String,
     /// Value template.
     pub value: String,
 }
 
-/// One request an action makes.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Call {
-    /// Any verb.
     pub method: Method,
     /// Path segment templates below the endpoint; each stays one segment.
     pub path: Vec<String>,
-    /// Query parameters.
     #[serde(default)]
     pub query: Vec<Param>,
     /// Extra plain headers.
@@ -197,7 +182,6 @@ pub struct KeyMatch {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Upsert {
-    /// How the record is found.
     pub lookup: Lookup,
     /// The request when none is found (its `created_id` is required).
     pub create: Call,
@@ -211,7 +195,6 @@ pub struct Upsert {
 pub struct Step {
     /// The name later templates use for this step's id.
     pub name: String,
-    /// The step's upsert.
     pub upsert: Upsert,
 }
 
@@ -222,7 +205,6 @@ pub struct Link {
     /// An existing link is found here first; when found nothing is sent (idempotent).
     #[serde(default)]
     pub exists: Option<Lookup>,
-    /// The request that makes the link.
     pub create: Call,
 }
 
@@ -233,7 +215,6 @@ pub struct Link {
 pub struct Action {
     /// What a person sees.
     pub label: String,
-    /// The fields the action takes.
     pub fields: BTreeMap<String, FieldKind>,
     /// Single request: verb.
     #[serde(default)]
@@ -256,13 +237,11 @@ pub struct Action {
     /// The revision guard, when the action changes an existing record.
     #[serde(default)]
     pub revision: Option<Revision>,
-    /// Update-or-create by key.
     #[serde(default)]
     pub upsert: Option<Upsert>,
     /// Records made or found before the link.
     #[serde(default)]
     pub steps: Vec<Step>,
-    /// The link between the steps' records.
     #[serde(default)]
     pub link: Option<Link>,
 }
@@ -270,16 +249,12 @@ pub struct Action {
 /// What an action does, after the profile is checked.
 #[derive(Debug, Clone)]
 pub enum Shape {
-    /// One request.
     Single(Call),
-    /// Update-or-create.
     Upsert(Upsert),
     /// Steps, then a link.
     Linked(Vec<Step>, Link),
 }
 impl Action {
-    /// The action's shape.
-    ///
     /// # Errors
     /// None or more than one shape.
     pub fn shape(&self) -> Result<Shape, String> {
@@ -304,11 +279,9 @@ impl Action {
     }
 }
 
-/// A business system's write profile.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
-    /// The profile's name.
     pub profile: String,
     /// The endpoint must end with this (the API directory the profile speaks).
     #[serde(default)]

@@ -28,5 +28,9 @@ kyubi-write-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 url.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "macros", "rt-multi-thread", "time"] }
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
