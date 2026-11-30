@@ -214,6 +214,12 @@ pub enum Signed {
         /// When the other value was read, UTC ms.
         seen_at_ms: i64,
     },
+    /// Commissioning a fenced point: the value it holds is written twice, once deliberately
+    /// stale, which its controller must refuse.
+    Commission {
+        /// The point.
+        point: String,
+    },
 }
 
 /// A write action a person signs.

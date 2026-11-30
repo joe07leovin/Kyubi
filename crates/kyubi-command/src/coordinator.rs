@@ -710,6 +710,8 @@ impl<L: LogStore> CommandCoordinator<L> {
             WriteOutcome::Accepted(_) if business => ExecutionResult::Uncertain,
             WriteOutcome::Accepted(n) => ExecutionResult::Accepted(n.get()),
             WriteOutcome::Rejected(n) => ExecutionResult::Rejected(n.get()),
+            // The controller's own refusal, kept by its neutral code (never a protocol's).
+            WriteOutcome::Refused(why) => ExecutionResult::Rejected(why.code()),
             WriteOutcome::Uncertain => ExecutionResult::Uncertain,
             WriteOutcome::NotSent(_) => ExecutionResult::NotSent,
         };

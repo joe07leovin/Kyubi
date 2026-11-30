@@ -47,6 +47,8 @@ kyubi-sparkplug.workspace = true
 native-mqtt-in = { path = "../native-mqtt-in" }
 # Test only: the business write test runs the generic HTTP JSON write package.
 native-http-json-write.workspace = true
+# Test only: the commission walk runs the Modbus write package against a PLC program in the test.
+native-modbus-write.workspace = true
 rumqttc.workspace = true
 # Test only: the lease walk cuts each box's link to the witness.
 kyubi-lease = { workspace = true, features = ["test-support"] }

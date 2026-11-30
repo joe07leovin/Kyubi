@@ -4,7 +4,9 @@
 //! behaviour), and the bounded window of an unfenced write. Pure: the runtime hands in the
 //! sealed trust, the readings and the clock, and seals what these decide.
 use kyubi_command_contract::command::{CommandObservation, CommandRefusal, value};
+use kyubi_command_contract::write::Fencing;
 use kyubi_core::{PayloadEncoding, QualityClass, TimestampMs};
+use kyubi_security::approval::ownership::CommissionResult;
 use kyubi_security::approval::policy::{Behaviour, Owner, PointOwner};
 use kyubi_security::approval::trust::TrustState;
 
@@ -24,6 +26,37 @@ pub(crate) fn owner_gate(state: &TrustState, alias: &str) -> Result<(), CommandR
         return Err(CommandRefusal::PointHeld);
     }
     Ok(())
+}
+
+/// A fenced point takes writes only once commissioned (write-ownership.md, 11): its controller
+/// refused one deliberately stale write (proven), or it was shown not to (its writes then go as
+/// unfenced, assumed). An unfenced point has nothing to commission.
+///
+/// # Errors
+/// [`CommandRefusal::NotCommissioned`] for a fenced point never commissioned.
+pub(crate) fn commissioned_gate(
+    state: &TrustState,
+    alias: &str,
+    fencing: &Fencing,
+) -> Result<(), CommandRefusal> {
+    match (fencing, state.ownership().commission(alias)) {
+        (Fencing::Unfenced { .. }, _) => Ok(()),
+        (Fencing::Fenced { .. }, Some(c)) if c.result != CommissionResult::NotDone => Ok(()),
+        (Fencing::Fenced { .. }, _) => Err(CommandRefusal::NotCommissioned),
+    }
+}
+
+/// How a write to `alias` proves itself: its package's declaration, except that a fenced point
+/// whose commissioning showed the controller took a stale write is unfenced, with that reason.
+pub(crate) fn proof_of(state: &TrustState, alias: &str, fencing: Fencing) -> Fencing {
+    match (&fencing, state.ownership().commission(alias)) {
+        (Fencing::Fenced { .. }, Some(c)) if c.result == CommissionResult::NotProven => {
+            Fencing::Unfenced {
+                reason: format!("commissioning: {}", c.words),
+            }
+        }
+        _ => fencing,
+    }
 }
 
 /// A handshake point's permissive: read within its age window, of good quality, and true.

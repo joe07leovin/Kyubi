@@ -49,6 +49,7 @@ export function signedRows(what: Signed, when: (at: number) => string): { readon
       { label: k.otherValue, value: k.valueWith(what.other, what.unit) },
       { label: k.seenAt, value: when(what.seen_at_ms) },
     ];
+    case 'commission': return [{ label: k.action, value: k.commission(what.point) }];
   }
 }
 

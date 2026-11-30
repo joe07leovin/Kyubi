@@ -21,7 +21,7 @@ use kyubi_command_contract::command::CommandRequest;
 use kyubi_engine_api as api;
 use kyubi_security::approval::cbor::CborLimits;
 use kyubi_security::approval::digest::{
-    Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill, release,
+    Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill, commission, release,
 };
 use kyubi_security::approval::policy::{
     ApprovalPolicy, Key, Owner, Person, Recovery, SignedPolicy, TargetClass, admit,
@@ -31,7 +31,7 @@ use kyubi_security::approval::webauthn::{AssertionLimits, Site};
 use kyubi_security::keys::KeyProvider as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// The gateway's write log as the screens read it: the writes and the approval trust.
@@ -260,6 +260,28 @@ pub(crate) enum Step {
         hold: [u8; 32],
         policy: [u8; 32],
     },
+    /// A fenced point's commissioning, under the policy in force (write-ownership.md, 11).
+    Commission { target: String, policy: [u8; 32] },
+}
+
+/// What commissioning showed for each point, as the gateway sealed it.
+pub(crate) fn point_fences(trust: &TrustState) -> BTreeMap<String, api::PointFence> {
+    use kyubi_security::approval::ownership::CommissionResult;
+    trust
+        .ownership()
+        .commissions()
+        .map(|(target, done)| {
+            (
+                target.clone(),
+                api::PointFence {
+                    proven: done.result == CommissionResult::Proven,
+                    words: done.words.clone(),
+                    by: done.by.clone(),
+                    at_ms: done.at_ms,
+                },
+            )
+        })
+        .collect()
 }
 
 /// Who writes a point, in the screens' words.
@@ -674,6 +696,45 @@ impl Ports {
                         }),
                     ))
                 }
+                api::WriteChange::Commission { point } => {
+                    fresh()?;
+                    let head = head.ok_or(api::Error::Unavailable)?;
+                    // Only an approver of the point's class, with a key, of a device point.
+                    let declared = gateway_declared(&self.config, &self.screens)
+                        .map(|(_, d)| d)
+                        .ok_or(api::Error::NotFound)?;
+                    if !declared
+                        .points
+                        .iter()
+                        .any(|p| &p.alias == point && p.datatype != "json")
+                    {
+                        return Err(api::Error::NotFound);
+                    }
+                    let class = head.policy.class_of(point).ok_or(api::Error::Forbidden)?;
+                    let me = me
+                        .filter(|p| p.approves.contains(&class.name))
+                        .ok_or(api::Error::Forbidden)?;
+                    if me.keys.is_empty() {
+                        return Err(api::Reason::NoSecurityKey.into());
+                    }
+                    let subject = commission(point, &head.digest);
+                    Ok((
+                        Step::Commission {
+                            target: point.clone(),
+                            policy: head.digest,
+                        },
+                        Some(api::Signing {
+                            challenge: b64(&challenge(Purpose::Commission, &subject)),
+                            site: head.policy.site.hostname.clone(),
+                            keys: credentials(Some(me)),
+                            register: None,
+                            what: api::Signed::Commission {
+                                point: point.clone(),
+                            },
+                            digest: kyubi_fs::hex::encode(&subject),
+                        }),
+                    ))
+                }
                 _ => Err(api::Error::InvalidRequest),
             }
         })?;
@@ -928,6 +989,30 @@ impl Ports {
                         "target": target,
                         "hold": kyubi_fs::hex::encode(&hold),
                     }),
+                    assertion: Some(Assertion::Key(signature)),
+                }))
+            }
+            Step::Commission { target, policy } => {
+                let signature = key_signature(answer)?;
+                self.with_trust(|_, trust| {
+                    let head = trust.head().ok_or(api::Error::Unavailable)?;
+                    // The policy the person saw, still in force.
+                    if head.digest != policy {
+                        return Err(api::Error::Conflict);
+                    }
+                    verify(
+                        trust,
+                        &head.policy,
+                        &person,
+                        &signature,
+                        Purpose::Commission,
+                        &commission(&target, &policy),
+                    )
+                })?;
+                Ok(Leave::Command(InboxCommand {
+                    actor: person,
+                    action: "commission".into(),
+                    body: serde_json::json!({ "target": target }),
                     assertion: Some(Assertion::Key(signature)),
                 }))
             }

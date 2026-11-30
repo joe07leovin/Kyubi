@@ -356,6 +356,28 @@ pub struct WritablePoint {
     /// writer, never a failed read-back); none when the point has none.
     #[serde(default)]
     pub deadband: Option<Number>,
+    /// What commissioning its fence showed (the controller refused a deliberately stale write,
+    /// or did not), as the gateway sealed it; none before it was commissioned.
+    #[serde(default)]
+    pub fence: Option<PointFence>,
+    /// Whether the person looking may commission it (an approver of its class with a key).
+    #[serde(default)]
+    pub you_commission: bool,
+}
+
+/// What commissioning a point's fence showed (write-ownership.md, 11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PointFence {
+    /// The controller refused the deliberately stale write and said so; when not, the point's
+    /// writes are sent as unfenced, assumed.
+    pub proven: bool,
+    /// What happened, in the gateway's words.
+    pub words: String,
+    /// Who commissioned it.
+    pub by: String,
+    /// When, UTC ms.
+    pub at_ms: i64,
 }
 
 /// One field of a business request, as asked.
@@ -4051,6 +4073,13 @@ pub enum WriteChange {
         point: String,
         /// The hold's digest, hex, as the screen showed it: a newer hold is refused.
         hold: String,
+    },
+    /// Sign the commissioning of a fenced point: the gateway writes the value it holds once
+    /// under this box's pair and once deliberately stale, and the controller must refuse the
+    /// stale one (an approver of its class).
+    Commission {
+        /// The point.
+        point: String,
     },
 }
 

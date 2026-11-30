@@ -29,6 +29,37 @@ pub struct NativeWrite {
     parameters: Vec<u8>,
     timeout: WriteTimeout,
     fence: FencePair,
+    expect: Option<Expected>,
+}
+
+/// A conditional write's condition (docs/designs/write-ownership.md, section 6): the controller
+/// applies the value only while the point holds `value` (raw, in the target's encoding) within
+/// `tolerance` in the point's own value, so compare before write happens at the controller too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Expected {
+    /// The value the approval was judged against, raw.
+    pub value: i64,
+    /// The point's one tolerance, an `f64`'s bits (hole 35).
+    tolerance: u64,
+}
+impl Expected {
+    /// The condition `value` within `tolerance`; a tolerance that is no finite non-negative
+    /// number is taken as 0 (exactly the value).
+    pub fn new(value: i64, tolerance: f64) -> Self {
+        let tolerance = if tolerance.is_finite() && tolerance >= 0.0 {
+            tolerance
+        } else {
+            0.0
+        };
+        Self {
+            value,
+            tolerance: tolerance.to_bits(),
+        }
+    }
+    /// The tolerance, in the point's own value.
+    pub fn tolerance(self) -> f64 {
+        f64::from_bits(self.tolerance)
+    }
 }
 
 /// A write's proof at the controller (docs/designs/write-ownership.md, sections 1-2): the lease
@@ -80,6 +111,7 @@ impl NativeWrite {
             parameters: request.parameters().to_vec(),
             timeout,
             fence: FencePair::default(),
+            expect: None,
         }
     }
     /// Rebuilds the same data on the far side of a package pipe.
@@ -91,6 +123,7 @@ impl NativeWrite {
             parameters: Vec::new(),
             timeout,
             fence: FencePair::default(),
+            expect: None,
         }
     }
     /// The same, carrying the sending box's pair.
@@ -102,6 +135,16 @@ impl NativeWrite {
     /// The pair this write carries to the controller.
     pub fn fence(&self) -> FencePair {
         self.fence
+    }
+    /// The same, as a conditional write: applied only while the point holds `expect`.
+    #[must_use]
+    pub fn with_expect(mut self, expect: Expected) -> Self {
+        self.expect = Some(expect);
+        self
+    }
+    /// The condition a conditional write carries; none for a plain write.
+    pub fn expect(&self) -> Option<Expected> {
+        self.expect
     }
     /// The same, for a business write: its sealed parameters (a JSON object).
     #[must_use]
@@ -167,6 +210,27 @@ pub enum NotSentReason {
     /// holder re-seeds it.
     Reseed,
 }
+
+/// Why a controller refused a request it received, in neutral words (its program's answer, not
+/// a protocol code).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// Its pair is not above the last one the controller took for another request: an older
+    /// box, a delayed copy, or a deliberately stale commissioning write.
+    Stale,
+    /// A conditional write: the point no longer holds the value it was approved against.
+    Moved,
+}
+impl Refusal {
+    /// The status the write log keeps for it: above every one-byte protocol code, so it is never
+    /// mistaken for one.
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Stale => 0x100,
+            Self::Moved => 0x101,
+        }
+    }
+}
 /// One native attempt's result, never a read-back confirmation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriteOutcome {
@@ -174,6 +238,9 @@ pub enum WriteOutcome {
     Accepted(NativeStatus),
     /// Server returned a definite refusal.
     Rejected(NativeStatus),
+    /// The controller's program refused the request, and said why (a fence or a conditional
+    /// write); nothing was applied.
+    Refused(Refusal),
     /// The operation may have reached the device. Do not automatically retry.
     Uncertain,
     /// The adapter can establish that no operation was sent.
@@ -194,11 +261,24 @@ pub trait WriteDriver: Send {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome>;
     /// How this point's writes prove themselves; every driver declares it.
     fn fencing(&self) -> Fencing;
+    /// Whether the point's profile declares a conditional write: the controller applies a write
+    /// carrying [`NativeWrite::expect`] only while the point holds that value, and answers
+    /// [`Refusal::Moved`] otherwise. Most protocols offer none.
+    fn conditional(&self) -> bool {
+        false
+    }
     /// Re-seed a controller that restarted with the lease holder's pair (only for
     /// [`Keeps::Reseed`]); the caller has confirmed with the witness that it holds the lease.
     /// A driver whose controller keeps its pair, or has none, sends nothing.
     fn reseed(&mut self, _fence: FencePair, _timeout: WriteTimeout) -> BoxFuture<'_, WriteOutcome> {
         Box::pin(async { WriteOutcome::NotSent(NotSentReason::UnsupportedTarget) })
+    }
+    /// Commissioning (write-ownership.md, 11): one deliberately stale write, sent to the
+    /// controller as it is (past any check of the box's own, which would refuse it before it left)
+    /// so that the controller's refusal is seen. Its pair is below one this box sent and its value
+    /// is the one the point holds. A driver with no check of its own just writes it.
+    fn stale<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
+        self.write(command)
     }
     /// The caller gave up on the attempt in flight at its deadline (or a permissive dropped):
     /// close the connection it went on, so nothing more of it is sent (write-ownership.md, 4).

@@ -60,6 +60,10 @@ pub enum DriverRequest {
     /// Re-seed a controller that restarted (its fence keeps [`WireKeeps::Reseed`]) with the
     /// lease holder's pair; answered by exactly one [`DriverReply::Outcome`].
     Reseed(ReseedFrame),
+    /// Commissioning: one deliberately stale write, carried to the controller past the package's
+    /// own fence (which would refuse it) and never kept by it; taken only with a pair below the
+    /// last one the package sent. Answered by exactly one [`DriverReply::Outcome`].
+    Stale(WriteFrame),
 }
 
 /// The lease holder's pair, for a controller that forgot its last one.
@@ -142,6 +146,20 @@ pub struct WriteFrame {
     /// A business write's sealed parameters (a JSON object as text); absent for a device write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters: Option<String>,
+    /// A conditional write's condition, for a point whose package declared one: the controller
+    /// applies the value only while the point holds this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect: Option<WireExpect>,
+}
+
+/// The value a conditional write expects the point to hold, and the point's tolerance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireExpect {
+    /// The value, raw in the target's encoding.
+    pub value: i64,
+    /// The point's one tolerance in its own value, an `f64`'s bits.
+    pub tolerance: u64,
 }
 
 /// How a point's writes prove themselves, declared by the package from its profile when it
@@ -184,6 +202,9 @@ pub enum DriverReply {
         settings: String,
         /// The point's fence form, or why it has none.
         fencing: WireFencing,
+        /// Whether the point's profile declares a conditional write (absent: none).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        conditional: bool,
     },
     /// Open refused; the reason is shown and nothing was sent.
     Refused {
@@ -202,12 +223,24 @@ pub enum WireOutcome {
     Accepted(u32),
     /// The far side refused.
     Rejected(u32),
+    /// The controller's program refused, and said why; nothing was applied.
+    Refused(WireRefusal),
     /// It may have reached the device.
     Uncertain,
     /// Nothing was sent.
     NotSent(WireNotSent),
     /// A business system created the record and named it (its id); read-back still decides.
     Created(String),
+}
+
+/// Why a controller's program refused a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireRefusal {
+    /// The pair is not above the last one taken for another request.
+    Stale,
+    /// A conditional write: the point does not hold the expected value.
+    Moved,
 }
 
 /// Why nothing was sent.
@@ -413,6 +446,7 @@ mod tests {
             generation: 2,
             sequence: 9,
             parameters: None,
+            expect: None,
         };
         let text = serde_json::to_string(&frame).unwrap();
         assert_eq!(
@@ -442,6 +476,7 @@ mod tests {
                 form: "register-block".into(),
                 keeps: WireKeeps::Reseed,
             },
+            conditional: false,
         };
         let text = serde_json::to_string(&ready).unwrap();
         assert_eq!(
@@ -454,6 +489,36 @@ mod tests {
             "a package that declares nothing is refused"
         );
         assert_eq!(WRITE_CONTRACT, "write-v2");
+        // A conditional point says so; its write carries the condition, its refusal the reason.
+        let conditional: DriverReply = serde_json::from_str(
+            r#"{"ready":{"settings":"{}","fencing":{"unfenced":{"reason":"r"}},"conditional":true}}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            conditional,
+            DriverReply::Ready {
+                conditional: true,
+                ..
+            }
+        ));
+        let frame: WriteFrame = serde_json::from_str(
+            r#"{"id":"a","value":1,"timeout_ms":1,"generation":2,"sequence":9,"expect":{"value":5,"tolerance":0}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            frame.expect,
+            Some(WireExpect {
+                value: 5,
+                tolerance: 0
+            })
+        );
+        assert_eq!(
+            serde_json::to_string(&DriverReply::Outcome(WireOutcome::Refused(
+                WireRefusal::Stale
+            )))
+            .unwrap(),
+            r#"{"outcome":{"refused":"stale"}}"#
+        );
     }
 
     #[test]

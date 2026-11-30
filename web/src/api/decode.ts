@@ -49,7 +49,7 @@ import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTe
   TemplateChoice,
   LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
   ApprovalsView, ApprovalPerson, ApprovalClass, ApprovalKey, ApprovalProposal, PolicyChange, Signing, Signed, WriteAction,
-  FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, DocumentDrawingView, DrawingNodeView, DrawingTieView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, HeldPoint, PointOwnership, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, DocumentDrawingView, DrawingNodeView, DrawingTieView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, PointFence, HeldPoint, PointOwnership, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -557,7 +557,7 @@ const writeReceipt = object<import('./types').WriteReceipt>({
 });
 
 export const writesView = object<WritesView>({
-  points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count, business: flag, unit: nullable(text), owner: absent(nullable(oneOf<PointOwnership>(['kyubi', 'other_writer', 'handshake'])), null), deadband: absent(nullable(count), null) })),
+  points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count, business: flag, unit: nullable(text), owner: absent(nullable(oneOf<PointOwnership>(['kyubi', 'other_writer', 'handshake'])), null), deadband: absent(nullable(count), null), fence: absent(nullable(object<PointFence>({ proven: flag, words: text, by: text, at_ms: count })), null), you_commission: absent(flag, false) })),
   approvers: count,
   waiting: list(object<WaitingWrite>({ id: text, source: text, address: text, value: count, by: text, at_ms: count, expires_ms: count, reason: text, fields: list(object<WriteField>({ name: text, value: text })), signed_by: absent(list(text), []), unit: nullable(text) })),
   last: list(object<LastWrite>({ id: text, source: nullable(text), address: nullable(text), value: nullable(count), outcome: oneOf<WriteOutcome>(['rejected', 'sent', 'refused', 'not_sent', 'uncertain', 'confirmed', 'manual_check', 'approved', 'cancelled', 'reached', 'not_reached', 'created']), at_ms: count, receipt: nullable(writeReceipt) })),
@@ -944,6 +944,7 @@ const signed: Decoder<Signed> = (value, path) => {
     case 'clear_kill': return { kind: 'clear_kill' };
     case 'acknowledge_recovery': return { kind: 'acknowledge_recovery', fingerprint: text(value.fingerprint, `${path}.fingerprint`) };
     case 'release': return { kind: 'release', point: text(value.point, `${path}.point`), kyubi: nullable(count)(value.kyubi, `${path}.kyubi`), other: count(value.other, `${path}.other`), unit: nullable(text)(value.unit, `${path}.unit`), seen_at_ms: count(value.seen_at_ms, `${path}.seen_at_ms`) };
+    case 'commission': return { kind: 'commission', point: text(value.point, `${path}.point`) };
     default: throw new ShapeError(path);
   }
 };

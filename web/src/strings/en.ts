@@ -477,6 +477,9 @@ export const en = {
     releasedBy: (names: readonly string[], needed: number) => `Released by ${names.length === 0 ? 'nobody yet' : andList(names)} · ${count(needed)} needed`,
     release: 'Release this point',
     releaseWho: 'An approver of this point releases it with their security key.',
+    fenceProven: (by: string, at: string) => `Fence proven: its controller refused a deliberately stale write (${by}, ${at})`,
+    fenceNotProven: (words: string) => `Fence not proven, its writes are sent as assumed: ${words}`,
+    commission: 'Commission',
     outcomes: { rejected: 'refused at review', sent: 'sent', refused: 'refused by the device', not_sent: 'not sent', uncertain: 'sent, result unknown', confirmed: 'read back and confirmed', manual_check: 'a person must check the device', approved: 'approved, waits to be sent', cancelled: 'not sent: expired, replaced or stopped', reached: 'read back, and the process followed', not_reached: 'read back, but the process did not follow in time', created: 'created in the business system' },
   },
   keys: {
@@ -491,6 +494,7 @@ export const en = {
     clearKill: 'Clear the kill switch: writes may be sent again',
     acknowledge: (fingerprint: string) => `Acknowledge the recovery: the new admin key is ${fingerprint}`,
     release: (point: string) => `Release ${point}: Kyubi may write it again`,
+    commission: (point: string) => `Commission ${point}: Kyubi writes the value it holds twice, once deliberately stale; its controller must refuse that one`,
     kyubiValue: 'Kyubi\'s value', otherValue: 'Value another writer left', seenAt: 'Read at', notWritten: 'Kyubi had not written it yet',
     addKey: (person: string, fingerprint: string) => `Adds a security key for ${person}, fingerprint ${fingerprint}`,
     roles: (person: string, admin: boolean, requests: boolean, approves: readonly string[]) =>

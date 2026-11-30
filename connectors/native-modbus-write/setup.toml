@@ -88,6 +88,18 @@ type = "choice"
 options = [{ value = "retentive", label = "Retentive" }, { value = "reseed", label = "Re-seeded after a restart" }]
 
 [[fields]]
+id = "fence_conditional"
+essential = false
+label = "Conditional write"
+help = "Whether the PLC program also checks the value: the block then carries the value Kyubi expects the point to hold and its tolerance (4 registers) before the new value, the program applies it only while the point holds the expected one, and a 13th status register says why it refused (1 the pair, 2 the value moved)"
+required = false
+max_bytes = 3
+default = "no"
+[fields.kind]
+type = "choice"
+options = [{ value = "no", label = "No" }, { value = "yes", label = "Yes" }]
+
+[[fields]]
 id = "restart_signal"
 essential = false
 label = "Restart signal"

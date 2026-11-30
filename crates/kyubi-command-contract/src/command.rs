@@ -548,6 +548,9 @@ pub enum CommandRefusal {
     PermissiveOff = 24,
     /// The point belongs to another writer; Kyubi never writes it.
     OtherWriterOwns = 25,
+    /// A fenced point whose controller has not yet refused a deliberately stale write
+    /// (commissioning): it takes no write until it has been commissioned.
+    NotCommissioned = 26,
 }
 impl CommandRefusal {
     /// Stable canonical code.
@@ -582,6 +585,7 @@ impl CommandRefusal {
             23 => Self::PointHeld,
             24 => Self::PermissiveOff,
             25 => Self::OtherWriterOwns,
+            26 => Self::NotCommissioned,
             _ => return None,
         })
     }

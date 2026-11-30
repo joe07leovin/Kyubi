@@ -1440,14 +1440,17 @@ impl Ports {
                         trust.policy().cloned(),
                         signed,
                         held_points(trust, declared.as_ref(), person),
+                        point_fences(trust),
                     )
                 });
                 (waiting, w.writes.last(), w.writes.not_kept(), trusted)
             })
             .unwrap_or_default();
-        let (approvals, in_force, mut signed, holds) = match trusted {
-            Some((view, policy, signed, holds)) => (Some(view), policy, signed, holds),
-            None => (None, None, BTreeMap::new(), Vec::new()),
+        let (approvals, in_force, mut signed, holds, fences) = match trusted {
+            Some((view, policy, signed, holds, fences)) => {
+                (Some(view), policy, signed, holds, fences)
+            }
+            None => (None, None, BTreeMap::new(), Vec::new(), BTreeMap::new()),
         };
         let unit_of = |source: &str, address: &str| {
             declared.as_ref().and_then(|d| {
@@ -1479,6 +1482,15 @@ impl Ports {
                                 .and_then(|policy| policy.owner_of(&p.alias))
                                 .map(|o| ownership_of(&o.owner)),
                             deadband: (p.deadband > 0.0).then(|| p.deadband.into()),
+                            fence: fences.get(&p.alias).cloned(),
+                            you_commission: me.is_some_and(|me| {
+                                !me.keys.is_empty()
+                                    && p.datatype != "json"
+                                    && in_force
+                                        .as_ref()
+                                        .and_then(|policy| policy.class_of(&p.alias))
+                                        .is_some_and(|c| me.approves.contains(&c.name))
+                            }),
                         })
                         .collect()
                 })
@@ -3917,7 +3929,7 @@ mod naming;
 const ENGINE: &str = "kyubi";
 #[path = "front_door_approvals.rs"]
 pub(crate) mod approvals;
-use approvals::{held_points, ownership_of};
+use approvals::{held_points, ownership_of, point_fences};
 #[path = "front_door_packages.rs"]
 mod packages_port;
 #[path = "front_door_rules.rs"]

@@ -15,10 +15,11 @@ use kyubi_command_contract::command::{
     CommandReview,
 };
 use kyubi_command_contract::write::{
-    FencePair, Fencing, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+    Expected, FencePair, Fencing, NotSentReason, Refusal, WriteDriver, WriteOutcome, WriteTimeout,
 };
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
 use kyubi_security::approval::digest::Purpose;
+use kyubi_security::approval::ownership::CommissionResult;
 use kyubi_security::approval::policy::{OnDrop, Owner};
 use kyubi_security::approval::trust::{TrustEvent, TrustState};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
@@ -63,11 +64,18 @@ struct Job {
     approver: ActorId,
     approval: [u8; 32],
 }
-/// A point's approved commands, oldest approval first, and the bell that wakes its worker.
+/// A point's approved commands, oldest approval first, the commissioning asked for (one at a
+/// time), and the bell that wakes its worker.
 #[derive(Default)]
 struct Queue {
     jobs: Mutex<VecDeque<Job>>,
+    commission: Mutex<Option<Commission>>,
     bell: Notify,
+}
+/// A signed commissioning of a point, sealed as it came in; the point's worker carries it out.
+#[derive(Clone)]
+struct Commission {
+    actor: String,
 }
 type Queues = HashMap<String, Arc<Queue>>;
 impl Shared {
@@ -522,6 +530,7 @@ async fn intake(
         "clear-kill" => clear(shared, delivery).await,
         "acknowledge-recovery" => acknowledge(shared, delivery).await,
         "release" => release(shared, delivery).await,
+        "commission" => commission(shared, queues, delivery).await,
         _ => {
             shared
                 .refused(actor, &delivery, None, "action not permitted for principal")
@@ -990,6 +999,326 @@ async fn release(shared: &Shared, delivery: Delivery) -> Result<()> {
     Ok(())
 }
 
+/// A signed commissioning of a fenced point (write-ownership.md, 11): an approver of the point's
+/// class asks for one deliberately stale write the controller must refuse before the point takes
+/// writes. Checked and sealed here, in order with every other signature (a key's counter only
+/// goes up); the point's worker (which owns its driver) carries it out and seals the result.
+async fn commission(shared: &Shared, queues: &Queues, delivery: Delivery) -> Result<()> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Ask {
+        target: String,
+    }
+    let actor = delivery.actor.as_str();
+    let Ok(input) = serde_json::from_slice::<Ask>(&delivery.payload) else {
+        return shared
+            .refused(actor, &delivery, None, "invalid commission JSON")
+            .await;
+    };
+    let Some(queue) = shared
+        .config
+        .points
+        .iter()
+        .find(|p| p.alias == input.target && !p.is_business())
+        .and_then(|p| queues.get(&p.alias))
+    else {
+        return shared
+            .refused(
+                actor,
+                &delivery,
+                None,
+                "commission refused: no such device point",
+            )
+            .await;
+    };
+    let Some(signature) = key_signature(&delivery).cloned() else {
+        return shared
+            .refused(
+                actor,
+                &delivery,
+                None,
+                "commissioning needs an approver's security key signature",
+            )
+            .await;
+    };
+    let event = TrustEvent::CommissionSigned {
+        target: input.target,
+        signature,
+        person: actor.to_owned(),
+        at_ms: now().get(),
+    };
+    // One at a time per point: the slot is held while the signature is sealed.
+    let mut waiting = queue.commission.lock().await;
+    let refusal = if waiting.is_some() {
+        Some("commission refused: one is on its way for this point".to_owned())
+    } else {
+        shared
+            .seal(event)
+            .await?
+            .err()
+            .map(|reason| format!("commission refused: {reason}"))
+    };
+    if let Some(reason) = refusal {
+        drop(waiting);
+        return shared.refused(actor, &delivery, None, &reason).await;
+    }
+    *waiting = Some(Commission {
+        actor: actor.to_owned(),
+    });
+    drop(waiting);
+    queue.bell.notify_one();
+    Ok(())
+}
+
+/// What a commissioning's deliberately stale write showed, from the controller's answer to it.
+fn commission_result(outcome: &WriteOutcome, stale: FencePair) -> (CommissionResult, String) {
+    let pair = format!("{}/{}", stale.generation, stale.sequence);
+    match outcome {
+        WriteOutcome::Refused(Refusal::Stale) => (
+            CommissionResult::Proven,
+            format!("the controller refused a deliberately stale write ({pair}): proven"),
+        ),
+        WriteOutcome::Accepted(_) | WriteOutcome::Created(_) => (
+            CommissionResult::NotProven,
+            format!(
+                "the controller took a deliberately stale write ({pair}), or did not say it refused: not proven"
+            ),
+        ),
+        WriteOutcome::Rejected(status) => (
+            CommissionResult::NotProven,
+            format!(
+                "the controller refused a stale write ({pair}) without saying why (status {}): not proven",
+                status.get()
+            ),
+        ),
+        WriteOutcome::Refused(Refusal::Moved) => (
+            CommissionResult::NotDone,
+            "the point's value moved while it was commissioned; commission again".to_owned(),
+        ),
+        WriteOutcome::Uncertain | WriteOutcome::NotSent(_) => (
+            CommissionResult::NotDone,
+            format!("the stale write's answer is unknown ({outcome:?}); commission again"),
+        ),
+    }
+}
+
+/// One commissioning, on the point's worker: when the point cannot take a write now nothing is
+/// sent and that is sealed as its result; otherwise its start is sealed (its position is the
+/// first write's sequence), the value the point holds is written once under this box's pair and
+/// once under a pair below it, and what the controller made of the stale one is sealed.
+#[allow(clippy::too_many_lines)]
+async fn commission_point<D: WriteDriver + ?Sized>(
+    shared: &Shared,
+    point: &Point,
+    driver: &mut D,
+    ask: Commission,
+) -> Result<()> {
+    let actor = ask.actor.clone();
+    let refuse = |reason: String| async move {
+        eprintln!("{}: commission refused: {reason}", point.alias);
+        sealed_result(shared, point, &actor, CommissionResult::NotDone, reason).await
+    };
+    if let Fencing::Unfenced { reason } = driver.fencing() {
+        return refuse(format!(
+            "the point is unfenced ({reason}): there is no fence to prove"
+        ))
+        .await;
+    }
+    if shared.kill_engaged() {
+        return refuse("the kill switch is engaged".into()).await;
+    }
+    let target = point.target(shared.config.adapter_of(point))?;
+    if shared.coordinator.lock().await.busy(&target.id()) {
+        return refuse("a write to the point is on its way".into()).await;
+    }
+    let gate = ownership::owner_gate(&trust::lock(&shared.trust), &point.alias);
+    if let Err(refusal) = gate {
+        return refuse(format!("{refusal:?}")).await;
+    }
+    let mut generation = match &shared.lease {
+        Some(lease) => lease.may_write(),
+        None => Some(shared.config.fence()?),
+    };
+    if let Some(g) = generation
+        && !begin_tenure(shared, g).await?
+    {
+        generation = None;
+    }
+    let Some(generation) = generation else {
+        return refuse("this box does not hold the site's lease".into()).await;
+    };
+    // The value the point holds now, read fresh: it is what both writes carry.
+    {
+        let mut observations = shared.observations.lock().await;
+        if observations.refresh(&shared.config).is_err() {
+            observations.latest.clear();
+        }
+    }
+    let reading = shared
+        .observations
+        .lock()
+        .await
+        .latest
+        .get(&target.id())
+        .cloned()
+        .filter(|o| {
+            o.quality == Some(kyubi_core::QualityClass::Good)
+                && now().get().saturating_sub(o.at.get()) <= i64::from(point.observation_age_ms)
+        });
+    let Some(reading) = reading else {
+        return refuse("no fresh good reading of the point".into()).await;
+    };
+    let owner = trust::lock(&shared.trust)
+        .policy()
+        .and_then(|p| p.owner_of(&point.alias))
+        .cloned();
+    if let Some(owner) = &owner
+        && let Owner::Handshake { permissive, .. } = &owner.owner
+    {
+        let channel = permissive_channel(&shared.config, point, permissive)?.id();
+        let seen = shared
+            .observations
+            .lock()
+            .await
+            .latest
+            .get(&channel)
+            .cloned();
+        if let Err(refusal) = ownership::permissive_gate(&owner.owner, seen.as_ref(), now()) {
+            return refuse(format!("{refusal:?}")).await;
+        }
+    }
+    let started = TrustEvent::CommissionStarted {
+        target: point.alias.clone(),
+        at_ms: now().get(),
+    };
+    let sealed = shared
+        .coordinator
+        .lock()
+        .await
+        .seal_at(trust::record(started)?)
+        .await;
+    let position = match sealed {
+        Ok(position) => position.get(),
+        Err(kyubi_command::CoordinatorError::Refused(reason)) => {
+            // Its signature is no longer on its way (a newer one replaced it): nothing to seal.
+            eprintln!("{}: commissioning not started: {reason}", point.alias);
+            return Ok(());
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let budget = WriteTimeout::from_millis(point.write_timeout_ms)
+        .ok_or_else(|| anyhow!("invalid write timeout"))?;
+    let expect = driver
+        .conditional()
+        .then(|| Expected::new(reading.value, point.tolerance(reading.value)));
+    let write =
+        |id: &str, fence: FencePair| -> Result<kyubi_command_contract::write::NativeWrite> {
+            let write = kyubi_command_contract::write::NativeWrite::new(
+                CommandId::new(id)?,
+                target.clone(),
+                reading.value,
+                budget,
+            )
+            .with_fence(fence);
+            Ok(match expect {
+                Some(expect) => write.with_expect(expect),
+                None => write,
+            })
+        };
+    let first = FencePair {
+        generation,
+        sequence: position,
+    };
+    // A deliberately stale pair: the generation before this box's, or below this box's own pair
+    // when it has none before it. No request of any box carries it.
+    let stale = if generation > 0 {
+        FencePair {
+            generation: generation - 1,
+            sequence: u64::MAX,
+        }
+    } else {
+        FencePair {
+            generation: 0,
+            sequence: position.saturating_sub(1),
+        }
+    };
+    let bounded = |outcome: Option<WriteOutcome>, driver: &mut D| {
+        outcome.unwrap_or_else(|| {
+            driver.abandon();
+            WriteOutcome::Uncertain
+        })
+    };
+    let opening = write(&format!("commission-{position}"), first)?;
+    let outcome = tokio::time::timeout(budget.duration(), driver.write(&opening))
+        .await
+        .ok();
+    let outcome = bounded(outcome, driver);
+    let (result, words) = match outcome {
+        WriteOutcome::Accepted(_) => {
+            let probe = write(&format!("commission-{position}-stale"), stale)?;
+            let outcome = tokio::time::timeout(budget.duration(), driver.stale(&probe))
+                .await
+                .ok();
+            let outcome = bounded(outcome, driver);
+            eprintln!(
+                "{}: commissioning stale write {stale:?}: {outcome:?}",
+                point.alias
+            );
+            commission_result(&outcome, stale)
+        }
+        WriteOutcome::NotSent(NotSentReason::Reseed) => {
+            let words = reseed_point(shared, point, driver, generation, budget).await?;
+            (
+                CommissionResult::NotDone,
+                format!("{words}; commission again"),
+            )
+        }
+        other => (
+            CommissionResult::NotDone,
+            format!("the first write was not taken ({other:?}); commission again"),
+        ),
+    };
+    sealed_result(shared, point, &ask.actor, result, words).await
+}
+
+/// Seal what a commissioning showed (bounded words), print it and tell the person who asked.
+async fn sealed_result(
+    shared: &Shared,
+    point: &Point,
+    actor: &str,
+    result: CommissionResult,
+    words: String,
+) -> Result<()> {
+    let limit = trust::lock(&shared.trust)
+        .policy()
+        .map_or(0, |p| p.limits.text_bytes);
+    let words: String = words.chars().take(limit).collect();
+    let event = TrustEvent::Commissioned {
+        target: point.alias.clone(),
+        result,
+        words: words.clone(),
+        copied: None,
+        at_ms: now().get(),
+    };
+    if let Err(reason) = shared.seal(event).await? {
+        eprintln!("{}: commissioning result not sealed: {reason}", point.alias);
+    }
+    println!("{}", trust::ownership_line(&trust::lock(&shared.trust)));
+    let body = serde_json::json!({"commission": point.alias, "result": result, "words": words});
+    println!("{body}");
+    if !matches!(
+        tokio::time::timeout(
+            Duration::from_millis(shared.policy.result_timeout_ms.get()),
+            shared.sender.send(actor, body.to_string())
+        )
+        .await,
+        Ok(Ok(()))
+    ) {
+        eprintln!("commission result publication unavailable");
+    }
+    Ok(())
+}
+
 /// An admin's signed acknowledgement of the last recovery.
 async fn acknowledge(shared: &Shared, delivery: Delivery) -> Result<()> {
     let actor = delivery.actor.as_str();
@@ -1169,10 +1498,10 @@ async fn permissive_dropped(shared: &Shared, channel: kyubi_core::ChannelId, age
 /// The controller restarted and forgot its pair: only the lease holder, confirmed with the
 /// witness right now, re-seeds it, with a sequence sealed before the frame leaves. The words
 /// for the refused command's receipt.
-async fn reseed(
+async fn reseed_point<D: WriteDriver + ?Sized>(
     shared: &Shared,
     point: &Point,
-    driver: &mut PackageDriver,
+    driver: &mut D,
     generation: u64,
     budget: WriteTimeout,
 ) -> Result<&'static str> {
@@ -1238,6 +1567,11 @@ async fn worker(
             _ = tick.tick() => {},
         }
         loop {
+            // A commissioning asked for goes before the next command.
+            let asked = queue.commission.lock().await.take();
+            if let Some(ask) = asked {
+                commission_point(&shared, &point, &mut driver, ask).await?;
+            }
             let Some(job) = queue.jobs.lock().await.front().cloned() else {
                 break;
             };
@@ -1307,11 +1641,13 @@ async fn worker(
                     .cloned(),
                 None => None,
             };
+            let fencing = driver.fencing();
             let gate = |review: &CommandReview, approved: Option<&CommandObservation>| {
                 ownership::owner_gate(&trust::lock(&shared.trust), &point.alias)?;
                 if point.is_business() {
                     return Ok(());
                 }
+                ownership::commissioned_gate(&trust::lock(&shared.trust), &point.alias, &fencing)?;
                 if let Some(owner) = &owner {
                     ownership::permissive_gate(&owner.owner, permissive_now.as_ref(), review.now)?;
                 }
@@ -1374,8 +1710,14 @@ async fn worker(
                             WriteOutcome::NotSent(NotSentReason::Fenced)
                         }
                         Some(generation) => {
-                            // An unfenced write is sealed with what is assumed before it leaves.
-                            let sealed = match driver.fencing() {
+                            // An unfenced write is sealed with what is assumed before it leaves;
+                            // so is one to a fenced point whose commissioning did not prove it.
+                            let fencing = ownership::proof_of(
+                                &trust::lock(&shared.trust),
+                                &point.alias,
+                                driver.fencing(),
+                            );
+                            let sealed = match fencing {
                                 Fencing::Unfenced { reason } => {
                                     let window_ms = ownership::unfenced_window_ms(
                                         shared.holder.as_ref().map_or(0, |(_, drift)| *drift),
@@ -1409,6 +1751,23 @@ async fn worker(
                                         generation,
                                         sequence,
                                     });
+                                    // Compare before write at the controller too, where the
+                                    // profile declares a conditional write (write-ownership.md, 6).
+                                    let approved = shared
+                                        .coordinator
+                                        .lock()
+                                        .await
+                                        .approved_against(&job.id)
+                                        .cloned();
+                                    let operation = match approved {
+                                        Some(a) if driver.conditional() && !point.is_business() => {
+                                            operation.with_expect(Expected::new(
+                                                a.value,
+                                                point.tolerance(a.value),
+                                            ))
+                                        }
+                                        _ => operation,
+                                    };
                                     let (outcome, said) = send_watched(
                                         &shared,
                                         &mut driver,
@@ -1417,10 +1776,22 @@ async fn worker(
                                         permissive,
                                     )
                                     .await;
-                                    note = said;
+                                    note = said.or(match outcome {
+                                        WriteOutcome::Refused(Refusal::Stale) => Some(
+                                            "the controller refused the pair: another box took over, or the request was delayed",
+                                        ),
+                                        WriteOutcome::Refused(Refusal::Moved) => Some(
+                                            "the controller refused it: the point no longer holds the value it was approved against (conditional write)",
+                                        ),
+                                        _ => None,
+                                    });
+                                    if let (WriteOutcome::Refused(_), Some(note)) = (&outcome, note)
+                                    {
+                                        eprintln!("{}: {note}", job.id.as_str());
+                                    }
                                     if outcome == WriteOutcome::NotSent(NotSentReason::Reseed) {
                                         note = Some(
-                                            reseed(
+                                            reseed_point(
                                                 &shared,
                                                 &point,
                                                 &mut driver,

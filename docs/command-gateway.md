@@ -218,7 +218,7 @@ opens a point it declares, from the point's settings, its **fence form** or that
   the command id) and the value, and the controller's own logic applies the value only above the
   pair it keeps. Register block (`fence_form = "register-block"`: generation, sequence and
   request in 12 holding registers at `fence_block`, then the value, in one FC16; the program's
-  status at `fence_status` is read back, a refusal is `Rejected(0x100)`); session message (three
+  status at `fence_status` is read back, a refusal is `Refused(Stale)`); session message (three
   more metrics in the same command message, named per point; the broker's acknowledgement says
   delivered, the read-back says applied); method call (`[opcua_write_fence]`: one Call whose
   arguments are generation, sequence, request and value).
@@ -227,7 +227,19 @@ opens a point it declares, from the point's settings, its **fence form** or that
   `NotSent(Reseed)` and sends nothing until the lease holder re-seeds it (a block with request 0
   and no value). Without a restart signal the point is unfenced.
 - Every package passes the one shared fence contract (`kyubi_write_process::contract`): carried
-  in one request, stale refused, duplicate applied once, restart, unfenced declared.
+  in one request, stale refused, duplicate applied once, restart, unfenced declared, and the
+  commissioning case (`stale_refused`: a stale write sent past the package's own check reaches the
+  controller, which refuses it in words: `Refused(Stale)`).
+- **A controller's refusal in words.** `Refused(Stale)` (the pair) and `Refused(Moved)` (a
+  conditional write's value) are neutral outcomes, kept in the write log as status 0x100 and 0x101
+  (above every one-byte protocol code). A form that cannot say why (a status code only, or a
+  broker's acknowledgement) answers `Rejected(code)` or `Accepted`.
+- **Conditional write** (write-ownership.md, 6), where the profile declares one: the package's
+  open answer says `conditional`, and every write then carries the value it was approved against
+  and the point's one tolerance (`expect`). The register block offers it (`fence_conditional =
+  "yes"`): the block carries the expected value and the tolerance (an `f64`, 4 registers) before
+  the value; the program applies the value only while the point holds the expected one, and a 13th
+  status register says why it refused (1 the pair, 2 the value). Other forms declare none.
 
 ## Who owns a point, at the gateway (hole 31, gateway piece)
 
@@ -268,15 +280,29 @@ opens a point it declares, from the point's settings, its **fence form** or that
 - **Controller restart.** `NotSent(Reseed)` from a package: the gateway asks the witness right
   now; only when it confirms this box holds the lease is a `Reseeded` record sealed and the re-seed
   sent. The refused command is not resent; the person asks again.
-- **Take-over.** `peer_write_log` names a copy of the other box's write log (kept current by the
-  link). At start and before the first write of every new tenure it is read, its chain verified
-  and every trust record checked again against its own signatures under the policy then in force
-  there; its highest generation and its holds are carried into this log (`Tenure`, `Held` with
-  `copied`), once each. A hold here is never dropped because the copy released it.
-- Each change prints an `ownership` line: the highest generation and the holds.
-
-Not built here: the commissioning stale write per fenced point, and a conditional write at the
-controller where a protocol offers one (compare before write is checked at the gateway).
+- **Commissioning** (write-ownership.md, 11). A fenced point takes no write until it is
+  commissioned (`NotCommissioned`). The `commission` action (`{"target": ...}`) is an approver of
+  the point's class signing `commission(point, approval policy)`; it is sealed as it comes in
+  (`CommissionSigned`, in order with the key's other signatures). The point's worker then, only
+  with the lease held, the kill switch clear, the point not held and free, a fresh good reading
+  and (on a handshake point) the permissive on, seals `CommissionStarted` (its position is the
+  sequence) and writes the value the point holds twice: under this box's pair, then under a
+  deliberately stale one (the generation before, sequence max; `0/position-1` on a box without a
+  generation), past the package's own fence. `Refused(Stale)` is **proven**; `Accepted`, or a
+  refusal without a reason, is **not proven** and the point's writes are then sent as unfenced
+  (`Unfenced` record, `assumed` receipt naming the commissioning). Anything else is sealed as
+  not done and changes nothing known. The result is a `Commissioned` record, printed as
+  `{"commission": ..., "result": ..., "words": ...}` and in the `ownership` line, and shown on the
+  Writes screen beside the point, with a **Commission** button for its approvers.
+- **Take-over.** `peer_write_log` is the copy `kyubi replica import --from <other box's write
+  log> --to <copy>` keeps (the link runs it); it carries what the other box had acknowledged
+  (`ACKED`) at the last import. At start and before the first write of every new tenure the copy
+  is read, its chain verified and every trust record checked again against its own signatures
+  under the policy then in force there; its highest generation, its holds and its commissioning
+  results are carried into this log (`Tenure`, `Held` and `Commissioned` with `copied`), once
+  each. A hold here is never dropped because the copy released it.
+- Each change prints an `ownership` line: the highest generation, the holds and each point's
+  commissioning.
 
 ## Signed approvals and the kill switch (hole 63)
 

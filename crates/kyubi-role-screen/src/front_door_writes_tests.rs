@@ -1026,3 +1026,97 @@ fn a_held_point_shows_both_values_and_is_released_by_one_signed_approval_of_its_
         assert_eq!(state.admits(&sealed), Ok(()));
     });
 }
+
+#[test]
+fn a_point_shows_its_commissioning_and_an_approver_commissions_it_with_their_key() {
+    use kyubi_security::approval::ownership::CommissionResult;
+    let dir = TempDir::new().unwrap();
+    let keys = keys();
+    let head = first_policy(&keys);
+    let policy = head.digest().unwrap();
+    let signed = TrustEvent::CommissionSigned {
+        target: "speed-sp".into(),
+        signature: keys.bea.sign(
+            &soft::site(),
+            Purpose::Commission,
+            &kyubi_security::approval::digest::commission("speed-sp", &policy),
+        ),
+        person: "bea".into(),
+        at_ms: AT - 3_000,
+    };
+    let done = TrustEvent::Commissioned {
+        target: "speed-sp".into(),
+        result: CommissionResult::NotProven,
+        words: "the controller took a deliberately stale write (0/9), or did not say it refused: not proven"
+            .into(),
+        copied: None,
+        at_ms: AT - 2_000,
+    };
+    let (ports, inbox, _) = sealed_box(dir.path(), &keys, vec![trust(signed), trust(done)]);
+    run(async {
+        // Shown as not proven, with the gateway's words and who commissioned it.
+        let seen = writes(&ports, "bea");
+        let fence = seen.points[0].fence.clone().unwrap();
+        assert!(!fence.proven);
+        assert!(fence.words.contains("not proven"));
+        assert_eq!((fence.by.as_str(), fence.at_ms), ("bea", AT - 2_000));
+        assert!(seen.points[0].you_commission);
+        assert!(
+            !writes(&ports, "ann").points[0].you_commission,
+            "ann approves no class"
+        );
+        let in_force = digest_of(&kyubi_fs::hex::encode(&policy));
+        let ask = |point: &str| {
+            change(
+                "approvals",
+                in_force,
+                api::WriteChange::Commission {
+                    point: point.into(),
+                },
+            )
+        };
+        assert_eq!(
+            review(&ports, "ann", ask("speed-sp")).await.err(),
+            Some(api::Error::Forbidden)
+        );
+        assert_eq!(
+            review(&ports, "bea", ask("nowhere")).await.err(),
+            Some(api::Error::NotFound)
+        );
+        let reviewed = review(&ports, "bea", ask("speed-sp")).await.unwrap();
+        let signing = reviewed.signing.clone().unwrap();
+        assert!(matches!(
+            &signing.what,
+            api::Signed::Commission { point } if point == "speed-sp"
+        ));
+        // Another key than bea's is refused before anything is handed over.
+        assert!(
+            apply(&ports, "bea", &reviewed, Some(answer(&keys.ann, &signing)))
+                .await
+                .is_err()
+        );
+        let reviewed = review(&ports, "bea", ask("speed-sp")).await.unwrap();
+        let signing = reviewed.signing.clone().unwrap();
+        apply(&ports, "bea", &reviewed, Some(answer(&keys.bea, &signing)))
+            .await
+            .unwrap();
+        let commands = left(&inbox);
+        assert_eq!(commands[0].action, "commission");
+        assert_eq!(commands[0].body["target"], "speed-sp");
+        // The gateway's own check of what it would seal holds.
+        let mut state = TrustState::default();
+        state
+            .apply(
+                &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
+                1,
+            )
+            .unwrap();
+        let sealed = TrustEvent::CommissionSigned {
+            target: "speed-sp".into(),
+            signature: carried(&commands[0]).clone(),
+            person: "bea".into(),
+            at_ms: AT,
+        };
+        assert_eq!(state.admits(&sealed), Ok(()));
+    });
+}

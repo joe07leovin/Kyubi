@@ -7,14 +7,19 @@
 //! - **duplicate idempotent**: the last request again is answered and applied once;
 //! - **restart**: a controller that forgets is re-seeded before it takes writes; one that keeps
 //!   its pair still refuses an older one after its restart;
-//! - **unfenced declared**: a point without a form says so, with a reason.
+//! - **unfenced declared**: a point without a form says so, with a reason;
+//! - **commissioning** ([`stale_refused`]): a deliberately stale write sent past the package's own
+//!   check reaches the controller, which refuses it and says so;
+//! - **conditional** ([`conditional`], where the profile declares one): the value is applied only
+//!   while the point holds the expected one; otherwise refused as moved, the pair not taken.
 #![allow(
     clippy::missing_panics_doc,
     reason = "a test suite: a failed case panics"
 )]
 use crate::fence::request_tag;
 use kyubi_command_contract::write::{
-    FencePair, Fencing, Keeps, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+    Expected, FencePair, Fencing, Keeps, NativeWrite, NotSentReason, Refusal, WriteDriver,
+    WriteOutcome, WriteTimeout,
 };
 
 /// What one request carried to the controller, as the controller read it from that request.
@@ -58,6 +63,97 @@ fn refused(controller: &dyn Controller, outcome: &WriteOutcome) {
             "a refused write is not reported accepted: {outcome:?}"
         );
     }
+}
+
+/// Commissioning: after `value` is written under `pair`, the same value sent as a stale write
+/// (a pair below, another request) reaches the controller and is refused by it, in words a
+/// gateway can read ([`Refusal::Stale`]) when the form reports refusals; nothing is applied.
+pub async fn stale_refused(
+    driver: &mut dyn WriteDriver,
+    controller: &dyn Controller,
+    make: Make<'_>,
+    value: i64,
+    pair: FencePair,
+) {
+    let before = controller.applied();
+    assert!(matches!(
+        driver.write(&make("commission", value, pair)).await,
+        WriteOutcome::Accepted(_)
+    ));
+    let stale = FencePair {
+        generation: pair.generation.saturating_sub(1),
+        sequence: u64::MAX,
+    };
+    let outcome = driver.stale(&make("commission-stale", value, stale)).await;
+    assert_eq!(
+        controller.carried().map(|c| (c.fence, c.request)),
+        Some((stale, request_tag("commission-stale"))),
+        "the stale write reached the controller"
+    );
+    if controller.reports_refusal() {
+        assert_eq!(outcome, WriteOutcome::Refused(Refusal::Stale));
+    }
+    let mut expected = before;
+    expected.push(value);
+    assert_eq!(
+        controller.applied(),
+        expected,
+        "the stale write is not applied"
+    );
+}
+
+/// A conditional write: the point holds `holds`; `values` are three other distinct values. The
+/// controller applies a write only while the point holds what it expects.
+pub async fn conditional(
+    driver: &mut dyn WriteDriver,
+    controller: &dyn Controller,
+    make: Make<'_>,
+    holds: i64,
+    values: [i64; 3],
+    start: FencePair,
+) {
+    assert!(
+        driver.conditional(),
+        "the profile declares a conditional write"
+    );
+    let [a, b, c] = values;
+    let next = |n: u64| FencePair {
+        generation: start.generation,
+        sequence: start.sequence + n,
+    };
+    let before = controller.applied();
+    let first = make("expects-start", a, next(0)).with_expect(Expected::new(holds, 0.0));
+    assert!(matches!(
+        driver.write(&first).await,
+        WriteOutcome::Accepted(_)
+    ));
+    // The point holds a: a write expecting a is applied.
+    let holds = make("expects-a", b, next(1)).with_expect(Expected::new(a, 0.0));
+    assert!(matches!(
+        driver.write(&holds).await,
+        WriteOutcome::Accepted(_)
+    ));
+    // It holds b now: a write still expecting a is refused as moved, nothing applied.
+    let moved = make("expects-a-again", c, next(2)).with_expect(Expected::new(a, 0.0));
+    let outcome = driver.write(&moved).await;
+    if controller.reports_refusal() {
+        assert_eq!(outcome, WriteOutcome::Refused(Refusal::Moved));
+    }
+    let mut applied = before;
+    applied.extend([a, b]);
+    assert_eq!(
+        controller.applied(),
+        applied,
+        "a moved point is not written"
+    );
+    // The refused write took no pair: the next one, expecting b, is applied under that pair.
+    let again = make("expects-b", c, next(2)).with_expect(Expected::new(b, 0.0));
+    assert!(matches!(
+        driver.write(&again).await,
+        WriteOutcome::Accepted(_)
+    ));
+    applied.push(c);
+    assert_eq!(controller.applied(), applied);
 }
 
 /// The fenced cases. `values` are four distinct values the point can hold.
@@ -149,7 +245,9 @@ pub async fn fenced(
                 assert!(
                     matches!(
                         outcome,
-                        WriteOutcome::NotSent(NotSentReason::Reseed) | WriteOutcome::Rejected(_)
+                        WriteOutcome::NotSent(NotSentReason::Reseed)
+                            | WriteOutcome::Rejected(_)
+                            | WriteOutcome::Refused(_)
                     ),
                     "{outcome:?}"
                 );

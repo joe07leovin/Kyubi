@@ -9,8 +9,13 @@
 //! Fence (docs/designs/write-ownership.md): with the register-block form the generation,
 //! sequence, request and value go out in one FC16 to the block the PLC program reads; the
 //! program applies the value only above the pair in its status registers, which this package
-//! reads back to tell accepted from refused ([`FENCE_REFUSED`]). A PLC that forgets its status
+//! reads back to tell accepted from refused (`Refused(Stale)`). A PLC that forgets its status
 //! on restart is seen restarted through its restart signal and takes nothing until re-seeded.
+//!
+//! Conditional write (the profile's `fence_conditional`): the same block also carries the value
+//! the point is expected to hold and the point's tolerance, and the program applies the new value
+//! only while the point holds the expected one; a 13th status register says why it refused
+//! ([`REFUSED_STALE`] or [`REFUSED_MOVED`]), so a moved point is `Refused(Moved)`.
 //!
 //! Outcomes: the device's echo is `Accepted`; a Modbus exception is `Rejected` with its code;
 //! no connection is `NotSent(NotConnected)`; no answer in time after sending is `Uncertain`.
@@ -18,8 +23,8 @@ use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile, ResourceKind
 use kyubi_adapter_contract::adapter_write::{Declaration, DriverOpen, WRITE_CONTRACT};
 use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupDraft};
 use kyubi_command_contract::write::{
-    FencePair, Fencing, Keeps, NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
-    WriteTimeout,
+    Expected, FencePair, Fencing, Keeps, NativeStatus, NativeWrite, NotSentReason, Refusal,
+    WriteDriver, WriteOutcome, WriteTimeout,
 };
 use kyubi_core::{BoxFuture, PayloadEncoding, ScalarValue, SourceChannel};
 use std::collections::BTreeMap;
@@ -163,9 +168,12 @@ pub fn registers(
 /// four registers (64 bits, high word first) each.
 pub const FENCE_REGISTERS: u16 = 12;
 
-/// The status a write refused by the PLC program's fence answers with: above every Modbus
-/// exception code (those are one byte), so it is never mistaken for one.
-pub const FENCE_REFUSED: u32 = 0x100;
+/// What a conditional block's 13th status register holds after the PLC program refused a
+/// block for its pair.
+pub const REFUSED_STALE: u16 = 1;
+/// What it holds after the program refused a block because the point did not hold the value
+/// the block expected.
+pub const REFUSED_MOVED: u16 = 2;
 
 /// The fence forms this package offers.
 pub const FORMS: &[&str] = &["register-block"];
@@ -179,6 +187,9 @@ struct Fence {
     block: u16,
     status: u16,
     keeps: Keeps,
+    /// The block carries the expected value and tolerance before the value (a conditional
+    /// write), and the status a 13th register with the refusal's reason.
+    conditional: bool,
     /// Where the PLC counts its starts, and the file this package keeps the last seen count in.
     restart: Option<(Area, Option<std::path::PathBuf>)>,
     /// The start count last seen with an accepted request or seed (memory when no state folder).
@@ -231,7 +242,18 @@ fn fence(
         values["fence_keeps"].trim(),
         !restart.is_empty(),
     )?;
+    let conditional = match values["fence_conditional"].trim() {
+        "" | "no" => false,
+        "yes" => true,
+        other => return Err(format!("unknown conditional write setting {other}")),
+    };
     let Fencing::Fenced { keeps, .. } = &fencing else {
+        if conditional {
+            return Err(
+                "a conditional write rides in the fence block: it needs the register-block form"
+                    .into(),
+            );
+        }
         return Ok((None, fencing));
     };
     if matches!(point, Area::Coil(_)) {
@@ -243,7 +265,8 @@ fn fence(
     let Area::Holding(status) = register(values["fence_status"].trim(), false)? else {
         return Err("the fence status must be holding registers".into());
     };
-    if block.checked_add(FENCE_REGISTERS).is_none() || status.checked_add(FENCE_REGISTERS).is_none()
+    if block.checked_add(FENCE_REGISTERS).is_none()
+        || status.checked_add(FENCE_REGISTERS + 1).is_none()
     {
         return Err("the fence block or status runs past the last register".into());
     }
@@ -271,6 +294,7 @@ fn fence(
             block,
             status,
             keeps: *keeps,
+            conditional,
             restart,
             seen_start,
         }),
@@ -575,6 +599,16 @@ impl ModbusWriteDriver {
         }
     }
 
+    /// The words a conditional block carries before the value: the expected value in the
+    /// point's registers, then the tolerance (an `f64`'s bits, four registers).
+    fn condition(&self, expect: Expected) -> Option<Vec<u16>> {
+        let value =
+            kyubi_command_contract::command::value::scalar(self.target.encoding, expect.value)?;
+        let mut words = self.words(value)?;
+        words.extend(words_of(expect.tolerance().to_bits()));
+        Some(words)
+    }
+
     /// Write the fence block (and the value, unless it is a seed) in one request, then read the
     /// status the PLC program keeps: accepted only when it holds this pair and request.
     async fn fenced(
@@ -584,7 +618,11 @@ impl ModbusWriteDriver {
         value: Option<Vec<u16>>,
         budget: Duration,
     ) -> WriteOutcome {
-        let Some((block, status)) = self.fence.as_ref().map(|f| (f.block, f.status)) else {
+        let Some((block, status, conditional)) = self
+            .fence
+            .as_ref()
+            .map(|f| (f.block, f.status, f.conditional))
+        else {
             return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
         };
         let seed = value.is_none();
@@ -625,11 +663,15 @@ impl ModbusWriteDriver {
         if !matches!(written, WriteOutcome::Accepted(_)) {
             return written;
         }
-        let kept = match self
-            .read(&mut stream, Area::Holding(status), FENCE_REGISTERS, budget)
+        let count = FENCE_REGISTERS + u16::from(conditional);
+        let (kept, why) = match self
+            .read(&mut stream, Area::Holding(status), count, budget)
             .await
         {
-            Ok(words) => fence_of(&words),
+            Ok(words) => (
+                fence_of(&words),
+                words.get(usize::from(FENCE_REGISTERS)).copied(),
+            ),
             Err(_) => return WriteOutcome::Uncertain,
         };
         // Taken when the status holds this request: a repeat of it under another pair is
@@ -638,7 +680,11 @@ impl ModbusWriteDriver {
             tag == request && (request != kyubi_write_process::fence::SEED_TAG || pair == fence)
         });
         if !taken {
-            return WriteOutcome::Rejected(NativeStatus::new(FENCE_REFUSED));
+            return WriteOutcome::Refused(if conditional && why == Some(REFUSED_MOVED) {
+                Refusal::Moved
+            } else {
+                Refusal::Stale
+            });
         }
         if let Some(count) = start {
             self.keep_start(count);
@@ -651,10 +697,20 @@ impl ModbusWriteDriver {
             return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
         }
         let budget = command.timeout().duration().min(self.timeout);
-        if self.fence.is_some() {
-            let Some(words) = command.scalar().and_then(|v| self.words(v)) else {
+        if let Some(fence) = &self.fence {
+            let conditional = fence.conditional;
+            let Some(mut words) = command.scalar().and_then(|v| self.words(v)) else {
                 return WriteOutcome::NotSent(NotSentReason::InvalidValue);
             };
+            if conditional {
+                // The program reads the condition before the value: a write without one is
+                // not sent (the gateway always carries one to a conditional point).
+                let Some(mut condition) = command.expect().and_then(|e| self.condition(e)) else {
+                    return WriteOutcome::NotSent(NotSentReason::InvalidValue);
+                };
+                condition.append(&mut words);
+                words = condition;
+            }
             let request = kyubi_write_process::fence::request_tag(command.id().as_str());
             return self
                 .fenced(command.fence(), request, Some(words), budget)
@@ -690,6 +746,9 @@ impl WriteDriver for ModbusWriteDriver {
     }
     fn fencing(&self) -> Fencing {
         self.fencing.clone()
+    }
+    fn conditional(&self) -> bool {
+        self.fence.as_ref().is_some_and(|f| f.conditional)
     }
     fn reseed(&mut self, fence: FencePair, timeout: WriteTimeout) -> BoxFuture<'_, WriteOutcome> {
         Box::pin(self.seed(fence, timeout))

@@ -279,6 +279,7 @@ pub(crate) fn ownership_line(state: &TrustState) -> String {
         "ownership": {
             "highestGeneration": ownership.highest_tenure(),
             "holds": ownership.holds().collect::<Vec<_>>(),
+            "commissioned": ownership.commissions().collect::<std::collections::BTreeMap<_, _>>(),
         }
     })
     .to_string()

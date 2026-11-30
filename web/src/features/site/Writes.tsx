@@ -116,6 +116,8 @@ function WritesBody({ view }: { readonly view: WritesView }) {
   const asking: WritesView = { ...view, points: view.points.filter((p) => !p.business) };
   // A held point is a fault: its release is the page's one primary action.
   const releasing = view.holds.some((h) => h.you_release);
+  // A commissioning is signed on the approval policy in force.
+  const trustDigest = view.approvals?.digest ?? null;
   return <>
     <p className="writes-policy">
       <span>{w.policy(view.points.length)}</span>
@@ -139,7 +141,7 @@ function WritesBody({ view }: { readonly view: WritesView }) {
     <div className="cols3">
       <section aria-labelledby="writes-points">
         <h3 id="writes-points" className="caption">{w.points}</h3>
-        <DetailList rows={view.points.map((p) => ({ label: p.alias, value: <span><Truncate text={`${p.source} ${p.address}`} mono /><span className="help writes-limits">{p.business ? w.business : w.limits(p.minimum, p.maximum, p.max_step)}</span>{p.owner === null ? null : <span className="help writes-limits">{w.owner(p.owner)}</span>}{p.deadband === null ? null : <span className="help writes-limits">{w.deadband(p.deadband, p.unit)}</span>}</span> }))} />
+        <DetailList rows={view.points.map((p) => ({ label: p.alias, value: <span><Truncate text={`${p.source} ${p.address}`} mono /><span className="help writes-limits">{p.business ? w.business : w.limits(p.minimum, p.maximum, p.max_step)}</span>{p.owner === null ? null : <span className="help writes-limits">{w.owner(p.owner)}</span>}{p.deadband === null ? null : <span className="help writes-limits">{w.deadband(p.deadband, p.unit)}</span>}{p.fence === null ? null : <span className="help writes-limits">{p.fence.proven ? w.fenceProven(p.fence.by, en.shortWhen(p.fence.at_ms)) : w.fenceNotProven(p.fence.words)}</span>}{p.you_commission && trustDigest !== null ? <span className="acts"><button type="button" className="btn-2" disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(trustDigest, 'approvals', { change: 'commission', point: p.alias }); }}>{w.commission}</button></span> : null}</span> }))} />
         {/* A business point is asked for by a rule or a requester's system, with its fields. */}
         {view.you_request && policy !== null && asking.points.length > 0 ? <Ask view={asking} policy={policy} decide={decide} /> : null}
       </section>

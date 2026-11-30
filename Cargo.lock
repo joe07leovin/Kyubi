@@ -3116,6 +3116,7 @@ dependencies = [
  "kyubi-wal",
  "kyubi-write-process",
  "native-http-json-write",
+ "native-modbus-write",
  "native-mqtt-in",
  "proptest",
  "rumqttc",

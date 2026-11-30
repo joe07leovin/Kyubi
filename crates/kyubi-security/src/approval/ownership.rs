@@ -1,7 +1,8 @@
 //! Who owns a point, as the write log says (docs/designs/write-ownership.md, sections 2, 4, 8-10):
 //! the lease generations this log wrote under, the holds another writer caused, the signed
 //! releases of them, the writes sent to points that cannot prove themselves at the controller, and
-//! the re-seeds of controllers that restarted. Rebuilt from the sealed trust records alone, each
+//! the re-seeds of controllers that restarted, and each fenced point's commissioning (the
+//! controller refused one deliberately stale write, or did not). Rebuilt from the sealed trust records alone, each
 //! checked again as it is read back (a release against the signature it carries, under the policy
 //! then in force), so a standby that replays a copy of the log believes what the first box did.
 //!
@@ -66,6 +67,39 @@ pub struct UnfencedWrite {
     pub at_ms: i64,
 }
 
+/// What commissioning a fenced point showed (write-ownership.md, 11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommissionResult {
+    /// The controller refused the deliberately stale write and said so: its fence is proven.
+    Proven,
+    /// The controller took the stale write (or did not say it refused it): its fence is not
+    /// proven, and its writes are sent as unfenced, assumed.
+    NotProven,
+    /// Commissioning could not be done (no lease, no fresh reading, the first write refused...):
+    /// nothing is known; an earlier result stays.
+    NotDone,
+}
+
+/// A fenced point's last commissioning result (proven or not proven).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Commissioning {
+    /// What it showed.
+    pub result: CommissionResult,
+    /// What happened, in plain words.
+    pub words: String,
+    /// Who signed it (`the other box` for one carried from the other box's write log).
+    pub by: String,
+    /// Where it is sealed.
+    pub position: u64,
+    /// When, UTC ms.
+    pub at_ms: i64,
+    /// The digest of its sealed record at its position (what a box that takes over copies once).
+    #[serde(serialize_with = "hex")]
+    pub digest: [u8; 32],
+}
+
 /// The ownership the write log records.
 #[derive(Debug, Default, Clone)]
 pub struct Ownership {
@@ -76,6 +110,12 @@ pub struct Ownership {
     reseeded: BTreeMap<String, (u64, u64)>,
     /// The last hold copied from the other box's write log, per point.
     copied: BTreeMap<String, [u8; 32]>,
+    /// Each fenced point's last commissioning result.
+    commissioned: BTreeMap<String, Commissioning>,
+    /// A signed commissioning on its way: who signed it and where it is sealed.
+    commissioning: BTreeMap<String, (String, u64)>,
+    /// The last commissioning copied from the other box's write log, per point.
+    copied_commission: BTreeMap<String, [u8; 32]>,
 }
 
 fn hex<S: serde::Serializer>(digest: &[u8; 32], s: S) -> Result<S::Ok, S::Error> {
@@ -130,6 +170,65 @@ impl Ownership {
     /// The last re-seed of a point's controller: its generation and log position.
     pub fn reseeded(&self, target: &str) -> Option<(u64, u64)> {
         self.reseeded.get(target).copied()
+    }
+    /// A fenced point's last commissioning result (proven or not proven), when it has one.
+    pub fn commission(&self, target: &str) -> Option<&Commissioning> {
+        self.commissioned.get(target)
+    }
+    /// Every point's last commissioning result.
+    pub fn commissions(&self) -> impl Iterator<Item = (&String, &Commissioning)> {
+        self.commissioned.iter()
+    }
+    /// The signed commissioning on its way for a point: who signed it and where it is sealed.
+    pub fn commissioning(&self, target: &str) -> Option<(&str, u64)> {
+        self.commissioning
+            .get(target)
+            .map(|(person, position)| (person.as_str(), *position))
+    }
+    /// The last commissioning copied from the other box's write log onto a point.
+    pub fn last_copied_commission(&self, target: &str) -> Option<&[u8; 32]> {
+        self.copied_commission.get(target)
+    }
+
+    pub(super) fn check_commissioned(
+        &self,
+        target: &str,
+        copied: Option<&[u8; 32]>,
+    ) -> Result<(), String> {
+        match copied {
+            None if !self.commissioning.contains_key(target) => {
+                Err(format!("no signed commissioning of {target} is on its way"))
+            }
+            Some(digest) if self.copied_commission.get(target) == Some(digest) => Err(format!(
+                "this commissioning of {target} was carried over already"
+            )),
+            _ => Ok(()),
+        }
+    }
+    pub(super) fn commission_signed(&mut self, target: &str, person: String, position: u64) {
+        self.commissioning
+            .insert(target.to_owned(), (person, position));
+    }
+    pub(super) fn commissioned(
+        &mut self,
+        target: &str,
+        mut result: Commissioning,
+        copied: Option<[u8; 32]>,
+    ) {
+        match copied {
+            Some(digest) => {
+                self.copied_commission.insert(target.to_owned(), digest);
+            }
+            None => {
+                if let Some((person, _)) = self.commissioning.remove(target) {
+                    result.by = person;
+                }
+            }
+        }
+        // A commissioning that could not be done changes nothing that was known.
+        if result.result != CommissionResult::NotDone {
+            self.commissioned.insert(target.to_owned(), result);
+        }
     }
 
     pub(super) fn check_tenure(&self, generation: u64, holder: &str) -> Result<(), String> {

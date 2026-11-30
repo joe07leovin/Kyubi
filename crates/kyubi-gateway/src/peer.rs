@@ -1,8 +1,11 @@
-//! The other box's write log, as a copy the link keeps current (hole 31, write-ownership.md 2
-//! and 10): read with every trust record checked again against its own signatures, under the
-//! policy then in force in that log, and carried into this box's log: its holds (a hold
-//! survives a take-over) and the highest generation it wrote under (a generation is never
-//! reused). Nothing is trusted from the copy that its own records do not prove.
+//! The other box's write log, as a copy the standby import keeps current (`kyubi replica
+//! import`, run by the link; hole 31, write-ownership.md 2 and 10): read with every trust record
+//! checked again against its own signatures, under the policy then in force in that log, and
+//! carried into this box's log: its holds (a hold survives a take-over), its commissioning
+//! results and the highest generation it wrote under (a generation is never reused). Nothing is
+//! trusted from the copy that its own records do not prove. The copy holds what the other box had
+//! acknowledged (`ACKED`) when it was last imported: a record sealed there since reaches this box
+//! at the next import, and is carried at the next start or tenure.
 use crate::trust::{self, Trust};
 use anyhow::{Result, anyhow, ensure};
 use kyubi_command::{CommandCoordinator, CoordinatorError};
@@ -36,7 +39,8 @@ pub(crate) fn read(
         .policy(storage)
         .owners(owners.clone())
         .build()?;
-    // Read-only, nothing repaired: the copy is served up to the head its own ACKED names.
+    // Read-only, nothing repaired: the copy is served up to the head its own ACKED names (the
+    // standby import's replica, or a plain copy).
     let reader = WalReader::open_detached(cfg)?;
     let mut state = TrustState::default();
     let mut cursor = None;
@@ -102,6 +106,26 @@ pub(crate) fn carried(own: &TrustState, peer: &TrustState, at_ms: i64) -> Vec<Tr
             seen_at_ms: hold.seen_at_ms,
             source: hold.source.clone(),
             copied: Some(kyubi_fs::hex::encode(&hold.digest)),
+            at_ms,
+        });
+    }
+    // A commissioning proves the controller, not the box: the other box's carries over (once,
+    // and only when newer than this box's own).
+    for (target, done) in peer.ownership().commissions() {
+        if own.ownership().last_copied_commission(target) == Some(&done.digest)
+            || own
+                .ownership()
+                .commission(target)
+                .is_some_and(|c| c.at_ms >= done.at_ms)
+            || !kyubi_writes(policy, target)
+        {
+            continue;
+        }
+        events.push(TrustEvent::Commissioned {
+            target: target.clone(),
+            result: done.result,
+            words: done.words.clone(),
+            copied: Some(kyubi_fs::hex::encode(&done.digest)),
             at_ms,
         });
     }
@@ -229,6 +253,176 @@ mod tests {
         standby.apply(&release, 4).unwrap();
         assert!(standby.ownership().hold("speed").is_none());
         assert!(super::carried(&standby, &copy, 23).is_empty());
+    }
+
+    /// The `kyubi` program of this checkout, built now (the standby import is its
+    /// `replica import`).
+    fn kyubi_program() -> std::path::PathBuf {
+        let mut build = std::process::Command::new(env!("CARGO"));
+        build.args([
+            "build",
+            "--locked",
+            "-p",
+            "kyubi-bin",
+            "--bin",
+            "kyubi",
+            "--message-format=json",
+        ]);
+        if !cfg!(debug_assertions) {
+            build.arg("--release");
+        }
+        let output = build
+            .stderr(std::process::Stdio::inherit())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "building kyubi failed");
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == "kyubi")
+            .find_map(|m| m["executable"].as_str().map(std::path::PathBuf::from))
+            .unwrap()
+    }
+
+    fn import(kyubi: &Path, from: &Path, to: &Path, work: &Path) {
+        let out = std::process::Command::new(kyubi)
+            .current_dir(work)
+            .args(["replica", "import", "--from"])
+            .arg(from)
+            .arg("--to")
+            .arg(to)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "the standby import failed: {}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    async fn append(dir: &Path, events: &[TrustEvent]) {
+        let log = LogId::write(EdgeId::new("box-a").unwrap());
+        let cfg = WalConfig::builder(dir, log, LogMode::Sealing, Arc::new(crate::Alarms))
+            .plaintext("test fixture")
+            .build()
+            .unwrap();
+        let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
+        for event in events {
+            writer
+                .append(vec![trust::record(event.clone()).unwrap()])
+                .await
+                .unwrap();
+        }
+        // Closing records the acknowledged head: what the import copies up to.
+        writer.close().await.unwrap();
+    }
+
+    fn copy_of(dir: &Path) -> TrustState {
+        read(
+            dir,
+            Default::default(),
+            &Arc::new(kyubi_security::approval::trust::owners()),
+            std::num::NonZeroU32::new(2).unwrap(),
+        )
+        .unwrap()
+    }
+
+    /// Hole 31, item 4: the copy the standby reads is the one the standby import (`kyubi replica
+    /// import`, the program the link runs) writes, and each import brings what the other box
+    /// sealed since: a later hold, a commissioning and a newer generation reach the standby.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_standby_import_keeps_the_other_boxs_holds_and_commissioning_current() {
+        use kyubi_security::approval::digest::{Purpose, commission};
+        use kyubi_security::approval::ownership::CommissionResult;
+        use kyubi_security::approval::testing::site;
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let work = tempfile::tempdir().unwrap();
+        let (primary, copy) = (work.path().join("box-a-write"), work.path().join("copy"));
+        let kyubi = kyubi_program();
+        let first = policy_event(&TrustState::default(), &root, &key);
+        let mut a = TrustState::default();
+        a.apply(&first, 1).unwrap();
+        append(
+            &primary,
+            &[
+                first,
+                TrustEvent::Tenure {
+                    generation: 7,
+                    holder: "box-a".into(),
+                    at_ms: 1,
+                },
+            ],
+        )
+        .await;
+        import(&kyubi, &primary, &copy, work.path());
+        let seen = copy_of(&copy);
+        assert_eq!(seen.ownership().highest_tenure(), 7);
+        assert!(seen.ownership().hold("speed").is_none());
+        // Box A seals a hold, a commissioning and a new generation after the first import.
+        let policy = a.policy_digest().unwrap();
+        append(
+            &primary,
+            &[
+                held(77),
+                TrustEvent::CommissionSigned {
+                    target: "speed".into(),
+                    signature: key.sign(
+                        &site(),
+                        Purpose::Commission,
+                        &commission("speed", &policy),
+                    ),
+                    person: "operator-b".into(),
+                    at_ms: 12,
+                },
+                TrustEvent::CommissionStarted {
+                    target: "speed".into(),
+                    at_ms: 13,
+                },
+                TrustEvent::Commissioned {
+                    target: "speed".into(),
+                    result: CommissionResult::Proven,
+                    words: "the controller refused a deliberately stale write (6/max): proven"
+                        .into(),
+                    copied: None,
+                    at_ms: 14,
+                },
+                TrustEvent::Tenure {
+                    generation: 8,
+                    holder: "box-a".into(),
+                    at_ms: 15,
+                },
+            ],
+        )
+        .await;
+        // Not in the copy until the next import.
+        assert!(copy_of(&copy).ownership().hold("speed").is_none());
+        import(&kyubi, &primary, &copy, work.path());
+        let seen = copy_of(&copy);
+        assert_eq!(seen.quarantined().0, 0, "{:?}", seen.quarantined());
+        assert_eq!(seen.ownership().highest_tenure(), 8);
+        assert_eq!(seen.ownership().hold("speed").map(|h| h.other), Some(77));
+        assert_eq!(
+            seen.ownership().commission("speed").map(|c| c.result),
+            Some(CommissionResult::Proven)
+        );
+        // The standby carries all three into its own log, once.
+        let mut standby = TrustState::default();
+        standby
+            .apply(&policy_event(&standby, &root, &key), 1)
+            .unwrap();
+        let events = carried(&standby, &seen, 30);
+        assert_eq!(events.len(), 3, "{events:?}");
+        for (n, event) in events.iter().enumerate() {
+            standby.apply(event, n as u64 + 2).unwrap();
+        }
+        assert_eq!(standby.ownership().highest_tenure(), 8);
+        assert!(standby.ownership().hold("speed").is_some());
+        assert_eq!(
+            standby.ownership().commission("speed").map(|c| c.result),
+            Some(CommissionResult::Proven)
+        );
+        assert!(carried(&standby, &seen, 31).is_empty(), "once each");
     }
 
     #[test]

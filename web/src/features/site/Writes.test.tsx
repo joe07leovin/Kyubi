@@ -179,3 +179,25 @@ describe('a point another writer moved', () => {
     expect(within(panel).getByText(w.releaseWho)).toBeTruthy();
   });
 });
+
+describe('a fenced point and its commissioning', () => {
+  const approvals = { ...contract.writes.approvals, digest: 'cd'.repeat(32) };
+  const fenced = (fence: unknown, you_commission: boolean) => ({ ...view, you_request: false, approvals, points: [{ ...point, owner: 'kyubi', deadband: null, fence, you_commission }] });
+
+  it('says a point whose controller took the stale write is not proven, in the gateway\'s words', async () => {
+    const words = 'the controller took a deliberately stale write (0/9), or did not say it refused: not proven';
+    const { node } = engineFor({ 'look:writes': ok(fenced({ proven: false, words, by: 'bea', at_ms: 1 }, false)) }, <Writes />);
+    render(node);
+    expect(await screen.findByText(w.fenceNotProven(words))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: w.commission })).toBeNull();
+  });
+
+  it('commissions with one signed approval on the policy in force', async () => {
+    const { node, fake } = engineFor({ 'look:writes': ok(fenced(null, true)), '/v1/writes/review': refuse(409, 'conflict') }, <Writes />);
+    render(node);
+    await userEvent.click(await screen.findByRole('button', { name: w.commission }));
+    await screen.findByText(en.refused.conflict);
+    const asked = fake.calls.find((call) => call.path === '/v1/writes/review');
+    expect(asked?.body).toEqual({ resource: 'write', candidate: { id: 'approvals', digest: 'cd'.repeat(32) }, change: { change: 'commission', point: 'speed' } });
+  });
+});

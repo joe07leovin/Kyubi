@@ -3,10 +3,12 @@ use crate::fence::{Admit, Rule, request_tag};
 use crate::{plain, to_wire};
 use kyubi_adapter_contract::adapter_write::{
     DriverOpen, DriverReply, DriverRequest, IntakeOpen, IntakeReply, IntakeRequest, ReseedFrame,
-    WireNotSent, WireOutcome, WriteFrame,
+    WireExpect, WireNotSent, WireOutcome, WriteFrame,
 };
 use kyubi_command_contract::command::CommandId;
-use kyubi_command_contract::write::{FencePair, Keeps, NativeWrite, WriteDriver, WriteTimeout};
+use kyubi_command_contract::write::{
+    Expected, FencePair, Keeps, NativeWrite, WriteDriver, WriteTimeout,
+};
 use kyubi_core::{BoxFuture, ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 use kyubi_process::framing::{FrameError, PrivateInput};
 use std::future::Future;
@@ -115,9 +117,14 @@ where
         Ok(channel) => match open(channel.clone(), request).await {
             Ok((driver, settings)) => {
                 let fencing = crate::fence::to_wire(driver.fencing());
+                let conditional = driver.conditional();
                 send(
                     &mut output,
-                    &DriverReply::Ready { settings, fencing },
+                    &DriverReply::Ready {
+                        settings,
+                        fencing,
+                        conditional,
+                    },
                     frame_bytes,
                 )
                 .await?;
@@ -138,6 +145,7 @@ where
             DriverRequest::Open(_) => return Err(ServeError::Contract),
             DriverRequest::Write(frame) => write(&mut gate, &mut driver, &channel, frame).await,
             DriverRequest::Reseed(frame) => reseed(&mut gate, &mut driver, &frame).await,
+            DriverRequest::Stale(frame) => stale(&gate, &mut driver, &channel, frame).await,
         };
         send(&mut output, &DriverReply::Outcome(outcome), frame_bytes).await?;
     }
@@ -161,6 +169,7 @@ async fn write<D: WriteDriver>(
         return WireOutcome::NotSent(WireNotSent::UnsupportedTarget);
     };
     let tag = request_tag(id.as_str());
+    let expect = frame.expect;
     match gate.admit(pair, tag) {
         Err(reason) => {
             eprintln!("write refused: {reason}");
@@ -170,12 +179,58 @@ async fn write<D: WriteDriver>(
         Ok(Some(before)) => return before,
         Ok(None) => {}
     }
-    let command = NativeWrite::new(id, channel.clone(), frame.value, timeout)
-        .with_parameters(frame.parameters.map(String::into_bytes).unwrap_or_default())
-        .with_fence(pair);
+    let command = command(id, channel, frame.value, timeout, pair, expect)
+        .with_parameters(frame.parameters.map(String::into_bytes).unwrap_or_default());
     let outcome = to_wire(driver.write(&command).await);
     gate.answered(&outcome);
     outcome
+}
+
+fn command(
+    id: CommandId,
+    channel: &SourceChannel,
+    value: i64,
+    timeout: WriteTimeout,
+    pair: FencePair,
+    expect: Option<WireExpect>,
+) -> NativeWrite {
+    let command = NativeWrite::new(id, channel.clone(), value, timeout).with_fence(pair);
+    match expect {
+        Some(e) => command.with_expect(Expected::new(e.value, f64::from_bits(e.tolerance))),
+        None => command,
+    }
+}
+
+/// Commissioning's deliberately stale write: past this package's own fence, which would refuse
+/// it, so the controller's answer is seen; taken only below the last pair this package sent (so
+/// it can never be a pair a real request still gets), and never kept.
+async fn stale<D: WriteDriver>(
+    gate: &PairGate,
+    driver: &mut D,
+    channel: &SourceChannel,
+    frame: WriteFrame,
+) -> WireOutcome {
+    let pair = FencePair {
+        generation: frame.generation,
+        sequence: frame.sequence,
+    };
+    let below = gate.kept.as_ref().is_some_and(|k| {
+        pair < FencePair {
+            generation: k.generation,
+            sequence: k.sequence,
+        }
+    });
+    let (Ok(id), Some(timeout), true, None) = (
+        CommandId::new(frame.id),
+        WriteTimeout::from_millis(frame.timeout_ms),
+        below,
+        frame.parameters.as_ref(),
+    ) else {
+        eprintln!("stale write refused: its pair is not below the last one this package sent");
+        return WireOutcome::NotSent(WireNotSent::UnsupportedTarget);
+    };
+    let command = command(id, channel, frame.value, timeout, pair, frame.expect);
+    to_wire(driver.stale(&command).await)
 }
 
 async fn reseed<D: WriteDriver>(

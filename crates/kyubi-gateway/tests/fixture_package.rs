@@ -1,5 +1,5 @@
-//! Test fixture, not a test: an installable copy of the OPC UA, Sparkplug and business (HTTP
-//! JSON) write-driver and
+//! Test fixture, not a test: an installable copy of the OPC UA, Sparkplug, Modbus and business
+//! (HTTP JSON) write-driver and
 //! MQTT intake package entry points, so the gateway's own tests install and run
 //! real packages without another crate's executable. Run by cargo with no
 //! arguments it does nothing.
@@ -37,6 +37,18 @@ fn main() {
                     |channel, open| async move {
                         kyubi_sparkplug_write::package::open(channel, &open)
                     },
+                ))
+                .unwrap();
+        }
+        Some("--serve-modbus-driver") => {
+            let policy = native_modbus_write::policy().unwrap();
+            runtime()
+                .block_on(kyubi_write_process::package::serve_driver(
+                    tokio::io::stdin(),
+                    tokio::io::stdout(),
+                    &policy.adapter,
+                    policy.frame_bytes,
+                    |channel, open| async move { native_modbus_write::open(channel, &open) },
                 ))
                 .unwrap();
         }

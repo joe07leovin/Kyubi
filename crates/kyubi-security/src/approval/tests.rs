@@ -5,6 +5,7 @@ use super::cbor::{self, CborError, CborLimits, Value};
 use super::digest::{
     Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill, release as release_digest,
 };
+use super::ownership::CommissionResult;
 use super::policy::{
     Admission, ApprovalPolicy, Behaviour, Bound, FrontDoorKey, Head, OnDrop, Owner, Person,
     PointOwner, PolicyError, Recovery, RecoverySignature, SignedPolicy, TargetClass, admit,
@@ -1474,4 +1475,115 @@ fn a_policy_names_each_points_owner_with_bounds_that_hold() {
     none.owners.clear();
     let text = serde_json::to_string(&none).unwrap();
     assert!(!text.contains("owners"));
+}
+
+fn commission(key: &SoftKey, person: &str, target: &str, policy: [u8; 32]) -> TrustEvent {
+    TrustEvent::CommissionSigned {
+        target: target.into(),
+        signature: key.sign(
+            &site(),
+            Purpose::Commission,
+            &super::digest::commission(target, &policy),
+        ),
+        person: person.into(),
+        at_ms: 20,
+    }
+}
+
+fn commissioned(result: CommissionResult, copied: Option<String>) -> TrustEvent {
+    TrustEvent::Commissioned {
+        target: "speed".into(),
+        result,
+        words: "the controller refused a stale write".into(),
+        copied,
+        at_ms: 21,
+    }
+}
+
+#[test]
+fn a_point_is_commissioned_only_by_a_signed_approver_and_a_failed_try_keeps_what_was_known() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, _) = sealed(&root, &bea);
+    let policy = state.policy_digest().unwrap();
+    // No signed commissioning on its way: no result is believed.
+    assert!(
+        state
+            .admits(&commissioned(CommissionResult::Proven, None))
+            .is_err()
+    );
+    // A stranger's key, the admin (who approves no class), another point, another policy, or a
+    // key that is not the named person's: refused.
+    let stranger = SoftKey::es256("mallory");
+    for (event, why) in [
+        (commission(&stranger, "bea", "speed", policy), "a stranger"),
+        (commission(&root, "root", "speed", policy), "no approver"),
+        (commission(&bea, "bea", "speed", [8; 32]), "another policy"),
+        (commission(&bea, "root", "speed", policy), "not the signer"),
+        (commission(&bea, "bea", "nowhere", policy), "no such point"),
+    ] {
+        assert!(state.admits(&event).is_err(), "{why}");
+    }
+    let started = TrustEvent::CommissionStarted {
+        target: "speed".into(),
+        at_ms: 20,
+    };
+    assert!(state.admits(&started).is_err(), "nothing signed to start");
+    state
+        .apply(&commission(&bea, "bea", "speed", policy), 7)
+        .unwrap();
+    assert_eq!(state.ownership().commissioning("speed"), Some(("bea", 7)));
+    state.apply(&started, 8).unwrap();
+    // One that could not be done leaves nothing known and nothing on its way.
+    state
+        .apply(&commissioned(CommissionResult::NotDone, None), 8)
+        .unwrap();
+    assert!(state.ownership().commission("speed").is_none());
+    assert!(state.ownership().commissioning("speed").is_none());
+    state
+        .apply(&commission(&bea, "bea", "speed", policy), 9)
+        .unwrap();
+    state
+        .apply(&commissioned(CommissionResult::Proven, None), 10)
+        .unwrap();
+    let done = state.ownership().commission("speed").unwrap().clone();
+    assert_eq!(
+        (done.result, done.by.as_str(), done.position),
+        (CommissionResult::Proven, "bea", 10)
+    );
+    // A later try that could not be done keeps the proof.
+    state
+        .apply(&commission(&bea, "bea", "speed", policy), 11)
+        .unwrap();
+    state
+        .apply(&commissioned(CommissionResult::NotDone, None), 12)
+        .unwrap();
+    assert_eq!(
+        state.ownership().commission("speed").map(|c| c.result),
+        Some(CommissionResult::Proven)
+    );
+    // Carried from the other box once, never twice; an oversized account is refused.
+    let copied = Some(kyubi_fs::hex::encode(&[5; 32]));
+    state
+        .apply(
+            &commissioned(CommissionResult::NotProven, copied.clone()),
+            13,
+        )
+        .unwrap();
+    assert_eq!(
+        state.ownership().commission("speed").map(|c| c.result),
+        Some(CommissionResult::NotProven)
+    );
+    assert!(
+        state
+            .admits(&commissioned(CommissionResult::Proven, copied))
+            .is_err()
+    );
+    let mut long = commissioned(
+        CommissionResult::Proven,
+        Some(kyubi_fs::hex::encode(&[6; 32])),
+    );
+    if let TrustEvent::Commissioned { words, .. } = &mut long {
+        *words = "x".repeat(100_000);
+    }
+    assert!(state.admits(&long).is_err());
 }

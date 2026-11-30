@@ -3,7 +3,9 @@
 //! these records alone, and every record is checked again as it is read back, so a standby that
 //! takes over the log believes exactly what the first box believed and nothing more.
 use super::digest::{self, Purpose, challenge};
-use super::ownership::{Hold, Ownership, UnfencedWrite, hold_digest};
+use super::ownership::{
+    CommissionResult, Commissioning, Hold, Ownership, UnfencedWrite, hold_digest,
+};
 use super::policy::{Admission, ApprovalPolicy, Head, SignedPolicy, admit};
 use kyubi_adapter_contract::adapter_write::{Assertion, KeySignature};
 use serde::{Deserialize, Serialize};
@@ -141,6 +143,43 @@ pub enum TrustEvent {
         /// Gateway time, UTC ms.
         at_ms: i64,
     },
+    /// An approver of the point's class signed its commissioning (write-ownership.md, 11): one
+    /// deliberately stale write the controller must refuse. Sealed as it comes in, in order with
+    /// every other signature of the same key.
+    CommissionSigned {
+        /// The point.
+        target: String,
+        /// The signature over the commissioning digest.
+        signature: KeySignature,
+        /// Who signed.
+        person: String,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
+    /// The point's worker starts the signed commissioning: sealed right before its first write,
+    /// whose sequence is this record's log position.
+    CommissionStarted {
+        /// The point.
+        target: String,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
+    /// What the commissioning showed: the controller refused the stale write (proven), took it
+    /// (not proven), or it could not be done.
+    Commissioned {
+        /// The point.
+        target: String,
+        /// What it showed.
+        result: CommissionResult,
+        /// What happened, in plain words.
+        words: String,
+        /// The other box's commissioning this one copies (its digest, hex), when a box that takes
+        /// over carries it from the other box's write log.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        copied: Option<String>,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
 }
 
 /// The sealed form of a [`TrustEvent`].
@@ -254,6 +293,15 @@ enum Effect {
         target: String,
         generation: u64,
     },
+    CommissionSigned {
+        target: String,
+        person: String,
+        counter: (String, u32),
+    },
+    CommissionStarted,
+    Commissioned {
+        copied: Option<[u8; 32]>,
+    },
 }
 
 /// The digest of an engage record at its log position: what a clear signs. Two engages with the
@@ -277,7 +325,10 @@ fn at_ms(event: &TrustEvent) -> i64 {
         | TrustEvent::Held { at_ms, .. }
         | TrustEvent::ReleaseSigned { at_ms, .. }
         | TrustEvent::Unfenced { at_ms, .. }
-        | TrustEvent::Reseeded { at_ms, .. } => *at_ms,
+        | TrustEvent::Reseeded { at_ms, .. }
+        | TrustEvent::CommissionSigned { at_ms, .. }
+        | TrustEvent::CommissionStarted { at_ms, .. }
+        | TrustEvent::Commissioned { at_ms, .. } => *at_ms,
     }
 }
 
@@ -734,6 +785,58 @@ impl TrustState {
                     generation: *generation,
                 })
             }
+            TrustEvent::CommissionSigned {
+                target,
+                signature,
+                person,
+                ..
+            } => {
+                if let Some(broken) = &self.broken {
+                    return Err(format!("the approval trust is broken: {broken}"));
+                }
+                let head = self.head.as_ref().ok_or("no approval policy is sealed")?;
+                self.ownership.check_named(&head.policy, target, "")?;
+                let class = head
+                    .policy
+                    .class_of(target)
+                    .ok_or_else(|| format!("{target} is in no class of the policy"))?;
+                let (who, checked) = head
+                    .policy
+                    .check(
+                        signature,
+                        Purpose::Commission,
+                        &digest::commission(target, &head.digest),
+                        &self.counters,
+                    )
+                    .map_err(|e| e.to_string())?;
+                if who.name != *person || !who.approves.contains(&class.name) {
+                    return Err(format!(
+                        "{} may not commission {target} ({})",
+                        who.name, class.name
+                    ));
+                }
+                Ok(Effect::CommissionSigned {
+                    target: target.clone(),
+                    person: who.name.clone(),
+                    counter: (signature.credential.clone(), checked.count),
+                })
+            }
+            TrustEvent::CommissionStarted { target, .. } => {
+                self.ownership.check_commissioned(target, None)?;
+                Ok(Effect::CommissionStarted)
+            }
+            TrustEvent::Commissioned {
+                target,
+                words,
+                copied,
+                ..
+            } => {
+                let head = self.head.as_ref().ok_or("no approval policy is sealed")?;
+                self.ownership.check_named(&head.policy, target, words)?;
+                let copied = copied.as_deref().map(hex32).transpose()?;
+                self.ownership.check_commissioned(target, copied.as_ref())?;
+                Ok(Effect::Commissioned { copied })
+            }
         }
     }
 
@@ -871,6 +974,41 @@ impl TrustState {
             }
             Effect::Reseeded { target, generation } => {
                 self.ownership.reseed(&target, generation, position);
+            }
+            Effect::CommissionSigned {
+                target,
+                person,
+                counter,
+            } => {
+                self.counters.extend([counter]);
+                self.ownership.commission_signed(&target, person, position);
+            }
+            Effect::CommissionStarted => {}
+            Effect::Commissioned { copied } => {
+                if let TrustEvent::Commissioned {
+                    target,
+                    result,
+                    words,
+                    at_ms,
+                    ..
+                } = event
+                {
+                    self.ownership.commissioned(
+                        target,
+                        Commissioning {
+                            result: *result,
+                            words: words.clone(),
+                            by: "the other box".into(),
+                            position,
+                            at_ms: *at_ms,
+                            digest: hold_digest(
+                                &serde_json::to_vec(event).unwrap_or_default(),
+                                position,
+                            ),
+                        },
+                        copied,
+                    );
+                }
             }
         }
         Ok(())

@@ -2,17 +2,19 @@
 //! keeps the shared fence rule: generation, sequence, request and value arrive in one FC16, the
 //! program applies the value to the set point only above the pair in its status registers, and
 //! a program that forgets its status on restart takes nothing until the lease holder re-seeds it.
-//! Runs the shared fence contract (the same one every write-capable package passes).
+//! Runs the shared fence contract (the same one every write-capable package passes), the
+//! commissioning stale write, and the conditional write this form offers: the block also carries
+//! the value the point must hold, and the program writes only while it does.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use kyubi_adapter_contract::adapter_write::DriverOpen;
 use kyubi_command_contract::command::CommandId;
 use kyubi_command_contract::write::{
-    FencePair, Keeps, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+    FencePair, Keeps, NativeWrite, NotSentReason, Refusal, WriteDriver, WriteOutcome, WriteTimeout,
 };
 use kyubi_core::{ChannelAddress, PayloadEncoding, SourceChannel};
 use kyubi_write_process::contract::{self, Carried, Controller};
 use kyubi_write_process::fence::{Admit, Rule, SEED_TAG};
-use native_modbus_write::{FENCE_REFUSED, FENCE_REGISTERS, fence_of, fence_words};
+use native_modbus_write::{FENCE_REGISTERS, REFUSED_MOVED, REFUSED_STALE, fence_of, fence_words};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -30,6 +32,10 @@ struct Plc {
     applied: Vec<i64>,
     carried: Option<Carried>,
     requests: usize,
+    /// The program checks the value too: the block carries the expected value and tolerance.
+    conditional: bool,
+    /// Why it refused the last block (the 13th status register of a conditional program).
+    why: u16,
 }
 
 impl Plc {
@@ -42,25 +48,48 @@ impl Plc {
             self.holding
                 .insert(STATUS + u16::try_from(i).unwrap(), word);
         }
+        self.holding.insert(STATUS + FENCE_REGISTERS, self.why);
     }
 
     /// The program: one block in, the rule, the set point and the status out.
     fn block(&mut self, words: &[u16]) {
         let (fence, request) = fence_of(words).unwrap();
-        let value = &words[usize::from(FENCE_REGISTERS)..];
-        if value.is_empty() && request == SEED_TAG {
+        let rest = &words[usize::from(FENCE_REGISTERS)..];
+        if rest.is_empty() && request == SEED_TAG {
             self.rule.seed(fence);
-        } else if let [word] = value {
-            let value = i64::from(*word);
+        } else {
+            // A conditional block: the expected value, the tolerance (an f64, four registers),
+            // then the value.
+            let (condition, value) = match (self.conditional, rest) {
+                (false, [word]) => (None, *word),
+                (true, [expect, t0, t1, t2, t3, word]) => {
+                    let bits = [t0, t1, t2, t3]
+                        .iter()
+                        .fold(0_u64, |n, w| (n << 16) | u64::from(**w));
+                    (Some((*expect, f64::from_bits(bits))), *word)
+                }
+                _ => return,
+            };
             self.carried = Some(Carried {
                 fence,
                 request,
-                value,
+                value: i64::from(value),
             });
-            if self.rule.admit(fence, request) == Admit::Apply {
-                self.holding.insert(POINT, *word);
-                self.applied.push(value);
-            }
+            let holds = condition.is_none_or(|(expect, tolerance)| {
+                let now = self.holding.get(&POINT).copied().unwrap_or(0);
+                (f64::from(now) - f64::from(expect)).abs() <= tolerance
+            });
+            self.why = match self.rule.check(fence, request) {
+                Admit::Apply if !holds => REFUSED_MOVED,
+                Admit::Apply => {
+                    self.rule.admit(fence, request);
+                    self.holding.insert(POINT, value);
+                    self.applied.push(i64::from(value));
+                    0
+                }
+                Admit::Duplicate => 0,
+                Admit::Stale | Admit::Unseeded => REFUSED_STALE,
+            };
         }
         self.status();
     }
@@ -88,6 +117,10 @@ impl Controller for Device {
 }
 
 async fn device(keeps: Keeps) -> (u16, Device) {
+    program(keeps, false).await
+}
+
+async fn program(keeps: Keeps, conditional: bool) -> (u16, Device) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let plc = Device(Arc::new(Mutex::new(Plc {
@@ -97,6 +130,8 @@ async fn device(keeps: Keeps) -> (u16, Device) {
         applied: Vec::new(),
         carried: None,
         requests: 0,
+        conditional,
+        why: 0,
     })));
     plc.0.lock().unwrap().status();
     let held = plc.clone();
@@ -271,9 +306,7 @@ async fn the_old_primary_is_refused_once_the_new_holder_has_written() {
     // From the new holder's first write on, the old box is refused, whatever its sequence.
     assert_eq!(
         old.write(&make("old-2", 3, pair(1, 9_000))).await,
-        WriteOutcome::Rejected(kyubi_command_contract::write::NativeStatus::new(
-            FENCE_REFUSED
-        ))
+        WriteOutcome::Refused(Refusal::Stale)
     );
     assert_eq!(plc.applied(), vec![1, 2]);
 }
@@ -312,6 +345,105 @@ async fn a_point_without_a_form_declares_itself_and_bad_fences_are_refused_at_op
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_stale_commissioning_write_reaches_the_plc_and_is_refused_in_words() {
+    for (keeps, setting, restart) in [
+        (Keeps::Retentive, "retentive", ""),
+        (Keeps::Reseed, "reseed", "3x00001"),
+    ] {
+        let (port, plc) = device(keeps).await;
+        let state = tempfile::tempdir().unwrap();
+        let mut driver = open(port, &settings(setting, restart), state.path()).unwrap();
+        let mut pair = FencePair {
+            generation: 3,
+            sequence: 10,
+        };
+        if keeps == Keeps::Reseed {
+            assert!(matches!(
+                driver
+                    .reseed(pair, WriteTimeout::from_millis(2_000).unwrap())
+                    .await,
+                WriteOutcome::Accepted(_)
+            ));
+            pair.sequence += 1;
+        }
+        contract::stale_refused(&mut driver, &plc, &make, 31, pair).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conditional_block_writes_only_while_the_point_holds_the_expected_value() {
+    let (port, plc) = program(Keeps::Retentive, true).await;
+    let state = tempfile::tempdir().unwrap();
+    let document = format!("{}fence_conditional = 'yes'\n", settings("retentive", ""));
+    let mut driver = open(port, &document, state.path()).unwrap();
+    contract::conditional(
+        &mut driver,
+        &plc,
+        &make,
+        0,
+        [41, 42, 43],
+        FencePair {
+            generation: 4,
+            sequence: 1,
+        },
+    )
+    .await;
+    // The commissioning stale write on a conditional point: refused for its pair, not its value.
+    contract::stale_refused(
+        &mut driver,
+        &plc,
+        &|id, value, fence| {
+            make(id, value, fence)
+                .with_expect(kyubi_command_contract::write::Expected::new(43, 0.0))
+        },
+        43,
+        FencePair {
+            generation: 4,
+            sequence: 20,
+        },
+    )
+    .await;
+    // Without a condition nothing is sent to a conditional point; without a fence form a
+    // conditional write is refused at open.
+    let plain = make(
+        "no-condition",
+        44,
+        FencePair {
+            generation: 4,
+            sequence: 30,
+        },
+    );
+    assert_eq!(
+        driver.write(&plain).await,
+        WriteOutcome::NotSent(NotSentReason::InvalidValue)
+    );
+    assert!(
+        open(
+            port,
+            "[modbus_write]\nfence_conditional = 'yes'\n",
+            state.path()
+        )
+        .is_err()
+    );
+    assert!(
+        open(
+            port,
+            &format!("{}fence_conditional = 'maybe'\n", settings("retentive", "")),
+            state.path()
+        )
+        .is_err()
+    );
+    // A plain program's driver declares no condition.
+    let (port, _) = device(Keeps::Retentive).await;
+    let other = tempfile::tempdir().unwrap();
+    assert!(
+        !open(port, &settings("retentive", ""), other.path())
+            .unwrap()
+            .conditional()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_flood_of_stale_writes_is_refused_each_time_and_never_applied() {
     let (port, plc) = device(Keeps::Retentive).await;
     let state = tempfile::tempdir().unwrap();
@@ -335,7 +467,7 @@ async fn a_flood_of_stale_writes_is_refused_each_time_and_never_applied() {
                 },
             ))
             .await;
-        assert!(matches!(outcome, WriteOutcome::Rejected(_)), "{outcome:?}");
+        assert_eq!(outcome, WriteOutcome::Refused(Refusal::Stale));
     }
     assert_eq!(plc.applied(), vec![9]);
 }

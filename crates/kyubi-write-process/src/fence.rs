@@ -57,8 +57,19 @@ impl Rule {
         self.last
     }
 
-    /// The rule for one request carrying `pair` and the request's tag.
+    /// The rule for one request carrying `pair` and the request's tag; an applied request is
+    /// taken as the last.
     pub fn admit(&mut self, pair: FencePair, request: u64) -> Admit {
+        let admit = self.check(pair, request);
+        if admit == Admit::Apply {
+            self.last = Some((pair, request));
+        }
+        admit
+    }
+
+    /// What [`Self::admit`] would say, taking nothing: a conditional write whose condition then
+    /// fails leaves the last pair as it was.
+    pub fn check(&self, pair: FencePair, request: u64) -> Admit {
         if !self.seeded {
             return Admit::Unseeded;
         }
@@ -66,10 +77,7 @@ impl Rule {
             Some((_, last)) if last == request && request != SEED_TAG => Admit::Duplicate,
             Some((last, _)) if pair <= last => Admit::Stale,
             _ if request == SEED_TAG => Admit::Stale,
-            _ => {
-                self.last = Some((pair, request));
-                Admit::Apply
-            }
+            _ => Admit::Apply,
         }
     }
 

@@ -1581,6 +1581,8 @@ impl Plant {
                 unit: Some("%".into()),
                 owner: Some(PointOwnership::Kyubi),
                 deadband: None,
+                fence: None,
+                you_commission: false,
             }],
             approvers: 1,
             waiting: vec![WaitingWrite {

@@ -43,7 +43,8 @@ replays the same records believes exactly the same.
 cargo test -p kyubi-gateway --bin kyubi-gateway -- ownership:: peer:: held_point
 ```
 
-Expect `test result: ok. 9 passed`. Among them: a supervisory write during Kyubi's own command is
+Expect `test result: ok. 10 passed` (the first run builds `kyubi` for the standby import). Among
+them: a supervisory write during Kyubi's own command is
 another writer, a clamp, a ramp or the set point tracking the process value within their bounds
 are not; a change inside the point's tolerance is no other writer; a handshake's permissive must
 be true and fresh; an approved write is cancelled when the point is held or its value moved since
@@ -64,13 +65,48 @@ within the point's tolerance, and the tolerance is sealed with the confirmation.
 cd web && npm ci && npx vitest run src/features/site/Writes.test.tsx
 ```
 
-Expect `Tests  9 passed`. On Site, Writes, a held point shows in a panel *Held: another writer
+Expect `Tests  11 passed`. On Site, Writes, a held point shows in a panel *Held: another writer
 moved these points*: Kyubi's value, *Value another writer left*, when and where it was read, and
 *Released by nobody yet · 2 needed*. **Release this point** (for an approver of the point) shows
 what the key signs: *Release speed: Kyubi may write it again*, both values and when; one touch.
 Someone the policy does not let release it reads *An approver of this point releases it with their
 security key.* Each writable point says who writes it and, when it has one, its deadband
 (*changes under 0.5 are not reported*).
+
+## Try it: commissioning, and a write only while the point holds its value
+
+```
+cargo test -p native-modbus-write --test fence
+cargo test -p kyubi-gateway --test commission_walk
+```
+
+Expect `test result: ok. 7 passed` and then `ok. 1 passed`. The walk runs the gateway with two
+Modbus PLCs. A write to a fenced point before it is commissioned ends *cancelled: ...
+NotCommissioned*. An unsigned commissioning, or one by the admin (who approves no class), is
+refused. Commissioned by an approver, the gateway writes the value each point holds twice, the
+second time deliberately stale: the good PLC refuses it and the gateway prints
+`{"commission":"speed","result":"proven",...}`; the faulty PLC takes it and the gateway prints
+`"result":"not_proven"`, and that point's next write carries `"proof": {"kind": "assumed", ...}`
+naming the commissioning. Then someone at the panel moves the proven point behind the gateway's
+back: the next write is refused by the PLC itself, *the point no longer holds the value it was
+approved against (conditional write)*.
+
+On the Writes screen each commissioned point says *Fence proven: its controller refused a
+deliberately stale write (bea, 10:42)* or *Fence not proven, its writes are sent as assumed: ...*;
+an approver of the point sees **Commission**, which shows *Commission speed: Kyubi writes the value
+it holds twice, once deliberately stale; its controller must refuse that one* for one touch of
+their key.
+
+## Try it: the standby's copy stays current
+
+```
+cargo test -p kyubi-gateway --bin kyubi-gateway -- standby_import
+```
+
+Expect `test result: ok. 1 passed` (the first run builds `kyubi`). Box A's write log is copied
+with `kyubi replica import`, as the link does; a hold, a commissioning and a newer generation A
+seals afterwards are not in the copy until the next import, and then the standby carries all
+three, once.
 
 ## What you see when it goes wrong
 
@@ -85,6 +121,11 @@ security key.* Each writable point says who writes it and, when it has one, its 
   names the owner of every point in the next version of who may approve writes.
 - A receipt with `"proof": {"kind": "assumed", ...}`: the point has no way to prove a write at
   the controller; the words say for how long an older box's write could still land.
+- *... failed: NotCommissioned*: the point is fenced and nobody has commissioned it yet; an
+  approver of the point presses **Commission**.
+- `"result":"not_done"` with *no fresh good reading of the point*, *a write to the point is on its
+  way* or *this box does not hold the site's lease*: nothing was sent; commission again when it
+  can write.
 - *controller restarted; not re-seeded: the witness did not confirm this box holds the lease*:
   only the box the witness confirms re-seeds a controller that forgot its last write; ask again
   once this box holds the lease.

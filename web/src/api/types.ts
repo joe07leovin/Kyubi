@@ -632,7 +632,10 @@ export interface FlowsView { readonly at_ms: number; readonly sources: readonly 
  * and refusing go through `WriteChange`, which the gateway checks and seals. */
 /** Who writes a point, as the signed approval policy says. */
 export type PointOwnership = 'kyubi' | 'other_writer' | 'handshake';
-export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number; readonly business: boolean; readonly unit: string | null; readonly owner: PointOwnership | null; readonly deadband: number | null }
+/** What commissioning a point's fence showed: its controller refused a deliberately stale write
+ * (proven), or did not (its writes are then sent as assumed). */
+export interface PointFence { readonly proven: boolean; readonly words: string; readonly by: string; readonly at_ms: number }
+export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number; readonly business: boolean; readonly unit: string | null; readonly owner: PointOwnership | null; readonly deadband: number | null; readonly fence: PointFence | null; readonly you_commission: boolean }
 /** A point another writer moved while Kyubi owns it: held until an approver releases it. */
 export interface HeldPoint { readonly point: string; readonly kyubi: number | null; readonly other: number; readonly unit: string | null; readonly seen_at_ms: number; readonly source: string; readonly held_at_ms: number; readonly hold: string; readonly released_by: readonly string[]; readonly releases_needed: number; readonly you_release: boolean }
 export interface WriteField { readonly name: string; readonly value: string }
@@ -660,7 +663,8 @@ export type WriteChange =
   | { readonly change: 'discard_policy' }
   | { readonly change: 'clear_kill' }
   | { readonly change: 'acknowledge_recovery' }
-  | { readonly change: 'release'; readonly point: string; readonly hold: string };
+  | { readonly change: 'release'; readonly point: string; readonly hold: string }
+  | { readonly change: 'commission'; readonly point: string };
 
 /** Signed approvals: the signed approval policy the write gateway sealed, its kill switch and the
  * change waiting for admins' signatures. */
@@ -687,7 +691,8 @@ export type Signed =
   | { readonly kind: 'policy'; readonly version: number; readonly changes: readonly PolicyChange[] }
   | { readonly kind: 'clear_kill' }
   | { readonly kind: 'acknowledge_recovery'; readonly fingerprint: string }
-  | { readonly kind: 'release'; readonly point: string; readonly kyubi: number | null; readonly other: number; readonly unit: string | null; readonly seen_at_ms: number };
+  | { readonly kind: 'release'; readonly point: string; readonly kyubi: number | null; readonly other: number; readonly unit: string | null; readonly seen_at_ms: number }
+  | { readonly kind: 'commission'; readonly point: string };
 export interface Signing { readonly challenge: string; readonly site: string; readonly keys: readonly string[]; readonly register: { readonly name: string; readonly handle: string } | null; readonly what: Signed; readonly digest: string }
 /** The security key's answer, each part base64url as the browser gave it. */
 export type KeyAnswer =

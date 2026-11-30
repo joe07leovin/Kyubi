@@ -203,7 +203,23 @@ other value was read, and who released it so far; the release is one signed appr
 of the point's class (the class's approver count is the two-person rule), handed to the gateway
 as the `release` action. Documented in docs/command-gateway.md; tutorial 054.
 
-Not built: the commissioning stale write per fenced point (section 11), and a conditional write
-at the controller where a protocol offers one (compare before write is checked at the gateway).
-Assumed, not proven: the other box's log copy is kept current by the link; a hold the other box
-sealed after the last copy reached this box is carried only at the next tenure or start.
+Built (piece 4, main-work/hole-31): commissioning (section 11): a fenced point takes no write
+until an approver of its class has signed its commissioning; the gateway writes the value the
+point holds under its own pair, then under a deliberately stale pair past the package's own
+check; the controller's `Refused(Stale)` is sealed as proven, a stale write taken (or refused
+without a reason) as not proven, and such a point's writes go as unfenced, assumed. The result is
+on the Writes screen beside the point, with a Commission button. A controller's refusal is said
+in neutral words (`Refused(Stale)`, `Refused(Moved)`). Conditional write (section 6), declared in
+the profile as data: the register block carries the expected value and the tolerance, the program
+writes only while the point holds it (`Refused(Moved)` otherwise), and the gateway fills the
+condition from the reading the approval was judged against; the session-message and method-call
+forms declare none. Proven through the standby import: the copy `kyubi replica import` writes is
+read by `peer_write_log`, and a hold, a commissioning and a newer generation the other box sealed
+after one import reach the standby at the next (`peer::tests`). Commissioning results carry over
+like holds.
+
+Assumed, not proven: the link runs `kyubi replica import` often enough. A record the other box
+sealed after its last acknowledged head, or after the last import, reaches this box at the next
+import and is carried at the next tenure or start; a take-over between the two does not see it. A
+form whose refusal carries no reason (session message, method call) can only be commissioned as
+not proven; its points' writes stay assumed.

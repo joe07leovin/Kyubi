@@ -2,7 +2,7 @@
 use crate::{from_wire, plain};
 use kyubi_adapter_contract::adapter_write::{
     Declaration, Delivery, DriverOpen, DriverReply, DriverRequest, IntakeOpen, IntakeReply,
-    IntakeRequest, ReseedFrame, WriteFrame,
+    IntakeRequest, ReseedFrame, WireExpect, WriteFrame,
 };
 use kyubi_command_contract::write::{
     FencePair, Fencing, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
@@ -102,9 +102,10 @@ pub struct PackageDriver {
     adapter: String,
     pipe: Option<Pipe>,
     in_flight: bool,
-    /// What the package declared for the point when it opened it; a restarted process that
-    /// declares otherwise is refused (the policy was approved against the first).
-    fencing: Fencing,
+    /// What the package declared for the point when it opened it (its fence form and whether
+    /// it writes conditionally); a restarted process that declares otherwise is refused (the
+    /// policy was approved against the first).
+    fencing: (Fencing, bool),
 }
 impl std::fmt::Debug for PackageDriver {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -137,9 +138,12 @@ impl PackageDriver {
             adapter,
             pipe: None,
             in_flight: false,
-            fencing: Fencing::Unfenced {
-                reason: String::new(),
-            },
+            fencing: (
+                Fencing::Unfenced {
+                    reason: String::new(),
+                },
+                false,
+            ),
         };
         let (settings, fencing) = driver.start().await?;
         driver.fencing = fencing;
@@ -151,21 +155,25 @@ impl PackageDriver {
         &self.adapter
     }
 
-    async fn start(&mut self) -> Result<(String, Fencing), OpenError> {
+    async fn start(&mut self) -> Result<(String, (Fencing, bool)), OpenError> {
         self.pipe = None;
         let mut pipe = Pipe::start(&self.spec, self.declaration.frame_bytes)?;
         let wait = Duration::from_millis(self.declaration.open_ms.get());
         match opened(&mut pipe, &DriverRequest::Open(self.open.clone()), wait).await? {
-            DriverReply::Ready { settings, fencing } => {
+            DriverReply::Ready {
+                settings,
+                fencing,
+                conditional,
+            } => {
                 self.pipe = Some(pipe);
-                Ok((settings, crate::fence::from_wire(fencing)))
+                Ok((settings, (crate::fence::from_wire(fencing), conditional)))
             }
             DriverReply::Refused { reason } => Err(OpenError::Refused(plain(&reason))),
             DriverReply::Outcome(_) => Err(OpenError::Contract),
         }
     }
 
-    async fn attempt(&mut self, command: &NativeWrite) -> WriteOutcome {
+    async fn attempt(&mut self, command: &NativeWrite, stale: bool) -> WriteOutcome {
         let target = command.target();
         if target.adapter != self.adapter
             || target.device.as_str() != self.open.device
@@ -186,15 +194,28 @@ impl PackageDriver {
                 Err(_) => return WriteOutcome::NotSent(NotSentReason::InvalidValue),
             }
         };
-        let frame = DriverRequest::Write(WriteFrame {
+        let frame = WriteFrame {
             id: command.id().as_str().to_owned(),
             value: command.value(),
             timeout_ms: u32::try_from(command.timeout().duration().as_millis()).unwrap_or(u32::MAX),
             generation: command.fence().generation,
             sequence: command.fence().sequence,
             parameters,
-        });
-        self.exchange(frame).await
+            // Only to a package that declared a conditional write: another would refuse it.
+            expect: command
+                .expect()
+                .filter(|_| self.fencing.1)
+                .map(|e| WireExpect {
+                    value: e.value,
+                    tolerance: e.tolerance().to_bits(),
+                }),
+        };
+        self.exchange(if stale {
+            DriverRequest::Stale(frame)
+        } else {
+            DriverRequest::Write(frame)
+        })
+        .await
     }
 
     /// A running package that declares what it declared first, or the outcome to answer.
@@ -267,10 +288,16 @@ impl PackageDriver {
 }
 impl WriteDriver for PackageDriver {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
-        Box::pin(self.attempt(command))
+        Box::pin(self.attempt(command, false))
+    }
+    fn stale<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
+        Box::pin(self.attempt(command, true))
     }
     fn fencing(&self) -> Fencing {
-        self.fencing.clone()
+        self.fencing.0.clone()
+    }
+    fn conditional(&self) -> bool {
+        self.fencing.1
     }
     fn reseed(&mut self, fence: FencePair, timeout: WriteTimeout) -> BoxFuture<'_, WriteOutcome> {
         Box::pin(self.reseeding(fence, timeout))

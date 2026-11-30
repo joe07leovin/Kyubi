@@ -22,6 +22,8 @@ pub enum Purpose {
     AcknowledgeRecovery,
     /// An approver releases a point another writer moved (an ownership record).
     Release,
+    /// An approver commissions a fenced point: one deliberately stale write it must refuse.
+    Commission,
 }
 
 impl Purpose {
@@ -36,6 +38,7 @@ impl Purpose {
             Self::ClearKill => "clear-kill",
             Self::AcknowledgeRecovery => "acknowledge-recovery",
             Self::Release => "release",
+            Self::Commission => "commission",
         }
     }
     /// The purpose an inbox or delivery action names.
@@ -49,6 +52,7 @@ impl Purpose {
             Self::ClearKill,
             Self::AcknowledgeRecovery,
             Self::Release,
+            Self::Commission,
         ]
         .into_iter()
         .find(|p| p.name() == action)
@@ -133,6 +137,21 @@ pub fn clear_kill(engaged: &[u8; 32], approval_policy: &[u8; 32]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(b"kyubi-clear-kill-v1\0");
     hasher.update(engaged);
+    hasher.update(approval_policy);
+    hasher.finalize().into()
+}
+
+/// The digest of a commissioning: the point, under the policy in force, so a signature to
+/// commission one point or under one policy is never one for another.
+pub fn commission(target: &str, approval_policy: &[u8; 32]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"kyubi-commission-v1\0");
+    hasher.update(
+        u64::try_from(target.len())
+            .unwrap_or(u64::MAX)
+            .to_be_bytes(),
+    );
+    hasher.update(target.as_bytes());
     hasher.update(approval_policy);
     hasher.finalize().into()
 }
