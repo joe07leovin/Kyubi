@@ -101,18 +101,21 @@ pub(crate) struct Ledger {
 pub(crate) struct Written {
     sent: HashMap<ChannelId, BTreeMap<SeqId, Option<i64>>>,
     newest: HashMap<ChannelId, Option<i64>>,
-    /// Commands and points looked at to keep and read the index (a test counts it).
-    work: u64,
+    /// Commands and points looked at to keep and read the index (a test counts it); a read
+    /// counts through `&self`.
+    work: std::sync::atomic::AtomicU64,
 }
 
 impl Written {
-    /// The value Kyubi last wrote on each point.
+    /// The value Kyubi last wrote on each point: one step, the kept index, whatever the ledger
+    /// holds.
     pub(crate) fn newest(&self) -> &HashMap<ChannelId, Option<i64>> {
+        self.work.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         &self.newest
     }
     /// Commands and points looked at so far.
     pub(crate) fn work(&self) -> u64 {
-        self.work
+        self.work.load(std::sync::atomic::Ordering::Relaxed)
     }
     /// `entry` changed; its last log position was `before`.
     fn changed(&mut self, entry: &Entry, before: SeqId) {
@@ -130,7 +133,7 @@ impl Written {
             _ => None,
         };
         let channel = entry.request.target().id();
-        self.work = self.work.saturating_add(1);
+        *self.work.get_mut() = self.work.get_mut().saturating_add(1);
         let sent = self.sent.entry(channel).or_default();
         sent.remove(&before);
         if let Some(value) = value {
