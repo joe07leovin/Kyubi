@@ -166,3 +166,45 @@ pub(crate) fn seal_at(
         )
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A change that seals nothing opens no writer; one that seals a record opens one.
+    #[test]
+    fn a_change_that_seals_nothing_opens_no_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let opened = Arc::new(AtomicUsize::new(0));
+        let counted = opened.clone();
+        let log = Writing::at(
+            &dir.path().join("channels.toml"),
+            dir.path().join("definitions"),
+            LogKind::Definitions,
+        )
+        .appending(Arc::new(move |_, _, _, _| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }));
+        let value = log.seal_if(|| anyhow::Ok((Vec::new(), 7)), |e| e).unwrap();
+        assert_eq!(value, 7);
+        assert_eq!(
+            opened.load(Ordering::SeqCst),
+            0,
+            "nothing to seal opened a writer"
+        );
+        assert!(!dir.path().join("definitions").exists());
+        let record = Record::of(&kyubi_context::label_record::LabelInForce {
+            concept: std::num::NonZeroU32::new(1).unwrap(),
+            language: None,
+            text: "Temperature".into(),
+            source: kyubi_context_contract::LabelSource::Dictionary,
+            cause: kyubi_context::label_record::LabelCause::FirstLoad,
+            at_ms: 1,
+        })
+        .unwrap();
+        log.seal(vec![record]).unwrap();
+        assert_eq!(opened.load(Ordering::SeqCst), 1);
+    }
+}
