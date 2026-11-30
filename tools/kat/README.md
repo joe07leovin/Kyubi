@@ -53,3 +53,11 @@ Amendment 9 adds a separate Write-log genesis and four command audit envelopes
 Amendment 16 adds the `counted_*` lines: a `DiskLow` gap (record type 2) and an `Overflow` gap
 with its count (record type 66, `DataGapCounted`), on their own chain, checked by
 `crates/kyubi-core/tests/source_known_answer.rs`.
+
+## Parquet archive hashes
+
+`archive_kat.py` is an independent implementation of the Parquet archive's own hashes
+(`docs/designs/parquet-archive-clr.md`): a data row's `row_sha`, the ledger digest chained over
+`_ledger` rows, and a chapter's link. `crates/native-parquet/src/tests/kat.rs` checks the Rust
+values against what it prints; the archive's offline check (`crates/native-parquet/tests/
+readback.py`) computes the same three. Run `python3 -I tools/kat/archive_kat.py`.

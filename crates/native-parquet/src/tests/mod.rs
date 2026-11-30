@@ -3,6 +3,7 @@ mod bucket;
 mod commit;
 mod fake;
 mod hostile;
+mod kat;
 mod load;
 
 use crate::archive::{Archive, Config};

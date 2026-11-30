@@ -541,7 +541,7 @@ The same-named `kyubi-source-process/src/lib.rs:1256` is an unrelated byte check
 ### 4.4 Output contracts, edge schemas, describe
 
 - `context/edge/` holds 11 schemas: company-tags, iec-81346, influx-series, kafka-json,
-  opcua-tree, openmaint-cmdbuild, parquet-readings, sparkplug-paths, sql-context, uns-isa95,
+  opcua-tree, openmaint-cmdbuild, parquet-tables, sparkplug-paths, sql-context, uns-isa95,
   webhook-json.
 - `Delivery::describe` defaults to `Ok(None)` (`kyubi-sink-process/src/lib.rs:187-193`).
 - **Only two outputs implement it:**

@@ -657,25 +657,31 @@ fn line_protocol(
     found
 }
 
+/// Parquet through its own encoder: each record is the CLR writer's typed row as the files
+/// output writes it, one file per table the format names, read back by the Parquet reader; the
+/// readings table's columns (the audit set aside) agree with the edge schema.
 #[test]
 fn a_parquet_file_has_the_columns_and_types_its_edge_schema_describes() {
     use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
-    let (schema, lines) = signed("native-parquet");
+    let (schema, _) = signed("native-parquet");
     let log = kyubi_core::testing::sample_log();
-    // The setting holds the signed lines as JSON (part and field). A folder and a bucket
-    // destination write these same bytes (one encoder, two places: native-parquet storage).
-    let setting = serde_json::to_string(
-        &lines
-            .iter()
-            .map(|l| serde_json::json!({"part": l.part, "field": l.field}))
-            .collect::<Vec<_>>(),
-    )
-    .unwrap();
-    for lines in ["shipped", setting.as_str()] {
-        let bytes = native_parquet::file(&log.to_string(), &readings(), lines).unwrap();
+    let settings = native_parquet_settings();
+    let writer = native_parquet::writer(&settings).unwrap();
+    let readings = writer.profile().profile().tables.clone().unwrap().readings;
+    // A folder and a bucket destination write these same bytes (one encoder, two places).
+    let files = native_parquet::files(&log, &records(), None, Some("agrees@1")).unwrap();
+    assert!(files.contains_key(&readings), "no readings file: {:?}", files.keys());
+    for (table, bytes) in files {
         let reader = ParquetRecordBatchReaderBuilder::try_new(bytes::Bytes::from(bytes)).unwrap();
+        if table != readings {
+            continue;
+        }
         let mut found = agree::Found::new();
         for field in reader.schema().fields() {
+            // The audit set is the record's identity, not a field of the row.
+            if field.name().starts_with("kyubi_") {
+                continue;
+            }
             let native = arrow_word(field.data_type());
             let central = schema.native.get(native).unwrap_or_else(|| {
                 panic!("parquet writes `{native}`, a type the edge schema does not know")
@@ -685,6 +691,15 @@ fn a_parquet_file_has_the_columns_and_types_its_edge_schema_describes() {
         assert_agrees("parquet", &schema, &found);
     }
     assert_never("parquet", &schema, &[]);
+}
+
+/// The files output's set-up as offered, before anything is chosen.
+fn native_parquet_settings() -> kyubi_adapter_contract::connection_setup::SetupDraft {
+    native_parquet::manifest("native-parquet".into(), "0".repeat(64), 1)
+        .unwrap()
+        .setup
+        .initial_draft()
+        .unwrap()
 }
 
 /// The Parquet/Arrow physical type word the edge schema's `[native]` table names.

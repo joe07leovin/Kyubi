@@ -1595,6 +1595,8 @@ impl<'ast> syn::visit::Visit<'ast> for MessageCalls {
             if last == "from_envelope" && names.iter().any(|n| n == "Row")
                 || first == "serde_json" && last.starts_with("to_")
                 || first == "kyubi_payload" && last.starts_with("encode")
+                // A readings layout's own Arrow batch (the offline export's encoder).
+                || last == "numeric_batch"
             {
                 self.own.push(names.join("::"));
             }
@@ -1611,9 +1613,9 @@ impl MessageCalls {
     }
 }
 
-/// Kafka, the webhook, MQTT JSON, InfluxDB and the SQL outputs send only what the CLR writer
-/// builds (`kyubi_clr::writer::Writer::messages`, `rows`, hole 60): each one's encoding file calls
-/// it, and none builds a body or row itself ([`MessageCalls`]).
+/// Kafka, the webhook, MQTT JSON, InfluxDB, the SQL outputs and the Parquet files output send
+/// only what the CLR writer builds (`kyubi_clr::writer::Writer::messages`, `rows`, hole 60): each
+/// one's encoding file calls it, and none builds a body or row itself ([`MessageCalls`]).
 #[test]
 fn message_outputs_send_only_what_the_clr_writer_builds() {
     let meta = metadata();
@@ -1625,6 +1627,7 @@ fn message_outputs_send_only_what_the_clr_writer_builds() {
         ("kyubi-mqtt", "src/package.rs"),
         ("native-influxdb", "src/lib.rs"),
         ("kyubi-sql-sink", "src/profile.rs"),
+        ("native-parquet", "src/archive.rs"),
     ] {
         let path = ws[name]
             .manifest_path
@@ -1655,6 +1658,7 @@ fn the_message_output_guard_catches_a_planted_encoder() {
         "fn f(e: &E) -> M { kyubi_payload::encode(&l, e, &i, &s) }",
         "fn f(e: &E) -> R { kyubi_sql_sink::Row::from_envelope(e) }",
         "fn f(l: &L, e: &E) -> B { l.reading_body(e) }",
+        "fn f(e: &[E]) -> B { kyubi_presentation::arrow::numeric_batch(\"log\", e, &l).unwrap() }",
     ] {
         assert!(!MessageCalls::read(planted).own.is_empty(), "{planted}");
     }

@@ -568,7 +568,7 @@ mod tests {
         assert_eq!(super::iso_ms("1970-01-01T00:00:01.5Z"), Some(1500));
         assert_eq!(
             super::iso_ms("2026-11-30T00:00:00.000Z"),
-            Some(1_796_083_200_000)
+            Some(1_795_996_800_000)
         );
         assert_eq!(super::iso_ms("garbage"), None);
     }
