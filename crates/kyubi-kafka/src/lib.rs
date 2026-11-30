@@ -397,13 +397,7 @@ impl Backend for Producer {
         }
         let producer = self.producer.as_ref().ok_or(Error::Protocol)?;
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
-        let batch = self
-            .writer
-            .as_ref()
-            .ok_or(Error::Protocol)?
-            .messages(&envelopes)
-            .map_err(|e| Error::Detail(e.to_string()))?;
-        self.check_sizes(&batch.items)?;
+        let batch = self.sized(&envelopes)?;
         // Enqueue in source order, then retire confirmations in that same order.
         // Delivery futures own their native message; awaiting one does not stall
         // the other messages already admitted into this bounded window.
@@ -482,6 +476,38 @@ impl Producer {
             .map_err(|e| Error::Detail(e.to_string()))?;
         self.check_sizes(&batch.items)?;
         Ok((batch.items, batch.not_sent))
+    }
+    /// What a delivery of `envelopes` sends: the writer's batch, ended at the first message
+    /// larger than Kafka takes, which is refused with why (the host sets it aside; it is never
+    /// sent again and again). The writer reads only as far as that record, as for a record it
+    /// refuses itself.
+    fn sized(
+        &self,
+        envelopes: &[Envelope],
+    ) -> Result<kyubi_clr::writer::Batch<kyubi_clr::output::EncodedMessage>, Error> {
+        let writer = self.writer.as_ref().ok_or(Error::Protocol)?;
+        let batch = writer
+            .messages(envelopes)
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        let Err(Error::Detail(reason)) = self.check_sizes(&batch.items) else {
+            return Ok(batch);
+        };
+        let at = batch
+            .items
+            .iter()
+            .find(|(_, m)| size(m, self.overhead) > self.max_message_bytes)
+            .map(|(at, _)| *at)
+            .ok_or(Error::Protocol)?;
+        let end = envelopes
+            .iter()
+            .position(|e| e.id() == at)
+            .ok_or(Error::Protocol)?;
+        let mut batch = writer
+            .messages(&envelopes[..=end])
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        batch.items.retain(|(id, _)| *id < at);
+        batch.refused = Some((at, reason));
+        Ok(batch)
     }
     /// Every message within the size Kafka takes, counted as Kafka counts it.
     fn check_sizes(

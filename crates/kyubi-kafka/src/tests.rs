@@ -449,6 +449,22 @@ async fn readings_and_context_sets_are_written_and_an_oversize_message_is_refuse
         backend.records(&envelopes).is_err(),
         "the body alone is not the message"
     );
+    // Delivered, the message over the cap is refused with why, naming its record: the host
+    // sets it aside and moves on, never a failure tried again for ever; every message before it
+    // is sent.
+    backend.max_message_bytes = largest_size - 1;
+    let largest_at = messages
+        .iter()
+        .find(|(_, m)| size(m, backend.overhead) == largest_size)
+        .unwrap()
+        .0;
+    match backend.deliver(envelopes.clone()).await {
+        Err(Error::Refused { at, reason }) => {
+            assert_eq!(at, largest_at);
+            assert!(reason.contains("more than this output sends"), "{reason}");
+        }
+        other => panic!("an oversize message is refused, not {other:?}"),
+    }
     backend.close().await.unwrap();
 }
 
