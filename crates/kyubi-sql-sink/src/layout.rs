@@ -106,6 +106,57 @@ pub struct Layout {
     /// entity's history table real FOREIGN KEY constraints. Never read from a layout file.
     #[serde(skip)]
     pub identities: BTreeMap<String, String>,
+    /// What this layout's upgrade path took out of it when it was read (`layouts/carries.toml`),
+    /// each with why: said once in the output's log and first in what arrived. Never read from a
+    /// layout file.
+    #[serde(skip)]
+    pub carried: Vec<String>,
+}
+/// One entry of the layout's upgrade path (`layouts/carries.toml`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Carry {
+    path: Vec<String>,
+    why: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Carries {
+    carries: Vec<Carry>,
+}
+/// Take `path` out of `value` (an array of tables on the way applies to each); whether any was.
+fn take_out(value: &mut toml::Value, path: &[String]) -> bool {
+    match value {
+        toml::Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |taken, item| take_out(item, path) || taken),
+        toml::Value::Table(table) => match path {
+            [] => false,
+            [last] => table.remove(last).is_some(),
+            [first, rest @ ..] => table.get_mut(first).is_some_and(|v| take_out(v, rest)),
+        },
+        _ => false,
+    }
+}
+/// The layout's upgrade path: each declared carry taken out of a layout an earlier version
+/// saved, and what was taken out, with why. Nothing else is touched; the layout is then checked
+/// as strictly as any other.
+fn carry(layout: &mut toml::Value, carries: &str) -> Result<Vec<String>, Error> {
+    let carries: Carries = toml::from_str(carries).map_err(|e| invalid(e.to_string()))?;
+    let mut said = Vec::new();
+    for carry in carries.carries {
+        if carry.path.is_empty() || carry.why.trim().is_empty() {
+            return Err(invalid("a layout carry names a path and why"));
+        }
+        if take_out(layout, &carry.path) {
+            said.push(format!(
+                "layout: `{}` saved by an earlier version is no longer read: {}",
+                carry.path.join("."),
+                carry.why
+            ));
+        }
+    }
+    Ok(said)
 }
 fn invalid(message: impl Into<String>) -> Error {
     Error::Detail(format!("Layout: {}", message.into()))
@@ -238,7 +289,8 @@ impl Layout {
         } else {
             "layout.toml"
         };
-        let layout = read(key, default).map_err(invalid)?;
+        let mut layout = read(key, default).map_err(invalid)?;
+        let carried = carry(&mut layout, include_str!("../layouts/carries.toml"))?;
         let text = toml::to_string(&layout).map_err(|e| invalid(e.to_string()))?;
         if text.len()
             > policy
@@ -249,7 +301,9 @@ impl Layout {
         {
             return Err(invalid("selected layout exceeds byte budget"));
         }
-        Self::parse(&text)
+        let mut layout = Self::parse(&text)?;
+        layout.carried = carried;
+        Ok(layout)
     }
     pub fn table(&self, evidence_table: &str) -> Result<String, Error> {
         let name = self.table.replace("{table}", crate::table(evidence_table)?);
@@ -632,6 +686,99 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.to_string().contains("changed since review"));
+    }
+
+    /// A site's layout saved before InfluxDB took its rows from the format: an `[influx]` table
+    /// and `tag` / `influx_name` on its columns, as every earlier layout held them.
+    fn saved_before_influx_row() -> String {
+        let mut old: toml::Value = toml::from_str(RENAMED).unwrap();
+        let influx: toml::Value = toml::from_str(
+            "measurement = \"site_samples\"\nevidence_measurement = \"kyubi_evidence\"\n\
+             evidence_field = \"evidence\"\ntime = \"source_time\"\nfallback_time = \"observed_time\"",
+        )
+        .unwrap();
+        old.as_table_mut()
+            .unwrap()
+            .insert("influx".into(), influx);
+        for column in old["column"].as_array_mut().unwrap() {
+            let column = column.as_table_mut().unwrap();
+            let name = column["name"].as_str().unwrap().to_owned();
+            column.insert("tag".into(), toml::Value::Boolean(name == "journal"));
+            column.insert("influx_name".into(), toml::Value::String(name));
+        }
+        toml::to_string(&old).unwrap()
+    }
+
+    fn pinned(dir: &std::path::Path, text: &str) -> BTreeMap<std::ffi::OsString, std::ffi::OsString> {
+        use sha2::{Digest, Sha256};
+        let path = dir.join("layout.toml");
+        std::fs::write(&path, text).unwrap();
+        let pin = kyubi_fs::PinnedText {
+            path,
+            sha256: kyubi_fs::hex::encode(&Sha256::digest(text.as_bytes())),
+            bytes: text.len().try_into().unwrap(),
+        };
+        BTreeMap::from([(
+            kyubi_sink_process::data::ENV.into(),
+            serde_json::to_string(&BTreeMap::from([("site-layout", pin)]))
+                .unwrap()
+                .into(),
+        )])
+    }
+
+    #[test]
+    fn a_layout_saved_by_an_earlier_version_loads_after_the_upgrade_and_says_what_it_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = saved_before_influx_row();
+        // Read as it is, this version refuses it: the carry, not a looser reader, takes it.
+        assert!(Layout::parse(&old).is_err(), "the reader stays strict");
+        let settings = kyubi_adapter_contract::connection_setup::SetupDraft {
+            adapter: "fixture".into(),
+            values: BTreeMap::from([("layout".into(), "site-layout".into())]),
+        };
+        let layout = Layout::selected_from_launch(&settings, &pinned(dir.path(), &old)).unwrap();
+        let current = Layout::parse(RENAMED).unwrap();
+        assert_eq!(
+            layout.sql_roles("evidence").unwrap(),
+            current.sql_roles("evidence").unwrap(),
+            "the carried layout writes the same tables and columns"
+        );
+        let said = layout.carried.join("\n");
+        for key in ["`influx`", "`column.tag`", "`column.influx_name`"] {
+            assert!(said.contains(key), "{key} named once: {said}");
+        }
+        assert_eq!(layout.carried.len(), 3, "{said}");
+        // A layout of this version carries nothing.
+        let today = Layout::selected_from_launch(&settings, &pinned(dir.path(), RENAMED)).unwrap();
+        assert!(today.carried.is_empty());
+        // A key neither read nor carried is still refused, named.
+        let unknown = format!("{old}\ninvented = 1\n");
+        let error = Layout::selected_from_launch(&settings, &pinned(dir.path(), &unknown))
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("invented"), "{error}");
+    }
+
+    #[test]
+    fn a_layout_carry_names_a_path_and_why() {
+        let mut layout: toml::Value = toml::from_str(RENAMED).unwrap();
+        for broken in [
+            "[[carries]]\npath = []\nwhy = \"x\"",
+            "[[carries]]\npath = [\"influx\"]\nwhy = \" \"",
+            "[[carries]]\npath = [\"influx\"]\nwhy = \"x\"\nalso = 1",
+        ] {
+            assert!(carry(&mut layout, broken).is_err(), "{broken}");
+        }
+        // The shipped upgrade path is well formed and leaves today's layouts alone.
+        for text in [SHIPPED, RENAMED, include_str!("../layouts/context.toml")] {
+            let mut today: toml::Value = toml::from_str(text).unwrap();
+            assert!(
+                carry(&mut today, include_str!("../layouts/carries.toml"))
+                    .unwrap()
+                    .is_empty()
+            );
+        }
     }
 
     #[test]

@@ -475,6 +475,10 @@ impl<D: Driver> Planned<D> {
             ));
         }
         crate::context_layout::validate(&layout)?;
+        // What the layout's upgrade path took out, said once here and first in what arrived.
+        for said in &layout.carried {
+            eprintln!("{said}");
+        }
         Ok(Self {
             driver,
             plan,
@@ -818,8 +822,14 @@ impl<D: Driver> Database for Planned<D> {
         };
         let readings = self.layout.table(&self.table)?;
         let mut items = Vec::new();
-        // What adding a foreign key found, first.
+        // What the layout's upgrade path took out, then what adding a foreign key found, first.
         if skip == 0 {
+            items.extend(self.proposal.carried.iter().map(|text| {
+                kyubi_adapter_contract::adapter_sink::ArrivedItem {
+                    place: "layout".into(),
+                    text: text.clone(),
+                }
+            }));
             items.extend(self.reports.iter().map(|text| {
                 kyubi_adapter_contract::adapter_sink::ArrivedItem {
                     place: "foreign keys".into(),

@@ -47,6 +47,11 @@ adapter's `renamed-query.toml` is its corresponding point/time query and indepen
 observer data. Tutorials run the same three sealed records through both layouts,
 replay them, and get 21, 22, 23 once each under each layout's names.
 
+A layout saved by an earlier version may hold what this version no longer reads (an `[influx]`
+table, `tag` and `influx_name` on its columns). `carries.toml` is the layout's upgrade path: each
+entry is taken out when the layout is read, said once with why in the output's log and first in
+"What arrived"; anything else unknown is still refused.
+
 Layouts create missing tables; they do not migrate or rewrite existing tables.
 Choose a new readable table for a changed schema. Keep the old layout/table for old data. This
 preserves everything already written; no destructive migration is performed.

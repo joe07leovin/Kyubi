@@ -1,0 +1,18 @@
+# What a layout saved by an earlier version holds that this version no longer reads: the layout's
+# own upgrade path. A site's layout is a reviewed, pinned package file, so it is never rewritten
+# in place; when it is read, each entry below is taken out of it before it is checked (`path`:
+# the keys from the layout's root, an array of tables applies to each of its tables), and what was
+# taken out is said once, with why, in the output's log and first in "What arrived". Anything a
+# layout holds that is neither read nor carried here is refused, named, as before. Read by
+# kyubi-sql-sink (`layout::Layout::selected`).
+[[carries]]
+path = ["influx"]
+why = "InfluxDB takes no layout: it writes the rows of its format (influx-row), measurements and time included"
+
+[[carries]]
+path = ["column", "tag"]
+why = "InfluxDB takes no layout: which parts are tags is the format's (influx-row)"
+
+[[carries]]
+path = ["column", "influx_name"]
+why = "InfluxDB takes no layout: field names are the format's (influx-row)"
