@@ -303,9 +303,17 @@ async fn the_old_primary_is_refused_once_the_new_holder_has_written() {
         new.write(&make("new-1", 2, pair(2, 1))).await,
         WriteOutcome::Accepted(_)
     ));
-    // From the new holder's first write on, the old box is refused, whatever its sequence.
+    // From the new holder's first write on, the old box is refused, whatever its sequence. The
+    // old box reads the new holder's request in the status: its own may have been taken and
+    // written over just as well, so it cannot say refused, only uncertain (hole 31 review).
     assert_eq!(
         old.write(&make("old-2", 3, pair(1, 9_000))).await,
+        WriteOutcome::Uncertain
+    );
+    assert_eq!(plc.applied(), vec![1, 2]);
+    // The new holder, whose request the status still holds, reads a refusal as one.
+    assert_eq!(
+        new.write(&make("new-late", 4, pair(1, 9_001))).await,
         WriteOutcome::Refused(Refusal::Stale)
     );
     assert_eq!(plc.applied(), vec![1, 2]);

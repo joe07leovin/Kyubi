@@ -9,7 +9,9 @@
 //! Fence (docs/designs/write-ownership.md): with the register-block form the generation,
 //! sequence, request and value go out in one FC16 to the block the PLC program reads; the
 //! program applies the value only above the pair in its status registers, which this package
-//! reads back to tell accepted from refused (`Refused(Stale)`). A PLC that forgets its status
+//! reads back to tell accepted from refused (`Refused(Stale)`, only while the status still holds
+//! the request this package itself had taken last; a status another writer moved since says
+//! nothing about this request, so it is `Uncertain`). A PLC that forgets its status
 //! on restart is seen restarted through its restart signal and takes nothing until re-seeded.
 //!
 //! Conditional write (the profile's `fence_conditional`): the same block also carries the value
@@ -194,6 +196,9 @@ struct Fence {
     restart: Option<(Area, Option<std::path::PathBuf>)>,
     /// The start count last seen with an accepted request or seed (memory when no state folder).
     seen_start: Option<u16>,
+    /// The pair and request the status held when this package last saw a request of its own
+    /// taken: while the status still holds it, no other writer moved it since.
+    taken: Option<(FencePair, u64)>,
 }
 
 /// One driver for one writable point.
@@ -297,6 +302,7 @@ fn fence(
             conditional,
             restart,
             seen_start,
+            taken: None,
         }),
         fencing,
     ))
@@ -679,12 +685,22 @@ impl ModbusWriteDriver {
         let taken = kept.is_some_and(|(pair, tag)| {
             tag == request && (request != kyubi_write_process::fence::SEED_TAG || pair == fence)
         });
+        let ours = self.fence.as_ref().and_then(|f| f.taken);
         if !taken {
+            // Refused only when the status still holds what this package had taken last: the
+            // program refused this block. Another request's status (another writer, or one
+            // that took this block's value and moved on) says nothing of this one.
+            if kept.is_none() || kept != ours {
+                return WriteOutcome::Uncertain;
+            }
             return WriteOutcome::Refused(if conditional && why == Some(REFUSED_MOVED) {
                 Refusal::Moved
             } else {
                 Refusal::Stale
             });
+        }
+        if let Some(fence) = self.fence.as_mut() {
+            fence.taken = kept;
         }
         if let Some(count) = start {
             self.keep_start(count);
