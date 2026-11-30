@@ -390,7 +390,15 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
     });
     // Every upload's access record was sealed before it was kept: the one refused for want of
     // data keys and the two kept.
+    // The scan below reads every file the engine wrote, so it waits for the documents engine's
+    // log to close too: while open, its writer holds the log's lock, and Windows refuses a read
+    // of a locked range (os error 33) where Unix locks are advisory.
+    let documents_closed = ports
+        .documents
+        .closed()
+        .unwrap_or_else(|| panic!("the documents log's close is watched once"));
     let sealed = closed_access(&config, ports);
+    let _ = documents_closed.recv();
     let mut files = vec![dir.path().to_path_buf()];
     while let Some(at) = files.pop() {
         for entry in std::fs::read_dir(&at).unwrap() {
