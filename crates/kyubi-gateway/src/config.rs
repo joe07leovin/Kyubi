@@ -20,15 +20,19 @@ pub(crate) struct Config {
     pub packages: PathBuf,
     /// Package-private state, one folder per target alias.
     pub driver_dir: PathBuf,
+    /// The file that engages the kill switch: `on`, or a missing or unreadable file, seals an
+    /// engage; `off` asks for nothing. Clearing takes admins' signed approvals (hole 63).
     pub kill_switch: PathBuf,
+    /// The signed approval policy (JSON): who holds which security key and who may ask and
+    /// approve for which targets. Valid only with the admins' signatures, and only exactly the
+    /// next version after the one this gateway sealed last.
+    pub approval_policy: PathBuf,
     pub acknowledge_insecure_simulator: bool,
     pub gateway_user: String,
     #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     pub username: String,
     #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     pub password: String,
-    pub requesters: Vec<String>,
-    pub approvers: Vec<String>,
     /// The installed write-driver package every device target is written through.
     pub driver: DriverPin,
     /// The installed business write package every business point (`datatype = "json"`) is
@@ -135,6 +139,12 @@ pub(crate) struct DriverDocument {
 /// A point the gateway may write: the shape is shared with the screens (kyubi-config); the
 /// rules about it stay here.
 pub(crate) use kyubi_config::gateway::WritePoint as Point;
+/// Who may ask for and approve writes to one point, from the signed approval policy in force.
+#[derive(Clone, Default)]
+pub(crate) struct Roles {
+    pub requesters: Vec<ActorId>,
+    pub approvers: Vec<ActorId>,
+}
 /// The gateway's rules on a declared point.
 pub(crate) trait PointRules {
     /// Whether the point creates business records rather than writing a device value.
@@ -149,7 +159,9 @@ pub(crate) trait PointRules {
                 .pv_target(adapter)
                 .is_some_and(|t| t.is_ok_and(|t| t.id() == *channel))
     }
-    fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy>;
+    /// The point's command policy: its limits under `digest`, and who may ask and approve, as
+    /// the signed approval policy in force says (`roles`).
+    fn policy(&self, config: &Config, digest: Hash32, roles: &Roles) -> Result<CommandPolicy>;
     /// The open frame for this target's driver process.
     fn open(
         &self,
@@ -180,7 +192,7 @@ impl PointRules for Point {
             })
         })())
     }
-    fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy> {
+    fn policy(&self, config: &Config, digest: Hash32, roles: &Roles) -> Result<CommandPolicy> {
         Ok(CommandPolicy::new(
             self.target(config.adapter_of(self))?,
             CommandLimits {
@@ -191,16 +203,8 @@ impl PointRules for Point {
                 max_observation_age_ms: self.observation_age_ms,
             },
             digest,
-            config
-                .requesters
-                .iter()
-                .map(ActorId::new)
-                .collect::<Result<Vec<_>, _>>()?,
-            config
-                .approvers
-                .iter()
-                .map(ActorId::new)
-                .collect::<Result<Vec<_>, _>>()?,
+            roles.requesters.clone(),
+            roles.approvers.clone(),
         )?)
     }
     fn open(
@@ -325,35 +329,15 @@ impl Config {
             "explicit simulator consent required"
         );
         ensure!((1..=64).contains(&c.points.len()), "expected 1..64 targets");
-        ensure!(
-            !c.requesters.is_empty()
-                && !c.approvers.is_empty()
-                && c.requesters.len() <= 32
-                && c.approvers.len() <= 32,
-            "invalid identity lists"
-        );
-        for ids in [&mut c.requesters, &mut c.approvers] {
-            ids.sort();
-            ids.dedup();
-        }
-        ensure!(
-            c.requesters
-                .iter()
-                .chain(&c.approvers)
-                .all(|s| topic_name(s) && s != &c.gateway_user),
-            "invalid actor"
-        );
-        ensure!(
-            c.requesters.iter().all(|s| !c.approvers.contains(s)),
-            "separate requester and approver roles required"
-        );
+        // Who may ask and approve is the signed approval policy's to say, never this file's.
         ensure!(
             [
                 &c.write_dir,
                 &c.raw_dir,
                 &c.packages,
                 &c.driver_dir,
-                &c.kill_switch
+                &c.kill_switch,
+                &c.approval_policy
             ]
             .iter()
             .all(|p| p.is_absolute())
@@ -442,7 +426,7 @@ impl Config {
                     && (1..=60_000).contains(&p.observation_age_ms),
                 "invalid deadline"
             );
-            p.policy(&c, c.digest()?)?;
+            p.policy(&c, c.digest()?, &Roles::default())?;
         }
         Ok(c)
     }
@@ -684,12 +668,24 @@ impl Config {
         kyubi_fs::sync_dir(&directory)?;
         Ok(())
     }
-    pub fn kill(&self) -> Option<bool> {
-        match std::fs::read_to_string(&self.kill_switch).ok()?.trim() {
-            "off" => Some(false),
-            "on" => Some(true),
-            _ => None,
-        }
+    /// Whether the kill-switch file asks to engage: anything but a readable `off` does (`on`, a
+    /// missing, unreadable or unknown file). The file can only engage; clearing is signed.
+    pub fn kill_file_engages(&self) -> bool {
+        std::fs::read_to_string(&self.kill_switch).map_or(true, |text| text.trim() != "off")
+    }
+    /// The signed approval policy file, bounded by `limit` bytes; strict JSON.
+    pub fn approval(
+        &self,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<kyubi_security::approval::policy::SignedPolicy> {
+        let bytes = kyubi_config::input::read_bounded(&self.approval_policy, limit)
+            .map_err(|e| anyhow!("approval policy {}: {e}", self.approval_policy.display()))?;
+        serde_json::from_slice(&bytes).map_err(|e| {
+            anyhow!(
+                "approval policy {} is not a signed approval policy: {e}",
+                self.approval_policy.display()
+            )
+        })
     }
 }
 
@@ -707,12 +703,11 @@ mod tests {
             packages: root.path().join("packages"),
             driver_dir: root.path().join("drivers"),
             kill_switch: root.path().join("kill"),
+            approval_policy: root.path().join("approval.json"),
             acknowledge_insecure_simulator: true,
             gateway_user: "gateway".into(),
             username: "env:TEST_USERNAME_REF".into(),
             password: "env:TEST_PASSWORD_REF".into(),
-            requesters: vec!["requester".into()],
-            approvers: vec!["approver".into()],
             business_driver: None,
             business_limits: None,
             driver: DriverPin {

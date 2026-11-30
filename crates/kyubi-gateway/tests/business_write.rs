@@ -8,11 +8,14 @@
 //! id the system gave. A work order the reader never records is not reached; fields outside the
 //! profile are never sent; a value on a business point and fields on a device point are refused.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+use approval::{Class, Keys};
 use kyubi_adapter_contract::submission::{
     IdentityPart, Operation, PayloadKind, Revision, content_digest, payload_digest,
 };
 use kyubi_business::business::{BusinessObservation, ObservationIdentity};
+use kyubi_core::PayloadEncoding;
 use kyubi_core::{EdgeId, Hash32, LogId, LogStore as _, Record, TimestampMs};
+use kyubi_security::approval::digest::Purpose;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use native_mqtt_in::broker::{Broker, Options};
 use rumqttc::{AsyncClient, MqttOptions, QoS};
@@ -22,6 +25,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+#[path = "support/approval.rs"]
+mod approval;
 
 const EDGE: &str = "business-write";
 const KIND: &str = "cmdbuild.process.CorrectiveMaint";
@@ -258,7 +264,7 @@ async fn a_work_order_is_approved_created_once_and_reached_when_its_id_is_read_b
             "acknowledge_insecure_simulator": true,
             "gateway_user": "gateway", "username": "env:KYUBI_DISPOSABLE_USERNAME",
             "password": "env:KYUBI_DISPOSABLE_PASSWORD",
-            "requesters": ["requester"], "approvers": ["approver"],
+            "approval_policy": root.join("approval.json"),
             "driver": driver, "business_driver": business, "intake": intake,
             "business_limits": {"parameters_bytes": 4096, "external_id_bytes": 128, "created_ids": 4096},
             "points": [order("work-order", 2_000), order("quick-order", 500)]
@@ -267,6 +273,18 @@ async fn a_work_order_is_approved_created_once_and_reached_when_its_id_is_read_b
     )
     .unwrap();
     std::fs::write(root.join("kill"), "off\n").unwrap();
+    // The signed approval policy: both business points in one class, one approver.
+    let keys = Keys::new();
+    let policy = approval::first(
+        &keys,
+        &[Class {
+            name: "orders",
+            targets: &["work-order", "quick-order"],
+            approvers: 1,
+        }],
+        &[("approver", &["orders"])],
+    );
+    approval::write_first(&keys, &root.join("approval.json"), &policy);
     let raw = WalWriter::<Sealing>::open(
         WalConfig::builder(
             root.join("raw"),
@@ -334,8 +352,35 @@ async fn a_work_order_is_approved_created_once_and_reached_when_its_id_is_read_b
             "expires_at_ms": issued + 30_000, "policy_digest": digest,
             "reason": "pump P-101 vibration high"})
     };
-    let approval = |id: &str| json!({"id": id, "policy_digest": digest});
+    let approval = |body: &Value| {
+        let subject = approval::subject(body, "requester", PayloadEncoding::Json, "", &policy);
+        approval::signed(
+            json!({"id": body["id"], "policy_digest": digest}),
+            &keys.approver,
+            Purpose::Approve,
+            &subject,
+        )
+    };
     let fields = json!({"asset": 101, "description": "vibration high, inspect bearing"});
+    // The first start engages the kill switch; the admin's key clears it (sent until the
+    // intake has subscribed).
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !approval::kill_clear(&gateway.text()) {
+        assert!(
+            Instant::now() < deadline,
+            "the kill switch was not cleared:\n{}",
+            gateway.text()
+        );
+        if let Some(engaged) = approval::engaged(&gateway.text()) {
+            send(
+                "admin",
+                "clear-kill",
+                approval::clear(&keys, &engaged, &policy),
+            )
+            .await;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 
     // 1. Asked for (sent again until the intake subscribed: the same id is the same request),
     // approved by a second person, created once, reached when the reader records its id.
@@ -354,7 +399,7 @@ async fn a_work_order_is_approved_created_once_and_reached_when_its_id_is_read_b
         received.lock().unwrap().is_empty(),
         "nothing is sent before approval"
     );
-    send("approver", "approve", approval("wo-1")).await;
+    send("approver", "approve", approval(&first)).await;
     gateway
         .until("wo-1 not created", |g| g.has("wo-1", "Confirmed"))
         .await;
@@ -381,21 +426,30 @@ async fn a_work_order_is_approved_created_once_and_reached_when_its_id_is_read_b
         .await;
     // The same request and approval again: the same receipt, nothing created twice.
     send("requester", "request", first.clone()).await;
-    send("approver", "approve", approval("wo-1")).await;
+    send("approver", "approve", approval(&first)).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(received.lock().unwrap().len(), 1);
 
     // 2. Created but the reader never records its id: not reached after the settle time.
-    send(
-        "requester",
-        "request",
-        request("wo-2", "quick-order", fields.clone()),
-    )
-    .await;
+    let second = request("wo-2", "quick-order", fields.clone());
+    send("requester", "request", second.clone()).await;
     gateway
         .until("wo-2 not pending", |g| g.has("wo-2", "Pending"))
         .await;
-    send("approver", "approve", approval("wo-2")).await;
+    // Hole 63: an approval for other fields is a signature over another request: refused.
+    let mut other = second.clone();
+    other["parameters"]["asset"] = json!(102);
+    send("approver", "approve", approval(&other)).await;
+    gateway
+        .until("the approval for other fields was not refused", |g| {
+            g.states("wo-2").iter().any(|s| {
+                s["error"]
+                    .as_str()
+                    .is_some_and(|e| e.starts_with("approval refused"))
+            })
+        })
+        .await;
+    send("approver", "approve", approval(&second)).await;
     gateway
         .until("wo-2 not created", |g| g.has("wo-2", "Confirmed"))
         .await;
@@ -408,16 +462,12 @@ async fn a_work_order_is_approved_created_once_and_reached_when_its_id_is_read_b
     // 3. A field the profile does not take: approved, never sent.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let hostile = json!({"asset": 101, "description": "x", "_advance": false});
-    send(
-        "requester",
-        "request",
-        request("wo-3", "work-order", hostile),
-    )
-    .await;
+    let third = request("wo-3", "work-order", hostile);
+    send("requester", "request", third.clone()).await;
     gateway
         .until("wo-3 not pending", |g| g.has("wo-3", "Pending"))
         .await;
-    send("approver", "approve", approval("wo-3")).await;
+    send("approver", "approve", approval(&third)).await;
     gateway
         .until("wo-3 not failed", |g| g.has("wo-3", "Failed"))
         .await;

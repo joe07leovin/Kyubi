@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-gateway"
-description = "Opt-in simulator write gateway: policy, approvals, audit and read-back; write drivers and command intake are installed packages behind the write-v1 / intake-v1 pipes. Names no protocol."
+description = "Opt-in simulator write gateway: policy, approvals, audit and read-back; write drivers and command intake are installed packages behind the write-v1 / intake-v2 pipes. Names no protocol."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -33,6 +33,8 @@ tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "sign
 [dev-dependencies]
 kyubi-observation-contract = { workspace = true, features = ["test-support"] }
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
+# Test only: a software security key signs requests, approvals and kill-switch clears.
+kyubi-security = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-config = { workspace = true, features = ["test-support"] }
 # Test only: the fixture package target serves the real driver and intake code.

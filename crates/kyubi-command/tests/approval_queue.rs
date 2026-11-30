@@ -5,7 +5,7 @@
 use kyubi_command::*;
 use kyubi_command_contract::command::{CommandRefusal, CommandReview};
 use kyubi_command_contract::command_execution::{
-    CancelReason, CommandExecutionRecord, ExecutionEvent,
+    CancelReason, CommandExecutionRecord, CommandState, ExecutionEvent,
 };
 use kyubi_command_contract::testing as f;
 use kyubi_command_contract::write::*;

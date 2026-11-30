@@ -209,6 +209,8 @@ export interface Review {
   readonly digest: string;
   readonly expires_at_ms: number;
   readonly approval_required: boolean;
+  /** What the person signs with their security key to apply it; none when nothing is signed. */
+  readonly signing?: Signing | null;
 }
 
 export interface JobHandle {
@@ -628,9 +630,9 @@ export interface FlowsView { readonly at_ms: number; readonly sources: readonly 
 
 /** Writes on this box: the write gateway's points and its sealed write log; asking, approving
  * and refusing go through `WriteChange`, which the gateway checks and seals. */
-export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number; readonly business: boolean }
+export interface WritablePoint { readonly alias: string; readonly source: string; readonly address: string; readonly minimum: number; readonly maximum: number; readonly max_step: number; readonly ttl_ms: number; readonly business: boolean; readonly unit: string | null }
 export interface WriteField { readonly name: string; readonly value: string }
-export interface WaitingWrite { readonly id: string; readonly source: string; readonly address: string; readonly value: number; readonly by: string; readonly at_ms: number; readonly expires_ms: number; readonly reason: string; readonly fields: readonly WriteField[] }
+export interface WaitingWrite { readonly id: string; readonly source: string; readonly address: string; readonly value: number; readonly by: string; readonly at_ms: number; readonly expires_ms: number; readonly reason: string; readonly fields: readonly WriteField[]; readonly signed_by: readonly string[]; readonly unit: string | null }
 export type WriteOutcome = 'rejected' | 'sent' | 'refused' | 'not_sent' | 'uncertain' | 'confirmed' | 'manual_check' | 'approved' | 'cancelled' | 'reached' | 'not_reached' | 'created';
 export interface WriteReceiptStep { readonly at_ms: number; readonly actor: string | null; readonly value: number | null; readonly evidence: string }
 export interface WriteReceipt {
@@ -643,12 +645,55 @@ export interface WriteReceipt {
   readonly evidence: string;
 }
 export interface LastWrite { readonly id: string; readonly source: string | null; readonly address: string | null; readonly value: number | null; readonly outcome: WriteOutcome; readonly at_ms: number; readonly receipt?: WriteReceipt | null }
-export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number; readonly policy: string | null; readonly you_request: boolean; readonly you_approve: boolean }
+export interface WritesView { readonly points: readonly WritablePoint[]; readonly approvers: number; readonly waiting: readonly WaitingWrite[]; readonly last: readonly LastWrite[]; readonly not_kept: number; readonly policy: string | null; readonly you_request: boolean; readonly you_approve: boolean; readonly approvals: ApprovalsView | null }
 /** What a person does on the Writes screen; `candidate` is the point (a request) or the request's id. */
 export type WriteChange =
   | { readonly change: 'request'; readonly point: string; readonly value: number; readonly reason: string; readonly replace: boolean }
   | { readonly change: 'approve'; readonly id: string }
-  | { readonly change: 'refuse'; readonly id: string };
+  | { readonly change: 'refuse'; readonly id: string }
+  | { readonly change: 'register_key'; readonly requests: boolean; readonly approves: readonly string[]; readonly recovery?: string }
+  | { readonly change: 'sign_policy' }
+  | { readonly change: 'discard_policy' }
+  | { readonly change: 'clear_kill' }
+  | { readonly change: 'acknowledge_recovery' };
+
+/** Signed approvals: the signed approval policy the write gateway sealed, its kill switch and the
+ * change waiting for admins' signatures. */
+export interface ApprovalKey { readonly credential: string; readonly fingerprint: string }
+export interface ApprovalPerson { readonly name: string; readonly keys: readonly ApprovalKey[]; readonly admin: boolean; readonly requests: boolean; readonly approves: readonly string[] }
+export interface ApprovalClass { readonly name: string; readonly points: readonly string[]; readonly approvers: number }
+export type PolicyChange =
+  | { readonly change: 'add_key'; readonly person: string; readonly fingerprint: string }
+  | { readonly change: 'remove_key'; readonly person: string; readonly fingerprint: string }
+  | { readonly change: 'roles'; readonly person: string; readonly admin: boolean; readonly requests: boolean; readonly approves: readonly string[] }
+  | { readonly change: 'remove_person'; readonly person: string }
+  | { readonly change: 'class'; readonly name: string; readonly points: readonly string[]; readonly approvers: number; readonly weaker_tier: boolean }
+  | { readonly change: 'remove_class'; readonly name: string }
+  | { readonly change: 'setting'; readonly name: string; readonly value: string };
+export interface ApprovalProposal { readonly version: number; readonly digest: string; readonly changes: readonly PolicyChange[]; readonly signed_by: readonly string[]; readonly needed: number; readonly first: boolean; readonly handed: boolean }
+export interface ApprovalsView {
+  readonly site: string | null; readonly enrolled: boolean; readonly version: number; readonly digest: string | null;
+  readonly people: readonly ApprovalPerson[]; readonly classes: readonly ApprovalClass[];
+  readonly stopped: boolean; readonly clears_signed: number; readonly clears_needed: number;
+  readonly recovery_open: boolean; readonly recovered_key: string | null; readonly writes_blocked: boolean;
+  readonly set_aside: number; readonly last_set_aside: string | null; readonly broken: string | null;
+  readonly proposal: ApprovalProposal | null; readonly you_admin: boolean; readonly inbox: boolean;
+}
+/** What one touch of a security key signs, with the facts the screen words. */
+export type WriteAction = 'request' | 'approve' | 'refuse';
+/** Bytes exactly as sealed, with what they are: escaped text, or every byte in hex. */
+export interface SealedBytes { readonly form: 'text' | 'hex'; readonly shown: string }
+export type Signed =
+  | { readonly kind: 'write'; readonly action: WriteAction; readonly id: string; readonly point: string; readonly encoding: string; readonly value: number; readonly parameters: SealedBytes | null; readonly unit: string | null; readonly by: string; readonly issued_at_ms: number; readonly expires_at_ms: number; readonly gateway_policy: string; readonly approval_policy: string }
+  | { readonly kind: 'key'; readonly person: string }
+  | { readonly kind: 'policy'; readonly version: number; readonly changes: readonly PolicyChange[] }
+  | { readonly kind: 'clear_kill' }
+  | { readonly kind: 'acknowledge_recovery'; readonly fingerprint: string };
+export interface Signing { readonly challenge: string; readonly site: string; readonly keys: readonly string[]; readonly register: { readonly name: string; readonly handle: string } | null; readonly what: Signed; readonly digest: string }
+/** The security key's answer, each part base64url as the browser gave it. */
+export type KeyAnswer =
+  | { readonly kind: 'signed'; readonly credential: string; readonly authenticator_data: string; readonly client_data: string; readonly signature: string }
+  | { readonly kind: 'registered'; readonly credential: string; readonly attestation: string; readonly client_data: string };
 
 /** Plant documents read into evidence (the document engine); a decision goes through Context. */
 /** The dictionary concept a document's own word resolved to: its permanent number, and its wording for display. */

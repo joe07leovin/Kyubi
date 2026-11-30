@@ -6,6 +6,8 @@ mod language_terms;
 pub use language_terms::*;
 mod views;
 pub use views::*;
+mod approvals;
+pub use approvals::*;
 mod schemas;
 pub use schemas::*;
 mod ask_setup;

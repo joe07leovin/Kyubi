@@ -2702,6 +2702,7 @@ dependencies = [
  "kyubi-command-contract",
  "kyubi-core",
  "serde_json",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
 ]
 
@@ -3900,6 +3901,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "clap",
+ "getrandom 0.4.3",
  "kyubi-adapter-contract",
  "kyubi-ask",
  "kyubi-base",
@@ -3932,6 +3934,7 @@ dependencies = [
  "kyubi-syntax",
  "kyubi-trend",
  "kyubi-wal",
+ "ring",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -3940,6 +3943,7 @@ dependencies = [
  "tokio-util",
  "toml",
  "tracing",
+ "x509-cert 0.3.0",
 ]
 
 [[package]]
@@ -4050,6 +4054,7 @@ dependencies = [
 name = "kyubi-security"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "getrandom 0.4.3",
  "kyubi-adapter-contract",
  "kyubi-core",

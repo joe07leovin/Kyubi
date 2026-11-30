@@ -59,8 +59,7 @@ acknowledge_insecure_simulator = true
 gateway_user = "gateway"
 username = "env:KYUBI_GATEWAY_MQTT_USERNAME"
 password = "env:KYUBI_GATEWAY_MQTT_PASSWORD"
-requesters = ["consumer-a"]
-approvers = ["operator-b"]
+approval_policy = "$root/approval.json"
 [driver]
 adapter = "kyubi-sparkplug-write"
 version = "0.1.0"

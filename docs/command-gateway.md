@@ -79,16 +79,19 @@ do not create a second container on the same port. For a new simulator:
 docker run -d --name kyubi-return-plc -p 127.0.0.1:50000:50000 \
   mcr.microsoft.com/iotedge/opc-plc
 cargo build -p kyubi-bin -p kyubi-gateway
+cargo build -p kyubi-security --features test-support --example demo_policy
 python3 tools/command-demo/rehearse.py "$HOME/kyubi-return-rehearsal" \
   --binary target/debug/kyubi --gateway target/debug/kyubi-gateway
 ```
 
 The output folder must be new. The script owns a separate authenticated broker
-on an available loopback port, collector and gateway. It reuses the simulator,
-changes one static Int16 by one, verifies confirmation and competing-user Busy,
-retries the original ID, rejects a live retained request, then restores the
-original value through a second independently approved, audited command. It
-verifies both WAL chains and saves `audit.txt`, `messages.json`, verification
+on an available loopback port, collector and gateway. **Requests only:** an approval is a
+person's security-key signature, made in the browser and carried by the screens' inbox, and a
+broker message can only ask. The demo's signed approval policy (`demo_policy`, a test-support
+example) lets the two consumers ask without a key and is signed by a throwaway software key that
+is forgotten at once, so nothing in the rehearsal can approve or clear the kill switch. The
+script seals two requests as Pending, shows an unsigned MQTT approval refused with nothing
+written, retries the original ID, rejects a live retained request, and verifies both WAL chains and saves `audit.txt`, `messages.json`, verification
 results and process logs. It never stops existing brokers or the simulator.
 If interrupted after a write, inspect the audit and restore through the gateway;
 cleanup is not an assurance of restoration after abrupt termination.
@@ -124,7 +127,9 @@ python3 tools/command-demo/client.py "$HOME/kyubi-return-demo" watch --as observ
 ```
 
 Read the current value first. Choose a change within 100 native Int16 units and
-request it with a unique ID; the example assumes the initial value is 20846:
+request it with a unique ID; the example assumes the initial value is 20846. The `approve`
+step only shows the refusal: over MQTT an approval carries no signature (approving is Site,
+Writes, with a security key, on a site with the screens' inbox):
 
 ```sh
 python3 tools/command-demo/client.py "$HOME/kyubi-return-demo" request \
@@ -133,7 +138,8 @@ python3 tools/command-demo/client.py "$HOME/kyubi-return-demo" approve \
   --as operator-b --id demo-1
 ```
 
-Expect Pending → Executing → AwaitingReadback → Confirmed. Approval must arrive
+Expect Pending, then the approval refused. (Through the screens with a key: Pending →
+Executing → AwaitingReadback → Confirmed.) Approval must arrive
 within 30 seconds of request issue. Repeating the same request command reuses
 its saved issue/expiry times and durable receipt; it never creates a second
 attempt. Changed intent needs a new ID. Observe, then restore the original value
@@ -180,7 +186,7 @@ fresh matching normal-source reading can reconcile the claim. There is no
 manual force-release or distributed fencing in this profile. Historical
 approval alone is data, never an execution permit.
 
-There are 1–64 allowlisted targets, 1–32 requesters and 1–32 separate approvers,
+There are 1–64 allowlisted targets, the people the signed approval policy names,
 10,000 retained command IDs without eviction, 64 inbound deliveries and one
 worker queue slot per target. Intake is limited to 20 messages/second/principal;
 dispatch review allows at most 10/second/gateway and 4/second/target. Excess is
@@ -195,6 +201,159 @@ maximum write window, then becomes Uncertain. SIGINT/SIGTERM stop intake and let
 owned bounded workers finish, close the audit WAL and leave outstanding claims
 for replay. Filesystem flush latency is not a real-time shutdown guarantee.
 
+## Signed approvals and the kill switch (hole 63)
+
+Nothing on the box can approve a write. The trust root is the admins' own security
+keys. The gateway's `approval_policy` file is a signed approval policy (JSON): the
+people, their keys (credential id and public key), who may ask, who may approve
+which class of points, how many distinct approvers each class needs, the quorum of
+admins that signs the next version, the recovery key's public half and the
+weaker-tier setting. It is valid only with signatures from that quorum over its
+canonical digest. Each version names the previous one's digest; the gateway seals
+each version it takes in its write log and takes only exactly the next one, at the
+start and whenever the file changes. An unsigned, wrongly signed, older or skipped
+policy stops the start (`refusing to start: ...`); a changed file that is not the
+next valid version is said once and not taken. The gateway configuration no longer
+names requesters or approvers.
+
+- **What is signed.** A request, approval or refusal is a WebAuthn assertion over
+  the digest of the sealed request: target, value as sealed, encoding, unit,
+  requester, issue and expiry times, command id, the gateway policy digest and the
+  approval policy digest. The gateway checks it with `ring`: client data
+  `webauthn.get` for the site's https origin over exactly that challenge, the site's
+  host name hash, user present and PIN verified, not a synced passkey, the
+  signature with the registered ES256 or Ed25519 key, and a counter that must rise
+  once it was ever non-zero (a key that always reports 0 is sealed as "no counter").
+  User present, user verified and "not synced" (the BE/BS flags) are claims the
+  authenticator makes about itself: registration takes "none" attestation, so no
+  manufacturer vouches for the key, and the gateway cannot tell a real hardware key
+  from software that sets those bits. What the gateway proves is that the key
+  registered for that person signed this digest.
+  Every verified signature is sealed (`ApprovalTrust` records) before the review it
+  allows; a refused one is sealed as a refusal with its reason.
+- **The front door is trusted to show what is signed.** The key signs a challenge
+  the browser hands it; the browser gets the digest from the front door. The gateway
+  computes the digest again from the request it sealed, so a signature over any other
+  digest is refused, but the person can only know what they approve if the screen
+  shows the facts that digest stands for. That assumes an honest front door: the
+  approval screen shows the digest beside the summary it was computed from (front
+  door piece), and a compromised front door could still show one summary and ask
+  for another digest.
+- **Checked and sealed in one step.** Each trust record (a signature, a clear, an
+  acknowledgement, a policy version) is checked against the state again right before
+  it is appended, under the same lock as the append, so a policy saved meanwhile
+  makes it refused, never a sealed record that fails at the next start. An approval
+  or refusal is bound to the sealed request: its digest is computed again from that
+  request under the policy in force and its point is the request's point, at the seal
+  and at every replay, so a signature (even from a key that keeps no counter) cannot
+  be moved to another command. A request's own signature is sealed just before the
+  request it was checked against; replay does not bind it again (it permits nothing:
+  approvals do).
+- **A record that fails replay is set aside, not fatal.** A trust record that no
+  longer holds when the log is read back is quarantined with its reason (printed
+  once, counted on the kill line as `quarantined` and `lastQuarantine`) and only what
+  it decided is lost: a signature does not count, a clear does not clear, an
+  acknowledgement does not acknowledge. A policy record or an unreadable trust record
+  leaves nothing known about the policy, so the trust is `broken` and writes stay
+  blocked until the log is restored. A broken hash chain still stops the start.
+- **Transports carry, never vouch.** A delivery and an inbox command carry the
+  signature (`intake-v2`); an approval without a verified one is refused. The MQTT
+  intake carries none, so a broker principal can only ask. Rules and command-line
+  tools are `unsigned_requesters` in the signed policy: they may ask, never approve.
+- **Two-person rule.** A class needing N approvers waits for N distinct people under
+  the policy in force; the requester never counts. The front door's countersignature
+  (the weaker tier, where a class allows it) counts at most once per command, never
+  as two people.
+- **Replay.** The command id is the nonce: a decided command answers a replayed
+  approval with its old receipt and nothing new; the same person twice under one
+  policy is refused. A signature given under an earlier policy no longer counts, so
+  that person may sign again under the new one.
+  A standby verifies against its own sealed policy and its own requests, so a
+  signature for another box's request is refused there.
+- **At send.** With compare-before-write, an approved command still waiting is sent
+  only while its approval holds: same approval policy, every approver's key and role
+  still in it, no write blocked. The check and the claim of the send are one step
+  under the write log's lock, so no policy change falls between them. Otherwise it
+  is cancelled as `Rechecked(ApprovalWithdrawn)`.
+- **Kill switch from records.** The first start seals an engage. Engaging needs no
+  signature: the kill-switch file saying anything but `off` (missing or unreadable
+  too), or an `engage-kill` command, seals an engage. Clearing is an admin's signed
+  `clear-kill` naming the digest of the engage record in force (as many distinct
+  admins as `kill_clear_approvals`); a clear for an earlier engage clears nothing.
+  The engage digest covers the record and its position in the log, so two engages
+  with the same words are two records. Clear signatures given before a policy change
+  start again under the new policy. The file can no longer clear. Hardwired
+  emergency stops are outside Kyubi and never wait on it.
+- **Recovery.** A recovery policy version is signed by the Ed25519 key derived from
+  the site's recovery key (only its public half is in the policy); it enrols exactly
+  one admin key (which signs too), sets the quorum to 1 with a sealed reason, and
+  changes nothing else: the other people, classes, limits, keys and requesters must
+  equal the sealed version, and the new admin asks for and approves nothing. It is
+  taken at most once per `recovery.min_interval_ms`, the first one counted from the
+  first policy, and only when the gateway clock is not behind the latest time any
+  sealed record carries (setting the clock back does not shorten the wait). Until an
+  admin acknowledges it, no write goes (`writesBlocked` on the kill line): the
+  acknowledgement is an admin key's signature over the recovered policy and the
+  enrolled key's fingerprint (`recoveredKey` on the kill line, the same text the
+  enrolment screen shows), so the person confirms that key.
+- **Trust on first use, once per gateway.** The first version is trusted because its
+  own admins signed it. When it is sealed, its admin key fingerprints are pinned in
+  `<write_dir>.policies/approval-root`, beside the write log and not in it. While that
+  pin exists, a write log with no policy (reset or deleted) refuses to start instead
+  of trusting a new first version, and a log whose first policy was trusted with other
+  admin keys refuses too. The pin is only as strong as the folder: it must be writable
+  by the gateway's own account only (installer sets owner-only permissions); anyone who
+  can delete it and the write log can still start over with a new root. Removing the
+  pin is the deliberate act that allows a new first use.
+- **Names.** Every person and unsigned requester name in the policy must be an actor
+  name a review takes (1 to 128 bytes, no control characters), checked when the file
+  is read; otherwise the version is refused.
+
+### The front door's part (hole 63, front door piece)
+
+- **Who may do what is read from the sealed log.** The screens follow the gateway's write log
+  and rebuild the trust from its `ApprovalTrust` records as the gateway does (a record that does
+  not hold is set aside; a policy record that does not hold breaks the trust and the screens
+  sign nothing). The gateway settings file names no people; the screens read only its points,
+  its write log and its `approval_policy` path.
+- **The ceremony.** Ask, approve and refuse are a review, then one touch: the review returns a
+  WebAuthn challenge over the digest of the request (for a request, the facts the gateway will
+  seal; for an approval or refusal, the request exactly as sealed), the policy's keys for that
+  person, and the facts in plain words (what, point, value and unit, who asked, valid until)
+  with the digest beside them. The browser calls `navigator.credentials.get` with
+  `userVerification: "required"`; the front door checks the signature against the sealed policy
+  before it leaves the command in the inbox with the signature (`intake-v2`), and the gateway
+  checks it again. An IP address, plain http or another host name is refused in the browser,
+  naming the site to open.
+- **What the screen can and cannot prove.** A security key signs a digest; it cannot show what
+  the digest means. The words on the screen are only as honest as the front door that made
+  them. The digest is shown beside the words, and the gateway seals the same digest with the
+  signed request (`ApprovalTrust`, `Signed { subject }`), so a person can compare the two
+  (`kyubi read` on the write log). A key with a display of its own shows the site, not the facts.
+- **Keys.** Settings, Security keys: `navigator.credentials.create` with a cross-platform
+  authenticator, `userVerification: "required"`, attestation `none`; the sign-in (password or
+  work account) says who, the key proves the approval. A registration becomes the next policy
+  version, kept beside the state (`approval-proposal.json`) until enough admins sign it with
+  their keys; only then is it written to the gateway's `approval_policy` file, and it counts
+  once the gateway takes it.
+- **First admin.** With no sealed policy, the first registrant types the site's recovery key
+  (checked against the key store, never kept; only the derived public half goes into the
+  policy), registers a key, checks its fingerprint on the screen and signs version 1 with it
+  (trust on first use). The first gateway start engages the kill switch; that admin clears it
+  in the browser with a signature (the kill-switch file must say `off` too). A recovery shows a
+  band on every screen until an admin acknowledges it, signing the recovered key's fingerprint.
+- **Site name and local authority.** `kyubi first-run site-name <host name>` makes the site's
+  own certificate authority (offline; it may issue only for that name, a critical name
+  constraint, and its private key is dropped once it has issued), a certificate for the name,
+  turns the front door to https on it and writes `site-name.toml` (the name the first policy
+  signs for). Each computer trusts the authority; running the command again (to renew the
+  certificate) makes a new authority and says so, and each computer trusts the new one in place
+  of the old. The command prints the Windows, macOS and Linux steps and the fingerprint. Run it after the browser set-up (the
+  installer's `first-run wait` asks over plain http and is used before it).
+- **Broker-only sites.** A gateway whose intake is MQTT only can be asked but never approve:
+  the screens say so ("Approvals need the screens' inbox") and offer no approval until
+  `write_inbox` names the gateway's folder intake.
+
 ## Security and production limits
 
 This is explicitly a **loopback simulator profile**, not a plant-write release.
@@ -205,7 +364,8 @@ uncertainty resolution and hardware power-loss qualification remain separate
 work. Do not forward the simulator or demo broker to a plant network.
 
 MQTT actors come from topic paths constrained by the generated broker username
-ACLs; payload actor claims are forbidden. This assumes those ACLs are installed
+ACLs; payload actor claims are forbidden. A topic's actor is only a label: it can ask,
+never approve (approvals are signatures, above). This assumes those ACLs are installed
 and unchanged. Each requester can write only its own request topic; operator-b
 can write approvals; the reader can publish telemetry but no commands. The demo
 operator owns all local credentials; this demonstrates separate principals, not

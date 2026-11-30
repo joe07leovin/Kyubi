@@ -9,6 +9,8 @@
 
 pub mod command;
 pub mod command_execution;
+/// The canonical facts and digest a person's key signs for a write request.
+pub mod request_digest;
 #[cfg(feature = "test-support")]
 pub mod testing;
 /// What a write driver is given and answers: the adapter-facing write contract.

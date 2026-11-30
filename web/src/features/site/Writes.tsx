@@ -3,9 +3,11 @@
 // approver approves or refuses a waiting request. The page only hands the command to the write
 // gateway, which checks every limit again, writes once, reads back and seals the outcome.
 import { Button } from '../../components/Button';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { operation, useEngineChange, type Outcome, refusedText } from '../../app/change';
+import { operation, type Outcome, refusedText } from '../../app/change';
+import { SignStep, useSignedChange } from '../../app/SignWithKey';
+import { KeyNotices } from '../../app/KeyNotices';
 import { useEngine, usePoll } from '../../app/engine';
 import { writeReceiptHref as receiptHref } from '../../app/site';
 import { Show } from '../../app/Polled';
@@ -39,24 +41,36 @@ interface Decide {
   readonly checked: boolean;
   readonly reconcile: () => void;
   readonly run: (policy: string, id: string, change: WriteChange) => void;
+  /** The reviewed change waiting for the person's key, and its ceremony. */
+  readonly signed: ReturnType<typeof useSignedChange>;
 }
 
-/** One write change: reviewed on the policy the person saw, applied, then the writes reload. */
+/** One write change: reviewed on the policy the person saw, signed with the person's security
+ * key over exactly what the screen shows, applied, then the writes reload. */
 function useWriteChange(): Decide {
   const { client, settings } = useEngine();
-  const engineChange = useEngineChange();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<Outcome | null>(null);
   const [receipt, setReceipt] = useState<string | null>(null);
   const [pending, setPending] = useState<{ readonly id: string; readonly change: WriteChange['change'] } | null>(null);
   const [checked, setChecked] = useState(false);
+  const asked = useRef<{ readonly id: string | null; readonly change: WriteChange['change'] } | null>(null);
+  const signed = useSignedChange((outcome) => {
+    const command = asked.current;
+    if (outcome.kind === 'done') {
+      setReceipt(command?.id ?? null);
+    } else if (command?.id != null && (outcome.kind === 'unreachable' || ['timeout', 'unavailable', 'audit_unavailable', 'not_found'].includes(outcome.code))) {
+      setPending({ id: command.id, change: command.change });
+    }
+  });
+  const [said, setSaid] = useState<Outcome | null>(null);
   return {
-    busy,
-    said,
+    busy: busy || signed.busy || signed.toSign !== null,
+    said: said ?? signed.said,
     receipt,
     unresolved: pending?.id ?? null,
     checked,
+    signed,
     reconcile: () => {
       if (pending === null || busy) { return; }
       setBusy(true);
@@ -77,26 +91,12 @@ function useWriteChange(): Decide {
       });
     },
     run: (policy, id, c) => {
-      if (busy || pending !== null) { return; }
-      setBusy(true);
+      if (busy || signed.busy || signed.toSign !== null || pending !== null) { return; }
       setSaid(null);
       setReceipt(null);
       setChecked(false);
-      let command: string | null = null;
-      void engineChange(async () => {
-        const review = await within(settings.change_wait_ms, (signal) => client.reviewWrite(policy, id, c, signal));
-        command = review.command_id ?? review.digest;
-        return within(settings.change_wait_ms, (signal) => client.applyWrite(review, signal));
-      }).then(async (outcome) => {
-        setBusy(false);
-        setSaid(outcome);
-        if (outcome.kind === 'done') {
-          setReceipt(command);
-        } else if (command !== null && (outcome.kind === 'unreachable' || ['timeout', 'unavailable', 'audit_unavailable', 'not_found'].includes(outcome.code))) {
-          setPending({ id: command, change: c.change });
-        }
-        await cache.invalidateQueries({ queryKey: queryKeys.engine });
-      });
+      asked.current = { id: null, change: c.change };
+      signed.start(policy, id, c, (review) => { asked.current = { id: review.command_id ?? review.digest, change: c.change }; });
     },
   };
 }
@@ -130,6 +130,8 @@ function WritesBody({ view }: { readonly view: WritesView }) {
       <p className="field-problem" role="status">{decide.checked ? w.stillUnknown(decide.unresolved) : w.unknown(decide.unresolved)}</p>
       <Button type="button" className="btn-2" busy={decide.busy} onClick={decide.reconcile}>{w.reconcile}</Button>
     </div>}
+    {view.approvals === null ? null : <KeyNotices approvals={view.approvals} />}
+    {decide.signed.toSign === null ? null : <SignStep key={decide.signed.toSign.review.digest} signing={decide.signed.toSign.signing} onAnswer={decide.signed.answer} onCancel={decide.signed.cancel} />}
     {shown === null ? null : <Receipt id={shown} view={view} close={closeReceipt} acknowledged={shown === decide.receipt} />}
     <div className="cols3">
       <section aria-labelledby="writes-points">

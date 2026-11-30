@@ -163,6 +163,9 @@ impl IntakeTransport for Transport {
                                 action: action.to_owned(),
                                 retained: delivery.retained,
                                 payload: delivery.payload,
+                                // A broker principal never approves: this intake carries no
+                                // signature, so it can only ask (hole 63).
+                                assertion: None,
                             }),
                             None => IntakeReply::Foreign,
                         };

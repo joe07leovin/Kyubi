@@ -1,13 +1,13 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../strings/en';
 import { engineFor, ok, refuse } from '../../test/fakeEngine';
 import { Writes } from './Writes';
 
 const w = en.writes;
-const point = { alias: 'speed', source: 'pump-1', address: 'speed-sp', minimum: 0, maximum: 100, max_step: 10, ttl_ms: 60000, business: false };
-const view = { points: [point], approvers: 1, waiting: [], last: [], not_kept: 0, policy: 'policy', you_request: true, you_approve: false };
+const point = { alias: 'speed', source: 'pump-1', address: 'speed-sp', minimum: 0, maximum: 100, max_step: 10, ttl_ms: 60000, business: false, unit: null };
+const view = { points: [point], approvers: 1, waiting: [], last: [], not_kept: 0, policy: 'policy', you_request: true, you_approve: false, approvals: null };
 const reviewed = ok({ state: 'ready', value: { digest: 'review', expires_at_ms: 10, approval_required: false, command_id: 'request-42' } });
 
 afterEach(() => { window.location.hash = ''; });
@@ -70,4 +70,71 @@ it('opens the acknowledged receipt while the refreshed write view has no sealed 
   await submit();
   const receipt = await screen.findByRole('region', { name: w.requestId('request-42') });
   expect(within(receipt).getByText(w.receiptRefreshing)).toBeTruthy();
+});
+
+describe('a write signed with the person\'s security key', () => {
+  const waiting = { id: 'w-3', source: point.source, address: point.address, value: -5.5, by: 'consumer-a', at_ms: 1, expires_ms: 2, reason: 'slow down', fields: [], signed_by: [], unit: 'rpm' };
+  const approver = { ...view, you_request: false, you_approve: true, waiting: [waiting] };
+  const signing = (site: string) => ({
+    challenge: 'AAECAw', site, keys: ['Y3JlZA'], register: null, digest: 'ab'.repeat(32),
+    what: { kind: 'write', action: 'approve', id: 'w-1', point: 'speed', encoding: 'f32be', value: -5.5, parameters: null, unit: 'rpm', by: 'consumer-a', issued_at_ms: 1, expires_at_ms: 2, gateway_policy: '5e'.repeat(32), approval_policy: 'cd'.repeat(32) },
+  });
+  const signedReview = (site: string) => ok({ state: 'ready', value: { digest: 'review', expires_at_ms: 10, approval_required: false, command_id: 'w-3', signing: signing(site) } });
+  const response = { authenticatorData: new Uint8Array([97]).buffer, clientDataJSON: new Uint8Array([99]).buffer, signature: new Uint8Array([115]).buffer };
+  const get = vi.fn<(options: CredentialRequestOptions) => Promise<unknown>>();
+  beforeEach(() => {
+    get.mockReset().mockResolvedValue({ id: 'Y3JlZA', type: 'public-key', response });
+    vi.stubGlobal('isSecureContext', true);
+    vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() { /* the browser's class */ });
+    Object.defineProperty(navigator, 'credentials', { configurable: true, value: { get, create: vi.fn() } });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('shows exactly what is signed, then hands the signature over with the approval', async () => {
+    const { node, fake } = engineFor({
+      'look:writes': ok(approver),
+      '/v1/writes/review': signedReview(window.location.hostname),
+      '/v1/writes/apply': ok({ id: 'change-1' }),
+      '/v1/jobs/progress': ok({ state: 'complete', result: null }),
+    }, <Writes />);
+    render(node);
+    await userEvent.click(await screen.findByRole('button', { name: w.approve }));
+    const step = await screen.findByRole('region', { name: en.keys.signs });
+    expect(within(step).getByText(en.keys.write('approve'))).toBeTruthy();
+    expect(within(step).getByText(en.keys.valueWith(-5.5, 'rpm'))).toBeTruthy();
+    expect(within(step).getByText('ab'.repeat(32))).toBeTruthy();
+    expect(within(step).getByText(en.keys.honest)).toBeTruthy();
+    expect(fake.calls.some((call) => call.path === '/v1/writes/apply')).toBe(false);
+    await userEvent.click(within(step).getByRole('button', { name: en.keys.sign }));
+    await screen.findByText(w.handed);
+    const asked = get.mock.calls[0]?.[0];
+    expect(asked?.publicKey?.userVerification).toBe('required');
+    expect(asked?.publicKey?.rpId).toBe(window.location.hostname);
+    const applied = fake.calls.find((call) => call.path === '/v1/writes/apply');
+    expect(applied?.body).toEqual({ digest: 'review', approvals: [], signature: { kind: 'signed', credential: 'Y3JlZA', authenticator_data: 'YQ', client_data: 'Yw', signature: 'cw' } });
+  });
+
+  it('refuses to sign under another name than the site\'s, and says which name to open', async () => {
+    const { node, fake } = engineFor({ 'look:writes': ok(approver), '/v1/writes/review': signedReview('kyubi.plant.example') }, <Writes />);
+    render(node);
+    await userEvent.click(await screen.findByRole('button', { name: w.approve }));
+    const step = await screen.findByRole('region', { name: en.keys.signs });
+    expect(within(step).getByRole('alert').textContent).toBe(en.keys.refusals.other_name('kyubi.plant.example'));
+    expect(within(step).getByRole('button', { name: en.keys.sign })).toHaveProperty('disabled', true);
+    expect(get).not.toHaveBeenCalled();
+    await userEvent.click(within(step).getByRole('button', { name: en.keys.cancel }));
+    expect(screen.queryByRole('region', { name: en.keys.signs })).toBeNull();
+    expect(fake.calls.some((call) => call.path === '/v1/writes/apply')).toBe(false);
+  });
+
+  it('says a touch that did not sign, and sends nothing', async () => {
+    get.mockReset().mockRejectedValue(new DOMException('timed out', 'NotAllowedError'));
+    const { node, fake } = engineFor({ 'look:writes': ok(approver), '/v1/writes/review': signedReview(window.location.hostname) }, <Writes />);
+    render(node);
+    await userEvent.click(await screen.findByRole('button', { name: w.approve }));
+    const step = await screen.findByRole('region', { name: en.keys.signs });
+    await userEvent.click(within(step).getByRole('button', { name: en.keys.sign }));
+    expect((await within(step).findByRole('alert')).textContent).toBe(en.keys.refusals.cancelled());
+    expect(fake.calls.some((call) => call.path === '/v1/writes/apply')).toBe(false);
+  });
 });

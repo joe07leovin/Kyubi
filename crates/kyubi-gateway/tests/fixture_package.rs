@@ -96,6 +96,24 @@ mod loopback {
     use std::sync::Arc;
     use std::time::Duration;
 
+    fn signed(
+        payload: &[u8],
+    ) -> (
+        Vec<u8>,
+        Option<kyubi_adapter_contract::adapter_write::Assertion>,
+    ) {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Signed {
+            body: serde_json::Value,
+            assertion: kyubi_adapter_contract::adapter_write::Assertion,
+        }
+        match serde_json::from_slice::<Signed>(payload) {
+            Ok(s) => (s.body.to_string().into_bytes(), Some(s.assertion)),
+            Err(_) => (payload.to_vec(), None),
+        }
+    }
+
     pub struct Transport {
         client: AsyncClient,
         events: EventLoop,
@@ -140,11 +158,15 @@ mod loopback {
                             let parts: Vec<_> = p.topic.split('/').collect();
                             return match parts.as_slice() {
                                 ["kyubi-command", edge, actor, action] if *edge == self.edge => {
+                                    // A signed body travels as {"body": ..., "assertion": ...}:
+                                    // the transport only carries the signature, as any does.
+                                    let (payload, assertion) = signed(&p.payload);
                                     IntakeReply::Delivery(Delivery {
                                         actor: (*actor).to_owned(),
                                         action: (*action).to_owned(),
                                         retained: p.retain,
-                                        payload: p.payload.to_vec(),
+                                        payload,
+                                        assertion,
                                     })
                                 }
                                 _ => IntakeReply::Foreign,

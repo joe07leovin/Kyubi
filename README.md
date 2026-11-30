@@ -45,8 +45,9 @@ flowchart TB
   sealed with who and why.
 - **Any KPI is a formula, as data.** OEE, OTIF, energy per m³ or your own: defined in a pack or
   asked for in plain words, computed per machine, line or site, usable in rules and charts.
-- **Writes are guarded.** Limits, a second person's approval, expiry, read-back, "written" vs
-  "reached"; simulators only until a site decides otherwise.
+- **Writes are guarded.** Limits, a second person's approval signed with their own security key
+  (PIN, over exactly what the screen shows), expiry, read-back, "written" vs "reached";
+  simulators only until a site decides otherwise.
 - **Everything is data.** Adapters, schemas, packs, templates and limits are replaceable without a
   rebuild; architecture tests keep the layers apart.
 

@@ -242,6 +242,8 @@ impl Native {
             actor,
             action: "request".into(),
             body,
+            // A rule asks; it never signs, so it can never approve (hole 63).
+            assertion: None,
         };
         let bytes = serde_json::to_vec(&command).map_err(|_| Error::Protocol)?;
         let at = u64::try_from(now).unwrap_or(0);

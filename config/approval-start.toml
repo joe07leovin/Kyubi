@@ -1,0 +1,32 @@
+# The first signed approval policy, made when the first admin enrols a security key in the
+# browser (Settings, Security keys). Copy this file beside the configuration as
+# approval-start.toml to change it before enrolling; after that the policy itself is changed
+# only by admins' signatures. Every point of the write gateway goes into the one class below.
+
+# The class every write point starts in, and how many distinct people approve one write there.
+# One person cannot meet a two-person rule, so the first version needs one; raise it in a
+# later version once a second approver has a key.
+class = "plant-writes"
+approvers = 1
+# Distinct admins whose signatures clear the kill switch.
+kill_clear_approvals = 1
+# Programs (rules, command-line tools) that may ask for writes without a key; never approve.
+unsigned_requesters = []
+# The recovery key's derivation (PBKDF2-HMAC-SHA256 rounds) and the shortest time between two
+# recoveries.
+recovery_rounds = 210000
+recovery_min_interval_ms = 86400000
+
+# Bounds of a security key's answer (bytes).
+[limits]
+credential_id_bytes = 1023
+authenticator_data_bytes = 1024
+client_data_bytes = 2048
+signature_bytes = 256
+text_bytes = 128
+
+# Bounds of a new key's registration (CBOR).
+[registration]
+max_bytes = 4096
+max_depth = 8
+max_items = 128

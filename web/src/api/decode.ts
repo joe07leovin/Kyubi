@@ -48,6 +48,7 @@ import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTe
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
+  ApprovalsView, ApprovalPerson, ApprovalClass, ApprovalKey, ApprovalProposal, PolicyChange, Signing, Signed, SealedBytes, WriteAction,
   FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, DocumentDrawingView, DrawingNodeView, DrawingTieView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
@@ -404,10 +405,10 @@ export const reviewResult: Decoder<Review> = (value, path) => {
   return review(value.value, `${path}.value`);
 };
 
-export const writeReviewResult: Decoder<Review & { readonly command_id: string | null }> = (value, path) => {
+export const writeReviewResult: Decoder<Review & { readonly command_id: string | null; readonly signing: Signing | null }> = (value, path) => {
   const reviewed = reviewResult(value, path);
   const body = isRecord(value) && isRecord(value.value) ? value.value : {};
-  return { ...reviewed, command_id: nullable(text)(body.command_id, `${path}.value.command_id`) };
+  return { ...reviewed, command_id: nullable(text)(body.command_id, `${path}.value.command_id`), signing: nullable(signing)(body.signing, `${path}.value.signing`) };
 };
 
 export const jobHandle = object<JobHandle>({ id: text });
@@ -556,14 +557,15 @@ const writeReceipt = object<import('./types').WriteReceipt>({
 });
 
 export const writesView = object<WritesView>({
-  points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count, business: flag })),
+  points: list(object<WritablePoint>({ alias: text, source: text, address: text, minimum: count, maximum: count, max_step: count, ttl_ms: count, business: flag, unit: nullable(text) })),
   approvers: count,
-  waiting: list(object<WaitingWrite>({ id: text, source: text, address: text, value: count, by: text, at_ms: count, expires_ms: count, reason: text, fields: list(object<WriteField>({ name: text, value: text })) })),
+  waiting: list(object<WaitingWrite>({ id: text, source: text, address: text, value: count, by: text, at_ms: count, expires_ms: count, reason: text, fields: list(object<WriteField>({ name: text, value: text })), signed_by: absent(list(text), []), unit: nullable(text) })),
   last: list(object<LastWrite>({ id: text, source: nullable(text), address: nullable(text), value: nullable(count), outcome: oneOf<WriteOutcome>(['rejected', 'sent', 'refused', 'not_sent', 'uncertain', 'confirmed', 'manual_check', 'approved', 'cancelled', 'reached', 'not_reached', 'created']), at_ms: count, receipt: nullable(writeReceipt) })),
   not_kept: count,
   policy: nullable(text),
   you_request: flag,
   you_approve: flag,
+  approvals: nullable((value, path) => approvalsView(value, path)),
 });
 
 /** x, mean y, readings */
@@ -909,4 +911,55 @@ export const outputPreviewView = object<OutputPreviewView>({
   output: text, fit: fitView,
   items: list(object<PreviewItem>({ place: text, pieces: list(object<PreviewPiece>({ text, field: nullable(text), value: nullable(text) })) })),
   more: count, at_ms: nullable(count), unavailable: nullable(text),
+});
+
+const policyChange: Decoder<PolicyChange> = (value, path) => {
+  if (!isRecord(value)) { throw new ShapeError(path); }
+  switch (value.change) {
+    case 'add_key': return { change: 'add_key', person: text(value.person, `${path}.person`), fingerprint: text(value.fingerprint, `${path}.fingerprint`) };
+    case 'remove_key': return { change: 'remove_key', person: text(value.person, `${path}.person`), fingerprint: text(value.fingerprint, `${path}.fingerprint`) };
+    case 'roles': return { change: 'roles', person: text(value.person, `${path}.person`), admin: flag(value.admin, `${path}.admin`), requests: flag(value.requests, `${path}.requests`), approves: list(text)(value.approves, `${path}.approves`) };
+    case 'remove_person': return { change: 'remove_person', person: text(value.person, `${path}.person`) };
+    case 'class': return { change: 'class', name: text(value.name, `${path}.name`), points: list(text)(value.points, `${path}.points`), approvers: count(value.approvers, `${path}.approvers`), weaker_tier: flag(value.weaker_tier, `${path}.weaker_tier`) };
+    case 'remove_class': return { change: 'remove_class', name: text(value.name, `${path}.name`) };
+    case 'setting': return { change: 'setting', name: text(value.name, `${path}.name`), value: text(value.value, `${path}.value`) };
+    default: throw new ShapeError(path);
+  }
+};
+
+/** Signed approvals: the policy the gateway sealed, its kill switch and the change waiting. */
+export const approvalsView = object<ApprovalsView>({
+  site: nullable(text), enrolled: flag, version: count, digest: nullable(text),
+  people: list(object<ApprovalPerson>({ name: text, keys: list(object<ApprovalKey>({ credential: text, fingerprint: text })), admin: flag, requests: flag, approves: list(text) })),
+  classes: list(object<ApprovalClass>({ name: text, points: list(text), approvers: count })),
+  stopped: flag, clears_signed: count, clears_needed: count,
+  recovery_open: flag, recovered_key: nullable(text), writes_blocked: flag,
+  set_aside: count, last_set_aside: nullable(text), broken: nullable(text),
+  proposal: nullable(object<ApprovalProposal>({ version: count, digest: text, changes: list(policyChange), signed_by: list(text), needed: count, first: flag, handed: flag })),
+  you_admin: flag, inbox: flag,
+});
+
+const writeActions: readonly WriteAction[] = ['request', 'approve', 'refuse'];
+const sealedBytes = object<SealedBytes>({ form: oneOf(['text', 'hex'] as const), shown: text });
+const signed: Decoder<Signed> = (value, path) => {
+  if (!isRecord(value)) { throw new ShapeError(path); }
+  switch (value.kind) {
+    case 'write': return {
+      kind: 'write', action: oneOf(writeActions)(value.action, `${path}.action`), id: text(value.id, `${path}.id`), point: text(value.point, `${path}.point`), encoding: text(value.encoding, `${path}.encoding`),
+      value: count(value.value, `${path}.value`), parameters: nullable(sealedBytes)(value.parameters, `${path}.parameters`), unit: nullable(text)(value.unit, `${path}.unit`), by: text(value.by, `${path}.by`),
+      issued_at_ms: count(value.issued_at_ms, `${path}.issued_at_ms`), expires_at_ms: count(value.expires_at_ms, `${path}.expires_at_ms`), gateway_policy: text(value.gateway_policy, `${path}.gateway_policy`), approval_policy: text(value.approval_policy, `${path}.approval_policy`),
+    };
+    case 'key': return { kind: 'key', person: text(value.person, `${path}.person`) };
+    case 'policy': return { kind: 'policy', version: count(value.version, `${path}.version`), changes: list(policyChange)(value.changes, `${path}.changes`) };
+    case 'clear_kill': return { kind: 'clear_kill' };
+    case 'acknowledge_recovery': return { kind: 'acknowledge_recovery', fingerprint: text(value.fingerprint, `${path}.fingerprint`) };
+    default: throw new ShapeError(path);
+  }
+};
+
+/** What one touch of a security key signs. */
+export const signing = object<Signing>({
+  challenge: text, site: text, keys: list(text),
+  register: nullable(object<{ readonly name: string; readonly handle: string }>({ name: text, handle: text })),
+  what: signed, digest: text,
 });
