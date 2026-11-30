@@ -854,8 +854,69 @@ impl HostPolicy {
         Ok(())
     }
 }
+/// A record in force kept with a checkpoint: its position, and its [`in_force_wire`] bytes.
+pub type KeptRecord = (SeqId, Vec<u8>);
+
+/// The record in force a destination confirmed, kept with its checkpoint
+/// ([`PositionStore::keep_in_force`]) so a destination that resumes mid-log is handed it without
+/// reading the log: kept again, before the checkpoint moves past it, each time a newer one is
+/// confirmed. A person who moves the checkpoint drops it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeptInForce {
+    /// The newest record in force confirmed; none: none confirmed.
+    pub record: Option<KeptRecord>,
+    /// The one it replaced and the checkpoint it stayed in force through: what a destination
+    /// resumes with when the checkpoint was not saved after this was kept.
+    pub prior: Option<(Option<KeptRecord>, SeqId)>,
+}
+impl KeptInForce {
+    /// The record in force before `from`; `None` when this does not say (the log is read).
+    #[must_use]
+    pub fn before(&self, from: SeqId) -> Option<Option<&KeptRecord>> {
+        let Some(before) = from.get().checked_sub(1).filter(|before| *before > 0) else {
+            return Some(None);
+        };
+        match &self.record {
+            None => Some(None),
+            Some(record) if record.0.get() <= before => Some(Some(record)),
+            Some(_) => match &self.prior {
+                Some((prior, through))
+                    if before <= through.get()
+                        && prior.as_ref().is_none_or(|p| p.0.get() <= before) =>
+                {
+                    Some(prior.as_ref())
+                }
+                _ => None,
+            },
+        }
+    }
+}
+
 /// Independent durable progress, injected by composition and advanced after confirmation only.
 pub trait PositionStore: Send + Sync {
+    /// The record in force kept with this destination's checkpoint; `None` when none is kept.
+    ///
+    /// # Errors
+    /// The kept record cannot be read.
+    fn kept_in_force(
+        &self,
+        _destination: &str,
+        _log: &LogId,
+    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError> {
+        Ok(None)
+    }
+    /// Keep `kept` with the checkpoint, durably, before a checkpoint past its record is saved.
+    ///
+    /// # Errors
+    /// It cannot be kept.
+    fn keep_in_force(
+        &self,
+        _destination: &str,
+        _log: &LogId,
+        _kept: &KeptInForce,
+    ) -> Result<(), kyubi_core::AdapterError> {
+        Ok(())
+    }
     /// Select a reviewed delivery layout revision. Changed revisions replay the same sealed path.
     ///
     /// # Errors

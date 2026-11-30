@@ -139,3 +139,147 @@ async fn a_restart_is_handed_the_context_in_force_where_it_resumes() {
     assert_eq!(*target.resumed.lock().unwrap(), [3, 8]);
     assert_eq!(target.delivered.lock().unwrap().last(), Some(&10));
 }
+
+/// The log as the sink reads it, counting each record read.
+struct Counted {
+    inner: InMemoryLogStore,
+    read: Arc<std::sync::atomic::AtomicUsize>,
+}
+impl LogReplay for Counted {
+    fn log(&self) -> &LogId {
+        self.inner.log()
+    }
+    fn replay(
+        &self,
+        from: SeqId,
+    ) -> futures_util::stream::BoxStream<'_, Result<kyubi_core::Envelope, kyubi_core::LogStoreError>>
+    {
+        use futures_util::StreamExt as _;
+        let read = self.read.clone();
+        self.inner
+            .replay(from)
+            .inspect(move |_| {
+                read.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            })
+            .boxed()
+    }
+    fn head(&self) -> Option<kyubi_core::ChainHead> {
+        self.inner.head()
+    }
+}
+
+/// A package that refuses one record once (set aside, delivery moves past it).
+struct Refusing(Arc<Target>, Arc<Mutex<Option<u64>>>);
+#[async_trait]
+impl Delivery for Refusing {
+    async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
+        let batch = kyubi_adapter_contract::adapter_sink::decode_chain(&envelopes)
+            .map_err(|_| Error::Protocol)?;
+        let refuse = *self.1.lock().unwrap();
+        if let Some(at) = refuse.filter(|at| batch.iter().any(|e| e.id().get() == *at)) {
+            self.1.lock().unwrap().take();
+            self.0.delivered.lock().unwrap().extend(
+                batch
+                    .iter()
+                    .map(|e| e.id().get())
+                    .take_while(|id| *id < at),
+            );
+            return Err(Error::Refused {
+                at: SeqId::new(at).unwrap(),
+                reason: "fixture refuses it".into(),
+            });
+        }
+        Session(self.0.clone()).deliver(envelopes).await
+    }
+    fn resume(&mut self, in_force: Vec<u8>) {
+        Session(self.0.clone()).resume(in_force);
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+/// Resuming costs no read of the log before where it resumes, however long the log: the record
+/// in force is kept with the checkpoint (a new session, a restart), a refused record never
+/// clears it, and only a checkpoint a person moved reads the log for it, once.
+#[tokio::test]
+async fn resuming_reads_only_what_it_delivers_whatever_the_log_length() {
+    use std::sync::atomic::Ordering;
+    let dir = tempfile::tempdir().unwrap();
+    let contexts = contexts();
+    let read = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut log = Counted {
+        inner: InMemoryLogStore::new(kyubi_core::testing::sample_log()),
+        read: read.clone(),
+    };
+    // 1-2 checks, 3 a context set, then a long run of checks.
+    const LONG: u64 = 500;
+    log.inner
+        .append(kyubi_core::testing::sample_records(1..3))
+        .await
+        .unwrap();
+    log.inner.append(vec![contexts[0].clone()]).await.unwrap();
+    log.inner
+        .append(kyubi_core::testing::sample_records(3..LONG))
+        .await
+        .unwrap();
+    let head = log.inner.head().unwrap().id().get();
+    let target = Arc::new(Target::default());
+    let refuse = Arc::new(Mutex::new(Some(5)));
+    let store = Arc::new(FilePositions::new(dir.path().join("out")));
+    let aside = |sink: ProcessSink| {
+        sink.setting_aside(
+            store.clone(),
+            kyubi_adapter_contract::adapter_sink::SetAsidePolicy {
+                refusals_in_row: 3.try_into().unwrap(),
+                store_bytes: (1u64 << 20).try_into().unwrap(),
+            },
+        )
+    };
+    let mut first = aside(sink(&target, dir.path()));
+    let mut session = Refusing(target.clone(), refuse.clone());
+    while first.turn(&mut log, &mut session).await.unwrap() {}
+    assert!(refuse.lock().unwrap().is_none(), "record 5 was refused");
+    assert_eq!(target.delivered.lock().unwrap().last(), Some(&head));
+    // A new session after the refusal: handed the context set, reading only the new record.
+    log.inner
+        .append(kyubi_core::testing::sample_records(LONG..LONG + 1))
+        .await
+        .unwrap();
+    read.store(0, Ordering::SeqCst);
+    let mut reopened = Factory(target.clone()).open(log.log()).await.unwrap();
+    first.reopened();
+    while first.turn(&mut log, &mut *reopened).await.unwrap() {}
+    assert_eq!(*target.resumed.lock().unwrap(), [3]);
+    assert_eq!(read.load(Ordering::SeqCst), 1, "only the record delivered");
+    // A restart: the same, from what is kept with the checkpoint.
+    log.inner
+        .append(kyubi_core::testing::sample_records(LONG + 1..LONG + 2))
+        .await
+        .unwrap();
+    read.store(0, Ordering::SeqCst);
+    let mut restarted = aside(sink(&target, dir.path()));
+    let mut session = Factory(target.clone()).open(log.log()).await.unwrap();
+    while restarted.turn(&mut log, &mut *session).await.unwrap() {}
+    assert_eq!(*target.resumed.lock().unwrap(), [3, 3]);
+    assert_eq!(read.load(Ordering::SeqCst), 1, "only the record delivered");
+    // A person moves the checkpoint: the log is read for the record in force once, then kept.
+    let at = log.inner.head().unwrap().id();
+    store.set("out", log.log(), Some(at)).unwrap();
+    for n in 0..2u64 {
+        log.inner
+            .append(kyubi_core::testing::sample_records(
+                LONG + 2 + n..LONG + 3 + n,
+            ))
+            .await
+            .unwrap();
+        read.store(0, Ordering::SeqCst);
+        let mut restarted = aside(sink(&target, dir.path()));
+        let mut session = Factory(target.clone()).open(log.log()).await.unwrap();
+        while restarted.turn(&mut log, &mut *session).await.unwrap() {}
+        // Once: every record up to where it resumes (and the one there), then the one delivered.
+        let expected = if n == 0 { at.get() as usize + 2 } else { 1 };
+        assert_eq!(read.load(Ordering::SeqCst), expected, "restart {n}");
+    }
+    assert_eq!(*target.resumed.lock().unwrap(), [3, 3, 3, 3]);
+}

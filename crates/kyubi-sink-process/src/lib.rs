@@ -1118,17 +1118,17 @@ pub struct ProcessSink {
     paced_until: tokio::time::Instant,
     /// A bookmark save running on the blocking pool. A cancelled turn leaves it here and
     /// the next disk step finishes it first, so saves land in order, never backwards.
-    saving: Option<(
-        SeqId,
-        tokio::task::JoinHandle<Result<(), kyubi_core::AdapterError>>,
-    )>,
+    saving: Option<Saving>,
     /// Since when the target has not answered "describe yourself"; cleared by an answer.
     describe_failing: Option<tokio::time::Instant>,
     /// Whether unchecked fields were reported for a contract: cleared once it is gone.
     unchecked_said: bool,
     /// The newest record in force at or before a position (the position, and the record):
-    /// read from the log once when a session first resumes, then kept as batches confirm.
+    /// kept as batches confirm, and with the checkpoint (`kept`), so a destination that
+    /// resumes reads the log for it only when nothing is kept.
     in_force: Option<(Option<SeqId>, Option<kyubi_core::Envelope>)>,
+    /// The record in force kept with the checkpoint now; `None`: not known.
+    kept: Option<Option<kyubi_adapter_contract::adapter_sink::KeptRecord>>,
     /// A session opened and has not yet been handed the record in force where it resumes.
     resume_pending: bool,
 }
@@ -1162,6 +1162,7 @@ impl ProcessSink {
             describe_failing: None,
             unchecked_said: false,
             in_force: None,
+            kept: None,
             resume_pending: true,
             contract: None,
             updates: None,
@@ -1495,7 +1496,7 @@ impl ProcessSink {
         } else {
             None
         };
-        let mut newest_in_force = None;
+        let mut in_batch = Vec::new();
         let mut replay = log.replay(from);
         let mut batch = Vec::new();
         let mut old_hints = 0;
@@ -1586,6 +1587,7 @@ impl ProcessSink {
                 // No package can ever take a record larger than its whole request budget.
                 Err(_) if batch.is_empty() => {
                     drop(replay);
+                    self.in_force_through(from, id, &[], false);
                     return self
                         .refused(
                             log,
@@ -1608,7 +1610,7 @@ impl ProcessSink {
             old_hints += usize::from(hint > 0);
             last = encoded.len() + 1;
             if self.factory.in_force(&envelope.kind()) {
-                newest_in_force = Some(envelope.clone());
+                in_batch.push(envelope.clone());
             }
             batch.push(kyubi_adapter_contract::adapter_sink::host_wire(&envelope));
             through = Some(id);
@@ -1643,10 +1645,10 @@ impl ProcessSink {
         let ack = match answer {
             Ok(Err(Error::Refused { at, reason })) if from <= at && at <= through => {
                 self.cut(count);
-                // The package took the record in force; what is in force after the set-aside
-                // record is read again when needed.
+                // The package took the record in force; the set-aside record is not in force,
+                // so what is in force through it is what the batch took before it.
                 self.resume_pending = false;
-                self.in_force = None;
+                self.in_force_through(from, at, &in_batch, false);
                 return self.refused(log, from, at, reason).await;
             }
             Err(_) | Ok(Err(Error::Timeout)) => {
@@ -1662,12 +1664,7 @@ impl ProcessSink {
             return Err(Error::Protocol);
         }
         self.resume_pending = false;
-        let before = self.in_force.take().and_then(|(at, record)| {
-            (at == from.get().checked_sub(1).and_then(|p| SeqId::new(p).ok())).then_some(record)
-        });
-        if let Some(record) = newest_in_force.map(Some).or(before) {
-            self.in_force = Some((Some(ack), record));
-        }
+        self.in_force_through(from, ack, &in_batch, true);
         self.answered();
         self.slow = 0;
         if self.windowed {
@@ -1689,6 +1686,18 @@ impl ProcessSink {
         Ok(true)
     }
 }
+/// A bookmark save in flight: its position, the record in force kept with it, and the work.
+type Saving = (
+    SeqId,
+    Option<kyubi_adapter_contract::adapter_sink::KeptInForce>,
+    tokio::task::JoinHandle<Result<(), kyubi_core::AdapterError>>,
+);
+/// The position before `from`; `None` before the first.
+fn previous(from: SeqId) -> Option<SeqId> {
+    from.get()
+        .checked_sub(1)
+        .and_then(|position| SeqId::new(position).ok())
+}
 impl ProcessSink {
     /// A new session opened: its first batch is preceded by the record in force where it
     /// resumes (the run loop calls this on every open).
@@ -1696,20 +1705,46 @@ impl ProcessSink {
         self.resume_pending = true;
     }
     /// The newest record in force sealed before `from`: kept from the batches this destination
-    /// confirmed, else read from the log once (a restart resumes mid-log).
+    /// confirmed, else kept with its checkpoint, else (nothing kept: a destination from before
+    /// records in force were kept, or one a person moved) read from the log once and kept, so
+    /// resuming never costs a read of the log again.
     async fn in_force_before(
         &mut self,
         log: &mut dyn LogReplay,
         from: SeqId,
     ) -> Result<Option<kyubi_core::Envelope>, Error> {
-        let before = from.get().checked_sub(1).and_then(|p| SeqId::new(p).ok());
+        let before = previous(from);
         if before.is_none() {
+            self.in_force = Some((None, None));
             return Ok(None);
         }
         if let Some((at, record)) = &self.in_force
             && *at == before
         {
             return Ok(record.clone());
+        }
+        let (positions, name, id) = (
+            self.positions.clone(),
+            self.destination.clone(),
+            log.log().clone(),
+        );
+        let kept = refusal::on_disk(move || positions.kept_in_force(&name, &id))
+            .await?
+            .map_err(|error| Error::Detail(error.to_string()))?;
+        if let Some(kept) = kept
+            && let Some(found) = kept.before(from)
+        {
+            let record = found
+                .map(|(_, bytes)| kyubi_adapter_contract::adapter_sink::decode_in_force(bytes))
+                .transpose()
+                .map_err(|cause| {
+                    Error::Detail(format!(
+                        "the record in force kept with the bookmark does not read: {cause}"
+                    ))
+                })?;
+            self.kept = Some(kept.record);
+            self.in_force = Some((before, record.clone()));
+            return Ok(record);
         }
         let mut newest = None;
         let mut replay = log.replay(SeqId::FIRST);
@@ -1723,6 +1758,22 @@ impl ProcessSink {
             }
         }
         drop(replay);
+        let kept = kyubi_adapter_contract::adapter_sink::KeptInForce {
+            record: newest
+                .as_ref()
+                .map(|r| (r.id(), kyubi_adapter_contract::adapter_sink::in_force_wire(r))),
+            prior: None,
+        };
+        let (positions, name, id, keep) = (
+            self.positions.clone(),
+            self.destination.clone(),
+            log.log().clone(),
+            kept.clone(),
+        );
+        refusal::on_disk(move || positions.keep_in_force(&name, &id, &keep))
+            .await?
+            .map_err(|error| Error::Detail(error.to_string()))?;
+        self.kept = Some(kept.record);
         self.in_force = Some((before, newest.clone()));
         Ok(newest)
     }
@@ -1884,32 +1935,94 @@ impl ProcessSink {
         self.save(log.log(), at).await?;
         Ok(true)
     }
-    /// Save the bookmark on the blocking pool, after any earlier save has landed.
+    /// Save the bookmark on the blocking pool, after any earlier save has landed. A newer
+    /// record in force through `through` is kept with the checkpoint first, so the checkpoint
+    /// never moves past a record in force it does not keep.
     async fn save(&mut self, log: &LogId, through: SeqId) -> Result<(), Error> {
         self.saved().await?;
-        let (positions, name, id) = (
+        let keep = self.to_keep(through);
+        let (positions, name, id, kept) = (
             self.positions.clone(),
             self.destination.clone(),
             log.clone(),
+            keep.clone(),
         );
         self.saving = Some((
             through,
-            tokio::task::spawn_blocking(move || positions.save(&name, &id, through)),
+            keep,
+            tokio::task::spawn_blocking(move || {
+                if let Some(kept) = &kept {
+                    positions.keep_in_force(&name, &id, kept)?;
+                }
+                positions.save(&name, &id, through)
+            }),
         ));
         self.saved().await
+    }
+    /// What to keep with a checkpoint at `through`: the record in force through it, when it
+    /// is known there and is not the one kept already (with the one kept, in force through
+    /// the checkpoint now, as its prior).
+    fn to_keep(&self, through: SeqId) -> Option<kyubi_adapter_contract::adapter_sink::KeptInForce> {
+        let (Some(at), record) = self.in_force.as_ref()? else {
+            return None;
+        };
+        if *at < through || record.as_ref().is_some_and(|r| r.id() > through) {
+            return None;
+        }
+        let record = record
+            .as_ref()
+            .map(|r| (r.id(), kyubi_adapter_contract::adapter_sink::in_force_wire(r)));
+        if self
+            .kept
+            .as_ref()
+            .is_some_and(|kept| kept.as_ref().map(|k| k.0) == record.as_ref().map(|r| r.0))
+        {
+            return None;
+        }
+        Some(kyubi_adapter_contract::adapter_sink::KeptInForce {
+            record,
+            prior: self.kept.clone().zip(self.position),
+        })
+    }
+    /// What is in force through `through` once a batch from `from` stopped there: the newest
+    /// record in force the batch took (through `through` when `taken`, else before it: a
+    /// record set aside is never in force), else the one in force before the batch when known.
+    fn in_force_through(
+        &mut self,
+        from: SeqId,
+        through: SeqId,
+        in_batch: &[kyubi_core::Envelope],
+        taken: bool,
+    ) {
+        let before = previous(from);
+        let carried = self
+            .in_force
+            .take()
+            .and_then(|(at, record)| (at == before).then_some(record));
+        let taken = in_batch
+            .iter()
+            .rev()
+            .find(|e| e.id() < through || (taken && e.id() == through))
+            .cloned();
+        if let Some(record) = taken.map(Some).or(carried) {
+            self.in_force = Some((Some(through), record));
+        }
     }
     /// Finish a save in flight, then move the position. Cancel-safe: an unfinished save
     /// stays in `saving` for the next call.
     async fn saved(&mut self) -> Result<(), Error> {
-        let Some((through, handle)) = &mut self.saving else {
+        let Some((through, _, handle)) = &mut self.saving else {
             return Ok(());
         };
         let through = *through;
         let result = handle.await;
-        self.saving = None;
+        let kept = self.saving.take().and_then(|(_, kept, _)| kept);
         result
             .map_err(|error| Error::Detail(format!("bookmark save ended: {error}")))?
             .map_err(|error| Error::Detail(error.to_string()))?;
+        if let Some(kept) = kept {
+            self.kept = Some(kept.record);
+        }
         self.position = Some(through);
         if let Some(observer) = &self.observer {
             observer.delivered(Some(through));
