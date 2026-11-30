@@ -1054,12 +1054,12 @@ impl Ports {
                         &clear_kill(&engaged, &policy),
                     )
                 })?;
-                Ok(Leave::Command(InboxCommand {
+                Ok(Leave::Command(Box::new(InboxCommand {
                     actor: person,
                     action: "clear-kill".into(),
                     body: serde_json::json!({ "engaged": kyubi_fs::hex::encode(&engaged) }),
                     assertion: Some(Assertion::Key(signature)),
-                }))
+                })))
             }
             Step::Acknowledge { policy, subject } => {
                 let signature = key_signature(answer)?;
@@ -1077,12 +1077,12 @@ impl Ports {
                         &subject,
                     )
                 })?;
-                Ok(Leave::Command(InboxCommand {
+                Ok(Leave::Command(Box::new(InboxCommand {
                     actor: person,
                     action: "acknowledge-recovery".into(),
                     body: serde_json::json!({}),
                     assertion: Some(Assertion::Key(signature)),
-                }))
+                })))
             }
             Step::Release {
                 target,
@@ -1107,7 +1107,7 @@ impl Ports {
                         &release(&hold, &policy),
                     )
                 })?;
-                Ok(Leave::Command(InboxCommand {
+                Ok(Leave::Command(Box::new(InboxCommand {
                     actor: person,
                     action: "release".into(),
                     body: serde_json::json!({
@@ -1115,7 +1115,7 @@ impl Ports {
                         "hold": kyubi_fs::hex::encode(&hold),
                     }),
                     assertion: Some(Assertion::Key(signature)),
-                }))
+                })))
             }
             Step::Commission {
                 target,
@@ -1139,12 +1139,12 @@ impl Ports {
                         &commission(&target, round, &policy),
                     )
                 })?;
-                Ok(Leave::Command(InboxCommand {
+                Ok(Leave::Command(Box::new(InboxCommand {
                     actor: person,
                     action: "commission".into(),
                     body: serde_json::json!({ "target": target }),
                     assertion: Some(Assertion::Key(signature)),
-                }))
+                })))
             }
         }
     }
@@ -1246,5 +1246,5 @@ pub(crate) enum Leave {
     /// Nothing (the change is kept beside the state, or handed to the policy file).
     Nothing,
     /// A signed command for the gateway's inbox.
-    Command(InboxCommand),
+    Command(Box<InboxCommand>),
 }
