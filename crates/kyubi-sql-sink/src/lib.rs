@@ -177,7 +177,6 @@ pub trait Database: Send {
     ) -> Result<(), Error> {
         Ok(())
     }
-    /// Begin one transaction.
     async fn begin(&mut self) -> Result<(), Error>;
     /// Insert or verify an identical existing row, never overwrite conflicting evidence.
     async fn put(&mut self, row: &Row) -> Result<(), Error>;
@@ -340,7 +339,6 @@ pub struct Documents<'a> {
     pub versions: &'a str,
     /// Reference conditions.
     pub rating: &'a str,
-    /// Package namespace.
     pub namespace: &'a str,
     /// The package's own backend (without a SQL plan) answers "describe yourself" for its
     /// contract check; a SQL plan describes by its catalog question instead.

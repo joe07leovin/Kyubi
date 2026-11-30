@@ -12,7 +12,6 @@ pub enum Param {
     Null,
     /// Exact text.
     Text(String),
-    /// Signed integer.
     Integer(i64),
     /// Unsigned integer, exact through u64::MAX.
     Unsigned(u64),
