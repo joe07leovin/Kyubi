@@ -240,6 +240,14 @@ fn no_schema_retains_exact_raw_identity_and_supports_both_publishers() {
     let topic = topics.state(&channel.id()).unwrap();
     assert!(!topic.as_str().contains(['+', '#']));
     assert!(topic.as_str().contains("%2B%2F%23"));
+    // The raw address as one level, every byte outside RFC 3986's unreserved set percent-encoded
+    // (the rule MQTT topics were always written by, now the transport's addressing data).
+    assert!(
+        topic
+            .as_str()
+            .contains("/ns%3D2%3Bs%3Draw%2F%2B%2F%23%2F%C3%A4/"),
+        "{topic}"
+    );
     assert_eq!(published_topic(topics, &channel), topic.as_str());
     let map = SparkplugMap::build(
         SparkplugId::new("group").unwrap(),
