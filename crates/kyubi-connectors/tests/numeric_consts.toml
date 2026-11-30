@@ -892,6 +892,26 @@ name = "FLAG_*"
 reason = "WebAuthn authenticator data flag bit (the protocol's own value)"
 
 [[accepted]]
+name = "SEED_TAG"
+file = "kyubi-write-process/src/fence.rs"
+reason = "format fact of the fence forms: the request tag a re-seed carries, never a command's"
+
+[[accepted]]
+name = "FENCE_REGISTERS"
+file = "native-modbus-write/src/lib.rs"
+reason = "format fact of the register-block fence form: generation, sequence and request take four registers each"
+
+[[accepted]]
+name = "REFUSED_STALE"
+file = "native-modbus-write/src/lib.rs"
+reason = "format fact of the conditional register-block form: the status register value the PLC program leaves after refusing a block for its pair"
+
+[[accepted]]
+name = "REFUSED_MOVED"
+file = "native-modbus-write/src/lib.rs"
+reason = "format fact of the conditional register-block form: the status register value the PLC program leaves after refusing a block because the point did not hold the expected value"
+
+[[accepted]]
 name = "PROBE_CHUNK"
 file = "kyubi-fs/src/free_space.rs"
 reason = "write buffer of the free-space probe, not a limit: the probe writes exactly its bounded size (one batch, within disk.resume_margin_bytes) whatever the buffer"

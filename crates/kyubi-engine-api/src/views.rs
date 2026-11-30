@@ -275,6 +275,53 @@ pub struct WritesView {
     /// switch and the change waiting for admins' signatures; none on a box without a gateway.
     #[serde(default)]
     pub approvals: Option<crate::ApprovalsView>,
+    /// Points another writer moved while Kyubi owns them: held, every write to them refused
+    /// until an approver releases them (hole 31). Both values, when and where the other value
+    /// was read.
+    #[serde(default)]
+    pub holds: Vec<HeldPoint>,
+}
+
+/// Who writes a point, as the signed approval policy says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PointOwnership {
+    /// Only Kyubi writes it; another writer holds it.
+    Kyubi,
+    /// Another system writes it; Kyubi never does.
+    OtherWriter,
+    /// Kyubi writes it only while the controller's permissive signal says yes.
+    Handshake,
+}
+
+/// A point another writer moved while Kyubi owns it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeldPoint {
+    /// The point.
+    pub point: String,
+    /// The value Kyubi last wrote or was writing, in the point's own value.
+    pub kyubi: Option<Number>,
+    /// The value the other writer left.
+    pub other: Number,
+    /// The unit, when the point declares one.
+    #[serde(default)]
+    pub unit: Option<String>,
+    /// When the other value was read, UTC ms.
+    pub seen_at_ms: i64,
+    /// Where it was read (the reading's place in the source log).
+    pub source: String,
+    /// When the hold was sealed, UTC ms.
+    pub held_at_ms: i64,
+    /// The hold's digest, hex: what a release signs.
+    pub hold: String,
+    /// Approvers who signed its release so far, under the policy in force.
+    pub released_by: Vec<String>,
+    /// Distinct approvers its release needs (the point's class).
+    pub releases_needed: u64,
+    /// Whether the person looking may sign its release.
+    #[serde(default)]
+    pub you_release: bool,
 }
 
 /// One point that may be written, with its limits.
@@ -302,6 +349,35 @@ pub struct WritablePoint {
     /// The unit its values are in, when the point declares one (part of what is signed).
     #[serde(default)]
     pub unit: Option<String>,
+    /// Who writes it, as the signed policy says; none before a policy is sealed.
+    #[serde(default)]
+    pub owner: Option<PointOwnership>,
+    /// The source's deadband: a change smaller than it is never reported (so never another
+    /// writer, never a failed read-back); none when the point has none.
+    #[serde(default)]
+    pub deadband: Option<Number>,
+    /// What commissioning its fence showed (the controller refused a deliberately stale write,
+    /// or did not), as the gateway sealed it; none before it was commissioned.
+    #[serde(default)]
+    pub fence: Option<PointFence>,
+    /// Whether the person looking may commission it (an approver of its class with a key).
+    #[serde(default)]
+    pub you_commission: bool,
+}
+
+/// What commissioning a point's fence showed (write-ownership.md, 11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PointFence {
+    /// The controller refused the deliberately stale write and said so; when not, the point's
+    /// writes are sent as unfenced, assumed.
+    pub proven: bool,
+    /// What happened, in the gateway's words.
+    pub words: String,
+    /// Who commissioned it.
+    pub by: String,
+    /// When, UTC ms.
+    pub at_ms: i64,
 }
 
 /// One field of a business request, as asked.
@@ -3997,6 +4073,20 @@ pub enum WriteChange {
     ClearKill {},
     /// Sign the acknowledgement of a recovery (admins only).
     AcknowledgeRecovery {},
+    /// Sign the release of a point another writer holds (an approver of its class).
+    Release {
+        /// The point.
+        point: String,
+        /// The hold's digest, hex, as the screen showed it: a newer hold is refused.
+        hold: String,
+    },
+    /// Sign the commissioning of a fenced point: the gateway writes the value it holds once
+    /// under this box's pair and once deliberately stale, and the controller must refuse the
+    /// stale one (an approver of its class).
+    Commission {
+        /// The point.
+        point: String,
+    },
 }
 
 /// The only resource the writes change takes.

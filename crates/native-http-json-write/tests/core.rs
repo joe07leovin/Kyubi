@@ -225,3 +225,10 @@ fn a_profile_that_cannot_be_sent_as_written_is_refused() {
         assert!(parse(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn a_business_write_declares_itself_unfenced() {
+    let (_dir, profile) = profile_file();
+    let driver = open("http://127.0.0.1:9/api/", &profile, "post").unwrap();
+    kyubi_write_process::contract::unfenced(&driver);
+}

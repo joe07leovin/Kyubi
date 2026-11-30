@@ -51,8 +51,13 @@ pub trait Witness: Send + Sync {
     /// The lease as it stands; `None` when no lease was ever held.
     fn read(&self) -> Pending<'_, Option<Lease>>;
     /// Take the lease for `holder` when no one holds it, or when it ran out by the witness's
-    /// judgment (a new tenure: the next generation); a holder asking again keeps its tenure.
-    fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration) -> Pending<'a, Answer>;
+    /// judgment (a new tenure); a holder asking again keeps its tenure, unless that tenure's
+    /// generation is not above `floor` (it gave it up: the other box's log already wrote under
+    /// it), and then it takes a new tenure at once. A new tenure's generation
+    /// is `max(the witness's counter, floor) + 1`, kept before the answer: `floor` is the highest
+    /// generation the asker's write log sealed, so neither a witness reset nor a restored log
+    /// ever gives a generation again (docs/designs/write-ownership.md, section 2).
+    fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration, floor: u64) -> Pending<'a, Answer>;
     /// Extend `holder`'s tenure `generation` by `ttl`; refused once it ran out or another holds it.
     fn renew<'a>(&'a self, holder: &'a str, generation: u64, ttl: Duration) -> Pending<'a, Answer>;
 }
@@ -99,13 +104,15 @@ impl LeaseCore {
     }
 
     /// See [`Witness::acquire`].
-    pub fn acquire(&mut self, holder: &str, ttl: Duration, now_ms: u64) -> Answer {
+    pub fn acquire(&mut self, holder: &str, ttl: Duration, floor: u64, now_ms: u64) -> Answer {
         if now_ms < self.until_ms {
             match &self.lease {
-                Some(lease) if lease.holder == holder => {
+                Some(lease) if lease.holder == holder && lease.generation > floor => {
                     self.until_ms = now_ms.saturating_add(millis(ttl));
                     return Answer::Granted(lease.clone());
                 }
+                // Its own tenure, given up: a new one, below.
+                Some(lease) if lease.holder == holder => {}
                 Some(lease) => return Answer::Held(lease.clone()),
                 // After a restart: nothing is given until every earlier lease ran out.
                 None => {
@@ -116,7 +123,7 @@ impl LeaseCore {
                 }
             }
         }
-        self.generation = self.generation.saturating_add(1);
+        self.generation = self.generation.max(floor).saturating_add(1);
         let lease = Lease {
             holder: holder.to_owned(),
             generation: self.generation,

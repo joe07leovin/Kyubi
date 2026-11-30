@@ -1439,14 +1439,18 @@ impl Ports {
                         self.approvals_view(trust, person, &aliases),
                         trust.policy().cloned(),
                         signed,
+                        held_points(trust, declared.as_ref(), person),
+                        point_fences(trust),
                     )
                 });
                 (waiting, w.writes.last(), w.writes.not_kept(), trusted)
             })
             .unwrap_or_default();
-        let (approvals, in_force, mut signed) = match trusted {
-            Some((view, policy, signed)) => (Some(view), policy, signed),
-            None => (None, None, BTreeMap::new()),
+        let (approvals, in_force, mut signed, holds, fences) = match trusted {
+            Some((view, policy, signed, holds, fences)) => {
+                (Some(view), policy, signed, holds, fences)
+            }
+            None => (None, None, BTreeMap::new(), Vec::new(), BTreeMap::new()),
         };
         let unit_of = |source: &str, address: &str| {
             declared.as_ref().and_then(|d| {
@@ -1473,6 +1477,20 @@ impl Ports {
                             ttl_ms: u64::from(p.ttl_ms),
                             business: p.datatype == "json",
                             unit: p.unit.clone(),
+                            owner: in_force
+                                .as_ref()
+                                .and_then(|policy| policy.owner_of(&p.alias))
+                                .map(|o| ownership_of(&o.owner)),
+                            deadband: (p.deadband > 0.0).then(|| p.deadband.into()),
+                            fence: fences.get(&p.alias).cloned(),
+                            you_commission: me.is_some_and(|me| {
+                                !me.keys.is_empty()
+                                    && p.datatype != "json"
+                                    && in_force
+                                        .as_ref()
+                                        .and_then(|policy| policy.class_of(&p.alias))
+                                        .is_some_and(|c| me.approves.contains(&c.name))
+                            }),
                         })
                         .collect()
                 })
@@ -1592,6 +1610,7 @@ impl Ports {
             you_request: me.is_some_and(|p| p.requests && !p.keys.is_empty()),
             you_approve: me.is_some_and(|p| !p.approves.is_empty() && !p.keys.is_empty()),
             approvals: declared.as_ref().and(approvals),
+            holds,
         }
     }
 
@@ -3910,6 +3929,7 @@ mod naming;
 const ENGINE: &str = "kyubi";
 #[path = "front_door_approvals.rs"]
 pub(crate) mod approvals;
+use approvals::{held_points, ownership_of, point_fences};
 #[path = "front_door_packages.rs"]
 mod packages_port;
 #[path = "front_door_rules.rs"]

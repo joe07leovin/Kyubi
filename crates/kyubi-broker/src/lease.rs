@@ -24,6 +24,9 @@ pub struct Request {
     /// The tenure renewed (`renew`).
     #[serde(default)]
     pub generation: u64,
+    /// The highest generation the asker's write log sealed (`acquire`): a new tenure is above it.
+    #[serde(default)]
+    pub floor: u64,
     /// How long the lease is asked for, ms.
     #[serde(default)]
     pub ttl_ms: u64,
@@ -143,7 +146,7 @@ impl Leases {
         };
         let before = core.generation();
         let answer = match request.op.as_str() {
-            "acquire" => core.acquire(user, ttl, now),
+            "acquire" => core.acquire(user, ttl, request.floor, now),
             "renew" => core.renew(user, request.generation, ttl, now),
             "read" => {
                 return (

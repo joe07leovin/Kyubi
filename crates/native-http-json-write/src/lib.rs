@@ -1,4 +1,4 @@
-//! Generic HTTP core for business systems that answer JSON (write-v1), on the shared HTTP
+//! Generic HTTP core for business systems that answer JSON (write-v2), on the shared HTTP
 //! mechanics (kyubi-http-common): any verb, templates, authentication, paging, bounded
 //! retry and a rate limit. A business system is a write profile of data; nothing here names
 //! a vendor. Every request still comes from one approved command through the write gateway.
@@ -28,7 +28,7 @@ pub use profile::{
 use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile, ResourceKind};
 use kyubi_adapter_contract::adapter_write::{Declaration, DriverOpen, WRITE_CONTRACT};
 use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupDraft};
-use kyubi_command_contract::write::{NativeWrite, WriteDriver, WriteOutcome};
+use kyubi_command_contract::write::{Fencing, NativeWrite, WriteDriver, WriteOutcome};
 use kyubi_core::{BoxFuture, PayloadEncoding, SourceChannel};
 use kyubi_credentials::{CredentialError, CredentialProvider, SecretValue};
 use kyubi_http_common::{
@@ -114,7 +114,6 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         adapter: Some(policy.adapter),
         frame_bytes: policy.frame_bytes,
         open_ms: policy.open_ms,
-        fencing: true,
     });
     Ok(manifest)
 }
@@ -307,5 +306,10 @@ pub fn open(
 impl WriteDriver for HttpJsonWriteDriver {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
         Box::pin(self.send(command))
+    }
+    fn fencing(&self) -> Fencing {
+        Fencing::Unfenced {
+            reason: "an HTTP request to a business system carries no fence form".into(),
+        }
     }
 }

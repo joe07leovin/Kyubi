@@ -729,3 +729,157 @@ async fn kill_and_restart_mid_write_does_not_resend_and_releases_only_after_time
         c.into_store().close().await.unwrap();
     }
 }
+
+#[tokio::test]
+async fn a_rounded_read_back_confirms_within_the_one_tolerance_and_replays_the_same() {
+    let mut c = CommandCoordinator::open(InMemoryLogStore::new(f::log()), limits())
+        .await
+        .unwrap();
+    let (_, op) = begin(&mut c, "one").await;
+    let op = op.unwrap();
+    let id = op.id().clone();
+    c.finish(
+        &id,
+        WriteOutcome::Accepted(NativeStatus::new(0)),
+        "accepted",
+        actor(),
+        TimestampMs::new(f::ISSUED + 30),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        c.last_written().get(&op.target().id()),
+        Some(&None),
+        "on its way: Kyubi's value is not known yet"
+    );
+    // The device kept one count less than it was sent.
+    let mut obs = f::observation();
+    obs.value = op.value() - 1;
+    obs.record.seq = SeqId::new(13).unwrap();
+    obs.at = TimestampMs::new(f::ISSUED + 35);
+    let now = TimestampMs::new(f::ISSUED + 40);
+    assert!(
+        c.confirm(&id, obs.clone(), actor(), now, 5000)
+            .await
+            .unwrap()
+            .is_none(),
+        "an exact read-back is not a rounded one"
+    );
+    assert!(
+        c.confirm_within(&id, obs.clone(), actor(), now, 5000, 0.5)
+            .await
+            .unwrap()
+            .is_none(),
+        "outside the tolerance"
+    );
+    assert!(
+        c.confirm_within(&id, obs, actor(), now, 5000, 1.0)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(c.lookup(&id).unwrap().state, CommandState::Confirmed);
+    assert_eq!(
+        c.last_written().get(&op.target().id()),
+        Some(&Some(op.value()))
+    );
+    // The tolerance is sealed with the confirmation: replay checks the same rule.
+    let store = c.into_store();
+    let rows: Vec<_> = {
+        let mut replay = store.replay(SeqId::FIRST);
+        let mut rows = Vec::new();
+        while let Some(row) = std::future::poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
+            rows.push(row.unwrap());
+        }
+        rows
+    };
+    assert!(rows.iter().any(|row| matches!(
+        row.open::<kyubi_command_contract::command_execution::CommandExecutionRecord>(),
+        Some(Ok(r)) if matches!(r.event(), ExecutionEvent::ConfirmedWithin { tolerance, .. } if f64::from_bits(*tolerance) == 1.0)
+    )));
+    let c = CommandCoordinator::open(store, limits()).await.unwrap();
+    assert_eq!(c.lookup(&id).unwrap().state, CommandState::Confirmed);
+}
+
+/// Hole 31 review, item 5: what Kyubi last wrote on a point is kept as each record is applied,
+/// so the read every judging tick makes looks at no command, and one change costs the same with a
+/// ledger of 300 commands as with one; the newest command that may have changed the point wins.
+#[tokio::test]
+async fn the_last_written_index_costs_one_step_per_change_not_per_command() {
+    let mut c = CommandCoordinator::open(
+        InMemoryLogStore::new(f::log()),
+        LedgerLimits::new(400).unwrap(),
+    )
+    .await
+    .unwrap();
+    let at = TimestampMs::new(f::ISSUED + 30);
+    // 300 writes the controller rejected: sent, and definitely not applied.
+    for n in 0..300 {
+        let (_, op) = begin(&mut c, &format!("rejected-{n}")).await;
+        let id = op.unwrap().id().clone();
+        c.finish(
+            &id,
+            WriteOutcome::Rejected(NativeStatus::new(2)),
+            "rejected",
+            actor(),
+            at,
+        )
+        .await
+        .unwrap();
+    }
+    assert!(c.last_written().is_empty(), "nothing was applied");
+    assert_eq!(c.last_written_work(), 600, "one step per change");
+    // Reading it, as every tick does, looks at no command.
+    for _ in 0..1_000 {
+        assert!(c.last_written().is_empty());
+    }
+    assert_eq!(c.last_written_work(), 600);
+    // One write accepted and read back: three changes, three steps.
+    let (_, op) = begin(&mut c, "written").await;
+    let op = op.unwrap();
+    c.finish(
+        op.id(),
+        WriteOutcome::Accepted(NativeStatus::new(0)),
+        "accepted",
+        actor(),
+        at,
+    )
+    .await
+    .unwrap();
+    assert_eq!(c.last_written().get(&op.target().id()), Some(&None));
+    let mut obs = f::observation();
+    obs.value = op.value();
+    obs.record.seq = SeqId::new(13).unwrap();
+    obs.at = TimestampMs::new(f::ISSUED + 35);
+    c.confirm(
+        op.id(),
+        obs,
+        actor(),
+        TimestampMs::new(f::ISSUED + 40),
+        5000,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(c.last_written_work(), 603);
+    assert_eq!(
+        c.last_written().get(&op.target().id()),
+        Some(&Some(op.value()))
+    );
+    // A later write rejected changed nothing: the read-back value is still Kyubi's.
+    let (_, later) = begin(&mut c, "later").await;
+    c.finish(
+        later.unwrap().id(),
+        WriteOutcome::Rejected(NativeStatus::new(2)),
+        "rejected",
+        actor(),
+        at,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        c.last_written().get(&op.target().id()),
+        Some(&Some(op.value()))
+    );
+    assert_eq!(c.last_written_work(), 605);
+}

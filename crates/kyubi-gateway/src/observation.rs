@@ -16,6 +16,8 @@ pub(crate) struct Observations {
     // Private catch-up state is never used for command authorization.
     retained: HashMap<ChannelId, CommandObservation>,
     epochs: HashMap<kyubi_core::DeviceId, kyubi_core::RunId>,
+    /// Channels read beside the points' own (a handshake's permissive), each with its device.
+    extra: HashMap<ChannelId, String>,
 }
 impl Observations {
     #[cfg(test)]
@@ -56,7 +58,14 @@ impl Observations {
             created: HashMap::new(),
             retained: HashMap::new(),
             epochs: HashMap::new(),
+            extra: HashMap::new(),
         })
+    }
+    /// Also read these channels (each on its device), as the signed policy names them now.
+    pub fn watch_also(&mut self, extra: HashMap<ChannelId, String>) {
+        self.retained
+            .retain(|channel, _| !self.extra.contains_key(channel) || extra.contains_key(channel));
+        self.extra = extra;
     }
     pub fn refresh(&mut self, config: &Config) -> Result<()> {
         self.latest.clear();
@@ -80,11 +89,14 @@ impl Observations {
                     .iter()
                     .any(|p| p.device == event.device.as_str())
                 {
+                    let extra = &self.extra;
                     self.retained.retain(|channel, _| {
                         !config.points.iter().any(|p| {
                             p.device == event.device.as_str()
                                 && p.watches(config.adapter_of(p), channel)
-                        })
+                        }) && extra
+                            .get(channel)
+                            .is_none_or(|device| device != event.device.as_str())
                     });
                     match &event.transition {
                         SourceTransition::ReadFailed { .. }
@@ -159,10 +171,11 @@ impl Observations {
             }
             if let Some(r) = kyubi_observation_contract::latest(row.record())? {
                 let channel = r.channel.id();
-                if config
-                    .points
-                    .iter()
-                    .any(|p| p.watches(config.adapter_of(p), &channel))
+                if self.extra.contains_key(&channel)
+                    || config
+                        .points
+                        .iter()
+                        .any(|p| p.watches(config.adapter_of(p), &channel))
                 {
                     // The reading's value in its own encoding, the same value model a command
                     // seals: a read-back matches only the exact value.
@@ -230,7 +243,6 @@ mod tests {
             adapter: Some("opcua".into()),
             frame_bytes: std::num::NonZeroUsize::MIN,
             open_ms: std::num::NonZeroU64::MIN,
-            fencing: false,
         };
         let launch = crate::config::Launch {
             owner: "driver".into(),
@@ -244,6 +256,7 @@ mod tests {
         let config = Config {
             fence_file: None,
             lease: None,
+            peer_write_log: None,
             resolved_operating: None,
             launches: Some(crate::config::Launches {
                 driver: launch.clone(),
@@ -297,6 +310,9 @@ mod tests {
                 settle_ms: 0,
                 alarm_not_reached: false,
                 record: None,
+                resolution: None,
+                deadband: 0.0,
+                readback_tolerance: None,
             }],
         };
         let log = LogId::raw(EdgeId::new(&config.edge).unwrap());

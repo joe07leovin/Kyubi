@@ -5,8 +5,8 @@ use kyubi_command_contract::command_execution::{
     CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
 use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, Record, RecordRef};
-use kyubi_core::{ChannelId, TimestampMs};
-use std::collections::HashMap;
+use kyubi_core::{ChannelId, SeqId, TimestampMs};
+use std::collections::{BTreeMap, HashMap};
 
 /// Records another owner seals in the same Write log as the commands (an approval trust, say):
 /// the ledger hands each envelope it does not own to them first, so they replay in log order
@@ -86,8 +86,66 @@ pub(crate) struct Ledger {
     pub(crate) head: Option<ChainHead>,
     pub(crate) entries: HashMap<CommandId, Entry>,
     pub(crate) active: HashMap<ChannelId, CommandId>,
+    /// What Kyubi last wrote on each point, kept as each command changes (see [`Written`]).
+    pub(crate) written: Written,
     limits: LedgerLimits,
     side: Option<Box<dyn SideRecords>>,
+}
+
+/// What Kyubi last wrote on each point it wrote, kept as each command's record is applied: per
+/// point, every command that went out and may have changed it, by its last log position, and the
+/// value of the newest (`Some` once read back, `None` while its outcome is open or uncertain).
+/// A tick reads [`Self::newest`] without looking at the ledger; one change costs one point's
+/// update, whatever the ledger holds.
+#[derive(Default)]
+pub(crate) struct Written {
+    sent: HashMap<ChannelId, BTreeMap<SeqId, Option<i64>>>,
+    newest: HashMap<ChannelId, Option<i64>>,
+    /// Commands and points looked at to keep and read the index (a test counts it).
+    work: u64,
+}
+
+impl Written {
+    /// The value Kyubi last wrote on each point.
+    pub(crate) fn newest(&self) -> &HashMap<ChannelId, Option<i64>> {
+        &self.newest
+    }
+    /// Commands and points looked at so far.
+    pub(crate) fn work(&self) -> u64 {
+        self.work
+    }
+    /// `entry` changed; its last log position was `before`.
+    fn changed(&mut self, entry: &Entry, before: SeqId) {
+        if entry.request.is_business() || entry.started_at.is_none() {
+            return;
+        }
+        let value = match entry.state {
+            CommandState::Confirmed | CommandState::Reached | CommandState::NotReached => {
+                Some(Some(entry.request.value()))
+            }
+            CommandState::Executing | CommandState::AwaitingReadback | CommandState::Uncertain => {
+                Some(None)
+            }
+            // Sent and definitely not applied: it changed nothing.
+            _ => None,
+        };
+        let channel = entry.request.target().id();
+        self.work = self.work.saturating_add(1);
+        let sent = self.sent.entry(channel).or_default();
+        sent.remove(&before);
+        if let Some(value) = value {
+            sent.insert(entry.latest.seq, value);
+        }
+        match sent.last_key_value() {
+            Some((_, value)) => {
+                self.newest.insert(channel, *value);
+            }
+            None => {
+                self.sent.remove(&channel);
+                self.newest.remove(&channel);
+            }
+        }
+    }
 }
 impl Ledger {
     pub(crate) fn new(
@@ -105,6 +163,7 @@ impl Ledger {
             head: None,
             entries: HashMap::new(),
             active: HashMap::new(),
+            written: Written::default(),
             limits,
             side,
         })
@@ -222,7 +281,8 @@ impl Ledger {
             | ExecutionEvent::Reached { id, previous, .. }
             | ExecutionEvent::NotReached { id, previous }
             | ExecutionEvent::Result { id, previous, .. }
-            | ExecutionEvent::Confirmed { id, previous, .. } => (id, previous),
+            | ExecutionEvent::Confirmed { id, previous, .. }
+            | ExecutionEvent::ConfirmedWithin { id, previous, .. } => (id, previous),
             ExecutionEvent::IngressRefused { .. } => return Ok(()),
         };
         let entry = self
@@ -235,14 +295,19 @@ impl Ledger {
             ));
         }
         let channel = entry.request.target().id();
+        // The state the event leaves the command in, by the command contract's one rule; each
+        // arm checks the transition holds before it is taken.
+        let Some((_, next)) = audit.event().state_after() else {
+            return Ok(());
+        };
         match audit.event() {
-            ExecutionEvent::Cancelled { reason, .. } => {
+            ExecutionEvent::Cancelled { .. } => {
                 if !entry.state.is_open() || self.active.get(&channel) == Some(id) {
                     return Err(CoordinatorError::InvalidHistory(
                         "only an unsent command can be cancelled",
                     ));
                 }
-                entry.state = CommandState::Cancelled(*reason);
+                entry.state = next;
             }
             ExecutionEvent::ManualCheckRequired { .. } => {
                 if !matches!(
@@ -257,7 +322,7 @@ impl Ledger {
                         "invalid uncertain target release",
                     ));
                 }
-                entry.state = CommandState::Uncertain;
+                entry.state = next;
                 self.active.remove(&channel);
             }
             ExecutionEvent::Attempt { baseline, .. } => {
@@ -269,7 +334,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid target claim"));
                 }
-                entry.state = CommandState::Executing;
+                entry.state = next;
                 entry.baseline = Some(baseline.clone());
                 entry.started_at = Some(audit.at());
                 self.active.insert(channel, id.clone());
@@ -284,7 +349,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid execution result"));
                 }
-                entry.state = match outcome {
+                match outcome {
                     // A business system created the record and named it: written. The
                     // target is free; the id is read back next (Found).
                     ExecutionResult::Created(external) => {
@@ -296,15 +361,13 @@ impl Ledger {
                         entry.created = Some(external.clone());
                         entry.confirmed_at = Some(audit.at());
                         self.active.remove(&channel);
-                        CommandState::Confirmed
                     }
-                    ExecutionResult::Accepted(_) => CommandState::AwaitingReadback,
-                    ExecutionResult::Uncertain => CommandState::Uncertain,
+                    ExecutionResult::Accepted(_) | ExecutionResult::Uncertain => {}
                     ExecutionResult::Rejected(_) | ExecutionResult::NotSent => {
                         self.active.remove(&channel);
-                        CommandState::Failed
                     }
-                };
+                }
+                entry.state = next;
             }
             ExecutionEvent::Sending { .. } => {
                 if entry.state != CommandState::Approved
@@ -313,7 +376,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid business send"));
                 }
-                entry.state = CommandState::Executing;
+                entry.state = next;
                 entry.started_at = Some(audit.at());
                 self.active.insert(channel, id.clone());
             }
@@ -330,9 +393,23 @@ impl Ledger {
                         "invalid business read-back",
                     ));
                 }
-                entry.state = CommandState::Reached;
+                entry.state = next;
             }
-            ExecutionEvent::Confirmed { observation, .. } => {
+            ExecutionEvent::Confirmed { observation, .. }
+            | ExecutionEvent::ConfirmedWithin { observation, .. } => {
+                // Exactly the value, or within the tolerance sealed with the confirmation.
+                let tolerance = match audit.event() {
+                    ExecutionEvent::ConfirmedWithin { tolerance, .. } => f64::from_bits(*tolerance),
+                    _ => 0.0,
+                };
+                let encoding = entry.request.target().encoding;
+                let matches = observation.value == entry.request.value()
+                    || kyubi_command_contract::command::value::within(
+                        encoding,
+                        observation.value,
+                        entry.request.value(),
+                        tolerance,
+                    );
                 let base = entry
                     .baseline
                     .as_ref()
@@ -351,14 +428,14 @@ impl Ledger {
                     || observation.channel != channel
                     || observation.record.log != base.record.log
                     || observation.record.seq <= base.record.seq
-                    || observation.value != entry.request.value()
+                    || !matches
                     || Some(observation.at) < entry.started_at
                 {
                     return Err(CoordinatorError::InvalidHistory(
                         "invalid command confirmation",
                     ));
                 }
-                entry.state = CommandState::Confirmed;
+                entry.state = next;
                 entry.confirmed_at = Some(audit.at());
                 self.active.remove(&channel);
             }
@@ -369,7 +446,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid reached record"));
                 }
-                entry.state = CommandState::Reached;
+                entry.state = next;
             }
             ExecutionEvent::NotReached { .. } => {
                 if entry.state != CommandState::Confirmed {
@@ -377,11 +454,12 @@ impl Ledger {
                         "invalid not-reached record",
                     ));
                 }
-                entry.state = CommandState::NotReached;
+                entry.state = next;
             }
             ExecutionEvent::IngressRefused { .. } => {}
         }
-        entry.latest = at;
+        let before = std::mem::replace(&mut entry.latest, at).seq;
+        self.written.changed(entry, before);
         Ok(())
     }
 }

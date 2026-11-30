@@ -2825,6 +2825,52 @@
           }
         }
       }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "kind": "release",
+            "kyubi": 40.0,
+            "other": 55.0,
+            "point": "speed-sp",
+            "seen_at_ms": 1799999900000,
+            "unit": "rpm"
+          }
+        }
+      }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "kind": "commission",
+            "point": "speed-sp"
+          }
+        }
+      }
     }
   ],
   "source_came_in": {
@@ -3624,6 +3670,29 @@
         "change": "acknowledge_recovery"
       },
       "resource": "write"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "approvals"
+      },
+      "change": {
+        "change": "release",
+        "hold": "abababababababababababababababababababababababababababababababab",
+        "point": "speed-sp"
+      },
+      "resource": "write"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "approvals"
+      },
+      "change": {
+        "change": "commission",
+        "point": "speed-sp"
+      },
+      "resource": "write"
     }
   ],
   "writes": {
@@ -3721,6 +3790,21 @@
       "you_admin": true
     },
     "approvers": 1,
+    "holds": [
+      {
+        "held_at_ms": 1799999901000,
+        "hold": "abababababababababababababababababababababababababababababababab",
+        "kyubi": 40.0,
+        "other": 55.0,
+        "point": "speed-sp",
+        "released_by": [],
+        "releases_needed": 1,
+        "seen_at_ms": 1799999900000,
+        "source": "source log record 12",
+        "unit": "rpm",
+        "you_release": true
+      }
+    ],
     "last": [
       {
         "address": null,
@@ -3745,12 +3829,21 @@
         "address": "pump-1/speed_sp",
         "alias": "speed-sp",
         "business": false,
+        "deadband": 0.5,
+        "fence": {
+          "at_ms": 1799999800000,
+          "by": "ann",
+          "proven": true,
+          "words": "the controller refused a deliberately stale write (6/18446744073709551615): proven"
+        },
         "max_step": 10.0,
         "maximum": 100.0,
         "minimum": -100.0,
+        "owner": "kyubi",
         "source": "pump-1",
         "ttl_ms": 30000,
-        "unit": "rpm"
+        "unit": "rpm",
+        "you_commission": true
       }
     ],
     "policy": "5eed000000000000000000000000000000000000000000000000000000000001",

@@ -27,6 +27,11 @@ pub struct ApprovalPolicy {
     pub quorum: u32,
     /// The classes of targets and the approvals each needs.
     pub classes: Vec<TargetClass>,
+    /// Who writes each point, and the controller's own declared behaviours on it
+    /// (docs/designs/write-ownership.md, section 8). A gateway refuses to start while one of its
+    /// points names no owner here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owners: Vec<PointOwner>,
     /// Programs that may ask without a key (rules, command-line tools); they can never approve.
     #[serde(default)]
     pub unsigned_requesters: Vec<String>,
@@ -87,6 +92,101 @@ pub struct TargetClass {
     /// Whether the front door's countersignature counts as an approval here (the weaker tier).
     #[serde(default)]
     pub weaker_tier: bool,
+}
+
+/// Who writes one point.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PointOwner {
+    /// The point's alias.
+    pub target: String,
+    /// Who writes it.
+    pub owner: Owner,
+    /// The controller's own logic on the point: a value moving within these is expected, never
+    /// another writer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub behaviours: Vec<Behaviour>,
+}
+
+/// Who writes a point.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Owner {
+    /// Only Kyubi writes it; another writer holds it.
+    Kyubi,
+    /// Another system writes it; Kyubi never does.
+    OtherWriter,
+    /// Kyubi writes only while a permissive signal is true.
+    Handshake {
+        /// The permissive's address on the point's device (a true/false value).
+        permissive: String,
+        /// The oldest reading of the permissive a write may go on, ms.
+        age_ms: u32,
+        /// What a permissive that drops during a write does.
+        on_drop: OnDrop,
+    },
+}
+
+/// What a permissive that drops while a write is on its way does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnDrop {
+    /// The write is abandoned and its connection closed (it may still have landed: uncertain).
+    Cancel,
+    /// The write goes on; the drop is written on its receipt.
+    Record,
+}
+
+/// A behaviour of the controller's own on a point, with its bounds, in the point's own value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Behaviour {
+    /// The controller holds the value inside these bounds.
+    Clamp {
+        /// The lowest value it keeps.
+        minimum: Bound,
+        /// The highest value it keeps.
+        maximum: Bound,
+    },
+    /// The controller moves towards a new value at most this fast.
+    Ramp {
+        /// The largest change per second.
+        per_second: Bound,
+    },
+    /// The set point follows the process value (bumpless transfer) within this distance.
+    Tracking {
+        /// How far from the process value it may be.
+        within: Bound,
+    },
+}
+
+/// A bound in a point's own value: a finite number, compared exactly.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Bound(pub f64);
+
+impl PartialEq for Bound {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.to_bits() == other.0.to_bits()
+    }
+}
+impl Eq for Bound {}
+
+impl Behaviour {
+    fn validate(&self) -> Result<(), String> {
+        let finite = |b: &Bound| b.0.is_finite();
+        match self {
+            Self::Clamp { minimum, maximum } if finite(minimum) && finite(maximum) => {
+                if minimum.0 > maximum.0 {
+                    return Err("a clamp's minimum is above its maximum".into());
+                }
+            }
+            Self::Ramp { per_second } if finite(per_second) && per_second.0 > 0.0 => {}
+            Self::Tracking { within } if finite(within) && within.0 >= 0.0 => {}
+            _ => return Err("a behaviour's bounds are not finite, positive numbers".into()),
+        }
+        Ok(())
+    }
 }
 
 /// The recovery key and how often it may be used.
@@ -224,6 +324,11 @@ impl ApprovalPolicy {
         self.people.iter().find(|p| p.name == name)
     }
 
+    /// Who writes a point, when the policy says.
+    pub fn owner_of(&self, target: &str) -> Option<&PointOwner> {
+        self.owners.iter().find(|o| o.target == target)
+    }
+
     /// Check the version on its own: names, keys, classes and counts.
     ///
     /// # Errors
@@ -314,6 +419,30 @@ impl ApprovalPolicy {
                 .find(|c| !classes.contains(c.as_str()))
             {
                 return bad(format!("{} approves an unknown class {class}", person.name));
+            }
+        }
+        let mut owned = BTreeSet::new();
+        for point in &self.owners {
+            if !plain(&point.target) || !owned.insert(point.target.as_str()) {
+                return bad(format!(
+                    "the owner of {:?} is unnamed or named twice",
+                    point.target
+                ));
+            }
+            if let Owner::Handshake {
+                permissive, age_ms, ..
+            } = &point.owner
+                && (!plain(permissive) || *age_ms == 0)
+            {
+                return bad(format!(
+                    "{}: a handshake needs the permissive's address and an age window above 0",
+                    point.target
+                ));
+            }
+            for behaviour in &point.behaviours {
+                behaviour
+                    .validate()
+                    .map_err(|e| PolicyError::Invalid(format!("{}: {e}", point.target)))?;
             }
         }
         for requester in &self.unsigned_requesters {

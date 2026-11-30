@@ -2,10 +2,13 @@
 //! Hole 63: every check of a signature, a registration, the policy chain and the kill switch,
 //! with the hostile case for each.
 use super::cbor::{self, CborError, CborLimits, Value};
-use super::digest::{Purpose, acknowledge_recovery, challenge, clear_kill};
+use super::digest::{
+    Purpose, acknowledge_recovery, challenge, clear_kill, release as release_digest,
+};
+use super::ownership::CommissionResult;
 use super::policy::{
-    Admission, ApprovalPolicy, FrontDoorKey, Head, Person, PolicyError, Recovery,
-    RecoverySignature, SignedPolicy, TargetClass, admit,
+    Admission, ApprovalPolicy, Behaviour, Bound, FrontDoorKey, Head, OnDrop, Owner, Person,
+    PointOwner, PolicyError, Recovery, RecoverySignature, SignedPolicy, TargetClass, admit,
 };
 use super::registration;
 use super::testing::{GOOD_FLAGS, SoftKey, cbor as w, countersign, limits, sign_policy, site};
@@ -60,6 +63,11 @@ fn policy(admins: &[(&str, &SoftKey)], approvers: &[(&str, &SoftKey)], n: u32) -
             targets: vec!["speed".into()],
             approvers: n,
             weaker_tier: false,
+        }],
+        owners: vec![PointOwner {
+            target: "speed".into(),
+            owner: Owner::Kyubi,
+            behaviours: Vec::new(),
         }],
         unsigned_requesters: vec!["rule-hot-tank".into()],
         kill_clear_approvals: 1,
@@ -1207,4 +1215,454 @@ fn a_record_set_aside_affects_only_what_it_decided() {
         "nothing is known about the policy: no writes"
     );
     assert!(state.admits(&policy).is_err());
+}
+
+// ---- Who owns a point (hole 31) ----
+
+fn held(target: &str, other: i64) -> TrustEvent {
+    TrustEvent::Held {
+        target: target.into(),
+        kyubi: Some(40),
+        other,
+        seen_at_ms: 9,
+        source: "source log record 12".into(),
+        copied: None,
+        at_ms: 10,
+    }
+}
+
+fn release(key: &SoftKey, person: &str, hold: [u8; 32], policy: [u8; 32]) -> TrustEvent {
+    TrustEvent::ReleaseSigned {
+        target: "speed".into(),
+        hold: kyubi_fs::hex::encode(&hold),
+        signature: key.sign(&site(), Purpose::Release, &release_digest(&hold, &policy)),
+        person: person.into(),
+        at_ms: 11,
+    }
+}
+
+#[test]
+fn a_generation_is_never_reused_also_not_from_a_replayed_log() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, _) = sealed(&root, &bea);
+    let tenure = |generation| TrustEvent::Tenure {
+        generation,
+        holder: "box-a".into(),
+        at_ms: 1,
+    };
+    state.apply(&tenure(3), 1).unwrap();
+    assert_eq!(state.ownership().highest_tenure(), 3);
+    assert!(
+        state.admits(&tenure(3)).is_err(),
+        "the same generation again"
+    );
+    assert!(state.admits(&tenure(2)).is_err(), "a lower generation");
+    assert!(
+        state
+            .admits(&TrustEvent::Tenure {
+                generation: 4,
+                holder: String::new(),
+                at_ms: 1
+            })
+            .is_err(),
+        "a tenure names its holder"
+    );
+    state.apply(&tenure(u64::MAX), 2).unwrap();
+    assert!(state.admits(&tenure(u64::MAX)).is_err(), "no wrap-around");
+    // Re-seeds go only under the highest generation.
+    let reseed = |generation| TrustEvent::Reseeded {
+        target: "speed".into(),
+        generation,
+        at_ms: 3,
+    };
+    assert!(state.admits(&reseed(3)).is_err());
+    state.apply(&reseed(u64::MAX), 3).unwrap();
+    assert_eq!(state.ownership().reseeded("speed"), Some((u64::MAX, 3)));
+}
+
+#[test]
+fn another_writer_holds_a_point_once_and_a_signed_release_frees_it() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, _) = sealed(&root, &bea);
+    let policy = state.policy_digest().unwrap();
+    state.apply(&held("speed", 77), 5).unwrap();
+    let hold = state.ownership().hold("speed").unwrap().clone();
+    assert_eq!((hold.kyubi, hold.other, hold.position), (Some(40), 77, 5));
+    assert_eq!(
+        hold.digest,
+        TrustState::hold_digest_of(&held("speed", 77), 5)
+    );
+    // A flood of other writes: one hold per point, the rest refused, nothing lost.
+    for other in 0..1_000 {
+        assert!(state.admits(&held("speed", other)).is_err());
+    }
+    assert!(
+        state.admits(&held("nowhere", 1)).is_err(),
+        "not a point Kyubi writes"
+    );
+    // A release by a stranger's key, a wrong role (the admin approves no class), for another
+    // hold or under another policy: refused.
+    let stranger = SoftKey::es256("mallory");
+    assert!(
+        state
+            .admits(&release(&stranger, "bea", hold.digest, policy))
+            .is_err()
+    );
+    assert!(
+        state
+            .admits(&release(&root, "root", hold.digest, policy))
+            .is_err()
+    );
+    assert!(
+        state
+            .admits(&release(&bea, "bea", [7; 32], policy))
+            .is_err()
+    );
+    assert!(
+        state
+            .admits(&release(&bea, "bea", hold.digest, [8; 32]))
+            .is_err()
+    );
+    assert!(
+        state
+            .admits(&release(&bea, "root", hold.digest, policy))
+            .is_err(),
+        "the signer is not who the record names"
+    );
+    state
+        .apply(&release(&bea, "bea", hold.digest, policy), 6)
+        .unwrap();
+    assert!(state.ownership().hold("speed").is_none());
+    let released = state.ownership().released("speed").unwrap();
+    assert_eq!(
+        (released.people.clone(), released.position),
+        (vec!["bea".to_owned()], 6)
+    );
+    // The same release again releases nothing.
+    assert!(
+        state
+            .admits(&release(&bea, "bea", hold.digest, policy))
+            .is_err()
+    );
+}
+
+#[test]
+fn two_people_release_a_two_person_class_and_a_policy_change_withdraws_a_pending_release() {
+    let (root, ada, bea) = (
+        SoftKey::es256("root"),
+        SoftKey::es256("ada"),
+        SoftKey::es256("bea"),
+    );
+    let first = policy(&[("root", &root)], &[("ada", &ada), ("bea", &bea)], 2);
+    let signed = sign_policy(first.clone(), &[&root]);
+    let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
+        .unwrap()
+        .admission;
+    let mut state = super::testing::trust_state();
+    state
+        .apply(
+            &TrustEvent::Policy {
+                signed,
+                admission,
+                at_ms: 0,
+            },
+            0,
+        )
+        .unwrap();
+    state.apply(&held("speed", 77), 1).unwrap();
+    let hold = state.ownership().hold("speed").unwrap().digest;
+    let digest = state.policy_digest().unwrap();
+    state.apply(&release(&ada, "ada", hold, digest), 2).unwrap();
+    assert!(state.ownership().hold("speed").is_some(), "one of two");
+    assert!(
+        state.admits(&release(&ada, "ada", hold, digest)).is_err(),
+        "once each"
+    );
+    // The policy changes: the pending release is withdrawn; both sign again under the new one.
+    let second = next(&first, digest);
+    state
+        .apply(
+            &TrustEvent::Policy {
+                signed: sign_policy(second, &[&root]),
+                admission: Admission::Quorum,
+                at_ms: 3,
+            },
+            3,
+        )
+        .unwrap();
+    let digest = state.policy_digest().unwrap();
+    assert!(
+        state
+            .ownership()
+            .hold("speed")
+            .unwrap()
+            .releasers
+            .is_empty()
+    );
+    state.apply(&release(&bea, "bea", hold, digest), 4).unwrap();
+    assert!(state.ownership().hold("speed").is_some());
+    state.apply(&release(&ada, "ada", hold, digest), 5).unwrap();
+    assert!(state.ownership().hold("speed").is_none());
+    // A policy that makes the point another writer's drops a hold and its release record.
+    state.apply(&held("speed", 78), 6).unwrap();
+    let mut third = next(&policy_of(&state), digest);
+    third.owners[0].owner = Owner::OtherWriter;
+    state
+        .apply(
+            &TrustEvent::Policy {
+                signed: sign_policy(third, &[&root]),
+                admission: Admission::Quorum,
+                at_ms: 7,
+            },
+            7,
+        )
+        .unwrap();
+    assert!(state.ownership().hold("speed").is_none());
+    assert!(state.ownership().released("speed").is_none());
+    assert!(
+        state.admits(&held("speed", 79)).is_err(),
+        "Kyubi no longer writes it"
+    );
+}
+
+#[test]
+fn an_unfenced_write_is_recorded_with_its_window() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, _) = sealed(&root, &bea);
+    let unfenced = |command: String| TrustEvent::Unfenced {
+        command,
+        target: "speed".into(),
+        generation: 2,
+        window_ms: 2_500,
+        at_ms: 4,
+    };
+    state.apply(&unfenced("w-1".into()), 1).unwrap();
+    assert_eq!(
+        state.ownership().unfenced("speed").unwrap().window_ms,
+        2_500
+    );
+    assert!(
+        state.admits(&unfenced("w".repeat(10_000))).is_err(),
+        "oversized id"
+    );
+}
+
+#[test]
+fn ownership_is_rebuilt_from_the_records_alone() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, first) = sealed(&root, &bea);
+    let digest = state.policy_digest().unwrap();
+    let mut records = vec![
+        TrustEvent::Tenure {
+            generation: 5,
+            holder: "box-a".into(),
+            at_ms: 1,
+        },
+        held("speed", 77),
+    ];
+    for (position, record) in records.iter().enumerate() {
+        state.apply(record, position as u64 + 1).unwrap();
+    }
+    let hold = state.ownership().hold("speed").unwrap().digest;
+    records.push(release(&bea, "bea", hold, digest));
+    state.apply(&records[2], 3).unwrap();
+    // A standby that replays the same records believes the same, checked again.
+    let fresh = || {
+        let signed = sign_policy(first.clone(), &[&root]);
+        let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
+            .unwrap()
+            .admission;
+        let mut fresh = super::testing::trust_state();
+        fresh
+            .apply(
+                &TrustEvent::Policy {
+                    signed,
+                    admission,
+                    at_ms: 0,
+                },
+                0,
+            )
+            .unwrap();
+        fresh
+    };
+    let mut replayed = fresh();
+    for (position, record) in records.iter().enumerate() {
+        replayed.apply(record, position as u64 + 1).unwrap();
+    }
+    assert_eq!(replayed.ownership().highest_tenure(), 5);
+    assert!(replayed.ownership().hold("speed").is_none());
+    assert_eq!(
+        replayed.ownership().released("speed"),
+        state.ownership().released("speed")
+    );
+    // A release moved onto another hold position does not hold at replay.
+    let mut moved = fresh();
+    moved.apply(&held("speed", 77), 9).unwrap();
+    assert!(moved.admits(&records[2]).is_err());
+}
+
+#[test]
+fn a_policy_names_each_points_owner_with_bounds_that_hold() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let good = policy(&[("root", &root)], &[("bea", &bea)], 1);
+    good.validate().unwrap();
+    let mut twice = good.clone();
+    twice.owners.push(twice.owners[0].clone());
+    assert!(twice.validate().is_err(), "named twice");
+    let mut handshake = good.clone();
+    handshake.owners[0].owner = Owner::Handshake {
+        permissive: String::new(),
+        age_ms: 1_000,
+        on_drop: OnDrop::Cancel,
+    };
+    assert!(handshake.validate().is_err(), "no permissive address");
+    handshake.owners[0].owner = Owner::Handshake {
+        permissive: "pump-1/remote".into(),
+        age_ms: 0,
+        on_drop: OnDrop::Cancel,
+    };
+    assert!(handshake.validate().is_err(), "no age window");
+    for bad in [
+        Behaviour::Clamp {
+            minimum: Bound(5.0),
+            maximum: Bound(1.0),
+        },
+        Behaviour::Ramp {
+            per_second: Bound(0.0),
+        },
+        Behaviour::Tracking {
+            within: Bound(f64::NAN),
+        },
+    ] {
+        let mut behaving = good.clone();
+        behaving.owners[0].behaviours = vec![bad];
+        assert!(behaving.validate().is_err());
+    }
+    // Owners travel in the signed policy: an old policy without them keeps its digest.
+    let mut none = good.clone();
+    none.owners.clear();
+    let text = serde_json::to_string(&none).unwrap();
+    assert!(!text.contains("owners"));
+}
+
+fn commission(key: &SoftKey, person: &str, target: &str, policy: [u8; 32]) -> TrustEvent {
+    commission_at(key, person, target, 0, policy)
+}
+
+fn commission_at(
+    key: &SoftKey,
+    person: &str,
+    target: &str,
+    round: u64,
+    policy: [u8; 32],
+) -> TrustEvent {
+    TrustEvent::CommissionSigned {
+        target: target.into(),
+        signature: key.sign(
+            &site(),
+            Purpose::Commission,
+            &super::digest::commission(target, round, &policy),
+        ),
+        person: person.into(),
+        at_ms: 20,
+    }
+}
+
+fn commissioned(result: CommissionResult, copied: Option<String>) -> TrustEvent {
+    TrustEvent::Commissioned {
+        target: "speed".into(),
+        result,
+        words: "the controller refused a stale write".into(),
+        copied,
+        at_ms: 21,
+    }
+}
+
+#[test]
+fn a_point_is_commissioned_only_by_a_signed_approver_and_a_failed_try_keeps_what_was_known() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, _) = sealed(&root, &bea);
+    let policy = state.policy_digest().unwrap();
+    // No signed commissioning on its way: no result is believed.
+    assert!(
+        state
+            .admits(&commissioned(CommissionResult::Proven, None))
+            .is_err()
+    );
+    // A stranger's key, the admin (who approves no class), another point, another policy, or a
+    // key that is not the named person's: refused.
+    let stranger = SoftKey::es256("mallory");
+    for (event, why) in [
+        (commission(&stranger, "bea", "speed", policy), "a stranger"),
+        (commission(&root, "root", "speed", policy), "no approver"),
+        (commission(&bea, "bea", "speed", [8; 32]), "another policy"),
+        (commission(&bea, "root", "speed", policy), "not the signer"),
+        (commission(&bea, "bea", "nowhere", policy), "no such point"),
+    ] {
+        assert!(state.admits(&event).is_err(), "{why}");
+    }
+    let started = TrustEvent::CommissionStarted {
+        target: "speed".into(),
+        at_ms: 20,
+    };
+    assert!(state.admits(&started).is_err(), "nothing signed to start");
+    let first = commission(&bea, "bea", "speed", policy);
+    state.apply(&first, 7).unwrap();
+    assert_eq!(state.ownership().commissioning("speed"), Some(("bea", 7)));
+    // The same signature again is no new commissioning (its round has passed).
+    assert!(state.admits(&first).is_err(), "a replayed commissioning");
+    state.apply(&started, 8).unwrap();
+    // One that could not be done leaves nothing known and nothing on its way.
+    state
+        .apply(&commissioned(CommissionResult::NotDone, None), 8)
+        .unwrap();
+    assert!(state.ownership().commission("speed").is_none());
+    assert!(state.ownership().commissioning("speed").is_none());
+    state
+        .apply(&commission_at(&bea, "bea", "speed", 1, policy), 9)
+        .unwrap();
+    state
+        .apply(&commissioned(CommissionResult::Proven, None), 10)
+        .unwrap();
+    let done = state.ownership().commission("speed").unwrap().clone();
+    assert_eq!(
+        (done.result, done.by.as_str(), done.position),
+        (CommissionResult::Proven, "bea", 10)
+    );
+    // A later try that could not be done keeps the proof.
+    state
+        .apply(&commission_at(&bea, "bea", "speed", 2, policy), 11)
+        .unwrap();
+    state
+        .apply(&commissioned(CommissionResult::NotDone, None), 12)
+        .unwrap();
+    assert_eq!(
+        state.ownership().commission("speed").map(|c| c.result),
+        Some(CommissionResult::Proven)
+    );
+    // Carried from the other box once, never twice; an oversized account is refused.
+    let copied = Some(kyubi_fs::hex::encode(&[5; 32]));
+    state
+        .apply(
+            &commissioned(CommissionResult::NotProven, copied.clone()),
+            13,
+        )
+        .unwrap();
+    assert_eq!(
+        state.ownership().commission("speed").map(|c| c.result),
+        Some(CommissionResult::NotProven)
+    );
+    assert!(
+        state
+            .admits(&commissioned(CommissionResult::Proven, copied))
+            .is_err()
+    );
+    let mut long = commissioned(
+        CommissionResult::Proven,
+        Some(kyubi_fs::hex::encode(&[6; 32])),
+    );
+    if let TrustEvent::Commissioned { words, .. } = &mut long {
+        *words = "x".repeat(100_000);
+    }
+    assert!(state.admits(&long).is_err());
 }

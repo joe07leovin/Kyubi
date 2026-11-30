@@ -11,6 +11,7 @@
 pub mod cbor;
 pub mod cose;
 pub mod digest;
+pub mod ownership;
 pub mod policy;
 pub mod registration;
 #[cfg(any(test, feature = "test-support"))]

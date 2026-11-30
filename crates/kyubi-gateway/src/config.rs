@@ -55,10 +55,25 @@ pub(crate) struct Config {
     /// it holds the lease. Replaces `fence_file`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<kyubi_lease::keeper::LeaseSettings>,
+    /// A copy of the other box's write log (kept current by the link, as the health log's copy
+    /// is): at start and at every new tenure this box reads it, every record checked against
+    /// its own signatures, and carries over its holds and its highest generation, so a hold
+    /// survives a take-over and a generation is never reused (write-ownership.md, 2 and 10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer_write_log: Option<PeerWriteLog>,
     #[serde(skip)]
     pub resolved_operating: Option<ResolvedOperating>,
     #[serde(skip)]
     pub launches: Option<Launches>,
+}
+/// The other box's write log copy and whose log it must be.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PeerWriteLog {
+    /// The copy's folder (absolute, not this box's write log).
+    pub path: PathBuf,
+    /// The paired box's edge id: the copy is believed only when it is that box's write log.
+    pub edge: String,
 }
 /// Bounds of business writes (settings, rules.md 13).
 #[derive(Deserialize, Serialize, Clone, Copy)]
@@ -162,6 +177,9 @@ pub(crate) trait PointRules {
     /// The point's command policy: its limits under `digest`, and who may ask and approve, as
     /// the signed approval policy in force says (`roles`).
     fn policy(&self, config: &Config, digest: Hash32, roles: &Roles) -> Result<CommandPolicy>;
+    /// The point's one tolerance around the sealed value `raw` (hole 35): compare before write,
+    /// the other-writer check and the read-back all use it.
+    fn tolerance(&self, raw: i64) -> f64;
     /// The open frame for this target's driver process.
     fn open(
         &self,
@@ -206,6 +224,18 @@ impl PointRules for Point {
             roles.requesters.clone(),
             roles.approvers.clone(),
         )?)
+    }
+    fn tolerance(&self, raw: i64) -> f64 {
+        let Some(encoding) = PayloadEncoding::from_name(&self.datatype) else {
+            return 0.0;
+        };
+        kyubi_command_contract::command::value::tolerance(
+            encoding,
+            self.resolution.unwrap_or(0.0),
+            self.deadband,
+            kyubi_command_contract::command::value::number(encoding, raw).unwrap_or(0.0),
+            self.readback_tolerance,
+        )
     }
     fn open(
         &self,
@@ -355,6 +385,18 @@ impl Config {
             c.lease.is_none() || c.fence_file.is_none(),
             "[lease] and fence_file name two fencing numbers: keep [lease] only"
         );
+        ensure!(
+            c.peer_write_log
+                .as_ref()
+                .is_none_or(|p| p.path.is_absolute() && p.path != c.write_dir),
+            "peer_write_log is the other box's copy: an absolute folder that is not this box's write log"
+        );
+        ensure!(
+            c.peer_write_log
+                .as_ref()
+                .is_none_or(|p| p.edge != c.edge && kyubi_core::EdgeId::new(&p.edge).is_ok()),
+            "peer_write_log names the paired box's edge id: a valid edge id that is not this box's"
+        );
         c.launches = Some(Launches {
             driver: launch(
                 &c,
@@ -419,6 +461,16 @@ impl Config {
                     "a point's process value is another address, with a settle time"
                 );
             }
+            ensure!(
+                [
+                    p.resolution.unwrap_or(0.0),
+                    p.deadband,
+                    p.readback_tolerance.unwrap_or(0.0)
+                ]
+                .iter()
+                .all(|v| v.is_finite() && *v >= 0.0),
+                "a point's resolution, deadband and read-back tolerance are numbers of 0 or more"
+            );
             ensure!(
                 (1..=30_000).contains(&p.ttl_ms)
                     && (1..=30_000).contains(&p.write_timeout_ms)
@@ -522,7 +574,6 @@ impl Config {
                 .insert(reference.clone(), value.expose().to_owned());
         }
         let launch = self.launches()?.driver.clone();
-        let fence = self.fence()?;
         let business = self.launches()?.business.clone();
         // A business point's settings are the business package's own document.
         let business_document = match self
@@ -562,8 +613,6 @@ impl Config {
             )
             .await
             .map_err(|error| anyhow!("target {}: {error}", point.alias))?;
-            let mut driver = driver;
-            driver.set_fence(fence);
             let value: serde_json::Value = serde_json::from_str(&canonical)
                 .map_err(|_| anyhow!("target {}: driver settings are not JSON", point.alias))?;
             settings.insert(point.alias.clone(), value);
@@ -726,6 +775,7 @@ mod tests {
             points: vec![],
             fence_file: None,
             lease: None,
+            peer_write_log: None,
             resolved_operating: None,
             launches: None,
         };
