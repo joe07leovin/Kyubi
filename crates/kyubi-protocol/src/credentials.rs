@@ -19,7 +19,6 @@ impl Credentials {
         Self { username, password }
     }
 
-    /// The user name.
     pub fn username(&self) -> &str {
         self.username.expose()
     }
