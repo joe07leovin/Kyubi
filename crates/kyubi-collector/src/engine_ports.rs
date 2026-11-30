@@ -145,6 +145,91 @@ impl Report for Quiet {
     fn line(&self, _text: &str) {}
 }
 
+/// What the sealing path says about storing records: the process log in production, a recorder
+/// in a test. The engine decides when a line is said (once, then once per repeat interval);
+/// this port only carries it, so a test sees exactly what was said without global log state.
+pub trait StoreNotes: Send + Sync {
+    /// An append was refused and will be tried again; `attempts` so far.
+    fn cannot_store(&self, records: usize, attempts: u32, disk_full: bool, error: &anyhow::Error);
+    /// An append went through after `attempts` refusals.
+    fn stored_after(&self, attempts: u32);
+    /// The run's statistics at `phase`.
+    fn run_statistics(&self, phase: &'static str, worst_append_ms: u64);
+}
+
+/// The production notes: lines in the process log.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Traced;
+
+impl StoreNotes for Traced {
+    fn cannot_store(&self, records: usize, attempts: u32, disk_full: bool, error: &anyhow::Error) {
+        tracing::error!(
+            attempts,
+            disk_full,
+            "cannot store {records} records: {error:#}; trying again"
+        );
+    }
+    fn stored_after(&self, attempts: u32) {
+        tracing::warn!(attempts, "stored after {attempts} failed attempts");
+    }
+    fn run_statistics(&self, phase: &'static str, worst_append_ms: u64) {
+        tracing::info!(phase, worst_append_ms, "run statistics");
+    }
+}
+
+/// The store notes as the engine holds them; the process log unless a test gives its own.
+#[derive(Clone)]
+pub struct Notes(pub Arc<dyn StoreNotes>);
+
+impl Default for Notes {
+    fn default() -> Self {
+        Self(Arc::new(Traced))
+    }
+}
+
+impl std::fmt::Debug for Notes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Notes")
+    }
+}
+
+/// Store notes kept as lines, for a test to read what the engine said.
+#[cfg(test)]
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Said(pub Arc<std::sync::Mutex<Vec<String>>>);
+
+#[cfg(test)]
+impl Said {
+    /// The notes as engine-held notes that record here.
+    pub(crate) fn notes(&self) -> Notes {
+        Notes(Arc::new(self.clone()))
+    }
+    /// Every line said so far.
+    pub(crate) fn lines(&self) -> Vec<String> {
+        self.0.lock().map(|l| l.clone()).unwrap_or_default()
+    }
+    fn say(&self, line: String) {
+        if let Ok(mut lines) = self.0.lock() {
+            lines.push(line);
+        }
+    }
+}
+
+#[cfg(test)]
+impl StoreNotes for Said {
+    fn cannot_store(&self, records: usize, attempts: u32, disk_full: bool, error: &anyhow::Error) {
+        self.say(format!(
+            "cannot store {records} records: {error:#}; trying again attempts={attempts} disk_full={disk_full}"
+        ));
+    }
+    fn stored_after(&self, attempts: u32) {
+        self.say(format!("stored after {attempts} failed attempts"));
+    }
+    fn run_statistics(&self, phase: &'static str, worst_append_ms: u64) {
+        self.say(format!("run statistics phase={phase} worst_append_ms={worst_append_ms}"));
+    }
+}
+
 /// Everything the engine takes from outside, built once at the composition root.
 #[derive(Clone)]
 pub struct Ports {
