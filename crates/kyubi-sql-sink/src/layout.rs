@@ -127,9 +127,14 @@ struct Carries {
 /// Take `path` out of `value` (an array of tables on the way applies to each); whether any was.
 fn take_out(value: &mut toml::Value, path: &[String]) -> bool {
     match value {
-        toml::Value::Array(items) => items
-            .iter_mut()
-            .fold(false, |taken, item| take_out(item, path) || taken),
+        toml::Value::Array(items) => {
+            // Every table of the array, not only up to the first that held it.
+            let mut taken = false;
+            for item in items {
+                taken |= take_out(item, path);
+            }
+            taken
+        }
         toml::Value::Table(table) => match path {
             [] => false,
             [last] => table.remove(last).is_some(),
