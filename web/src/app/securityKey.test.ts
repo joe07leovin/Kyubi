@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Signing } from '../api/types';
+import type { Signed, Signing } from '../api/types';
 import { en } from '../strings/en';
-import { refusalText } from './SignWithKey';
+import { refusalText, signedRows } from './SignWithKey';
 import { creationOptions, fromBase64url, isAddress, next, placeRefusal, refusalOf, requestOptions, toBase64url, touchKey, type Ceremony } from './securityKey';
 
 const site = 'kyubi.plant.example';
 const good = { hostname: site, secure: true, webauthn: true };
 const signing: Signing = {
   challenge: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', site, keys: ['Y3JlZA'], register: null,
-  what: { kind: 'write', action: 'approve', point: 'speed-sp', value: -5.5, unit: 'rpm', by: 'consumer-a', expires_at_ms: 1 },
+  what: { kind: 'write', action: 'approve', id: 'w-1', point: 'speed-sp', encoding: 'f32be', value: -5.5, parameters: null, unit: 'rpm', by: 'consumer-a', issued_at_ms: 0, expires_at_ms: 1, gateway_policy: '5e'.repeat(32), approval_policy: 'ab'.repeat(32) },
   digest: 'ab'.repeat(32),
 };
 const bytes = (text: string) => new TextEncoder().encode(text).buffer;
@@ -118,5 +118,23 @@ describe('the ceremony', () => {
   it('has a word for every kind of thing a key signs', () => {
     expect(en.keys.write('approve')).toBe('Approve this write and send it');
     expect(en.keys.valueWith(-5.5, 'rpm')).toContain('rpm');
+  });
+});
+
+describe('what the confirm step shows of a write', () => {
+  it('shows every fact the digest is made from, a business write\'s fields exactly as sealed', () => {
+    const fields = '{"order":"PO-17","qty":"40"}';
+    const what: Signed = { kind: 'write', action: 'approve', id: 'w-1', point: 'work-order', encoding: 'json', value: 0, parameters: fields, unit: null, by: 'consumer-a', issued_at_ms: 3, expires_at_ms: 1, gateway_policy: '5e'.repeat(32), approval_policy: 'ab'.repeat(32) };
+    const rows = signedRows(what, (at) => `t${String(at)}`);
+    const shown = (label: string) => rows.find((r) => r.label === label)?.value;
+    expect(shown(en.keys.parameters)).toBe(fields);
+    expect(shown(en.keys.command)).toBe('w-1');
+    expect(shown(en.keys.encoding)).toBe('json');
+    expect(shown(en.keys.askedAt)).toBe('t3');
+    expect(shown(en.keys.validUntil)).toBe('t1');
+    expect(shown(en.keys.gatewayPolicy)).toBe('5e'.repeat(32));
+    expect(shown(en.keys.approvalPolicy)).toBe('ab'.repeat(32));
+    // A device write has no fields row.
+    expect(signedRows(signing.what, String).some((r) => r.label === en.keys.parameters)).toBe(false);
   });
 });

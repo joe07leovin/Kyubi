@@ -677,7 +677,7 @@ export interface ApprovalsView {
 /** What one touch of a security key signs, with the facts the screen words. */
 export type WriteAction = 'request' | 'approve' | 'refuse';
 export type Signed =
-  | { readonly kind: 'write'; readonly action: WriteAction; readonly point: string; readonly value: number; readonly unit: string | null; readonly by: string; readonly expires_at_ms: number }
+  | { readonly kind: 'write'; readonly action: WriteAction; readonly id: string; readonly point: string; readonly encoding: string; readonly value: number; readonly parameters: string | null; readonly unit: string | null; readonly by: string; readonly issued_at_ms: number; readonly expires_at_ms: number; readonly gateway_policy: string; readonly approval_policy: string }
   | { readonly kind: 'key'; readonly person: string }
   | { readonly kind: 'policy'; readonly version: number; readonly changes: readonly PolicyChange[] }
   | { readonly kind: 'clear_kill' }

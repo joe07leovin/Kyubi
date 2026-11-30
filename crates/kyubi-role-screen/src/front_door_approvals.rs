@@ -184,15 +184,15 @@ fn credentials(person: Option<&Person>) -> Vec<String> {
     })
 }
 
-/// The digest a person signs for a sealed request on the point `alias` (unit as the gateway
+/// The facts a person signs for a sealed request on the point `alias` (unit as the gateway
 /// declares it), under the approval policy `approval`: the same facts, in the same order, the
 /// gateway checks.
-pub(crate) fn sealed_subject(
-    request: &CommandRequest,
-    alias: &str,
-    unit: &str,
-    approval: &[u8; 32],
-) -> [u8; 32] {
+pub(crate) fn sealed_facts<'a>(
+    request: &'a CommandRequest,
+    alias: &'a str,
+    unit: &'a str,
+    approval: &'a [u8; 32],
+) -> RequestFacts<'a> {
     let context = request.context();
     RequestFacts {
         id: request.id().as_str(),
@@ -207,7 +207,36 @@ pub(crate) fn sealed_subject(
         gateway_policy: context.policy.as_bytes(),
         approval_policy: approval,
     }
-    .digest()
+}
+
+/// What a person's key signs for a write, shown in facts: every part the digest is made from,
+/// taken from the very facts it is made from (`value` is the sealed raw value as a number).
+pub(crate) fn signed_write(
+    action: api::WriteAction,
+    facts: &RequestFacts<'_>,
+    value: api::Number,
+) -> api::Signed {
+    let text = |part: &str| (!part.is_empty()).then(|| part.to_owned());
+    api::Signed::Write {
+        action,
+        id: facts.id.to_owned(),
+        point: facts.target.to_owned(),
+        encoding: facts.encoding.to_owned(),
+        value,
+        // Exactly as sealed: the text when it is text, else every byte in hex.
+        parameters: (!facts.parameters.is_empty()).then(|| {
+            std::str::from_utf8(facts.parameters).map_or_else(
+                |_| kyubi_fs::hex::encode(facts.parameters),
+                str::to_owned,
+            )
+        }),
+        unit: text(facts.unit),
+        by: facts.by.to_owned(),
+        issued_at_ms: facts.issued_at_ms,
+        expires_at_ms: facts.expires_at_ms,
+        gateway_policy: kyubi_fs::hex::encode(facts.gateway_policy),
+        approval_policy: kyubi_fs::hex::encode(facts.approval_policy),
+    }
 }
 
 /// A key signature from the browser's answer; anything else is no signature.

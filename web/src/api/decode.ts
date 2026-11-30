@@ -937,7 +937,11 @@ const writeActions: readonly WriteAction[] = ['request', 'approve', 'refuse'];
 const signed: Decoder<Signed> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
   switch (value.kind) {
-    case 'write': return { kind: 'write', action: oneOf(writeActions)(value.action, `${path}.action`), point: text(value.point, `${path}.point`), value: count(value.value, `${path}.value`), unit: nullable(text)(value.unit, `${path}.unit`), by: text(value.by, `${path}.by`), expires_at_ms: count(value.expires_at_ms, `${path}.expires_at_ms`) };
+    case 'write': return {
+      kind: 'write', action: oneOf(writeActions)(value.action, `${path}.action`), id: text(value.id, `${path}.id`), point: text(value.point, `${path}.point`), encoding: text(value.encoding, `${path}.encoding`),
+      value: count(value.value, `${path}.value`), parameters: nullable(text)(value.parameters, `${path}.parameters`), unit: nullable(text)(value.unit, `${path}.unit`), by: text(value.by, `${path}.by`),
+      issued_at_ms: count(value.issued_at_ms, `${path}.issued_at_ms`), expires_at_ms: count(value.expires_at_ms, `${path}.expires_at_ms`), gateway_policy: text(value.gateway_policy, `${path}.gateway_policy`), approval_policy: text(value.approval_policy, `${path}.approval_policy`),
+    };
     case 'key': return { kind: 'key', person: text(value.person, `${path}.person`) };
     case 'policy': return { kind: 'policy', version: count(value.version, `${path}.version`), changes: list(policyChange)(value.changes, `${path}.changes`) };
     case 'clear_kill': return { kind: 'clear_kill' };

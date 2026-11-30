@@ -29,12 +29,19 @@ export function refusalText(why: KeyRefusal, site: string | null): string {
 /** The facts of what is signed, as rows. */
 export function signedRows(what: Signed, when: (at: number) => string): { readonly label: string; readonly value: string }[] {
   switch (what.kind) {
+    // Every fact the digest is made from, so nothing signed goes unseen.
     case 'write': return [
       { label: k.action, value: k.write(what.action) },
       { label: k.point, value: what.point },
       { label: k.value, value: k.valueWith(what.value, what.unit) },
+      ...(what.parameters === null ? [] : [{ label: k.parameters, value: what.parameters }]),
       { label: k.askedBy, value: what.by },
+      { label: k.askedAt, value: when(what.issued_at_ms) },
       { label: k.validUntil, value: when(what.expires_at_ms) },
+      { label: k.command, value: what.id },
+      { label: k.encoding, value: what.encoding },
+      { label: k.gatewayPolicy, value: what.gateway_policy },
+      { label: k.approvalPolicy, value: what.approval_policy },
     ];
     case 'key': return [{ label: k.action, value: k.key(what.person) }];
     case 'policy': return [

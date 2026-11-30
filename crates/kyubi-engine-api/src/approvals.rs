@@ -167,20 +167,32 @@ pub struct SigningPerson {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Signed {
-    /// A write asked for, approved or refused.
+    /// A write asked for, approved or refused: every fact the digest is made from.
     Write {
         /// `request`, `approve` or `refuse`.
         action: WriteAction,
+        /// The command's id.
+        id: String,
         /// The point.
         point: String,
+        /// The point's encoding (`i16be`, `f32be`, `json`...).
+        encoding: String,
         /// The value, in the point's own value.
         value: Number,
+        /// A business write's fields exactly as sealed (their text); `None` for a device write.
+        parameters: Option<String>,
         /// Its unit, when the point declares one.
         unit: Option<String>,
         /// Who asked.
         by: String,
+        /// When it was asked, UTC ms.
+        issued_at_ms: i64,
         /// When the request stops being valid, UTC ms.
         expires_at_ms: i64,
+        /// The gateway policy's digest the request names, hex.
+        gateway_policy: String,
+        /// The approval policy's digest in force, hex.
+        approval_policy: String,
     },
     /// A new security key for the person signed in.
     Key {

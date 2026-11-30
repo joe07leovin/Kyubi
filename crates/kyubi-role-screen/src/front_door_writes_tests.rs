@@ -345,10 +345,14 @@ fn a_signed_request_and_a_signed_approval_are_left_over_exactly_the_sealed_facts
             unit,
             by,
             expires_at_ms,
+            ..
         } = &signing.what
         else {
             panic!("not a write")
         };
+        // The dialog shows every fact the digest covers: made again from them alone, it is the
+        // digest the key signs.
+        assert_eq!(kyubi_fs::hex::encode(&shown_digest(&signing.what)), signing.digest);
         assert_eq!(
             (
                 *action,
@@ -465,6 +469,7 @@ fn a_signed_request_and_a_signed_approval_are_left_over_exactly_the_sealed_facts
         }
         .digest();
         assert_eq!(signing.digest, kyubi_fs::hex::encode(&subject));
+        assert_eq!(shown_digest(&signing.what), subject);
         assert_eq!(
             signing.challenge,
             encode(&challenge(Purpose::Approve, &subject))
@@ -493,6 +498,84 @@ fn a_signed_request_and_a_signed_approval_are_left_over_exactly_the_sealed_facts
 
 fn facts_expiry(body: &serde_json::Value) -> i64 {
     body["expires_at_ms"].as_i64().unwrap()
+}
+
+/// The digest made again from nothing but what the signing dialog shows of a write.
+fn shown_digest(what: &api::Signed) -> [u8; 32] {
+    let api::Signed::Write {
+        id,
+        point,
+        encoding,
+        value,
+        parameters,
+        unit,
+        by,
+        issued_at_ms,
+        expires_at_ms,
+        gateway_policy,
+        approval_policy,
+        ..
+    } = what
+    else {
+        panic!("not a write")
+    };
+    let hex32 = |text: &str| -> [u8; 32] { kyubi_fs::hex::decode(text).unwrap().try_into().unwrap() };
+    let encoded = kyubi_core::PayloadEncoding::from_name(encoding).unwrap();
+    // A business write seals no value (0); a device write its value in the point's encoding.
+    let raw = if encoded == kyubi_core::PayloadEncoding::Json {
+        0
+    } else {
+        kyubi_command_contract::command::value::from_number(encoded, value.0).unwrap()
+    };
+    let (gateway, approval) = (hex32(gateway_policy), hex32(approval_policy));
+    RequestFacts {
+        id,
+        target: point,
+        encoding,
+        value: raw,
+        parameters: parameters.as_deref().unwrap_or_default().as_bytes(),
+        unit: unit.as_deref().unwrap_or_default(),
+        by,
+        issued_at_ms: *issued_at_ms,
+        expires_at_ms: *expires_at_ms,
+        gateway_policy: &gateway,
+        approval_policy: &approval,
+    }
+    .digest()
+}
+
+/// A business write's signing dialog shows its fields exactly as sealed: the parameters the
+/// digest covers, so a person never signs fields they were not shown.
+#[test]
+fn a_business_write_shows_the_fields_its_digest_covers() {
+    let gateway = [7; 32];
+    let approval = [8; 32];
+    let parameters = br#"{"order":"PO-17","qty":"40","site":"north"}"#;
+    let facts = RequestFacts {
+        id: "w-9",
+        target: "work-order",
+        encoding: "json",
+        value: 0,
+        parameters,
+        unit: "",
+        by: "rule-hot-tank",
+        issued_at_ms: AT - 1_000,
+        expires_at_ms: AT + 60_000,
+        gateway_policy: &gateway,
+        approval_policy: &approval,
+    };
+    let shown = crate::front_door::approvals::signed_write(api::WriteAction::Approve, &facts, api::Number(0.0));
+    let api::Signed::Write { parameters: fields, .. } = &shown else {
+        panic!("not a write")
+    };
+    assert_eq!(fields.as_deref().map(str::as_bytes), Some(&parameters[..]));
+    assert_eq!(shown_digest(&shown), facts.digest());
+    // Another field than the one shown is another digest.
+    let other = RequestFacts {
+        parameters: br#"{"order":"PO-17","qty":"400","site":"north"}"#,
+        ..facts
+    };
+    assert_ne!(shown_digest(&shown), other.digest());
 }
 
 #[test]

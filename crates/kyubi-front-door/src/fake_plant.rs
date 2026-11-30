@@ -317,6 +317,15 @@ fn simulated_request_id(key: &[u8; 32]) -> String {
     format!("w-{}", kyubi_fs::hex::encode(&key[..6]))
 }
 
+/// The simulated approval policy's digest in force (zeros before the first version).
+fn simulated_approval(writes: &WritesView) -> String {
+    writes
+        .approvals
+        .as_ref()
+        .and_then(|a| a.digest.clone())
+        .unwrap_or_else(|| kyubi_fs::hex::encode(&[0; 32]))
+}
+
 fn digest(bytes: &[u8]) -> Digest {
     Digest(kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()))
 }
@@ -1925,14 +1934,20 @@ impl Plant {
                     &key,
                     Signed::Write {
                         action: WriteAction::Request,
+                        id: simulated_request_id(&key),
                         point: point.clone(),
+                        encoding: "i16be".into(),
                         value: *value,
+                        parameters: None,
                         unit: found.unit.clone(),
                         by: person.into(),
+                        issued_at_ms: self.settings.at_ms,
                         expires_at_ms: self
                             .settings
                             .at_ms
                             .saturating_add(i64::try_from(found.ttl_ms).unwrap_or(0)),
+                        gateway_policy: SIMULATED_POLICY.into(),
+                        approval_policy: simulated_approval(writes),
                     },
                 )?)
             }
@@ -1963,11 +1978,31 @@ impl Plant {
                         } else {
                             WriteAction::Refuse
                         },
+                        id: waiting.id.clone(),
                         point: point.alias.clone(),
+                        encoding: if waiting.fields.is_empty() {
+                            "i16be".into()
+                        } else {
+                            "json".into()
+                        },
                         value: waiting.value,
+                        // The simulated business fields, as a sealed object would carry them.
+                        parameters: (!waiting.fields.is_empty()).then(|| {
+                            serde_json::Value::Object(
+                                waiting
+                                    .fields
+                                    .iter()
+                                    .map(|f| (f.name.clone(), f.value.clone().into()))
+                                    .collect(),
+                            )
+                            .to_string()
+                        }),
                         unit: point.unit.clone(),
                         by: waiting.by.clone(),
+                        issued_at_ms: waiting.at_ms,
                         expires_at_ms: waiting.expires_ms,
+                        gateway_policy: SIMULATED_POLICY.into(),
+                        approval_policy: simulated_approval(writes),
                     },
                 )?)
             }
