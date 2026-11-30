@@ -86,10 +86,10 @@ async fn the_lease_goes_one_tenure_at_a_time_and_a_box_asks_only_for_itself() {
     let b = witness(&broker, "box-b", "box-b-password");
     assert_eq!(a.read().await.unwrap(), None);
     assert!(
-        matches!(a.acquire("box-a", TTL).await.unwrap(), Answer::Granted(l) if l.generation == 1)
+        matches!(a.acquire("box-a", TTL, 0).await.unwrap(), Answer::Granted(l) if l.generation == 1)
     );
     assert!(
-        matches!(b.acquire("box-b", TTL).await.unwrap(), Answer::Held(l) if l.holder == "box-a")
+        matches!(b.acquire("box-b", TTL, 0).await.unwrap(), Answer::Held(l) if l.holder == "box-a")
     );
     assert!(matches!(
         a.renew("box-a", 1, TTL).await.unwrap(),
@@ -98,7 +98,7 @@ async fn the_lease_goes_one_tenure_at_a_time_and_a_box_asks_only_for_itself() {
     // box-a stops renewing: box-b gets the next tenure once it ran out at the broker.
     tokio::time::sleep(TTL + Duration::from_millis(100)).await;
     assert!(
-        matches!(b.acquire("box-b", TTL).await.unwrap(), Answer::Granted(l) if l.generation == 2)
+        matches!(b.acquire("box-b", TTL, 0).await.unwrap(), Answer::Granted(l) if l.generation == 2)
     );
     assert!(
         matches!(a.renew("box-a", 1, TTL).await.unwrap(), Answer::Held(l) if l.holder == "box-b")
@@ -124,16 +124,18 @@ async fn a_restarted_broker_gives_no_lease_until_the_longest_could_have_run_out(
     let broker = Broker::start(settings(dir.path()), &resolve).await.unwrap();
     let a = witness(&broker, "box-a", "box-a-password");
     assert!(
-        matches!(a.acquire("box-a", TTL).await.unwrap(), Answer::Granted(l) if l.generation == 1)
+        matches!(a.acquire("box-a", TTL, 0).await.unwrap(), Answer::Granted(l) if l.generation == 1)
     );
     broker.stop().await;
     // The kept generation survives; for longest_lease_ms nothing is given, then 2.
     let broker = Broker::start(settings(dir.path()), &resolve).await.unwrap();
     let started = Instant::now();
     let b = witness(&broker, "box-b", "box-b-password");
-    assert!(matches!(b.acquire("box-b", TTL).await.unwrap(), Answer::Held(l) if l.generation == 1));
+    assert!(
+        matches!(b.acquire("box-b", TTL, 0).await.unwrap(), Answer::Held(l) if l.generation == 1)
+    );
     let granted = loop {
-        if let Answer::Granted(l) = b.acquire("box-b", TTL).await.unwrap() {
+        if let Answer::Granted(l) = b.acquire("box-b", TTL, 0).await.unwrap() {
             break l;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -394,7 +396,7 @@ async fn hostile_and_flooding_clients_go_and_the_broker_serves_the_others() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     let a = witness(&broker, "box-a", "box-a-password");
     assert!(matches!(
-        a.acquire("box-a", TTL).await.unwrap(),
+        a.acquire("box-a", TTL, 0).await.unwrap(),
         Answer::Granted(_)
     ));
     broker.stop().await;
@@ -421,7 +423,7 @@ async fn a_third_party_broker_is_refused_as_a_witness() {
         plaintext_fixture: true,
     })
     .unwrap();
-    assert!(w.acquire("box-a", TTL).await.is_err());
+    assert!(w.acquire("box-a", TTL, 0).await.is_err());
     other.stop().await;
 }
 
@@ -484,7 +486,7 @@ async fn the_lease_over_tls() {
     })
     .unwrap();
     assert!(
-        matches!(w.acquire("box-a", TTL).await.unwrap(), Answer::Granted(l) if l.generation == 1)
+        matches!(w.acquire("box-a", TTL, 0).await.unwrap(), Answer::Granted(l) if l.generation == 1)
     );
     // Plain TCP to a TLS broker: no lease.
     let plain = witness(&broker, "box-a", "box-a-password");
@@ -509,7 +511,7 @@ async fn sixteen_boxes_racing_through_the_broker_get_one_tenure() {
             .collect();
         let mut tasks = tokio::task::JoinSet::new();
         for (i, w) in witnesses.into_iter().enumerate() {
-            tasks.spawn(async move { w.acquire(&format!("box-{i}"), TTL).await.unwrap() });
+            tasks.spawn(async move { w.acquire(&format!("box-{i}"), TTL, 0).await.unwrap() });
         }
         let mut granted = Vec::new();
         while let Some(answer) = tasks.join_next().await {

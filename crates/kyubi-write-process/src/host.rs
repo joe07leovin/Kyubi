@@ -275,6 +275,11 @@ impl WriteDriver for PackageDriver {
     fn reseed(&mut self, fence: FencePair, timeout: WriteTimeout) -> BoxFuture<'_, WriteOutcome> {
         Box::pin(self.reseeding(fence, timeout))
     }
+    fn abandon(&mut self) {
+        // Dropping the pipe kills the package, which closes its connection to the device.
+        self.pipe = None;
+        self.in_flight = false;
+    }
 }
 
 /// What an intake package reported.

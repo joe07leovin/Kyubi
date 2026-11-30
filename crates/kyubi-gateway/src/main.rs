@@ -1,6 +1,8 @@
 //! Opt-in local simulator command gateway. The read process remains read-only.
 mod config;
 mod observation;
+mod ownership;
+mod peer;
 mod runtime;
 mod trust;
 mod wire;

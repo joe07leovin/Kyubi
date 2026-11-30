@@ -200,4 +200,7 @@ pub trait WriteDriver: Send {
     fn reseed(&mut self, _fence: FencePair, _timeout: WriteTimeout) -> BoxFuture<'_, WriteOutcome> {
         Box::pin(async { WriteOutcome::NotSent(NotSentReason::UnsupportedTarget) })
     }
+    /// The caller gave up on the attempt in flight at its deadline (or a permissive dropped):
+    /// close the connection it went on, so nothing more of it is sent (write-ownership.md, 4).
+    fn abandon(&mut self) {}
 }

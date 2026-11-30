@@ -286,6 +286,9 @@ impl Feed for Writes {
                     }
                     ExecutionEvent::Confirmed {
                         id, observation, ..
+                    }
+                    | ExecutionEvent::ConfirmedWithin {
+                        id, observation, ..
                     } => {
                         if let Some(known) = self.remember(id.as_str()) {
                             known.receipt.readback = Some(observation.clone());

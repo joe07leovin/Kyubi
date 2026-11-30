@@ -272,6 +272,23 @@ impl Keeper {
         self.holder.lock().ok()?.may_write(Instant::now())
     }
 
+    /// The highest generation this box's write log sealed (and its standby copy's): a new
+    /// tenure the witness gives is above it, or it is refused.
+    pub fn set_floor(&self, floor: u64) {
+        if let Ok(mut holder) = self.holder.lock() {
+            holder.set_floor(floor);
+        }
+    }
+
+    /// Ask the witness now, not from the last renewal: the generation this box holds when the
+    /// witness confirms it (a re-seed goes only then); `None` otherwise.
+    pub async fn confirm(&self) -> Option<u64> {
+        match self.turn().await {
+            Renewal::Holds(generation) => self.may_write().filter(|g| *g == generation),
+            _ => None,
+        }
+    }
+
     /// How often it renews.
     pub fn every(&self) -> Duration {
         self.holder

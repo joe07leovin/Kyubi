@@ -55,6 +55,12 @@ pub(crate) struct Config {
     /// it holds the lease. Replaces `fence_file`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<kyubi_lease::keeper::LeaseSettings>,
+    /// A copy of the other box's write log (kept current by the link, as the health log's copy
+    /// is): at start and at every new tenure this box reads it, every record checked against
+    /// its own signatures, and carries over its holds and its highest generation, so a hold
+    /// survives a take-over and a generation is never reused (write-ownership.md, 2 and 10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer_write_log: Option<PathBuf>,
     #[serde(skip)]
     pub resolved_operating: Option<ResolvedOperating>,
     #[serde(skip)]
@@ -162,6 +168,9 @@ pub(crate) trait PointRules {
     /// The point's command policy: its limits under `digest`, and who may ask and approve, as
     /// the signed approval policy in force says (`roles`).
     fn policy(&self, config: &Config, digest: Hash32, roles: &Roles) -> Result<CommandPolicy>;
+    /// The point's one tolerance around the sealed value `raw` (hole 35): compare before write,
+    /// the other-writer check and the read-back all use it.
+    fn tolerance(&self, raw: i64) -> f64;
     /// The open frame for this target's driver process.
     fn open(
         &self,
@@ -206,6 +215,18 @@ impl PointRules for Point {
             roles.requesters.clone(),
             roles.approvers.clone(),
         )?)
+    }
+    fn tolerance(&self, raw: i64) -> f64 {
+        let Some(encoding) = PayloadEncoding::from_name(&self.datatype) else {
+            return 0.0;
+        };
+        kyubi_command_contract::command::value::tolerance(
+            encoding,
+            self.resolution.unwrap_or(0.0),
+            self.deadband,
+            kyubi_command_contract::command::value::number(encoding, raw).unwrap_or(0.0),
+            self.readback_tolerance,
+        )
     }
     fn open(
         &self,
@@ -355,6 +376,12 @@ impl Config {
             c.lease.is_none() || c.fence_file.is_none(),
             "[lease] and fence_file name two fencing numbers: keep [lease] only"
         );
+        ensure!(
+            c.peer_write_log
+                .as_ref()
+                .is_none_or(|p| p.is_absolute() && *p != c.write_dir),
+            "peer_write_log is the other box's copy: an absolute folder that is not this box's write log"
+        );
         c.launches = Some(Launches {
             driver: launch(
                 &c,
@@ -419,6 +446,16 @@ impl Config {
                     "a point's process value is another address, with a settle time"
                 );
             }
+            ensure!(
+                [
+                    p.resolution.unwrap_or(0.0),
+                    p.deadband,
+                    p.readback_tolerance.unwrap_or(0.0)
+                ]
+                .iter()
+                .all(|v| v.is_finite() && *v >= 0.0),
+                "a point's resolution, deadband and read-back tolerance are numbers of 0 or more"
+            );
             ensure!(
                 (1..=30_000).contains(&p.ttl_ms)
                     && (1..=30_000).contains(&p.write_timeout_ms)
@@ -723,6 +760,7 @@ mod tests {
             points: vec![],
             fence_file: None,
             lease: None,
+            peer_write_log: None,
             resolved_operating: None,
             launches: None,
         };

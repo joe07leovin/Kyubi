@@ -227,10 +227,10 @@ impl Witness for PackageWitness {
                 }))
         })
     }
-    fn acquire<'a>(&'a self, _holder: &'a str, ttl: Duration) -> Pending<'a, Answer> {
+    fn acquire<'a>(&'a self, _holder: &'a str, ttl: Duration, floor: u64) -> Pending<'a, Answer> {
         Box::pin(async move {
             let ttl_ms = u64::try_from(ttl.as_millis()).unwrap_or(u64::MAX);
-            self.ask(|id| HostFrame::Acquire { id, ttl_ms })
+            self.ask(|id| HostFrame::Acquire { id, ttl_ms, floor })
                 .await?
                 .ok_or_else(|| WitnessError::Contract("no lease in answer to acquire".into()))
         })

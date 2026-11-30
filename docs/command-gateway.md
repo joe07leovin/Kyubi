@@ -229,8 +229,54 @@ opens a point it declares, from the point's settings, its **fence form** or that
 - Every package passes the one shared fence contract (`kyubi_write_process::contract`): carried
   in one request, stale refused, duplicate applied once, restart, unfenced declared.
 
-What the gateway does with an unfenced point's receipts, the witness's generation floor, owners,
-holds and release are the next pieces (docs/designs/write-ownership.md, "Build order").
+## Who owns a point, at the gateway (hole 31, gateway piece)
+
+- **Generation.** A new tenure asks the witness for `max(witness counter, floor) + 1`, where the
+  floor is the highest generation this box's write log (and the other box's copy, below) sealed;
+  the broker and the Kubernetes Lease keep it before they answer. Before the first request under
+  a generation leaves, a `Tenure` record seals it; a grant at or below the floor is refused, never
+  written with. A generation is never reused, also not after a witness reset or a restored log.
+- **Sequence** is the position of the sealed send claim (unchanged); a re-seed's sequence is the
+  position of its own sealed `Reseeded` record.
+- **Owner per point** is in the signed approval policy (`owners`): `kyubi`, `other_writer` or
+  `handshake { permissive, age_ms, on_drop }`, with declared behaviours (`clamp`, `ramp`,
+  `tracking`, bounds in the point's own value). The gateway refuses to start while a point names
+  no owner. A point another writer owns is never written (`OtherWriterOwns`).
+- **Checked in the send step**, under the write log's lock with the approval re-check: the point
+  is not held (`PointHeld`); a handshake's permissive was read within its age window and is true
+  (`PermissiveOff`); compare before write: the value the approval was judged against is still
+  there within the point's tolerance (`ValueMoved`). A reading older than the point's age window
+  is read fresh from the source log first. Each refusal cancels the approved write, sealed.
+- **One tolerance per point** (hole 35): the largest of what the datatype resolves, the device's
+  `resolution` and the source's `deadband`; `readback_tolerance` may tighten it. The read-back,
+  compare before write and the other-writer check all use it; a read-back inside it but not exact
+  is sealed `ConfirmedWithin` with the tolerance, so replay checks the same rule.
+- **Another writer.** Each new reading of a point Kyubi writes is judged once: none of Kyubi's
+  values (the baseline and target while its own command is on its way, the last value read back
+  otherwise) and outside every declared behaviour is another writer, and the point is **held**: a
+  `Held` record with both values, when and where the other value was read. One hold per point:
+  a flood of other writes seals nothing more. While a command's outcome is uncertain nothing is
+  judged.
+- **Release** is the `release` action: an approver's key over the hold under the policy in force
+  (`ReleaseSigned`, an ownership record); a class that needs two people needs two. A policy change
+  withdraws releases signed so far; a policy that makes the point another writer's drops the hold.
+- **Unfenced points** send only under a held lease. Before the request leaves an `Unfenced`
+  record seals the window an older box's write could still land in: the witness's clock drift
+  plus the point's socket deadline (both inside the lease margin, refused at start otherwise). At
+  the deadline the attempt is abandoned and the package (and its connection) stopped. The receipt
+  carries `proof: {kind: "assumed", windowMs, words}`; a fenced point's carries `proven`.
+- **Controller restart.** `NotSent(Reseed)` from a package: the gateway asks the witness right
+  now; only when it confirms this box holds the lease is a `Reseeded` record sealed and the re-seed
+  sent. The refused command is not resent; the person asks again.
+- **Take-over.** `peer_write_log` names a copy of the other box's write log (kept current by the
+  link). At start and before the first write of every new tenure it is read, its chain verified
+  and every trust record checked again against its own signatures under the policy then in force
+  there; its highest generation and its holds are carried into this log (`Tenure`, `Held` with
+  `copied`), once each. A hold here is never dropped because the copy released it.
+- Each change prints an `ownership` line: the highest generation and the holds.
+
+Not built here: the commissioning stale write per fenced point, and a conditional write at the
+controller where a protocol offers one (compare before write is checked at the gateway).
 
 ## Signed approvals and the kill switch (hole 63)
 

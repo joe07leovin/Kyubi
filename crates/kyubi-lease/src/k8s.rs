@@ -303,7 +303,12 @@ impl K8sLease {
         i64::try_from(ttl.as_millis().div_ceil(1000)).unwrap_or(i64::MAX)
     }
 
-    async fn acquire_now(&self, holder: &str, ttl: Duration) -> Result<Answer, WitnessError> {
+    async fn acquire_now(
+        &self,
+        holder: &str,
+        ttl: Duration,
+        floor: u64,
+    ) -> Result<Answer, WitnessError> {
         let Some(current) = self.read().await? else {
             let object = Object {
                 api_version: "coordination.k8s.io/v1".into(),
@@ -316,7 +321,9 @@ impl K8sLease {
                 spec: Spec {
                     holder_identity: Some(holder.to_owned()),
                     lease_duration_seconds: Some(Self::seconds(ttl)),
-                    lease_transitions: Some(1),
+                    lease_transitions: Some(
+                        i64::try_from(floor.saturating_add(1)).unwrap_or(i64::MAX),
+                    ),
                     renew_time: Some(micro_time()),
                 },
             };
@@ -346,7 +353,7 @@ impl K8sLease {
         next.spec.lease_duration_seconds = Some(Self::seconds(ttl));
         next.spec.renew_time = Some(micro_time());
         next.spec.lease_transitions =
-            Some(i64::try_from(lease.generation.saturating_add(1)).unwrap_or(i64::MAX));
+            Some(i64::try_from(lease.generation.max(floor).saturating_add(1)).unwrap_or(i64::MAX));
         match self.swap(&next, false).await? {
             Some(mine) => self.written(&mine, holder),
             None => Ok(Answer::Held(lease)),
@@ -393,8 +400,8 @@ impl Witness for K8sLease {
     fn read(&self) -> Pending<'_, Option<Lease>> {
         Box::pin(async move { Ok(self.read().await?.as_ref().map(Self::lease_of)) })
     }
-    fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration) -> Pending<'a, Answer> {
-        Box::pin(self.acquire_now(holder, ttl))
+    fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration, floor: u64) -> Pending<'a, Answer> {
+        Box::pin(self.acquire_now(holder, ttl, floor))
     }
     fn renew<'a>(&'a self, holder: &'a str, generation: u64, ttl: Duration) -> Pending<'a, Answer> {
         Box::pin(self.renew_now(holder, generation, ttl))

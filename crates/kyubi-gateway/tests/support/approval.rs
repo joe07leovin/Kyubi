@@ -5,7 +5,7 @@ use kyubi_adapter_contract::adapter_write::Assertion;
 use kyubi_core::PayloadEncoding;
 use kyubi_security::approval::digest::{Purpose, RequestFacts, clear_kill};
 use kyubi_security::approval::policy::{
-    ApprovalPolicy, Person, Recovery, SignedPolicy, TargetClass,
+    ApprovalPolicy, Owner, Person, PointOwner, Recovery, SignedPolicy, TargetClass,
 };
 use kyubi_security::approval::testing::{SoftKey, limits, sign_policy, site};
 use serde_json::{Value, json};
@@ -78,6 +78,15 @@ pub fn first(keys: &Keys, classes: &[Class<'_>], approves: &[(&str, &[&str])]) -
                 targets: c.targets.iter().map(|t| (*t).to_owned()).collect(),
                 approvers: c.approvers,
                 weaker_tier: false,
+            })
+            .collect(),
+        owners: classes
+            .iter()
+            .flat_map(|c| c.targets)
+            .map(|t| PointOwner {
+                target: (*t).to_owned(),
+                owner: Owner::Kyubi,
+                behaviours: Vec::new(),
             })
             .collect(),
         unsigned_requesters: vec!["requester".into()],

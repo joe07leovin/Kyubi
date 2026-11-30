@@ -122,8 +122,9 @@ fn keeper(settings: &LeaseSettings) -> Arc<Keeper> {
             &'a self,
             holder: &'a str,
             ttl: Duration,
+            floor: u64,
         ) -> kyubi_lease_contract::Pending<'a, kyubi_lease_contract::Answer> {
-            self.0.acquire(holder, ttl)
+            self.0.acquire(holder, ttl, floor)
         }
         fn renew<'a>(
             &'a self,

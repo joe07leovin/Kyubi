@@ -822,7 +822,7 @@ impl Ports {
                 next
             }
             (None, _) => {
-                let points = gateway_declared(&self.config, &self.screens)
+                let points: Vec<String> = gateway_declared(&self.config, &self.screens)
                     .map(|(_, d)| d.points.into_iter().map(|p| p.alias).collect())
                     .unwrap_or_default();
                 ApprovalPolicy {
@@ -831,6 +831,18 @@ impl Ports {
                     site: site.clone(),
                     people: Vec::new(),
                     quorum: 1,
+                    // The first version proposes every point the gateway declares as Kyubi's
+                    // to write; an admin names another owner in a later version.
+                    owners: points
+                        .iter()
+                        .map(
+                            |target: &String| kyubi_security::approval::policy::PointOwner {
+                                target: target.clone(),
+                                owner: kyubi_security::approval::policy::Owner::Kyubi,
+                                behaviours: Vec::new(),
+                            },
+                        )
+                        .collect(),
                     classes: vec![TargetClass {
                         name: start.class.clone(),
                         targets: points,

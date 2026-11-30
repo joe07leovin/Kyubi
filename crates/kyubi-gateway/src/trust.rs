@@ -259,8 +259,29 @@ pub(crate) fn covered(state: &TrustState, config: &Config) -> Result<()> {
                 point.alias
             ));
         }
+        // Who writes the point is the signed policy's to say (write-ownership.md, 8).
+        if policy.owner_of(&point.alias).is_none() {
+            return Err(anyhow!(
+                "point {} names no owner in the signed approval policy (Kyubi, another writer, or a handshake)",
+                point.alias
+            ));
+        }
     }
     Ok(())
+}
+
+/// Who owns which point now, printed whenever it changes: the holds with both values, when and
+/// where the other value was read, the releases signed so far, and the highest generation this
+/// log wrote under (hole 31).
+pub(crate) fn ownership_line(state: &TrustState) -> String {
+    let ownership = state.ownership();
+    serde_json::json!({
+        "ownership": {
+            "highestGeneration": ownership.highest_tenure(),
+            "holds": ownership.holds().collect::<Vec<_>>(),
+        }
+    })
+    .to_string()
 }
 
 /// What a person or screen sees of the kill switch, printed whenever it changes.
@@ -403,6 +424,11 @@ pub(crate) mod tests {
                 targets: vec!["speed".into()],
                 approvers: 1,
                 weaker_tier: false,
+            }],
+            owners: vec![kyubi_security::approval::policy::PointOwner {
+                target: "speed".into(),
+                owner: kyubi_security::approval::policy::Owner::Kyubi,
+                behaviours: Vec::new(),
             }],
             unsigned_requesters: vec!["consumer-a".into()],
             kill_clear_approvals: 1,

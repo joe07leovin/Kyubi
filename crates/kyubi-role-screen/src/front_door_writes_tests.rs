@@ -69,6 +69,11 @@ fn first_policy(keys: &Keys) -> ApprovalPolicy {
             approvers: 1,
             weaker_tier: false,
         }],
+        owners: vec![kyubi_security::approval::policy::PointOwner {
+            target: "speed-sp".into(),
+            owner: kyubi_security::approval::policy::Owner::Kyubi,
+            behaviours: Vec::new(),
+        }],
         unsigned_requesters: vec!["rule-hot-tank".into()],
         kill_clear_approvals: 1,
         recovery: recovery(),

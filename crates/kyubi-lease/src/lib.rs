@@ -126,6 +126,9 @@ pub struct Holder {
     held: Option<(u64, std::time::Instant)>,
     /// The highest generation this box has seen at the witness.
     seen: u64,
+    /// The highest generation this box's write log sealed: a new tenure is above it, whatever
+    /// the witness's own counter says (a witness reset, a restored log).
+    floor: u64,
 }
 
 /// What a renewal did.
@@ -149,7 +152,18 @@ impl Holder {
             timing,
             held: None,
             seen: 0,
+            floor: 0,
         }
+    }
+
+    /// The highest generation this box's write log sealed; it only rises.
+    pub fn set_floor(&mut self, floor: u64) {
+        self.floor = self.floor.max(floor);
+    }
+
+    /// The highest generation this box's write log sealed, as last set.
+    pub fn floor(&self) -> u64 {
+        self.floor
     }
 
     /// Its timing.
@@ -172,10 +186,23 @@ impl Holder {
     ) -> Renewal {
         let answer = match self.held {
             Some((generation, _)) => witness.renew(&self.me, generation, self.timing.ttl).await,
-            None if take => witness.acquire(&self.me, self.timing.ttl).await,
+            None if take => witness.acquire(&self.me, self.timing.ttl, self.floor).await,
             None => return Renewal::Idle,
         };
+        let new_tenure = self.held.is_none();
         match answer {
+            // A new tenure at or below a generation this box's log already wrote under would
+            // be a generation reused: the witness broke its contract, nothing is written.
+            Ok(Answer::Granted(lease))
+                if lease.holder == self.me && new_tenure && lease.generation <= self.floor =>
+            {
+                self.held = None;
+                self.seen = self.seen.max(lease.generation);
+                Renewal::NoAnswer(WitnessError::Contract(format!(
+                    "a new tenure with generation {}, not above {} this box already wrote under",
+                    lease.generation, self.floor
+                )))
+            }
             Ok(Answer::Granted(lease))
                 if lease.holder == self.me && lease.generation >= self.seen =>
             {

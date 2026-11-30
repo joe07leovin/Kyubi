@@ -3,6 +3,7 @@ use crate::{
     config::{Config, Point, PointRules as _},
     now,
     observation::Observations,
+    ownership,
     trust::{self, Trust},
     wire,
 };
@@ -10,11 +11,15 @@ use anyhow::{Result, anyhow};
 use kyubi_adapter_contract::adapter_write::{Assertion, Delivery, IntakeOpen};
 use kyubi_command::{CommandCoordinator, CommandState, Dispatch, LedgerLimits, Receipt};
 use kyubi_command_contract::command::{
-    CommandContext, CommandId, CommandPolicy, CommandRefusal, CommandRequest, CommandReview,
+    CommandContext, CommandId, CommandObservation, CommandPolicy, CommandRefusal, CommandRequest,
+    CommandReview,
 };
-use kyubi_command_contract::write::{FencePair, WriteDriver, WriteOutcome, WriteTimeout};
+use kyubi_command_contract::write::{
+    FencePair, Fencing, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+};
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
 use kyubi_security::approval::digest::Purpose;
+use kyubi_security::approval::policy::{OnDrop, Owner};
 use kyubi_security::approval::trust::{TrustEvent, TrustState};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use kyubi_write_process::host::{IntakeEvent, PackageDriver, PackageIntake, ResultSender};
@@ -43,6 +48,12 @@ struct Shared {
     policy_limit: std::num::NonZeroUsize,
     /// The last policy file refusal, said once.
     policy_refusal: Arc<std::sync::Mutex<Option<String>>>,
+    /// This box's name at the witness and the witness's clock drift (the skew of an unfenced
+    /// write's window), when it has a lease.
+    holder: Option<(String, u64)>,
+    /// How the other box's write log copy is read (hole 31): its storage settings and owners.
+    storage: kyubi_adapter_contract::configuration::StoragePolicy,
+    owners: kyubi_core::KindOwners,
 }
 /// One approved command waiting to be sent, who approved it and under which approval policy
 /// (checked again at sending).
@@ -99,9 +110,24 @@ impl Shared {
         }
     }
     async fn publish(&self, actor: &str, id: &str, receipt: Option<Receipt>, error: Option<&str>) {
-        let body = serde_json::json!({"id": id, "state": receipt.as_ref().map(|r|format!("{:?}",r.state)),
+        self.publish_with(actor, id, receipt, error, None).await;
+    }
+    /// A result with how the write proves itself at the controller: `proven` (a fence form),
+    /// or `assumed` with the window an older box's write could still land in (hole 31).
+    async fn publish_with(
+        &self,
+        actor: &str,
+        id: &str,
+        receipt: Option<Receipt>,
+        error: Option<&str>,
+        proof: Option<&Proof>,
+    ) {
+        let mut body = serde_json::json!({"id": id, "state": receipt.as_ref().map(|r|format!("{:?}",r.state)),
             "recordRef": receipt.as_ref().map(|r|r.latest.to_string()), "requestRef": receipt.as_ref().map(|r|r.request.to_string()),
             "duplicate": receipt.as_ref().map(|r|r.duplicate), "error": error, "policyDigest":self.digest.to_string()});
+        if let (Some(proof), Some(fields)) = (proof, body.as_object_mut()) {
+            fields.insert("proof".into(), proof.json());
+        }
         println!("{body}");
         if !matches!(
             tokio::time::timeout(
@@ -258,6 +284,24 @@ pub(crate) async fn run(
     )
     .map_err(|e| anyhow!("refusing to start: {e}"))?;
     trust::covered(&trust::lock(&trust), &config)?;
+    // Hole 31: what the other box's write log holds (its holds, its highest generation) is
+    // carried into this one, and a new tenure the witness gives must be above every generation
+    // either log wrote under.
+    if let Some(peer) = &config.peer_write_log {
+        crate::peer::carry_over(
+            &mut coordinator,
+            &trust,
+            peer,
+            settings.storage,
+            owners,
+            policy.observation_rows,
+        )
+        .await?;
+    }
+    if let Some(lease) = &lease {
+        lease.set_floor(trust::lock(&trust).ownership().highest_tenure());
+    }
+    println!("{}", trust::ownership_line(&trust::lock(&trust)));
     // No kill-switch record yet: the first start engages it; the file may ask to engage too.
     let first = {
         let state = trust::lock(&trust);
@@ -320,6 +364,17 @@ pub(crate) async fn run(
         trust,
         policy_limit,
         policy_refusal: Arc::new(std::sync::Mutex::new(None)),
+        holder: None,
+        storage: settings.storage,
+        owners: owners.clone(),
+    };
+    let shared = Shared {
+        holder: shared
+            .config
+            .lease
+            .as_ref()
+            .map(|l| (l.me.clone(), l.drift_ms)),
+        ..shared
     };
     let (stop_tx, stop) = watch::channel(false);
     let (input_tx, mut input_rx) = mpsc::channel(policy.input_queue.get());
@@ -466,6 +521,7 @@ async fn intake(
         }
         "clear-kill" => clear(shared, delivery).await,
         "acknowledge-recovery" => acknowledge(shared, delivery).await,
+        "release" => release(shared, delivery).await,
         _ => {
             shared
                 .refused(actor, &delivery, None, "action not permitted for principal")
@@ -887,6 +943,53 @@ async fn clear(shared: &Shared, delivery: Delivery) -> Result<()> {
     Ok(())
 }
 
+/// A signed release of a held point (hole 31): one approver's key over the hold it releases
+/// under the policy in force; a class that needs two people needs two releases. Checked and
+/// sealed in one step as an ownership record.
+async fn release(shared: &Shared, delivery: Delivery) -> Result<()> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Release {
+        target: String,
+        hold: String,
+    }
+    let actor = delivery.actor.as_str();
+    let Ok(input) = serde_json::from_slice::<Release>(&delivery.payload) else {
+        return shared
+            .refused(actor, &delivery, None, "invalid release JSON")
+            .await;
+    };
+    let Some(signature) = key_signature(&delivery).cloned() else {
+        return shared
+            .refused(
+                actor,
+                &delivery,
+                None,
+                "a release needs an approver's security key signature",
+            )
+            .await;
+    };
+    let event = TrustEvent::ReleaseSigned {
+        target: input.target,
+        hold: input.hold,
+        signature,
+        person: actor.to_owned(),
+        at_ms: now().get(),
+    };
+    if let Err(reason) = shared.seal(event).await? {
+        return shared
+            .refused(
+                actor,
+                &delivery,
+                None,
+                &format!("release refused: {reason}"),
+            )
+            .await;
+    }
+    println!("{}", trust::ownership_line(&trust::lock(&shared.trust)));
+    Ok(())
+}
+
 /// An admin's signed acknowledgement of the last recovery.
 async fn acknowledge(shared: &Shared, delivery: Delivery) -> Result<()> {
     let actor = delivery.actor.as_str();
@@ -918,6 +1021,205 @@ async fn acknowledge(shared: &Shared, delivery: Delivery) -> Result<()> {
     println!("{}", trust::kill_line(&trust::lock(&shared.trust)));
     Ok(())
 }
+/// How a sent write proves itself at the controller, for its receipt (write-ownership.md, 4).
+enum Proof {
+    /// A fence form: the controller checks the pair.
+    Proven,
+    /// No fence form: what is assumed and for how long.
+    Assumed { window_ms: u64, words: String },
+}
+impl Proof {
+    fn json(&self) -> serde_json::Value {
+        match self {
+            Self::Proven => serde_json::json!({"kind": "proven"}),
+            Self::Assumed { window_ms, words } => {
+                serde_json::json!({"kind": "assumed", "windowMs": window_ms, "words": words})
+            }
+        }
+    }
+}
+
+/// The permissive's channel on a handshake point: a true/false value on the point's device.
+fn permissive_channel(
+    config: &crate::config::Config,
+    point: &Point,
+    address: &str,
+) -> Result<kyubi_core::SourceChannel> {
+    Ok(kyubi_core::SourceChannel {
+        device: kyubi_core::DeviceId::new(&point.device)?,
+        adapter: config.adapter_of(point).into(),
+        address: kyubi_core::ChannelAddress::new(address)?,
+        encoding: kyubi_core::PayloadEncoding::Bool,
+    })
+}
+
+/// A new tenure begins with its first write (write-ownership.md, 2): the other box's log copy is
+/// carried over first, then the generation is sealed before any request leaves under it. A
+/// generation at or below one either log already wrote under is never written with: `false`.
+async fn begin_tenure(shared: &Shared, generation: u64) -> Result<bool> {
+    if generation <= trust::lock(&shared.trust).ownership().highest_tenure() {
+        return Ok(true);
+    }
+    if let Some(peer) = &shared.config.peer_write_log {
+        crate::peer::carry_over(
+            &mut *shared.coordinator.lock().await,
+            &shared.trust,
+            peer,
+            shared.storage,
+            &shared.owners,
+            shared.policy.observation_rows,
+        )
+        .await?;
+    }
+    let highest = trust::lock(&shared.trust).ownership().highest_tenure();
+    if generation <= highest {
+        if let Some(lease) = &shared.lease {
+            lease.set_floor(highest);
+        }
+        eprintln!(
+            "lease generation {generation} is not above {highest}, already written under: nothing is written with it"
+        );
+        return Ok(false);
+    }
+    let holder = shared
+        .holder
+        .as_ref()
+        .map_or_else(|| shared.config.edge.clone(), |(me, _)| me.clone());
+    let event = TrustEvent::Tenure {
+        generation,
+        holder,
+        at_ms: now().get(),
+    };
+    match shared.seal(event).await? {
+        Ok(()) => {
+            println!("{}", trust::ownership_line(&trust::lock(&shared.trust)));
+            Ok(true)
+        }
+        Err(reason) => {
+            eprintln!("lease generation {generation} not sealed: {reason}");
+            Ok(false)
+        }
+    }
+}
+
+/// One attempt, bounded by its deadline: at the deadline it is abandoned and its connection
+/// closed. On a handshake point the permissive is watched while it is on its way; a drop
+/// abandons it (`cancel`) or is written on its receipt (`record`).
+async fn send_watched(
+    shared: &Shared,
+    driver: &mut PackageDriver,
+    operation: &kyubi_command_contract::write::NativeWrite,
+    budget: WriteTimeout,
+    permissive: Option<(kyubi_core::ChannelId, u32, OnDrop)>,
+) -> (WriteOutcome, Option<&'static str>) {
+    let (outcome, note) = {
+        let write = tokio::time::timeout(budget.duration(), driver.write(operation));
+        let mut write = std::pin::pin!(write);
+        match permissive {
+            None => ((&mut write).await.ok(), None),
+            Some((channel, age_ms, on_drop)) => {
+                let dropped = permissive_dropped(shared, channel, age_ms);
+                let mut dropped = std::pin::pin!(dropped);
+                let mut seen = false;
+                loop {
+                    tokio::select! {
+                        result = &mut write => break (result.ok(), seen.then_some("the permissive dropped while the write was on its way")),
+                        () = &mut dropped, if !seen => {
+                            seen = true;
+                            if on_drop == OnDrop::Cancel {
+                                break (None, Some("the permissive dropped; the write was abandoned, its connection closed"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    match outcome {
+        Some(outcome) => (outcome, note),
+        None => {
+            driver.abandon();
+            (
+                WriteOutcome::Uncertain,
+                note.or(Some(
+                    "the deadline passed; the write was abandoned, its connection closed",
+                )),
+            )
+        }
+    }
+}
+
+/// Resolves once the permissive is off, stale or unknown.
+async fn permissive_dropped(shared: &Shared, channel: kyubi_core::ChannelId, age_ms: u32) {
+    let mut tick =
+        tokio::time::interval(Duration::from_millis(shared.policy.readback_poll_ms.get()));
+    loop {
+        tick.tick().await;
+        let on = ownership::permissive_on(
+            shared.observations.lock().await.latest.get(&channel),
+            age_ms,
+            now(),
+        );
+        if !on {
+            return;
+        }
+    }
+}
+
+/// The controller restarted and forgot its pair: only the lease holder, confirmed with the
+/// witness right now, re-seeds it, with a sequence sealed before the frame leaves. The words
+/// for the refused command's receipt.
+async fn reseed(
+    shared: &Shared,
+    point: &Point,
+    driver: &mut PackageDriver,
+    generation: u64,
+    budget: WriteTimeout,
+) -> Result<&'static str> {
+    let confirmed = match &shared.lease {
+        Some(lease) => lease.confirm().await == Some(generation),
+        None => true,
+    };
+    if !confirmed {
+        return Ok(
+            "controller restarted; not re-seeded: the witness did not confirm this box holds the lease",
+        );
+    }
+    let record = trust::record(TrustEvent::Reseeded {
+        target: point.alias.clone(),
+        generation,
+        at_ms: now().get(),
+    })?;
+    let sealed = shared.coordinator.lock().await.seal_at(record).await;
+    let position = match sealed {
+        Ok(position) => position,
+        Err(kyubi_command::CoordinatorError::Refused(reason)) => {
+            eprintln!("{}: re-seed not sealed: {reason}", point.alias);
+            return Ok("controller restarted; the re-seed could not be sealed, so it was not sent");
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let fence = FencePair {
+        generation,
+        sequence: position.get(),
+    };
+    let attempt = tokio::time::timeout(budget.duration(), driver.reseed(fence, budget)).await;
+    let outcome = match attempt {
+        Ok(outcome) => outcome,
+        Err(_) => {
+            driver.abandon();
+            WriteOutcome::Uncertain
+        }
+    };
+    eprintln!("{}: re-seeded with {fence:?}: {outcome:?}", point.alias);
+    Ok(match outcome {
+        WriteOutcome::Accepted(_) => {
+            "controller restarted; re-seeded by the lease holder; ask again"
+        }
+        _ => "controller restarted; the re-seed was not taken; it is tried at the next write",
+    })
+}
+
 async fn worker(
     shared: Shared,
     point: Point,
@@ -944,6 +1246,19 @@ async fn worker(
                 continue;
             };
             let mut state = shared.review(&request, job.approver.clone()).await;
+            // Compare before write: a reading older than the point's age window is read fresh
+            // first (the source log is caught up now), never judged stale on an old cache.
+            let stale = state.observation.as_ref().is_none_or(|o| {
+                state.now.get().saturating_sub(o.at.get()) > i64::from(point.observation_age_ms)
+            });
+            if stale && !point.is_business() {
+                let mut observations = shared.observations.lock().await;
+                if observations.refresh(&shared.config).is_err() {
+                    observations.latest.clear();
+                }
+                drop(observations);
+                state = shared.review(&request, job.approver.clone()).await;
+            }
             let remaining = request
                 .context()
                 .expires_at
@@ -954,12 +1269,67 @@ async fn worker(
                 .unwrap_or(u32::MAX)
                 .min(point.write_timeout_ms);
             let budget = WriteTimeout::from_millis(ms).ok_or_else(|| anyhow!("invalid budget"))?;
+            // Audit N02 and hole 31: a write starts only under a held lease, carrying its
+            // generation, sealed in the write log before the first request under it leaves.
+            let mut generation = match &shared.lease {
+                Some(lease) => lease.may_write(),
+                None => Some(shared.config.fence()?),
+            };
+            if let Some(g) = generation
+                && !begin_tenure(&shared, g).await?
+            {
+                generation = None;
+            }
+            // Who owns the point and its handshake, as the signed policy in force says.
+            let owner = trust::lock(&shared.trust)
+                .policy()
+                .and_then(|p| p.owner_of(&point.alias))
+                .cloned();
+            let permissive = match owner.as_ref().map(|o| &o.owner) {
+                Some(Owner::Handshake {
+                    permissive,
+                    age_ms,
+                    on_drop,
+                }) => Some((
+                    permissive_channel(&shared.config, &point, permissive)?.id(),
+                    *age_ms,
+                    *on_drop,
+                )),
+                _ => None,
+            };
+            let permissive_now = match &permissive {
+                Some((channel, ..)) => shared
+                    .observations
+                    .lock()
+                    .await
+                    .latest
+                    .get(channel)
+                    .cloned(),
+                None => None,
+            };
+            let gate = |review: &CommandReview, approved: Option<&CommandObservation>| {
+                ownership::owner_gate(&trust::lock(&shared.trust), &point.alias)?;
+                if point.is_business() {
+                    return Ok(());
+                }
+                if let Some(owner) = &owner {
+                    ownership::permissive_gate(&owner.owner, permissive_now.as_ref(), review.now)?;
+                }
+                let tolerance = approved.map_or(0.0, |a| point.tolerance(a.value));
+                ownership::compare_before_write(
+                    request.target().encoding,
+                    approved,
+                    review.observation.as_ref(),
+                    tolerance,
+                )
+            };
             let decided = send_or_withdraw(
                 &mut *shared.coordinator.lock().await,
                 &shared.trust,
                 &point.alias,
                 &job,
                 || shared.command_policy(&point),
+                gate,
                 shared.config.kill_file_engages(),
                 &mut state,
                 actor.clone(),
@@ -978,37 +1348,91 @@ async fn worker(
                     }
                 }
                 Dispatch::Send(receipt, operation) => {
+                    // The sequence is the position of the send's claim in the write log, sealed
+                    // before the request leaves, so no two requests of this box ever carry one
+                    // pair (write-ownership.md, 2).
                     let sequence = receipt.latest.seq.get();
                     queue.jobs.lock().await.pop_front();
                     shared
                         .publish(by, job.id.as_str(), Some(receipt), None)
                         .await;
-                    // Audit N02: a write starts only under a held lease, carrying its generation;
-                    // without one it is not sent at all. The sequence is the position of the
-                    // send's claim in the write log, sealed before the request leaves, so no
-                    // two requests of this box ever carry one pair (write-ownership.md, 2).
-                    let generation = match &shared.lease {
-                        Some(lease) => lease.may_write(),
-                        None => Some(shared.config.fence()?),
-                    };
+                    // Still the tenure checked before the claim, or nothing is sent.
+                    let generation = generation.filter(|g| {
+                        shared
+                            .lease
+                            .as_ref()
+                            .is_none_or(|lease| lease.may_write() == Some(*g))
+                    });
+                    let mut proof = None;
+                    let mut note = None;
                     let outcome = match generation {
                         None => {
                             eprintln!(
                                 "{}: not sent: this box does not hold the site's lease",
                                 job.id.as_str()
                             );
-                            WriteOutcome::NotSent(
-                                kyubi_command_contract::write::NotSentReason::Fenced,
-                            )
+                            WriteOutcome::NotSent(NotSentReason::Fenced)
                         }
                         Some(generation) => {
-                            let operation = operation.with_fence(FencePair {
-                                generation,
-                                sequence,
-                            });
-                            tokio::time::timeout(budget.duration(), driver.write(&operation))
-                                .await
-                                .unwrap_or(WriteOutcome::Uncertain)
+                            // An unfenced write is sealed with what is assumed before it leaves.
+                            let sealed = match driver.fencing() {
+                                Fencing::Unfenced { reason } => {
+                                    let window_ms = ownership::unfenced_window_ms(
+                                        shared.holder.as_ref().map_or(0, |(_, drift)| *drift),
+                                        point.write_timeout_ms,
+                                    );
+                                    let event = TrustEvent::Unfenced {
+                                        command: job.id.as_str().to_owned(),
+                                        target: point.alias.clone(),
+                                        generation,
+                                        window_ms,
+                                        at_ms: now().get(),
+                                    };
+                                    shared.seal(event).await?.map(|()| Proof::Assumed {
+                                        window_ms,
+                                        words: ownership::assumed(window_ms, &reason),
+                                    })
+                                }
+                                Fencing::Fenced { .. } => Ok(Proof::Proven),
+                            };
+                            match sealed {
+                                Err(reason) => {
+                                    eprintln!(
+                                        "{}: not sent: its unfenced record was not sealed: {reason}",
+                                        job.id.as_str()
+                                    );
+                                    WriteOutcome::NotSent(NotSentReason::Fenced)
+                                }
+                                Ok(sealed) => {
+                                    proof = Some(sealed);
+                                    let operation = operation.with_fence(FencePair {
+                                        generation,
+                                        sequence,
+                                    });
+                                    let (outcome, said) = send_watched(
+                                        &shared,
+                                        &mut driver,
+                                        &operation,
+                                        budget,
+                                        permissive,
+                                    )
+                                    .await;
+                                    note = said;
+                                    if outcome == WriteOutcome::NotSent(NotSentReason::Reseed) {
+                                        note = Some(
+                                            reseed(
+                                                &shared,
+                                                &point,
+                                                &mut driver,
+                                                generation,
+                                                budget,
+                                            )
+                                            .await?,
+                                        );
+                                    }
+                                    outcome
+                                }
+                            }
                         }
                     };
                     // An id longer than the setting cannot be read back: uncertain, never claimed.
@@ -1030,17 +1454,17 @@ async fn worker(
                         .finish(
                             &job.id,
                             outcome,
-                            if point.is_business() {
+                            note.unwrap_or(if point.is_business() {
                                 "one attempt; the created record's id is read back next"
                             } else {
                                 "one native attempt; source read-back required"
-                            },
+                            }),
                             actor.clone(),
                             now(),
                         )
                         .await?;
                     shared
-                        .publish(by, job.id.as_str(), Some(receipt), None)
+                        .publish_with(by, job.id.as_str(), Some(receipt), None, proof.as_ref())
                         .await;
                 }
             }
@@ -1052,9 +1476,14 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
     let actor = ActorId::new(&shared.config.gateway_user)?;
     let mut tick =
         tokio::time::interval(Duration::from_millis(shared.policy.readback_poll_ms.get()));
+    // Each reading of a point is judged once for another writer.
+    let mut judged: HashMap<String, kyubi_core::SeqId> = HashMap::new();
     loop {
         tokio::select! { _=stop.changed()=>break, _=tick.tick()=>{} }
         watch_trust(&shared).await?;
+        // The handshakes' permissives are read beside the points, as the policy in force names.
+        let permissives = permissives(&shared);
+        shared.observations.lock().await.watch_also(permissives);
         let released = shared
             .coordinator
             .lock()
@@ -1090,6 +1519,7 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
             (observations.latest.clone(), observations.created.clone())
         };
         settle(&shared, &latest, &created, &actor).await?;
+        other_writers(&shared, &latest, &mut judged).await?;
         let active = shared.coordinator.lock().await.active();
         for (id, state, started) in active {
             if state == CommandState::Executing {
@@ -1109,16 +1539,18 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
                 continue;
             };
             if let Some(observation) = latest.get(&request.target().id()) {
+                // The read-back confirms within the point's one tolerance (hole 35).
                 let receipt = shared
                     .coordinator
                     .lock()
                     .await
-                    .confirm(
+                    .confirm_within(
                         &id,
                         observation.clone(),
                         actor.clone(),
                         now(),
                         point.observation_age_ms,
+                        point.tolerance(request.value()),
                     )
                     .await?;
                 if let Some(receipt) = receipt {
@@ -1291,7 +1723,9 @@ fn still_holds(trust: &Trust, alias: &str, job: &Job) -> bool {
 /// to the trust is sealed through it, so none can come between), the approval still holds under
 /// the policy in force (same policy, every approver's key and role still there) and no write is
 /// blocked, and only then is the send claimed; else the approval is withdrawn and the person
-/// approves again (hole 63).
+/// approves again (hole 63). In the same step the point's owner and hold, its handshake and
+/// compare before write are checked (`gate`, hole 31): a write refused there is cancelled with
+/// the reason, never sent.
 #[allow(clippy::too_many_arguments)]
 async fn send_or_withdraw<L: kyubi_core::LogStore>(
     coordinator: &mut CommandCoordinator<L>,
@@ -1299,6 +1733,7 @@ async fn send_or_withdraw<L: kyubi_core::LogStore>(
     alias: &str,
     job: &Job,
     policy: impl FnOnce() -> Result<CommandPolicy>,
+    gate: impl FnOnce(&CommandReview, Option<&CommandObservation>) -> Result<(), CommandRefusal>,
     kill_file: bool,
     review: &mut CommandReview,
     actor: ActorId,
@@ -1308,6 +1743,20 @@ async fn send_or_withdraw<L: kyubi_core::LogStore>(
         let receipt = coordinator
             .withdraw(&job.id, CommandRefusal::ApprovalWithdrawn, actor, now())
             .await?;
+        return Ok(Dispatch::Done(receipt));
+    }
+    // Judged only when it would go now: while the point is busy it waits as before.
+    let approved = coordinator.approved_against(&job.id).cloned();
+    let free = coordinator
+        .request(&job.id)
+        .is_some_and(|r| !coordinator.busy(&r.target().id()));
+    if free
+        && coordinator
+            .lookup(&job.id)
+            .is_some_and(|r| r.state == CommandState::Approved)
+        && let Err(refusal) = gate(review, approved.as_ref())
+    {
+        let receipt = coordinator.withdraw(&job.id, refusal, actor, now()).await?;
         return Ok(Dispatch::Done(receipt));
     }
     review.kill_switch = Some(trust::lock(trust).writes_blocked() || kill_file);
@@ -1385,6 +1834,155 @@ async fn watch_trust(shared: &Shared) -> Result<()> {
                 );
                 *said = Some(reason);
             }
+        }
+    }
+    Ok(())
+}
+
+/// The permissive channels of the handshake points, each with its device, as the policy in
+/// force names them.
+fn permissives(shared: &Shared) -> HashMap<kyubi_core::ChannelId, String> {
+    let state = trust::lock(&shared.trust);
+    let Some(policy) = state.policy() else {
+        return HashMap::new();
+    };
+    shared
+        .config
+        .points
+        .iter()
+        .filter_map(|point| match &policy.owner_of(&point.alias)?.owner {
+            Owner::Handshake { permissive, .. } => {
+                let channel = permissive_channel(&shared.config, point, permissive).ok()?;
+                Some((channel.id(), point.device.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Each new reading of a point Kyubi writes, judged once (write-ownership.md, 8 and 9): one that
+/// is none of Kyubi's values and outside the controller's declared behaviours is another
+/// writer, and holds the point, sealed with both values, when and where it was read. A point
+/// already held is not sealed again (one hold per point: a flood of other writes is bounded).
+async fn other_writers(
+    shared: &Shared,
+    latest: &HashMap<kyubi_core::ChannelId, CommandObservation>,
+    judged: &mut HashMap<String, kyubi_core::SeqId>,
+) -> Result<()> {
+    let (written, active) = {
+        let coordinator = shared.coordinator.lock().await;
+        let active: Vec<_> = coordinator
+            .active()
+            .into_iter()
+            .filter_map(|(id, state, started)| {
+                let request = coordinator.request(&id)?;
+                let baseline = coordinator.baseline(&id).map(|b| b.value);
+                Some((
+                    request.target().id(),
+                    (state, started, request.value(), baseline),
+                ))
+            })
+            .collect();
+        (coordinator.last_written(), active)
+    };
+    let active: HashMap<_, _> = active.into_iter().collect();
+    for point in shared.config.points.iter().filter(|p| !p.is_business()) {
+        let adapter = shared.config.adapter_of(point);
+        let target = point.target(adapter)?;
+        let channel = target.id();
+        let Some(reading) = latest.get(&channel) else {
+            continue;
+        };
+        if judged.get(&point.alias) == Some(&reading.record.seq) {
+            continue;
+        }
+        judged.insert(point.alias.clone(), reading.record.seq);
+        let encoding = target.encoding;
+        let number = |raw: i64| kyubi_command_contract::command::value::number(encoding, raw);
+        let (expect, kyubi) = match active.get(&channel) {
+            Some((
+                CommandState::Executing | CommandState::AwaitingReadback,
+                since,
+                value,
+                base,
+            )) => {
+                let (Some(target), Some(baseline)) = (number(*value), base.and_then(number)) else {
+                    continue;
+                };
+                (
+                    ownership::Expect::InFlight {
+                        baseline,
+                        target,
+                        since: *since,
+                    },
+                    *value,
+                )
+            }
+            // Uncertain: Kyubi may have written what it cannot tell; nothing is judged.
+            Some(_) => continue,
+            None => match written.get(&channel) {
+                Some(Some(value)) => match number(*value) {
+                    Some(written) => (ownership::Expect::Idle { written }, *value),
+                    None => continue,
+                },
+                _ => continue,
+            },
+        };
+        let Some(seen) = number(reading.value) else {
+            continue;
+        };
+        let pv = point
+            .pv_target(adapter)
+            .and_then(|t| t.ok())
+            .and_then(|t| latest.get(&t.id()))
+            .and_then(|o| {
+                kyubi_command_contract::command::value::number(
+                    point
+                        .pv_target(adapter)
+                        .and_then(|t| t.ok())
+                        .map_or(encoding, |t| t.encoding),
+                    o.value,
+                )
+            });
+        let event = {
+            let state = trust::lock(&shared.trust);
+            let Some(owner) = state.policy().and_then(|p| p.owner_of(&point.alias)) else {
+                continue;
+            };
+            if !kyubi_security::approval::ownership::kyubi_writes(
+                state.policy().ok_or_else(|| anyhow!("no policy"))?,
+                &point.alias,
+            ) || state.ownership().hold(&point.alias).is_some()
+                || !ownership::another_writer(
+                    expect,
+                    seen,
+                    reading.at,
+                    owner,
+                    pv,
+                    point.tolerance(kyubi),
+                )
+            {
+                continue;
+            }
+            TrustEvent::Held {
+                target: point.alias.clone(),
+                kyubi: Some(kyubi),
+                other: reading.value,
+                seen_at_ms: reading.at.get(),
+                source: format!("source log record {}", reading.record.seq.get()),
+                copied: None,
+                at_ms: now().get(),
+            }
+        };
+        match shared.seal(event).await? {
+            Ok(()) => {
+                eprintln!(
+                    "write hold: another writer moved {} while Kyubi owns it; its writes are refused until an approver releases it",
+                    point.alias
+                );
+                println!("{}", trust::ownership_line(&trust::lock(&shared.trust)));
+            }
+            Err(reason) => eprintln!("{}: hold not sealed: {reason}", point.alias),
         }
     }
     Ok(())
@@ -1536,6 +2134,7 @@ mod tests {
             "speed",
             &first_job,
             || Ok(f::policy()),
+            |_, _| Ok(()),
             false,
             &mut f::state(),
             gateway.clone(),
@@ -1552,6 +2151,7 @@ mod tests {
             "speed",
             &second_job,
             || Ok(f::policy()),
+            |_, _| Ok(()),
             false,
             &mut f::state(),
             gateway,
@@ -1566,6 +2166,142 @@ mod tests {
             ),
             "{withdrawn:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_held_point_or_a_moved_value_cancels_the_approved_write_in_the_send_step() {
+        use crate::trust::tests as t;
+        use kyubi_command_contract::command_execution::CancelReason;
+        use kyubi_command_contract::testing as f;
+        use kyubi_security::approval::digest::clear_kill;
+        use kyubi_security::approval::testing::{SoftKey, site};
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let (mut coordinator, trust, _) = t::sealed(&root, &key).await;
+        let engage = TrustEvent::KillEngaged {
+            by: "kyubi".into(),
+            source: "first start".into(),
+            at_ms: 2,
+        };
+        coordinator
+            .seal(trust::record(engage).unwrap())
+            .await
+            .unwrap();
+        let (engaged, v1) = {
+            let state = trust::lock(&trust);
+            (state.engaged().unwrap(), state.policy_digest().unwrap())
+        };
+        let clear = TrustEvent::KillClearSigned {
+            engaged: kyubi_fs::hex::encode(&engaged),
+            signature: root.sign(&site(), Purpose::ClearKill, &clear_kill(&engaged, &v1)),
+            person: "root".into(),
+            at_ms: 3,
+        };
+        coordinator
+            .seal(trust::record(clear).unwrap())
+            .await
+            .unwrap();
+        let gateway = ActorId::new("gateway").unwrap();
+        let budget = WriteTimeout::from_millis(1000).unwrap();
+        let approve = |id: &str| Job {
+            id: f::request(id).id().clone(),
+            approver: ActorId::new("operator-b").unwrap(),
+            approval: v1,
+        };
+        for id in ["w-1", "w-2", "w-3"] {
+            let request = f::request(id);
+            coordinator.submit(request.clone()).await.unwrap();
+            coordinator
+                .review(
+                    request.id(),
+                    Some(&f::policy()),
+                    &f::state(),
+                    gateway.clone(),
+                )
+                .await
+                .unwrap();
+        }
+        // Another writer holds the point: the approval is cancelled with the reason.
+        let held = TrustEvent::Held {
+            target: "speed".into(),
+            kyubi: None,
+            other: 5,
+            seen_at_ms: 4,
+            source: "source log record 12".into(),
+            copied: None,
+            at_ms: 5,
+        };
+        coordinator
+            .seal(trust::record(held).unwrap())
+            .await
+            .unwrap();
+        let gate = |_: &CommandReview, _: Option<&CommandObservation>| {
+            ownership::owner_gate(&trust::lock(&trust), "speed")
+        };
+        let decided = send_or_withdraw(
+            &mut coordinator,
+            &trust,
+            "speed",
+            &approve("w-1"),
+            || Ok(f::policy()),
+            gate,
+            false,
+            &mut f::state(),
+            gateway.clone(),
+            budget,
+        )
+        .await
+        .unwrap();
+        assert!(
+            matches!(&decided, Dispatch::Done(r) if r.state == CommandState::Cancelled(CancelReason::Rechecked(CommandRefusal::PointHeld))),
+            "{decided:?}"
+        );
+        // The value moved since the approval: compare before write cancels it.
+        let mut moved = f::state();
+        if let Some(o) = moved.observation.as_mut() {
+            o.value += 3;
+        }
+        let compare = |review: &CommandReview, approved: Option<&CommandObservation>| {
+            ownership::compare_before_write(
+                kyubi_core::PayloadEncoding::I16Be,
+                approved,
+                review.observation.as_ref(),
+                0.0,
+            )
+        };
+        let decided = send_or_withdraw(
+            &mut coordinator,
+            &trust,
+            "speed",
+            &approve("w-2"),
+            || Ok(f::policy()),
+            compare,
+            false,
+            &mut moved,
+            gateway.clone(),
+            budget,
+        )
+        .await
+        .unwrap();
+        assert!(
+            matches!(&decided, Dispatch::Done(r) if r.state == CommandState::Cancelled(CancelReason::Rechecked(CommandRefusal::ValueMoved))),
+            "{decided:?}"
+        );
+        // Unmoved and not held: it is sent.
+        let decided = send_or_withdraw(
+            &mut coordinator,
+            &trust,
+            "speed",
+            &approve("w-3"),
+            || Ok(f::policy()),
+            compare,
+            false,
+            &mut f::state(),
+            gateway,
+            budget,
+        )
+        .await
+        .unwrap();
+        assert!(matches!(decided, Dispatch::Send(..)), "{decided:?}");
     }
 
     #[test]

@@ -101,6 +101,19 @@ pub enum ExecutionEvent {
         /// Normal-source evidence.
         observation: CommandObservation,
     },
+    /// A new normal-source reading observed the requested value within the point's one
+    /// tolerance (a device that rounds or scales never reads back exactly; hole 35). The
+    /// tolerance is sealed with it, so replay checks the same rule.
+    ConfirmedWithin {
+        /// Command identity.
+        id: CommandId,
+        /// Immediately preceding result/attempt event.
+        previous: RecordRef,
+        /// Normal-source evidence.
+        observation: CommandObservation,
+        /// The tolerance it was judged within, in the point's own value (an `f64`'s bits).
+        tolerance: u64,
+    },
     /// Input which cannot become a valid command, without fabricating a request.
     IngressRefused {
         /// Correlation identity if it could be parsed.
@@ -220,6 +233,20 @@ impl CommandExecutionRecord {
                     && observation_valid(observation)
                     && previous.log.edge == observation.record.log.edge
                     && observation.at <= at
+            }
+            ExecutionEvent::ConfirmedWithin {
+                previous,
+                observation,
+                tolerance,
+                ..
+            } => {
+                let tolerance = f64::from_bits(*tolerance);
+                previous.log.kind == LogKind::Write
+                    && observation_valid(observation)
+                    && previous.log.edge == observation.record.log.edge
+                    && observation.at <= at
+                    && tolerance.is_finite()
+                    && tolerance >= 0.0
             }
             ExecutionEvent::IngressRefused { reason, .. } => text_valid(reason),
             ExecutionEvent::Sending { approval, .. } => approval.log.kind == LogKind::Write,
@@ -342,6 +369,17 @@ impl CommandExecutionRecord {
                 previous.encode(e);
                 encode_observation(observation, e);
             }
+            ExecutionEvent::ConfirmedWithin {
+                id,
+                previous,
+                observation,
+                tolerance,
+            } => {
+                e.u8(11).text(id.as_str());
+                previous.encode(e);
+                encode_observation(observation, e);
+                e.u64(*tolerance);
+            }
             ExecutionEvent::IngressRefused { id, digest, reason } => {
                 e.u8(4).option_tag(id.is_some());
                 if let Some(id) = id {
@@ -425,6 +463,12 @@ impl CommandExecutionRecord {
                 id: CommandId::new(d.text()?)?,
                 previous: RecordRef::decode(d)?,
                 observation: decode_observation(d)?,
+            },
+            11 => ExecutionEvent::ConfirmedWithin {
+                id: CommandId::new(d.text()?)?,
+                previous: RecordRef::decode(d)?,
+                observation: decode_observation(d)?,
+                tolerance: d.u64()?,
             },
             4 => ExecutionEvent::IngressRefused {
                 id: if d.option_tag()? {

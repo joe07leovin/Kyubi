@@ -52,6 +52,15 @@ fn main() {
             approvers: 1,
             weaker_tier: false,
         }],
+        // The demo's points are Kyubi's to write; a site names each point's owner.
+        owners: list(points)
+            .into_iter()
+            .map(|target| kyubi_security::approval::policy::PointOwner {
+                target,
+                owner: kyubi_security::approval::policy::Owner::Kyubi,
+                behaviours: Vec::new(),
+            })
+            .collect(),
         unsigned_requesters: list(programs),
         kill_clear_approvals: 1,
         recovery: Recovery {

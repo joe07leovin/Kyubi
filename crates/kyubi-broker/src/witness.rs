@@ -50,6 +50,7 @@ struct Request<'a> {
     op: &'a str,
     holder: &'a str,
     generation: u64,
+    floor: u64,
     ttl_ms: u64,
 }
 
@@ -92,8 +93,14 @@ impl BrokerLease {
         })
     }
 
-    async fn ask(&self, op: &str, generation: u64, ttl: Duration) -> Result<Reply, WitnessError> {
-        tokio::time::timeout(self.settings.call, self.ask_now(op, generation, ttl))
+    async fn ask(
+        &self,
+        op: &str,
+        generation: u64,
+        floor: u64,
+        ttl: Duration,
+    ) -> Result<Reply, WitnessError> {
+        tokio::time::timeout(self.settings.call, self.ask_now(op, generation, floor, ttl))
             .await
             .map_err(|_| WitnessError::Unreachable("the broker did not answer in time".into()))?
     }
@@ -102,6 +109,7 @@ impl BrokerLease {
         &self,
         op: &str,
         generation: u64,
+        floor: u64,
         ttl: Duration,
     ) -> Result<Reply, WitnessError> {
         let s = &self.settings;
@@ -150,6 +158,7 @@ impl BrokerLease {
             op,
             holder: &s.user,
             generation,
+            floor,
             ttl_ms: u64::try_from(ttl.as_millis()).unwrap_or(u64::MAX),
         })
         .map_err(|e| WitnessError::Contract(e.to_string()))?;
@@ -275,7 +284,7 @@ impl Witness for BrokerLease {
     }
     fn read(&self) -> Pending<'_, Option<Lease>> {
         Box::pin(async move {
-            let reply = self.ask("read", 0, Duration::ZERO).await?;
+            let reply = self.ask("read", 0, 0, Duration::ZERO).await?;
             if reply.answer == "none" {
                 return Ok(None);
             }
@@ -284,8 +293,8 @@ impl Witness for BrokerLease {
             }
         })
     }
-    fn acquire<'a>(&'a self, _holder: &'a str, ttl: Duration) -> Pending<'a, Answer> {
-        Box::pin(async move { Self::answer_of(self.ask("acquire", 0, ttl).await?) })
+    fn acquire<'a>(&'a self, _holder: &'a str, ttl: Duration, floor: u64) -> Pending<'a, Answer> {
+        Box::pin(async move { Self::answer_of(self.ask("acquire", 0, floor, ttl).await?) })
     }
     fn renew<'a>(
         &'a self,
@@ -293,6 +302,6 @@ impl Witness for BrokerLease {
         generation: u64,
         ttl: Duration,
     ) -> Pending<'a, Answer> {
-        Box::pin(async move { Self::answer_of(self.ask("renew", generation, ttl).await?) })
+        Box::pin(async move { Self::answer_of(self.ask("renew", generation, 0, ttl).await?) })
     }
 }

@@ -741,6 +741,12 @@ fn preview_with_policy(
                         previous,
                         observation,
                     }
+                    | ExecutionEvent::ConfirmedWithin {
+                        id,
+                        previous,
+                        observation,
+                        ..
+                    }
                     | ExecutionEvent::Reached {
                         id,
                         previous,

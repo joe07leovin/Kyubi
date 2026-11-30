@@ -238,7 +238,8 @@ impl Ledger {
             | ExecutionEvent::Reached { id, previous, .. }
             | ExecutionEvent::NotReached { id, previous }
             | ExecutionEvent::Result { id, previous, .. }
-            | ExecutionEvent::Confirmed { id, previous, .. } => (id, previous),
+            | ExecutionEvent::Confirmed { id, previous, .. }
+            | ExecutionEvent::ConfirmedWithin { id, previous, .. } => (id, previous),
             ExecutionEvent::IngressRefused { .. } => return Ok(()),
         };
         let entry = self
@@ -350,7 +351,21 @@ impl Ledger {
                 }
                 entry.state = CommandState::Reached;
             }
-            ExecutionEvent::Confirmed { observation, .. } => {
+            ExecutionEvent::Confirmed { observation, .. }
+            | ExecutionEvent::ConfirmedWithin { observation, .. } => {
+                // Exactly the value, or within the tolerance sealed with the confirmation.
+                let tolerance = match audit.event() {
+                    ExecutionEvent::ConfirmedWithin { tolerance, .. } => f64::from_bits(*tolerance),
+                    _ => 0.0,
+                };
+                let encoding = entry.request.target().encoding;
+                let matches = observation.value == entry.request.value()
+                    || kyubi_command_contract::command::value::within(
+                        encoding,
+                        observation.value,
+                        entry.request.value(),
+                        tolerance,
+                    );
                 let base = entry
                     .baseline
                     .as_ref()
@@ -369,7 +384,7 @@ impl Ledger {
                     || observation.channel != channel
                     || observation.record.log != base.record.log
                     || observation.record.seq <= base.record.seq
-                    || observation.value != entry.request.value()
+                    || !matches
                     || Some(observation.at) < entry.started_at
                 {
                     return Err(CoordinatorError::InvalidHistory(

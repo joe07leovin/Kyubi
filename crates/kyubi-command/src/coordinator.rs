@@ -722,7 +722,7 @@ impl<L: LogStore> CommandCoordinator<L> {
         self.execution(by, now, event).await?;
         self.receipt(id, false)
     }
-    /// Confirms only a fresh, Good, newer normal-source reading of this value.
+    /// Confirms only a fresh, Good, newer normal-source reading of this exact value.
     pub async fn confirm(
         &mut self,
         id: &CommandId,
@@ -730,6 +730,21 @@ impl<L: LogStore> CommandCoordinator<L> {
         by: ActorId,
         now: TimestampMs,
         max_age_ms: u32,
+    ) -> Result<Option<Receipt>, CoordinatorError> {
+        self.confirm_within(id, observation, by, now, max_age_ms, 0.0)
+            .await
+    }
+    /// Confirms only a fresh, Good, newer normal-source reading of this value within the
+    /// point's one `tolerance` (hole 35); a reading inside it but not exact is sealed with the
+    /// tolerance it was judged by.
+    pub async fn confirm_within(
+        &mut self,
+        id: &CommandId,
+        observation: CommandObservation,
+        by: ActorId,
+        now: TimestampMs,
+        max_age_ms: u32,
+        tolerance: f64,
     ) -> Result<Option<Receipt>, CoordinatorError> {
         self.ensure_running()?;
         let entry = self
@@ -747,7 +762,12 @@ impl<L: LogStore> CommandCoordinator<L> {
             || age > i128::from(max_age_ms)
             || observation.quality != Some(kyubi_core::QualityClass::Good)
             || observation.channel != entry.request.target().id()
-            || observation.value != entry.request.value()
+            || !kyubi_command_contract::command::value::within(
+                entry.request.target().encoding,
+                observation.value,
+                entry.request.value(),
+                tolerance,
+            )
             || entry.baseline.as_ref().is_none_or(|b| {
                 observation.record.log != b.record.log || observation.record.seq <= b.record.seq
             })
@@ -755,10 +775,19 @@ impl<L: LogStore> CommandCoordinator<L> {
         {
             return Ok(None);
         }
-        let event = ExecutionEvent::Confirmed {
-            id: id.clone(),
-            previous: entry.latest.clone(),
-            observation,
+        let event = if observation.value == entry.request.value() {
+            ExecutionEvent::Confirmed {
+                id: id.clone(),
+                previous: entry.latest.clone(),
+                observation,
+            }
+        } else {
+            ExecutionEvent::ConfirmedWithin {
+                id: id.clone(),
+                previous: entry.latest.clone(),
+                observation,
+                tolerance: tolerance.to_bits(),
+            }
         };
         self.execution(by, now, event).await?;
         Ok(Some(self.receipt(id, false)?))
@@ -783,6 +812,71 @@ impl<L: LogStore> CommandCoordinator<L> {
             },
         )
         .await
+    }
+    /// The reading a command was approved against (compare-before-write, write-ownership.md 6).
+    pub fn approved_against(&self, id: &CommandId) -> Option<&CommandObservation> {
+        self.journal
+            .state
+            .entries
+            .get(id)
+            .and_then(|e| e.observation.as_ref())
+    }
+    /// Whether a command still owns this point (sent, not yet read back or released).
+    pub fn busy(&self, point: &kyubi_core::ChannelId) -> bool {
+        self.journal.state.active.contains_key(point)
+    }
+    /// The reading a sent command started from.
+    pub fn baseline(&self, id: &CommandId) -> Option<&CommandObservation> {
+        self.journal
+            .state
+            .entries
+            .get(id)
+            .and_then(|e| e.baseline.as_ref())
+    }
+    /// What Kyubi last wrote on each point it wrote: the value of the newest command that went
+    /// out, when it was read back (`Some`), or `None` while that command's outcome is open or
+    /// uncertain (Kyubi may have written something it cannot tell). Rebuilt from the log, so a
+    /// restart judges another writer as before.
+    pub fn last_written(&self) -> std::collections::HashMap<kyubi_core::ChannelId, Option<i64>> {
+        type Newest = (kyubi_core::SeqId, Option<i64>);
+        let mut newest: std::collections::HashMap<kyubi_core::ChannelId, Newest> =
+            std::collections::HashMap::new();
+        for e in self.journal.state.entries.values() {
+            if e.request.is_business() || e.started_at.is_none() {
+                continue;
+            }
+            let value = match e.state {
+                CommandState::Confirmed | CommandState::Reached | CommandState::NotReached => {
+                    Some(e.request.value())
+                }
+                CommandState::Executing
+                | CommandState::AwaitingReadback
+                | CommandState::Uncertain => None,
+                // Sent and definitely not applied: it changed nothing.
+                _ => continue,
+            };
+            let at = e.latest.seq;
+            let slot = newest.entry(e.request.target().id()).or_insert((at, value));
+            if at >= slot.0 {
+                *slot = (at, value);
+            }
+        }
+        newest.into_iter().map(|(k, (_, v))| (k, v)).collect()
+    }
+    /// Seal one side record (see [`Self::seal`]) and say where it is in the log: its position
+    /// is the sequence a re-seed carries.
+    ///
+    /// # Errors
+    /// As [`Self::seal`].
+    pub async fn seal_at(&mut self, record: Record) -> Result<kyubi_core::SeqId, CoordinatorError> {
+        self.seal(record).await?;
+        self.journal
+            .state
+            .head
+            .map(|h| h.id())
+            .ok_or(CoordinatorError::InvalidHistory(
+                "append did not reach durable head",
+            ))
     }
     /// Returns original immutable intent for runtime guard revalidation.
     pub fn request(&self, id: &CommandId) -> Option<&CommandRequest> {
