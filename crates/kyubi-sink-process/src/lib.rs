@@ -357,6 +357,7 @@ fn evidence_support(
                 .collect(),
             serves: vec![],
             carries: vec![],
+            upgrades_from: vec![],
         };
         if compatibility.speaks.is_empty()
             || compatibility

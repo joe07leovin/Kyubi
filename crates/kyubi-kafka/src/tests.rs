@@ -665,7 +665,11 @@ fn a_saved_payload_shape_carries_into_the_format_setting() {
         .insert("payload_shape".into(), "kafka-json@2".into());
     saved.values.insert("layout".into(), "context".into());
     assert!(declaration.validate_draft_details(&saved).is_err());
-    let (carried, said) = compatibility().unwrap().carry(&saved).unwrap().unwrap();
+    let (carried, said) = compatibility()
+        .unwrap()
+        .carry(&declaration, &saved)
+        .unwrap()
+        .unwrap();
     declaration.validate_draft_details(&carried).unwrap();
     assert_eq!(
         carried.values[kyubi_adapter_contract::adapter_versions::FORMAT],

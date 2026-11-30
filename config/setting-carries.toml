@@ -1,0 +1,9 @@
+# Settings the adapter contract itself renamed: every package carries them, from this data, with
+# no code of its own. A saved `setting` carries onto `to` (value unchanged) on every package whose
+# set-up now names `to` and no longer names `setting`; a package that maps the values itself says
+# so in its own `carries` (versions declaration), which then decides. Read by
+# kyubi-adapter-contract (adapter_versions::Compatibility::carry).
+[[carries]]
+setting = "payload_shape"
+to = "format"
+why = "one format setting now names what each output writes"

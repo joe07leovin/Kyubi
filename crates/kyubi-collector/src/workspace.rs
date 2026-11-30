@@ -683,25 +683,119 @@ pub fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection> {
     })
 }
 
+/// What carrying a site's saved settings at start did ([`carry_settings`]).
+#[derive(Debug, Default)]
+pub struct Carried {
+    /// The recorded upgrade revision's description; `None` when nothing needed carrying.
+    pub revision: Option<String>,
+    /// Each connection whose saved settings did not carry, with why: it is left as saved, the
+    /// rest carry without it, and its output is held with this reason
+    /// (`output_checks::output`).
+    pub refused: Vec<(String, String)>,
+}
+
+/// One connection carried along its package's declared upgrade path: first by the package it
+/// is pinned to (same version, other bytes), then by each installed later version that names
+/// the version it is at in `upgrades_from`, one step at a time (the latest such version each
+/// step), re-pinned to the last. What changed, in words; `None` when nothing did.
+fn carry_one(
+    connection: &mut kyubi_adapter_contract::installed_sources::InstalledConnection,
+    packages: &[kyubi_adapter_contract::adapter::InstalledAdapter],
+) -> Result<Option<String>, String> {
+    use kyubi_adapter_contract::{adapter::EntryPoint, adapter_versions::compare_versions};
+    let mut settings = connection.settings.clone();
+    let mut said = Vec::new();
+    let pinned = packages
+        .iter()
+        .filter(|p| p.manifest.id == connection.adapter && p.manifest.version == connection.version)
+        .min_by_key(|p| p.digest != connection.digest);
+    if let Some(pinned) = pinned
+        && let Some((carried, words)) = pinned
+            .manifest
+            .compatibility
+            .carry(&pinned.manifest.setup, &settings)?
+    {
+        settings = carried;
+        said.extend(words);
+    }
+    let mut at = connection.version.clone();
+    let mut moved = None;
+    let mut walked = std::collections::BTreeSet::from([at.clone()]);
+    loop {
+        let next = packages
+            .iter()
+            .filter(|p| {
+                p.manifest.id == connection.adapter
+                    && !walked.contains(&p.manifest.version)
+                    && p.manifest.compatibility.upgrades_from.contains(&at)
+            })
+            .max_by(|a, b| {
+                compare_versions(&a.manifest.version, &b.manifest.version)
+                    .unwrap_or_else(|| a.manifest.version.cmp(&b.manifest.version))
+                    .then_with(|| a.digest.cmp(&b.digest))
+            });
+        let Some(next) = next else { break };
+        if let Some((carried, words)) = next
+            .manifest
+            .compatibility
+            .carry(&next.manifest.setup, &settings)?
+        {
+            settings = carried;
+            said.extend(words);
+        }
+        said.push(format!(
+            "{} {at} is now {}",
+            connection.adapter, next.manifest.version
+        ));
+        at.clone_from(&next.manifest.version);
+        walked.insert(at.clone());
+        moved = Some(next);
+    }
+    if let Some(next) = moved {
+        let runtime = match &next.manifest.entry {
+            EntryPoint::Runtime { runtime, .. } => Some(runtime),
+            EntryPoint::Native { .. } => None,
+        };
+        if runtime != connection.runtime.as_ref() {
+            return Err(format!(
+                "{} {} runs on {}, which this connection does not name",
+                connection.adapter,
+                next.manifest.version,
+                runtime.map_or("its own program", String::as_str)
+            ));
+        }
+        connection.version.clone_from(&next.manifest.version);
+        connection.digest.clone_from(&next.digest);
+    }
+    if said.is_empty() {
+        return Ok(None);
+    }
+    connection.settings = settings;
+    Ok(Some(said.join("; ")))
+}
+
 /// An upgrade keeps a site's saved settings: a connection whose package now names a saved
-/// setting otherwise (its own data, `carries` in its versions declaration) is rewritten once, as
-/// a recorded revision by `upgrade` whose parent is the one it replaces and whose description
-/// names each old setting and value. The reader never takes an old name; a saved value the
-/// package does not carry is refused, named, and the collection is left as it was. `None` when
-/// nothing needed carrying.
+/// setting otherwise (the contract's renames, and the package's own `carries`), or whose
+/// package's later installed version declares it upgrades the pinned one (`upgrades_from`), is
+/// rewritten once, re-pinned along that path, as one recorded revision by `upgrade` whose
+/// parent is the one it replaces and whose description names each old setting and value and
+/// each version step. The reader never takes an old name. A connection that does not carry (a
+/// saved value its package does not carry, named) is left as saved and listed in
+/// [`Carried::refused`]; the others carry without it.
 ///
 /// # Errors
-/// The collection, settings or installed packages do not read, a value does not carry, or the
-/// revision cannot be committed.
-pub fn carry_settings(config: &Path) -> anyhow::Result<Option<String>> {
+/// The collection, settings or installed packages do not read, or the revision cannot be
+/// committed.
+pub fn carry_settings(config: &Path) -> anyhow::Result<Carried> {
     use kyubi_adapter_contract::adapter::PackageRepository as _;
     let store = crate::state::store(config);
+    let mut out = Carried::default();
     if mapping_bundle::read_collection(&store)?.is_none() {
-        return Ok(None);
+        return Ok(out);
     }
     let mut collection = capture(config, &store)?;
     let Some(installed) = collection.installed.as_mut() else {
-        return Ok(None);
+        return Ok(out);
     };
     let policy = crate::settings::effective(config)?;
     let packages = kyubi_config::packages::DirectoryPackages::in_state(
@@ -713,28 +807,25 @@ pub fn carry_settings(config: &Path) -> anyhow::Result<Option<String>> {
     .map_err(anyhow::Error::msg)?;
     let mut said = Vec::new();
     for connection in &mut installed.connections {
-        let Some(package) = packages.iter().find(|p| {
-            p.manifest.id == connection.adapter && p.manifest.version == connection.version
-        }) else {
-            continue;
-        };
-        let carried = package
-            .manifest
-            .compatibility
-            .carry(&connection.settings)
-            .map_err(|why| anyhow!("{}: {why}", connection.id))?;
-        if let Some((settings, words)) = carried {
-            connection.settings = settings;
-            said.push(format!("{}: {}", connection.id, words.join("; ")));
+        match carry_one(connection, &packages) {
+            Ok(None) => {}
+            Ok(Some(words)) => said.push(format!("{}: {words}", connection.id)),
+            Err(why) => out.refused.push((connection.id.clone(), why)),
         }
     }
     if said.is_empty() {
-        return Ok(None);
+        return Ok(out);
     }
     let description = format!("upgrade carried saved settings: {}", said.join("; "));
     let candidate = connection_change(config, &store, collection, None, description)?;
     let digest = candidate.digest.clone();
-    commit_connection_change(config, candidate, &digest, Some("upgrade")).map(Some)
+    out.revision = Some(commit_connection_change(
+        config,
+        candidate,
+        &digest,
+        Some("upgrade"),
+    )?);
+    Ok(out)
 }
 
 /// Shared admission for file and workspace package settings proposals; no execution.

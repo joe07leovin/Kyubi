@@ -45,6 +45,43 @@ async fn undeclared_shape_is_refused_before_connect() {
     settings.values.insert("format".into(), "undeclared".into());
     assert!(native_webhook::DOCUMENTS.validate(&settings).is_err());
 }
+/// A webhook saved before hole 60, in either form it served (readable evidence, or sealed
+/// JSON), carries into this version's one format setting, by the package's data; as saved it
+/// does not load. The new package keeps the shapes it carries (its upgrade is admitted).
+#[test]
+fn a_saved_webhook_of_either_earlier_form_carries_into_the_format() {
+    use kyubi_adapter_contract::adapter_versions::{Compatibility, FORMAT};
+    let declaration = native_webhook::DOCUMENTS.declaration().unwrap();
+    let compatibility = native_webhook::DOCUMENTS.compatibility().unwrap();
+    for old in ["readable-evidence-v2", "sealed-json-v1"] {
+        let mut saved = declaration.initial_draft().unwrap();
+        saved.values.remove(FORMAT).unwrap();
+        saved.values.insert("payload_shape".into(), old.into());
+        saved.values.insert("layout".into(), "shipped".into());
+        assert!(declaration.validate_draft_details(&saved).is_err());
+        let (carried, said) = compatibility
+            .carry(&declaration, &saved)
+            .unwrap()
+            .unwrap();
+        native_webhook::DOCUMENTS.validate(&carried).unwrap();
+        assert_eq!(carried.values[FORMAT], "readable-json@2", "{said:?}");
+    }
+    let earlier: Compatibility = toml::from_str(
+        r#"
+[[speaks]]
+label = "Webhook receiver"
+accepted = ["idempotent-post-v1"]
+[[serves]]
+level = "idempotent-post-v1"
+shape = "readable-evidence-v2"
+[[serves]]
+level = "idempotent-post-v1"
+shape = "sealed-json-v1"
+"#,
+    )
+    .unwrap();
+    compatibility.preserves(&earlier).unwrap();
+}
 #[tokio::test]
 async fn missing_confirmation_never_advances_remote_rows() {
     kyubi_sql_sink::qualification::blocked_with(fixture(None), &readings(4)).await;

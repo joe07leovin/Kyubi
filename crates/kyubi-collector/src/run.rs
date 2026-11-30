@@ -74,9 +74,20 @@ pub fn prepare_setup(
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    // Saved settings an upgrade renamed are carried first, as their own recorded revision.
-    if let Some(carried) = crate::workspace::carry_settings(config)? {
-        kyubi_fs::say!("{carried}");
+    // Saved settings an upgrade renamed are carried first, as their own recorded revision. One
+    // that does not carry holds only its own output (with why, `output_checks::output`); a
+    // revision that cannot be stored stops nothing either: the outputs it would have carried are
+    // held the same way, and reading starts.
+    match crate::workspace::carry_settings(config) {
+        Ok(carried) => {
+            if let Some(revision) = carried.revision {
+                kyubi_fs::say!("{revision}");
+            }
+            for (id, why) in carried.refused {
+                kyubi_fs::say!("{id} is held: its saved settings do not carry: {why}");
+            }
+        }
+        Err(why) => kyubi_fs::say!("saved settings could not be carried: {why:#}"),
     }
     let _revision_lock = crate::files::lock_destination(&store)?;
     crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
