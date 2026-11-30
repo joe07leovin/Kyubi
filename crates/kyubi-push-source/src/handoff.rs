@@ -24,7 +24,6 @@ struct Entry {
     ticket: Option<Arc<Mutex<Ticket>>>,
     bytes: usize,
 }
-/// Why an input was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     /// Intake stopped or closed.
@@ -64,7 +63,6 @@ impl Handoff {
             ..Default::default()
         }
     }
-    /// Whether new input is admitted.
     pub fn accepting(&self) -> bool {
         self.accepting
     }
