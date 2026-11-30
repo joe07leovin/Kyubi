@@ -373,6 +373,50 @@ fn the_book_reads_past_the_sites_other_definitions() {
     assert_eq!(after.view, view, "a label moved the rules' view");
 }
 
+/// The book reads past only the definitions the kinds table lists for the definitions log (a
+/// label in force); a kind it does not know is refused: a code no table lists, a misnamed kind,
+/// a kind of another log.
+#[test]
+fn the_book_refuses_a_kind_it_does_not_know() {
+    struct Misnamed;
+    impl kyubi_core::RecordKind for Misnamed {
+        const NAMES: &'static [&'static str] = &["LabelsInForce"];
+        fn encode_body(&self, enc: &mut kyubi_core::Encoder) {
+            enc.u8(1);
+        }
+        fn decode_body(
+            _: &str,
+            _: u32,
+            dec: &mut kyubi_core::Decoder<'_>,
+        ) -> Result<Self, kyubi_core::DecodeError> {
+            dec.u8().map(|_| Self)
+        }
+    }
+    let label = Record::of(&kyubi_context::label_record::LabelInForce {
+        concept: std::num::NonZeroU32::new(151).unwrap(),
+        language: None,
+        text: "Temperature".into(),
+        source: kyubi_context_contract::LabelSource::Dictionary,
+        cause: kyubi_context::label_record::LabelCause::FirstLoad,
+        at_ms: 1,
+    })
+    .unwrap();
+    assert!(rule_record(&label).unwrap().is_none());
+    let coded = |code: u8| {
+        let mut bytes = label.to_bytes();
+        bytes[0] = code;
+        Record::from_bytes(&bytes).unwrap()
+    };
+    let names_confirmed = kyubi_core::Kind::of("NamesConfirmed", 1).unwrap().code();
+    for unknown in [
+        coded(200),
+        coded(names_confirmed),
+        Record::of(&Misnamed).unwrap(),
+    ] {
+        assert!(rule_record(&unknown).is_err(), "{}", unknown.kind());
+    }
+}
+
 #[test]
 fn a_record_of_another_kind_never_enters_the_definitions_log() {
     let dir = tempfile::tempdir().unwrap();

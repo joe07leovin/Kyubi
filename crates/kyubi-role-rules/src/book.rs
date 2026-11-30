@@ -165,9 +165,29 @@ pub(crate) struct Book {
     config: PathBuf,
 }
 
+/// A definitions-log record as the book reads it: a rule record; None for a kind the kinds
+/// table lists for the definitions log that is not a rule's (a custom schema, a label in force),
+/// told by its code. Any other kind (one no table lists, a named kind, one of another log), or a
+/// damaged rule record, is refused, never guessed.
+fn rule_record(record: &Record) -> Result<Option<RulesRecord>, api::Error> {
+    if let Some(opened) = record.open::<RulesRecord>() {
+        return opened.map(Some).map_err(unavailable);
+    }
+    let kind = record.kind();
+    let defined = matches!(kind, kyubi_core::Kind::Code(_))
+        && kind.logs().contains(&LogKind::Definitions.as_str());
+    if defined {
+        Ok(None)
+    } else {
+        Err(unavailable(format!(
+            "a record in the definitions log is not a rule record nor a definition: {kind}"
+        )))
+    }
+}
+
 impl Book {
     /// Replay the site's definitions log; an absent log is an empty book. A record that is not
-    /// a rules record, or a damaged one, is refused, never guessed.
+    /// a rules record nor another definition, or a damaged one, is refused, never guessed.
     pub(crate) fn read(config: &Path) -> Result<Self, api::Error> {
         let (dir, wal) = log(config)?;
         let mut book = Self {
@@ -193,12 +213,10 @@ impl Book {
             let Some(last) = rows.last() else { break };
             after = Some(last.id());
             for row in &rows {
-                // The log holds the site's other definitions too (custom schemas, labels in
-                // force): those are not the book's. A rule record that does not open is refused.
-                let Some(record) = row.record().open::<RulesRecord>() else {
+                let Some(record) = rule_record(row.record())? else {
                     continue;
                 };
-                book.fold(record.map_err(unavailable)?, row.id().get(), row.hash());
+                book.fold(record, row.id().get(), row.hash());
             }
         }
         Ok(book)
