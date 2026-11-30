@@ -188,6 +188,12 @@ pub enum Reason {
         "That word already names another meaning of the same kind in this language: choose another word."
     )]
     WordTaken,
+    /// The site's signed words or label settings cannot be read: nothing that needs them runs
+    /// on a partial vocabulary.
+    #[error(
+        "The site's signed words cannot be read: ask the site's administrator to check the words files."
+    )]
+    WordsUnreadable,
 }
 impl Reason {
     /// Every reason, for reply budgets and tests.
@@ -225,6 +231,7 @@ impl Reason {
         Self::NoDataKeys,
         Self::KindUnknown,
         Self::WordTaken,
+        Self::WordsUnreadable,
     ];
 }
 impl From<Reason> for Error {

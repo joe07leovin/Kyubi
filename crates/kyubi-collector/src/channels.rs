@@ -29,11 +29,9 @@ pub struct Channels {
     dictionary_selection: kyubi_context::dictionary_pack::Selection,
     /// Ranked catalogue backing the captured site dictionary, when provisioned.
     pub site_vocabulary: Option<crate::site_vocabulary::Vocabulary>,
-    /// The site dictionary: the selected packs with the site's signed words applied, built once
-    /// here for every reader (imports, screens, outputs, the generator).
+    /// The selected dictionary packs as loaded; the site's signed words are applied only for a
+    /// reader that needs them ([`Channels::site_words`]).
     pub ontology: Option<kyubi_context::dictionary_pack::Dictionary>,
-    /// How the site's screens and outputs label meanings, read with the site dictionary.
-    pub label_policy: Option<crate::site_language::LabelPolicy>,
     /// `[edge] log_dir`, the raw log's folder, as written (relative to where Kyubi is started).
     pub log_dir: Option<PathBuf>,
     /// Optional separate raw WAL for the Business tab.
@@ -230,7 +228,7 @@ impl Channels {
             )
             .map_err(anyhow::Error::msg)?
         };
-        let mut dictionary = if self.dictionary_selection.packs.is_empty() {
+        let dictionary = if self.dictionary_selection.packs.is_empty() {
             Default::default()
         } else {
             // No folder named: the dictionary packs shipped beside the program.
@@ -248,20 +246,6 @@ impl Channels {
             )
             .map_err(anyhow::Error::msg)?
         };
-        // The one site dictionary (docs/designs/thesaurus.md): the site's signed words applied
-        // once, here; a spelling not taken (signed before the check, or a later shipped clash) is
-        // logged once per load. An unreadable decision file refuses the load: never a partial
-        // site vocabulary. Read under the same bound as every pack read here (the settings
-        // database is not opened on every load).
-        let state = crate::state::dir_of(self);
-        for word in crate::site_language::apply_words(&mut dictionary, &state, limit)
-            .map_err(|e| anyhow!("the site's signed words cannot be read: {e}"))?
-        {
-            tracing::warn!("site word not taken: {word}");
-        }
-        self.label_policy = Some(crate::site_language::LabelPolicy::for_config(
-            config, limit,
-        )?);
         self.site_vocabulary = self.load_site_vocabulary(config)?;
         self.ontology = Some(dictionary.clone());
         self.context = self
@@ -271,6 +255,28 @@ impl Channels {
             .with_dictionary(dictionary)
             .map_err(anyhow::Error::msg)?;
         Ok(())
+    }
+
+    /// The site dictionary: these packs with the site's signed words and its label policy, built
+    /// once per workspace revision and shared (docs/designs/thesaurus.md). None without packs.
+    ///
+    /// # Errors
+    /// The site's decisions or label settings cannot be read, with why: only a reader that
+    /// needs words is refused, never the load.
+    pub fn site_words(
+        &self,
+        config: &Path,
+    ) -> Result<Option<std::sync::Arc<crate::site_language::SiteWords>>, String> {
+        let Some(base) = &self.ontology else {
+            return Ok(None);
+        };
+        crate::site_language::site_words(
+            base,
+            &crate::state::dir_of(self),
+            config,
+            crate::settings::bootstrap().runtime.runtime_input_max_bytes,
+        )
+        .map(Some)
     }
 
     /// Parses a collection file's text.
@@ -323,7 +329,6 @@ impl Channels {
             site_vocabulary: None,
             dictionary_selection: file.dictionary,
             ontology,
-            label_policy: None,
             log_dir,
             business_log_dir,
             state_dir,

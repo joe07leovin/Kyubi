@@ -274,11 +274,13 @@ impl Pinned {
         }
         Ok(prepared)
     }
-    /// The workspace's words and label policy as they are now, when a held output is checked
-    /// again; none at the host's start (the captured ones are current then).
-    fn current_words(&self, rechecking: bool) -> Option<std::result::Result<Channels, String>> {
-        rechecking
-            .then(|| crate::channels::Channels::load(&self.path).map_err(|e| format!("{e:#}")))
+    /// The site dictionary and label policy as the workspace has them now (built once per
+    /// revision and shared): a held output checked again labels by today's words and policy,
+    /// never by those of the host's start.
+    fn words(
+        &self,
+    ) -> std::result::Result<Option<Arc<crate::site_language::SiteWords>>, String> {
+        self.channels.site_words(&self.path)
     }
     /// Every destination this revision can prepare now, and the ones it cannot, with why.
     /// `shared` is the host's, when one output is prepared again; `face` the face its
@@ -395,18 +397,6 @@ impl Pinned {
         let schemas = crate::output_schemas::OutputSchemas::prepare(&self.path, &self.mappings);
         let ceiling: DeliveryPolicy =
             kyubi_config::input::parse_toml(kyubi_config::installed_sinks::DEFAULTS)?;
-        // The site's words and label policy. Checking a held output again: the workspace's
-        // current ones, so an output that recovers labels by today's policy, never by the one
-        // captured when the host started.
-        let reloaded = self.current_words(rechecking);
-        let words: std::result::Result<_, String> = match &reloaded {
-            None => Ok((
-                self.channels.ontology.as_ref(),
-                self.channels.label_policy.as_ref(),
-            )),
-            Some(Ok(current)) => Ok((current.ontology.as_ref(), current.label_policy.as_ref())),
-            Some(Err(e)) => Err(e.clone()),
-        };
         for launch in launches {
             let id = launch.connection.id.clone();
             if over.contains(id.as_str()) {
@@ -472,15 +462,19 @@ impl Pinned {
                     } else {
                         "the output schemas file cannot be read".into()
                     }))?;
-                    let (dictionary, labels) = match &words {
-                        Ok(words) => *words,
-                        Err(why) => return Err(anyhow::anyhow!("{why}").context(Plain(format!(
-                            "{id} waits: the site's words cannot be read"
-                        )))),
+                    // Only an output that labels needs the site's words; one that cannot read
+                    // them waits, with why.
+                    let words = match (&contract, &self.channels.ontology) {
+                        (Some(_), Some(_)) => self.words().map_err(|why| {
+                            anyhow::anyhow!("{why}").context(Plain(format!(
+                                "{id} waits: the site's words cannot be read"
+                            )))
+                        })?,
+                        _ => None,
                     };
-                    if let (Some(signed), Some(dictionary), Some(labels)) =
-                        (&contract, dictionary, labels)
-                    {
+                    let renders_labels = words.is_some();
+                    if let (Some(signed), Some(words)) = (&contract, &words) {
+                        let (dictionary, labels) = (&*words.dictionary, &words.labels);
                         // The measure's number with its label in the output's language: an
                         // output stores the number and keeps the label apart, so a new label
                         // never splits history.
@@ -524,7 +518,6 @@ impl Pinned {
                     let (memory, ceiling) = (shared.memory.clone(), ceiling.clone());
                     let state = root.clone();
                     let output = id.clone();
-                    let renders_labels = dictionary.is_some();
                     let opened_language = contract.as_ref().map(|c| c.language().map(str::to_owned));
                     let updates: Arc<kyubi_sink_process::ContractUpdate> =
                         Arc::new(move |current| {

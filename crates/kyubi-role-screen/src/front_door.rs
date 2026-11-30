@@ -375,10 +375,12 @@ struct Prepared {
     folders: Vec<std::path::PathBuf>,
     /// The site's dictionary, for what Site › Tags reads in a value.
     ontology: kyubi_context::mapping_ontology::Ontology,
-    /// The one site dictionary (signed words applied).
-    dictionary: Option<kyubi_context::dictionary_pack::Dictionary>,
+    /// The one site dictionary (signed words applied), shared; none when its words cannot be
+    /// read (never a partial site vocabulary).
+    dictionary: Option<Arc<kyubi_context::dictionary_pack::Dictionary>>,
     /// Every meaning labelled by the site's policy, versioned; the words read pages through it.
-    meaning_words: api::WordsView,
+    /// Why not, when the site's words cannot be read.
+    meaning_words: Result<api::WordsView, String>,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -588,11 +590,18 @@ fn prepare(
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     let folders = channels.pack_folders(config);
-    // The one site dictionary, its signed words applied when the workspace was loaded.
-    let dictionary = channels.ontology;
-    let meaning_words = match (&channels.label_policy, &dictionary) {
-        (Some(policy), Some(dictionary)) => policy.words(dictionary),
-        _ => api::WordsView::whole(None, Vec::new()),
+    // The one site dictionary (signed words applied), built once per workspace revision and
+    // shared. Words that cannot be read refuse only what needs them, with why; the model opens.
+    let (dictionary, meaning_words) = match channels.site_words(config) {
+        Ok(Some(site)) => (
+            Some(site.dictionary.clone()),
+            Ok(site.labels.words(&site.dictionary)),
+        ),
+        Ok(None) => (None, Ok(api::WordsView::whole(None, Vec::new()))),
+        Err(why) => {
+            tracing::warn!("{why}");
+            (None, Err(why))
+        }
     };
     Ok(Prepared {
         identity,
@@ -2547,7 +2556,7 @@ impl Ports {
             })),
             Q::LanguagePacks {} => {
                 let prepared = self.prepared()?;
-                let mut view = crate::language_table::packs(prepared.dictionary.as_ref());
+                let mut view = crate::language_table::packs(prepared.dictionary.as_deref());
                 if let Some(dictionary) = &prepared.dictionary {
                     for pack in &mut view.packs {
                         let site = self.site_language(&prepared, &pack.language)?;
@@ -2591,11 +2600,11 @@ impl Ports {
             } => {
                 // Built once per prepared model; a page of it, or nothing when unchanged.
                 let prepared = self.prepared()?;
-                Ok(R::Words(prepared.meaning_words.page(
-                    after,
-                    limit,
-                    known.as_deref(),
-                )))
+                let words = prepared
+                    .meaning_words
+                    .as_ref()
+                    .map_err(|_| api::Error::Refused(api::Reason::WordsUnreadable))?;
+                Ok(R::Words(words.page(after, limit, known.as_deref())))
             }
             Q::LanguageTerms(query) => {
                 let prepared = self.prepared()?;
@@ -2603,7 +2612,7 @@ impl Ports {
                 Ok(R::LanguageTerms(crate::language_table::page(
                     &query,
                     site.revision,
-                    prepared.dictionary.as_ref(),
+                    prepared.dictionary.as_deref(),
                     &kyubi_collector::language_words::Decisions::for_language(
                         &query.language,
                         site.decisions(),
@@ -3028,7 +3037,7 @@ impl Ports {
             .map_err(|_| api::Error::Unavailable)?
             .runtime
             .operations_max_bytes;
-        let dictionary = prepared.dictionary.as_ref().map_or("", |d| d.id.as_str());
+        let dictionary = prepared.dictionary.as_deref().map_or("", |d| d.id.as_str());
         kyubi_collector::site_language::SiteLanguage::load(
             &kyubi_collector::state::dir(&self.config),
             dictionary,
@@ -3051,7 +3060,10 @@ impl Ports {
         api::Error,
     > {
         let prepared = self.prepared()?;
-        let dictionary = prepared.dictionary.as_ref().ok_or(api::Error::NotFound)?;
+        if prepared.meaning_words.is_err() {
+            return Err(api::Error::Refused(api::Reason::WordsUnreadable));
+        }
+        let dictionary = prepared.dictionary.as_deref().ok_or(api::Error::NotFound)?;
         let language = decision.language();
         if !dictionary.language_coverage().contains_key(language) {
             return Err(api::Error::NotFound);

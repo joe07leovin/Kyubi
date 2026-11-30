@@ -1096,12 +1096,12 @@ state_dir={:?}
         ),
     )
     .unwrap();
-    let channels = Channels::load(&path).unwrap();
+    let mut channels = Channels::load(&path).unwrap();
+    channels.ontology = Some(crate::ontology::test_dictionary());
     let pinned = Pinned::capture(&vec![], &channels, &[], &sample_log().edge, &path, &owners())
         .unwrap();
-    let policy = |p: &Option<crate::site_language::LabelPolicy>| serde_json::to_value(p).unwrap();
-    let captured = policy(&channels.label_policy);
-    assert!(pinned.current_words(false).is_none(), "the host's start labels by the captured");
+    let policy = |p: &crate::site_language::LabelPolicy| serde_json::to_value(p).unwrap();
+    let captured = policy(&pinned.words().unwrap().unwrap().labels);
     std::fs::write(
         path.with_file_name("screens.toml"),
         "[label_fallback]
@@ -1110,10 +1110,10 @@ site_language = \"de\"
 ",
     )
     .unwrap();
-    let now = pinned.current_words(true).unwrap().unwrap();
-    assert_ne!(policy(&now.label_policy), captured);
+    let now = policy(&pinned.words().unwrap().unwrap().labels);
+    assert_ne!(now, captured);
     assert_eq!(
-        policy(&now.label_policy),
+        now,
         serde_json::json!({"order": ["alias"], "site_language": "de"})
     );
 }

@@ -64,26 +64,64 @@ pub fn apply_words(
     state: &Path,
     limit: NonZeroUsize,
 ) -> Result<Vec<String>, api::Error> {
-    let tags: Vec<_> = dictionary
+    let mut read = Vec::new();
+    for tag in languages(dictionary) {
+        let (digest, contents) = decisions_of(state, &dictionary.id, &tag, limit)?;
+        read.push((tag, digest, contents));
+    }
+    Ok(apply_languages(
+        dictionary,
+        read.iter()
+            .filter(|(_, _, contents)| !contents.decisions.is_empty())
+            .map(|(tag, _, contents)| (tag.as_str(), contents)),
+    ))
+}
+
+/// Every language the dictionary has files for.
+fn languages(dictionary: &kyubi_context::dictionary_pack::Dictionary) -> Vec<String> {
+    dictionary
         .language_coverage()
         .into_keys()
         .map(str::to_owned)
-        .collect();
+        .collect()
+}
+
+/// One language's signed decisions and the digest of the file they were read from (all zero
+/// when there is no file).
+fn decisions_of(
+    state: &Path,
+    dictionary: &str,
+    tag: &str,
+    limit: NonZeroUsize,
+) -> Result<([u8; 32], Contents), api::Error> {
+    let (_, path) = location(state, dictionary, tag)?;
+    let (bytes, contents) = read(&path, limit)?;
+    let digest = if bytes.is_empty() {
+        [0; 32]
+    } else {
+        Sha256::digest(&bytes).into()
+    };
+    Ok((digest, contents))
+}
+
+/// Index the given languages' accepted words again: each from the pack's words with the site's
+/// decisions over them (none: the pack's own). Other languages are left as they are.
+fn apply_languages<'a>(
+    dictionary: &mut kyubi_context::dictionary_pack::Dictionary,
+    languages: impl IntoIterator<Item = (&'a str, &'a Contents)>,
+) -> Vec<String> {
     let mut accepted = Vec::new();
-    for tag in tags {
-        let (_, path) = location(state, &dictionary.id, &tag)?;
-        let (_, contents) = read(&path, limit)?;
-        if contents.decisions.is_empty() {
-            continue;
-        }
-        let decisions = super::language_words::Decisions::for_language(&tag, &contents.decisions);
+    for (tag, contents) in languages {
+        #[cfg(test)]
+        INDEXED.with(|indexed| indexed.borrow_mut().push(tag.to_owned()));
+        let decisions = super::language_words::Decisions::for_language(tag, &contents.decisions);
         let signed: std::collections::BTreeSet<_> = decisions.ids().collect();
         let words: Vec<_> = dictionary
             .concept_ids
             .after(None)
             .filter_map(|(id, _, _)| {
                 let wording =
-                    super::language_words::exact(dictionary, &tag, id, &decisions)?.accepted?;
+                    super::language_words::exact(dictionary, tag, id, &decisions)?.accepted?;
                 let source = if signed.contains(&id) {
                     WordSource::Signed
                 } else {
@@ -92,17 +130,119 @@ pub fn apply_words(
                 Some((id, wording.label, wording.synonyms, source))
             })
             .collect();
-        accepted.push((tag, words));
+        accepted.push((tag.to_owned(), words));
     }
     let mut not_taken = Vec::new();
     for (tag, words) in accepted {
         not_taken.extend(dictionary.set_accepted_words(&tag, words));
     }
-    Ok(not_taken)
+    not_taken
+}
+
+/// The site dictionary (docs/designs/thesaurus.md): the selected packs with the site's signed
+/// words, and how the site's screens and outputs label meanings. Built once per workspace
+/// revision (the packs, each language's decisions, the label policy) and shared by every reader
+/// that needs words: mapping import, the screens, outputs, the generator.
+#[derive(Debug)]
+pub struct SiteWords {
+    /// The packs with the site's signed words applied.
+    pub dictionary: std::sync::Arc<kyubi_context::dictionary_pack::Dictionary>,
+    /// The label policy read with it.
+    pub labels: LabelPolicy,
+}
+
+/// A site dictionary built: from which packs, under which decisions and policy.
+struct Built {
+    base: kyubi_context::dictionary_pack::Dictionary,
+    languages: std::collections::BTreeMap<String, [u8; 32]>,
+    words: std::sync::Arc<SiteWords>,
+}
+
+/// One site dictionary per state folder (a workspace), built again on its new revision; one whose
+/// folder is gone is dropped when another is built.
+static BUILT: std::sync::Mutex<std::collections::BTreeMap<PathBuf, Built>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+#[cfg(test)]
+thread_local! {
+    /// The languages this thread indexed, for the tests.
+    static INDEXED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The site dictionary for these packs (`base`, as loaded), the site's decisions under `state`
+/// and the policy beside `config`: the one already built when none of them changed; only the
+/// languages whose decisions changed indexed again when only those did.
+///
+/// # Errors
+/// A decisions file or the label policy cannot be read, with why: never a partial site
+/// vocabulary. Only a reader that needs words gets this.
+pub fn site_words(
+    base: &kyubi_context::dictionary_pack::Dictionary,
+    state: &Path,
+    config: &Path,
+    limit: NonZeroUsize,
+) -> Result<std::sync::Arc<SiteWords>, String> {
+    let labels = LabelPolicy::for_config(config, limit)
+        .map_err(|e| format!("the site's label settings cannot be read: {e:#}"))?;
+    let mut read = std::collections::BTreeMap::new();
+    for tag in languages(base) {
+        let (digest, contents) = decisions_of(state, &base.id, &tag, limit)
+            .map_err(|e| format!("the site's signed words in {tag} cannot be read: {e}"))?;
+        read.insert(tag, (digest, contents));
+    }
+    let mut built = BUILT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let same = built.get(state).filter(|b| b.base == *base);
+    let (dictionary, not_taken) = match same {
+        Some(b) => {
+            let changed: Vec<_> = read
+                .iter()
+                .filter(|(tag, (digest, _))| b.languages.get(*tag) != Some(digest))
+                .map(|(tag, (_, contents))| (tag.as_str(), contents))
+                .collect();
+            if changed.is_empty() {
+                if b.words.labels == labels {
+                    return Ok(b.words.clone());
+                }
+                (b.words.dictionary.clone(), Vec::new())
+            } else {
+                let mut dictionary = (*b.words.dictionary).clone();
+                let not_taken = apply_languages(&mut dictionary, changed);
+                (std::sync::Arc::new(dictionary), not_taken)
+            }
+        }
+        None => {
+            let mut dictionary = base.clone();
+            let not_taken = apply_languages(
+                &mut dictionary,
+                read.iter()
+                    .filter(|(_, (_, contents))| !contents.decisions.is_empty())
+                    .map(|(tag, (_, contents))| (tag.as_str(), contents)),
+            );
+            (std::sync::Arc::new(dictionary), not_taken)
+        }
+    };
+    // Said once per build: a spelling signed before the check, or a later shipped clash.
+    for word in not_taken {
+        tracing::warn!("site word not taken: {word}");
+    }
+    let words = std::sync::Arc::new(SiteWords { dictionary, labels });
+    built.retain(|folder, _| folder.exists());
+    built.insert(
+        state.to_owned(),
+        Built {
+        base: base.clone(),
+        languages: read
+            .into_iter()
+            .map(|(tag, (digest, _))| (tag, digest))
+            .collect(),
+        words: words.clone(),
+    },
+    );
+    Ok(words)
 }
 
 /// Fallback policy shared by outputs that display dictionary concepts.
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LabelPolicy {
     order: Vec<kyubi_context_contract::LabelSource>,
@@ -385,6 +525,98 @@ mod tests {
         assert_eq!(named, [high]);
         assert_eq!(not_taken.len(), 1, "{not_taken:?}");
         assert!(not_taken[0].contains(&format!("not taken for #{low}")));
+    }
+
+    /// One signed word in German, for the shared-dictionary tests.
+    fn sign(state: &Path, pack: &kyubi_context::dictionary_pack::Dictionary, label: &str) {
+        use kyubi_context::dictionary_pack::ConceptGroup;
+        let id = pack
+            .concept_ids
+            .id(ConceptGroup::EquipmentClass, "centrifugal-pump")
+            .unwrap();
+        let base = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        SiteLanguage::load(state, &pack.id, "de", base, NonZeroUsize::new(8192).unwrap())
+            .unwrap()
+            .append(api::SiteWordingDecision {
+                language: "de".into(),
+                refused: false,
+                signed: api::WordingAcceptance {
+                    by: "operator".into(),
+                    at_ms: 17,
+                },
+                rows: vec![api::ResolvedWording {
+                    id,
+                    wording: api::LanguageWording {
+                        group: api::LanguageTermGroup::EquipmentClass,
+                        label: label.into(),
+                        synonyms: vec![],
+                        back: None,
+                        base: false,
+                        provenance: vec![],
+                    },
+                }],
+            })
+            .unwrap();
+    }
+
+    /// Built once per workspace revision and shared; a change to one language's decisions
+    /// indexes that language again, nothing else; a label policy change keeps the dictionary.
+    #[test]
+    fn the_site_dictionary_is_built_once_per_revision_and_only_a_changed_language_again() {
+        let root = tempfile::tempdir().unwrap();
+        let state = root.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let config = root.path().join("channels.toml");
+        let pack = crate::ontology::test_dictionary();
+        let limit = NonZeroUsize::new(65_536).unwrap();
+        let indexed = || INDEXED.with(|i| std::mem::take(&mut *i.borrow_mut()));
+        sign(&state, &pack, "Werkspumpe");
+        let first = site_words(&pack, &state, &config, limit).unwrap();
+        assert_eq!(indexed(), ["de"]);
+        let again = site_words(&pack, &state, &config, limit).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&first, &again), "one build per revision");
+        assert!(indexed().is_empty());
+        sign(&state, &pack, "Hauspumpe");
+        let changed = site_words(&pack, &state, &config, limit).unwrap();
+        assert_eq!(indexed(), ["de"], "only the changed language");
+        assert!(changed.dictionary.concepts_for_word("de", "Hauspumpe").is_some());
+        std::fs::write(
+            config.with_file_name("screens.toml"),
+            "[label_fallback]
+order = [\"alias\"]
+",
+        )
+        .unwrap();
+        let relabelled = site_words(&pack, &state, &config, limit).unwrap();
+        assert!(indexed().is_empty());
+        assert!(std::sync::Arc::ptr_eq(&relabelled.dictionary, &changed.dictionary));
+        assert_ne!(relabelled.labels, changed.labels);
+    }
+
+    /// A decisions file that cannot be read refuses only the readers that need words, with
+    /// why: the workspace still loads.
+    #[test]
+    fn unreadable_words_refuse_only_the_readers_that_need_them() {
+        let root = tempfile::tempdir().unwrap();
+        let state = root.path().join("state");
+        let config = root.path().join("channels.toml");
+        std::fs::write(
+            &config,
+            format!("[edge]
+id='words-unreadable'
+state_dir={state:?}
+"),
+        )
+        .unwrap();
+        let mut channels = crate::channels::Channels::load(&config).unwrap();
+        channels.ontology = Some(crate::ontology::test_dictionary());
+        let pack = channels.ontology.clone().unwrap();
+        let (_, path) = location(&state, &pack.id, "de").unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "decisions = [not toml").unwrap();
+        crate::channels::Channels::load(&config).expect("the workspace loads");
+        let why = channels.site_words(&config).unwrap_err();
+        assert!(why.contains("signed words in de cannot be read"), "{why}");
     }
 
     #[test]

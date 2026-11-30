@@ -1557,7 +1557,8 @@
     "span_invalid",
     "no_data_keys",
     "kind_unknown",
-    "word_taken"
+    "word_taken",
+    "words_unreadable"
   ],
   "refusal": {
     "code": "required_level_empty",

@@ -231,7 +231,7 @@ impl Ports {
                 &one,
                 signed.as_ref(),
                 pattern.as_ref(),
-                p.dictionary.as_ref(),
+                p.dictionary.as_deref(),
                 (&central, &library, &settings),
             );
             let mut view = kyubi_output_mapping::source_view(
@@ -296,7 +296,7 @@ impl Ports {
                     one,
                     signed.as_ref(),
                     pattern.as_ref(),
-                    p.dictionary.as_ref(),
+                    p.dictionary.as_deref(),
                     (&central, &library, &settings),
                 )
                 .0
@@ -391,7 +391,7 @@ impl Ports {
             &one,
             current.as_ref(),
             pattern.as_ref(),
-            p.dictionary.as_ref(),
+            p.dictionary.as_deref(),
             (&central, &library, &settings),
         );
         let (signed, change) = kyubi_output_mapping::source_edit(

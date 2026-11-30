@@ -214,13 +214,14 @@ fn views_for_output(config: &Path, output: Option<&str>) -> anyhow::Result<Views
     if let Some(output) = output {
         let (roles, language) = output_layout::roles(config, channels.installed, output, &signals)?;
         outputs = Some(roles);
-        // The one site dictionary, its signed words applied when the workspace was loaded.
-        if let (Some(dictionary), Some(policy)) = (&channels.ontology, &channels.label_policy) {
+        // The one site dictionary (signed words applied), shared; words that cannot be read
+        // refuse the generation for an output, with why.
+        if let Some(site) = channels.site_words(config).map_err(anyhow::Error::msg)? {
             for signal in &mut signals {
-                signal.measure_label = signal
-                    .measure
-                    .as_deref()
-                    .and_then(|alias| policy.measure(dictionary, alias, language.as_deref()));
+                signal.measure_label = signal.measure.as_deref().and_then(|alias| {
+                    site.labels
+                        .measure(&site.dictionary, alias, language.as_deref())
+                });
             }
         }
     }

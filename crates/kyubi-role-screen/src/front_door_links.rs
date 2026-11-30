@@ -199,7 +199,7 @@ fn document_proposals(
             // statement with no word of its own (one item written inside another) is read by
             // the schema pack's entry for that reader.
             let named = f.relation.as_deref().and_then(|word| {
-                let dictionary = p.dictionary.as_ref()?;
+                let dictionary = p.dictionary.as_deref()?;
                 let (id, group) = dictionary.concept_named_by(&f.how, word)?;
                 let (_, alias) = dictionary.concept_ids.name(id)?;
                 (group == kyubi_context::dictionary_pack::ConceptGroup::LinkKind
