@@ -14,6 +14,14 @@ use std::{
 };
 /// The one-time change by which older readings gain their measure's number (`backfill_measures`).
 const MEASURES_BY_NUMBER: &str = "measures-by-number";
+
+/// The one-time fill of one channel's older readings, as the migrations table names it: the
+/// change and a digest of the channel (a channel id may be longer than the name column).
+fn fill_of(point: &str) -> String {
+    use sha2::{Digest as _, Sha256};
+    let digest = kyubi_fs::hex::encode(&Sha256::digest(point.as_bytes()));
+    format!("{MEASURES_BY_NUMBER}/{}", &digest[..32])
+}
 /// SQL lifecycle and row statements supplied by a reviewed profile.
 #[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -664,31 +672,36 @@ impl<D: Driver> Planned<D> {
         ) else {
             return Ok(());
         };
-        // Once per table: the change is recorded as done, so a later open fills nothing again
-        // (readings written since name their measure by number already).
-        let Some(migration) = crate::current::migration(
-            &self.layout,
-            &self.table,
-            &self.plan,
-            MEASURES_BY_NUMBER,
-            self.opened_ms,
-        )?
-        else {
-            return Ok(());
-        };
-        self.driver.statement(&migration.create).await?;
-        let (done, asked) = &migration.done;
-        let done: u64 = self
-            .driver
-            .query(done, asked)
-            .await?
-            .and_then(|n| n.trim().parse().ok())
-            .unwrap_or(0);
-        if done > 0 {
-            return Ok(());
-        }
+        // Once per channel: each channel's fill is recorded as done when it ends, so a later open
+        // fills nothing again for it (readings written since name their measure by number
+        // already), and a channel mapped later is still filled at its first open.
         let readings = self.layout.table(&self.table)?;
+        let mut created = false;
         for (point, measure, _) in self.labels.clone() {
+            let Some(migration) = crate::current::migration(
+                &self.layout,
+                &self.table,
+                &self.plan,
+                &fill_of(&point),
+                self.opened_ms,
+            )?
+            else {
+                return Ok(());
+            };
+            if !created {
+                self.driver.statement(&migration.create).await?;
+                created = true;
+            }
+            let (done, asked) = &migration.done;
+            let done: u64 = self
+                .driver
+                .query(done, asked)
+                .await?
+                .and_then(|n| n.trim().parse().ok())
+                .unwrap_or(0);
+            if done > 0 {
+                continue;
+            }
             let mut b = Binder::new(&self.plan);
             let concept = b.value(Param::Unsigned(u64::from(measure.concept.get())))?;
             let text = b.value(Param::Text(measure.text.clone()))?;
@@ -708,19 +721,19 @@ impl<D: Driver> Planned<D> {
                 .await?
                 .and_then(|n| n.trim().parse().ok())
                 .unwrap_or(0);
-            if found == 0 {
-                continue;
+            if found > 0 {
+                self.driver.execute(&update, &b.params).await?;
+                let said = format!(
+                    "{readings}: {found} older readings of {point} labelled \"{}\" now name measure #{}",
+                    measure.text, measure.concept
+                );
+                eprintln!("{said}");
+                self.reports.push(said);
             }
-            self.driver.execute(&update, &b.params).await?;
-            let said = format!(
-                "{readings}: {found} older readings of {point} labelled \"{}\" now name measure #{}",
-                measure.text, measure.concept
-            );
-            eprintln!("{said}");
-            self.reports.push(said);
+            let (mark, said) = &migration.mark;
+            self.driver.execute(mark, said).await?;
         }
-        let (mark, said) = &migration.mark;
-        self.driver.execute(mark, said).await
+        Ok(())
     }
     fn base(&self) -> Result<BTreeMap<String, String>, Error> {
         layout_bindings(&self.layout, &self.table, &self.plan)
@@ -2145,11 +2158,12 @@ mod register_tests {
         database.backfill_measures().await.unwrap();
         assert_eq!(database.reports.len(), 1);
     }
-    /// The fill runs once per table: it is recorded as done in the migrations table, so a later
-    /// open (this session again, or another one) runs no UPDATE: an older-looking row put in
-    /// after it keeps its label only. Rows stay readable.
+    /// The fill runs once per channel: each channel's is recorded as done in the migrations
+    /// table, so a later open (this session again, or another one) runs no UPDATE for it: an
+    /// older-looking row put in after it keeps its label only. A channel mapped later is still
+    /// filled at its first open. Rows stay readable.
     #[tokio::test]
-    async fn older_readings_are_filled_once_per_table_never_at_every_open() {
+    async fn older_readings_are_filled_once_per_channel_never_at_every_open() {
         use kyubi_context_contract::{ConceptLabel, LabelSource};
         let plan: SqlPlan =
             toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
@@ -2159,29 +2173,32 @@ mod register_tests {
         let open = || rusqlite::Connection::open(&file).unwrap();
         open()
             .execute_batch(
-                "CREATE TABLE fixture_context_readings (position TEXT, point_id TEXT, \
-                 measure_concept INTEGER, measure_label TEXT);
-                 INSERT INTO fixture_context_readings VALUES ('1', 'ch-1', NULL, 'Temperatura');",
+                "CREATE TABLE fixture_context_readings (position TEXT, point_id TEXT,                  measure_concept INTEGER, measure_label TEXT);
+                 INSERT INTO fixture_context_readings VALUES ('1', 'ch-1', NULL, 'Temperatura');
+                 INSERT INTO fixture_context_readings VALUES ('3', 'ch-2', NULL, 'Caudal');",
             )
             .unwrap();
-        let label = ConceptLabel {
-            concept: std::num::NonZeroU32::new(151).unwrap(),
+        let label = |concept, text: &str| ConceptLabel {
+            concept: std::num::NonZeroU32::new(concept).unwrap(),
             language: Some("pt".into()),
-            text: "Temperatura".into(),
+            text: text.into(),
             source: LabelSource::Output,
         };
-        let session = || {
+        let session = |channels: &[(&str, u32, &str)]| {
             let mut database =
                 Planned::with_layout(Sqlite(open()), plan.clone(), layout.clone(), "fixture")
                     .unwrap();
-            assert!(database.labels(vec![("ch-1".into(), label.clone(), 1_000)], 1_000));
+            let labels = channels
+                .iter()
+                .map(|(channel, concept, text)| ((*channel).into(), label(*concept, text), 1_000))
+                .collect();
+            assert!(database.labels(labels, 1_000));
             database
         };
         let numbers = || -> Vec<(String, Option<i64>)> {
             open()
                 .prepare(
-                    "SELECT position, measure_concept FROM fixture_context_readings \
-                     ORDER BY position",
+                    "SELECT position, measure_concept FROM fixture_context_readings                      ORDER BY position",
                 )
                 .unwrap()
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -2189,25 +2206,39 @@ mod register_tests {
                 .map(Result::unwrap)
                 .collect()
         };
-        let mut first = session();
+        let mut first = session(&[("ch-1", 151, "Temperatura")]);
         first.backfill_measures().await.unwrap();
-        assert_eq!(numbers(), [("1".into(), Some(151))]);
+        assert_eq!(
+            numbers(),
+            [("1".into(), Some(151)), ("3".into(), None)],
+            "only the mapped channel"
+        );
         let again =
             "INSERT INTO fixture_context_readings VALUES ('2', 'ch-1', NULL, 'Temperatura')";
         open().execute_batch(again).unwrap();
         first.backfill_measures().await.unwrap();
-        let mut second = session();
+        // ch-2 is mapped later: its older readings are filled at its first open, ch-1's not again.
+        let mut second = session(&[("ch-1", 151, "Temperatura"), ("ch-2", 7, "Caudal")]);
         second.backfill_measures().await.unwrap();
         assert_eq!(
             numbers(),
-            [("1".into(), Some(151)), ("2".into(), None)],
-            "the fill ran again"
+            [
+                ("1".into(), Some(151)),
+                ("2".into(), None),
+                ("3".into(), Some(7))
+            ],
+            "a channel mapped later is filled once; a filled one never again"
         );
-        assert_eq!(first.reports.len() + second.reports.len(), 1);
+        let mut third = session(&[("ch-1", 151, "Temperatura"), ("ch-2", 7, "Caudal")]);
+        third.backfill_measures().await.unwrap();
+        assert_eq!(
+            first.reports.len() + second.reports.len() + third.reports.len(),
+            2
+        );
         let done: i64 = open()
             .query_row("SELECT COUNT(*) FROM fixture_migrations", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(done, 1);
+        assert_eq!(done, 2, "one record per channel");
     }
     #[derive(Default)]
     struct Rows {
