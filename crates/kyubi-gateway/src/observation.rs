@@ -69,6 +69,10 @@ impl Observations {
     }
     pub fn refresh(&mut self, config: &Config) -> Result<()> {
         self.latest.clear();
+        // The head before the read: the rows come from a snapshot at or after it, and a record
+        // sealed while they are read (another device's reading) is the next refresh's, not a
+        // reason to call this one behind.
+        let before = self.reader.durable_head()?.map(|head| head.id());
         // Limit work per tick. The cache becomes unavailable while catching up.
         let rows = self
             .reader
@@ -211,15 +215,23 @@ impl Observations {
             self.cursor = Some(row.id());
         }
         // An exact full page can already reach the head. Keep private accumulated
-        // evidence across pages, and publish it only once the verified head is caught up.
-        let head = self.reader.durable_head()?.map(|head| head.id());
-        if self.cursor != head {
+        // evidence across pages, and publish it only once the verified head is caught up:
+        // the cursor reached the head as it was before the read, and is not past the head now.
+        let after = self.reader.durable_head()?.map(|head| head.id());
+        if !caught_up(before, self.cursor, after) {
             self.latest.clear();
             return Err(anyhow::anyhow!("raw reader catching up"));
         }
         self.latest = self.retained.clone();
         Ok(())
     }
+}
+
+/// Whether a read is caught up: its cursor reached the head as it was before the read (rows
+/// sealed during the read are the next read's), and is not past the head after it (a head that
+/// went back is never trusted).
+fn caught_up(before: Option<SeqId>, cursor: Option<SeqId>, after: Option<SeqId>) -> bool {
+    before <= cursor && cursor <= after
 }
 
 #[cfg(test)]
@@ -489,5 +501,20 @@ mod tests {
             .rows_since_blocking(None, Limit::new(100).unwrap())
             .unwrap();
         assert!(kyubi_core::verify(&log, rows).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_record_sealed_during_the_read_leaves_the_read_caught_up() {
+        let seq = |n: u64| Some(SeqId::new(n).unwrap());
+        // Read to 5 while another device's reading made the head 6: caught up as of the read.
+        assert!(caught_up(seq(5), seq(5), seq(6)));
+        assert!(caught_up(seq(5), seq(6), seq(6)));
+        assert!(caught_up(None, None, None));
+        assert!(caught_up(None, seq(1), seq(1)));
+        // A page that stopped short of the head before the read is still catching up.
+        assert!(!caught_up(seq(5), seq(4), seq(6)));
+        assert!(!caught_up(seq(1), None, seq(1)));
+        // A head that went back behind the cursor is never trusted.
+        assert!(!caught_up(seq(5), seq(5), seq(4)));
     }
 }
