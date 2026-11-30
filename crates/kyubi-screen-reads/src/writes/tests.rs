@@ -244,3 +244,40 @@ fn an_approved_command_stays_open_until_it_is_sent_as_the_gateway_counts_it() {
     writes.feed(&chain.append(Record::of(&attempt).unwrap()).unwrap());
     assert!(!writes.is_open("demo-0001"));
 }
+
+fn requested_at(ids: std::ops::Range<i16>, at: i64) -> Vec<Record> {
+    ids.map(|i| Record::of(&CommandAudit::requested(request(&format!("w-{i}"), i, at))).unwrap())
+        .collect()
+}
+
+#[test]
+fn an_open_command_past_its_sealed_expiry_is_not_open() {
+    let mut records = requested_at(0..1, NOW);
+    // A later record seals a time past w-0's expiry (at + 600 000).
+    records.extend(requested_at(1..2, NOW + 600_000));
+    let writes = fed(records);
+    assert!(!writes.is_open("w-0"));
+    assert!(writes.is_open("w-1"));
+}
+
+#[test]
+fn at_the_cap_expired_commands_make_room_for_a_new_one() {
+    let mut records = requested_at(0..3, NOW);
+    records.extend(requested_at(3..4, NOW + 700_000));
+    let writes = fed(records);
+    assert!(writes.is_open("w-3"));
+    assert!((0..3).all(|i| !writes.is_open(&format!("w-{i}"))));
+}
+
+#[test]
+fn beyond_the_cap_an_open_command_is_never_counted_closed() {
+    let writes = fed(requested_at(0..5, NOW));
+    // The cap keeps three; the two not kept still count open, never closed.
+    assert!((0..5).all(|i| writes.is_open(&format!("w-{i}"))));
+    // Once past every expiry, nothing not kept counts open any more.
+    let mut records = requested_at(0..5, NOW);
+    records.extend(requested_at(5..6, NOW + 600_000));
+    let writes = fed(records);
+    assert!((0..5).all(|i| !writes.is_open(&format!("w-{i}"))));
+    assert!(writes.is_open("w-5"));
+}
