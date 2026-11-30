@@ -721,8 +721,8 @@ impl SparkplugFace {
     ) -> Vec<Property> {
         let mut props = vec![
             prop(
-                self.layout.key("quality"),
-                PropertyValue::String(Some(self.layout.quality.word(quality).to_owned())),
+                self.layout.sparkplug_quality.property.clone(),
+                PropertyValue::Int32(self.layout.sparkplug_quality.code(quality)),
             ),
             prop(
                 self.layout.key("status"),
@@ -768,8 +768,8 @@ impl SparkplugFace {
             value: None,
             properties: vec![
                 prop(
-                    self.layout.key("quality"),
-                    PropertyValue::String(Some(self.layout.quality.bad.clone())),
+                    self.layout.sparkplug_quality.property.clone(),
+                    PropertyValue::Int32(self.layout.sparkplug_quality.code(QualityClass::Bad)),
                 ),
                 prop(
                     self.layout.key("unit"),
@@ -979,6 +979,7 @@ mod tests {
             cause: GapCause::Silence,
             last_seen: TimestampMs::new(ms - 500),
             detected_at: TimestampMs::new(ms),
+            lost: None,
         })
     }
 
@@ -1073,9 +1074,10 @@ mod tests {
         let m = &g.payload.metrics[0];
         assert_eq!(m.value, None);
         assert!(!m.is_historical);
+        // Bad, as the Sparkplug language's Int32 code a SCADA reads.
         assert_eq!(
             m.properties[0].value,
-            PropertyValue::String(Some("bad".into()))
+            PropertyValue::Int32(f.layout.sparkplug_quality.code(QualityClass::Bad))
         );
         // The next birth carries the gap, not 7.
         let birth = f.birth(BdSeq::new(0), TimestampMs::new(3));

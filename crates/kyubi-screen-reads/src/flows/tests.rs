@@ -68,6 +68,7 @@ fn gap(device: &str, last_seen: i64, detected_at: i64) -> Record {
         cause: GapCause::Disconnected,
         last_seen: TimestampMs::new(last_seen),
         detected_at: TimestampMs::new(detected_at),
+        lost: None,
     })
 }
 

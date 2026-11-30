@@ -50,6 +50,11 @@ pub trait LogOpener: Send + Sync {
         &self,
         config: kyubi_wal::WalConfig,
     ) -> Result<kyubi_wal::WalReader, kyubi_wal::OpenError>;
+    /// How free space on the logs' volume is measured: the machine's volumes unless a test
+    /// gives its own.
+    fn free_space(&self) -> Arc<dyn kyubi_fs::free_space::FreeSpace> {
+        Arc::new(kyubi_fs::free_space::System)
+    }
 }
 
 /// The production log opener: kyubi-wal on the given storage.

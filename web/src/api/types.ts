@@ -573,7 +573,7 @@ export interface RuntimeView {
 export interface SiteView { readonly id: string; readonly label: string; readonly purpose: string }
 export interface ConnectionView { readonly adapter: string; readonly version: string; readonly protocol: string; readonly address: string | null; readonly tags: number; readonly enabled: boolean; readonly presentation: Presentation | null }
 export interface DestinationView { readonly id: string; readonly profile: ConnectionView; readonly state: string | null; readonly cause: string | null; readonly at_ms: number | null; readonly backlog: number | null }
-export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
+export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly intake_paused_since_ms: number | null; readonly reserve_bytes: number | null; readonly set_aside_values: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
 export interface MeasureView { readonly tag: TagRef; readonly measure: string; readonly kind: string | null; readonly unit: string | null; readonly reading: ReadingView | null }
 /** A machine's neighbourhood in the confirmed model and its kind's rules, from the packs. */
 export type KindRuleEffect = 'must' | 'usual' | 'can' | 'must_not';
@@ -1049,12 +1049,16 @@ export interface PreviewPiece { readonly text: string; readonly field: string | 
 export interface PreviewItem { readonly place: string; readonly pieces: readonly PreviewPiece[] }
 /** Will send: what the output's own delivering code renders for the newest readings, nothing sent. */
 export interface OutputPreviewView { readonly output: string; readonly fit: FitView; readonly items: readonly PreviewItem[]; readonly more: number; readonly at_ms: number | null; readonly unavailable: string | null }
+/** A mapped field Kyubi's own writer makes (the target cannot describe itself) or the first write creates. */
+export interface UncheckedField { readonly field: string; readonly why: 'self_made' | 'created' }
 export interface OutputContractView {
   readonly output: string;
   readonly contract: ContractView | null;
   readonly fit: FitView;
   readonly proposal: ContractView | null;
   readonly paused: string | null;
+  /** Mapped fields the last check could not check against the target itself (never "takes everything"). */
+  readonly unchecked: readonly UncheckedField[];
   readonly parts: readonly MapPart[];
   readonly fields: readonly MapField[];
   readonly objects: readonly MapObject[];

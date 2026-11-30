@@ -9,6 +9,11 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 pub mod framing;
 pub mod json;
 mod storage;
+/// One line on standard error that never panics, said through the one `kyubi_fs::say!`, for
+/// crates that reach the file utility only through this one (the sandbox).
+pub fn say(line: std::fmt::Arguments<'_>) {
+    kyubi_fs::say!("{line}");
+}
 pub use storage::fingerprint_directory;
 
 /// Serialize a protocol document under its captured encoded-output byte limit.

@@ -471,6 +471,7 @@ mod tests {
                 cause: GapCause::Disconnected,
                 last_seen: TimestampMs::new(self.t),
                 detected_at: TimestampMs::new(self.t + 50),
+                lost: None,
             }));
             self
         }
@@ -624,6 +625,7 @@ mod tests {
             cause: GapCause::Overflow,
             last_seen: TimestampMs::new(150),
             detected_at: TimestampMs::new(160),
+            lost: None,
         });
         let report = Log::default()
             .values([10])

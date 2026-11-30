@@ -44,6 +44,8 @@ pub mod ontology;
 pub mod operations;
 /// Run metrics.
 pub mod ops_metrics;
+/// Reading checked as a whole, each output alone: one output never stops another's change.
+pub mod output_checks;
 pub mod output_contracts;
 /// The output schemas a site's packages are given, from the confirmed mapping.
 pub mod output_schemas;
@@ -55,6 +57,8 @@ pub mod run_alarms;
 pub(crate) mod run_backfill;
 /// Business submissions sealed during a run.
 pub(crate) mod run_business;
+/// The free-space reserve around the sealing loop (hole 57).
+pub(crate) mod run_disk;
 /// History reads for gap recovery.
 pub(crate) mod run_history;
 /// Delivery to Kokonoe from the sealed log.

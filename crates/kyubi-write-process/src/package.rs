@@ -105,7 +105,7 @@ where
     let mut gate = match FenceGate::open(std::path::Path::new(&request.state)) {
         Ok(gate) => gate,
         Err(reason) => {
-            eprintln!("write driver refused: {reason}");
+            kyubi_fs::say!("write driver refused: {reason}");
             let reason = plain(&reason);
             return send(&mut output, &DriverReply::Refused { reason }, frame_bytes).await;
         }
@@ -131,7 +131,7 @@ where
             return Err(ServeError::Contract);
         };
         if let Err(reason) = gate.admit(frame.fence) {
-            eprintln!("write refused: {reason}");
+            kyubi_fs::say!("write refused: {reason}");
             send(
                 &mut output,
                 &DriverReply::Outcome(WireOutcome::NotSent(WireNotSent::Fenced)),

@@ -43,6 +43,25 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 pub use supervise::{Finished, Supervisor};
 use tokio::io::AsyncWriteExt;
 
+/// Why an output is held: plain words for the screens, and the details (ids, files, settings
+/// names) for the program's log only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// What a person reads on the screens: no ids, files or settings names.
+    pub reason: String,
+    /// What the program's log says, with every id and name.
+    pub details: String,
+}
+impl Held {
+    /// A held output with its plain reason and its details.
+    pub fn new(reason: impl Into<String>, details: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            details: details.into(),
+        }
+    }
+}
+
 /// Diagnostics retain causes; private settings and credentials are never formatted.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -86,6 +105,16 @@ pub enum Error {
     /// Stopped after refusals or a full set-aside store; waits for a person.
     #[error("stopped, waiting for a person: {0}")]
     Stopped(String),
+    /// The output could not be prepared: its contract, schema, credential or settings do not
+    /// resolve. Only this output is held; its supervisor checks again without spending its
+    /// restart budget, and it starts once the cause is fixed.
+    #[error("{}", .0.reason)]
+    Held(Held),
+    /// The output is not this host's: its package resolved without what this host delivers
+    /// (a rules log's output whose package declares no rules capability). It leaves this host
+    /// with the reason said once, and is not checked again here.
+    #[error("{0}")]
+    NotHere(String),
     /// The output's mapping contract no longer matches its target ("contract broken: ..."),
     /// or the target could not be checked: this output holds its deliveries, in order, until
     /// the target or the contract is fixed. Its bookmark does not move; others keep going.
@@ -1001,6 +1030,10 @@ pub trait ContractCheck: Send + Sync {
     fn cite(&self) -> String;
     /// How long the target's own description is trusted before it is read again.
     fn describe_every(&self) -> Duration;
+    /// How long a target that does not answer "describe yourself" is retried like any
+    /// delivery failure before this output pauses with the reason (a short blip needs no
+    /// person; a target that stays silent is said).
+    fn describe_patience(&self) -> Duration;
     /// The containers (tables, classes) the contract maps: all the target is asked about.
     fn containers(&self) -> Vec<String>;
     /// The contract's lines, sent with each batch so the package writes from them.
@@ -1057,6 +1090,10 @@ pub struct ProcessSink {
         SeqId,
         tokio::task::JoinHandle<Result<(), kyubi_core::AdapterError>>,
     )>,
+    /// Since when the target has not answered "describe yourself"; cleared by an answer.
+    describe_failing: Option<tokio::time::Instant>,
+    /// Whether unchecked fields were reported for a contract: cleared once it is gone.
+    unchecked_said: bool,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -1085,6 +1122,8 @@ impl ProcessSink {
             delivering: false,
             paced_until: tokio::time::Instant::now(),
             saving: None,
+            describe_failing: None,
+            unchecked_said: false,
             contract: None,
             updates: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
@@ -1126,6 +1165,14 @@ impl ProcessSink {
         self.memory = memory;
         Ok(self)
     }
+    /// The host settings this destination runs on.
+    pub fn host_policy(&self) -> &kyubi_adapter_contract::adapter_sink::HostPolicy {
+        &self.host
+    }
+    /// Whether this destination shares `memory` (the same budget, not an equal one).
+    pub fn shares(&self, memory: &Arc<MemoryBudget>) -> bool {
+        Arc::ptr_eq(&self.memory, memory)
+    }
     /// Keep records the destination never accepts beside the position, within `policy`.
     /// Without a store, the first refusal stops the destination (nothing is skipped).
     pub fn setting_aside(
@@ -1155,23 +1202,82 @@ impl ProcessSink {
     async fn checked(&mut self, session: &mut dyn Delivery) -> Result<(), Error> {
         if let Some(updates) = &self.updates {
             let current = self.contract.as_ref().map(|(check, _)| check.cite());
-            if let Some(next) = updates(current.as_deref()).map_err(Error::Paused)? {
-                self.contract = Some((next, None));
+            match updates(current.as_deref()) {
+                Ok(Some(next)) => self.contract = Some((next, None)),
+                Ok(None) => {}
+                // The signed contract is gone or unreadable: delivery holds, and nothing said
+                // unchecked under it holds any more.
+                Err(why) => {
+                    if self.unchecked_said {
+                        if let Some(observer) = &self.observer {
+                            observer.unchecked(&[]);
+                        }
+                        self.unchecked_said = false;
+                    }
+                    return Err(Error::Paused(why));
+                }
             }
         }
         let Some((check, matched)) = &mut self.contract else {
+            // No contract any more: what was said unchecked under the old one no longer holds.
+            if self.unchecked_said {
+                if let Some(observer) = &self.observer {
+                    observer.unchecked(&[]);
+                }
+                self.unchecked_said = false;
+            }
             return Ok(());
         };
         let stale = matched.is_none_or(|at| at.elapsed() >= check.describe_every());
         if stale {
             // The package is told the map first, so it answers for what it really writes.
             session.cite(Some(check.cite()), check.lines());
-            let Some(fields) = session.describe(check.containers()).await? else {
+            // A target that does not answer is retried like a failed delivery; once it has
+            // stayed silent for the patience window this output pauses, saying why. A question
+            // that hangs is bounded by the delivery deadline, so it counts towards the window
+            // (the turn's own outer bound would end it uncounted, and it would never pause).
+            let asked = tokio::time::timeout(
+                Duration::from_millis(self.policy.ack_timeout_ms.get()),
+                session.describe(check.containers()),
+            )
+            .await
+            .unwrap_or(Err(Error::Timeout));
+            let described = match asked {
+                Ok(described) => {
+                    self.describe_failing = None;
+                    described
+                }
+                Err(error) => {
+                    let since = *self
+                        .describe_failing
+                        .get_or_insert_with(tokio::time::Instant::now);
+                    if since.elapsed() >= check.describe_patience() {
+                        return Err(Error::Paused(format!(
+                            "contract cannot be checked: the target has not described itself for {} s: {error}",
+                            since.elapsed().as_secs()
+                        )));
+                    }
+                    return Err(error);
+                }
+            };
+            let Some(fields) = described else {
                 return Err(Error::Paused(
                     "contract cannot be checked: this output's package does not describe its target"
                         .into(),
                 ));
             };
+            if let Some(observer) = &self.observer {
+                let unchecked: Vec<_> = fields
+                    .iter()
+                    .filter(|f| !f.source.is_target())
+                    .map(|f| kyubi_adapter_contract::operations::UncheckedField {
+                        name: f.name.clone(),
+                        source: f.source,
+                    })
+                    .collect();
+                observer.unchecked(&unchecked);
+                self.unchecked_said = !unchecked.is_empty();
+            }
             match check.check(&fields) {
                 Ok(()) => *matched = Some(tokio::time::Instant::now()),
                 Err(why) => {
@@ -1214,7 +1320,7 @@ impl ProcessSink {
             observer.failure(&reason);
         }
         if self.failures < self.host.down_after.get() {
-            eprintln!("{}: {reason}", self.destination);
+            kyubi_fs::say!("{}: {reason}", self.destination);
         }
     }
     /// Count a failure and choose the wait before the next try through the shared retry
@@ -1227,9 +1333,10 @@ impl ProcessSink {
         let cause = error.to_string();
         let down = self.failures >= self.host.down_after.get();
         if self.failures == self.host.down_after.get() {
-            eprintln!(
+            kyubi_fs::say!(
                 "{}: outage: down after {} failures in a row: {cause}",
-                self.destination, self.failures
+                self.destination,
+                self.failures
             );
             if let Some(observer) = &self.observer {
                 observer.outage(&cause);
@@ -1257,9 +1364,10 @@ impl ProcessSink {
             return;
         }
         if self.failures >= self.host.down_after.get() {
-            eprintln!(
+            kyubi_fs::say!(
                 "{}: recovered after {} failures",
-                self.destination, self.failures
+                self.destination,
+                self.failures
             );
             if let Some(observer) = &self.observer {
                 observer.recovered();
@@ -1837,7 +1945,7 @@ impl Sink for ProcessSink {
                                     },
                                 );
                             }
-                            eprintln!("{}: paused: {cause}", self.destination);
+                            kyubi_fs::say!("{}: paused: {cause}", self.destination);
                             tokio::select! {_=&mut shutdown=>{return self.finish(log,&mut *session).await;},_=crate::wait(tokio::time::sleep(next_try))=>{}}
                         }
                         Ok(Err(error)) => {
@@ -2039,6 +2147,7 @@ mod gate_tests {
             cause: kyubi_core::GapCause::Silence,
             last_seen: kyubi_core::TimestampMs::new(0),
             detected_at: kyubi_core::TimestampMs::new(1),
+            lost: None,
         })
         .kind();
 

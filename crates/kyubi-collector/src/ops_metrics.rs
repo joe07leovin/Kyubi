@@ -26,6 +26,8 @@ pub struct Sample {
     pub next_try: Option<kyubi_core::TimestampMs>,
     /// The delivery sizes.
     pub sizes: Option<kyubi_adapter_contract::operations::DeliverySizes>,
+    /// The mapped fields the last contract check could not check against the target itself.
+    pub unchecked: Vec<kyubi_adapter_contract::operations::UncheckedField>,
 }
 #[derive(Debug)]
 /// One delivery link's metrics, stamped with the engine's clock.
@@ -99,6 +101,12 @@ impl PublishObserver for LinkMetrics {
     }
     fn sizes(&self, sizes: &kyubi_adapter_contract::operations::DeliverySizes) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).sizes = Some(*sizes);
+    }
+    fn unchecked(&self, fields: &[kyubi_adapter_contract::operations::UncheckedField]) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .unchecked = fields.to_vec();
     }
 }
 #[derive(Debug)]
@@ -174,21 +182,25 @@ impl LinkObserver for Face {
     }
     fn link(&self, state: LinkState) {
         self.sample.link(state);
+        self.register();
+    }
+}
+impl Face {
+    /// This face becomes the one shown for its name, unless a newer one already is.
+    fn register(&self) {
         self.current
             .fetch_max(self.generation, std::sync::atomic::Ordering::AcqRel);
+        let mut faces = self
+            .owner
+            .faces
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if self.current.load(std::sync::atomic::Ordering::Acquire) == self.generation
+            && faces
+                .get(&self.name)
+                .is_none_or(|(generation, _)| *generation <= self.generation)
         {
-            let mut faces = self
-                .owner
-                .faces
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            if self.current.load(std::sync::atomic::Ordering::Acquire) == self.generation
-                && faces
-                    .get(&self.name)
-                    .is_none_or(|(generation, _)| *generation <= self.generation)
-            {
-                faces.insert(self.name.clone(), (self.generation, self.sample.clone()));
-            }
+            faces.insert(self.name.clone(), (self.generation, self.sample.clone()));
         }
     }
 }
@@ -204,6 +216,13 @@ impl PublishObserver for Face {
     }
     fn state(&self, state: &kyubi_adapter_contract::operations::DestinationState) {
         self.sample.state(state);
+        // An output held before it ever connects is shown too: its state is all there is.
+        if matches!(
+            state,
+            kyubi_adapter_contract::operations::DestinationState::Held { .. }
+        ) {
+            self.register();
+        }
     }
     fn acknowledged(&self, elapsed: Duration) {
         self.sample.acknowledged(elapsed);

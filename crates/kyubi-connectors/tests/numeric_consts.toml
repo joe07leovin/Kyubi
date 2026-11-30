@@ -779,6 +779,11 @@ file = "kyubi-sparkplug/src/proto.rs"
 reason = "Sparkplug B datatype code"
 
 [[accepted]]
+name = "INT32"
+file = "kyubi-sparkplug/src/proto.rs"
+reason = "Sparkplug B datatype code"
+
+[[accepted]]
 name = "UINT32"
 file = "kyubi-sparkplug/src/proto.rs"
 reason = "Sparkplug B datatype code"
@@ -885,3 +890,8 @@ reason = "COSE key label or algorithm number (RFC 9052/9053), the protocol's own
 [[pattern]]
 name = "FLAG_*"
 reason = "WebAuthn authenticator data flag bit (the protocol's own value)"
+
+[[accepted]]
+name = "PROBE_CHUNK"
+file = "kyubi-fs/src/free_space.rs"
+reason = "write buffer of the free-space probe, not a limit: the probe writes exactly its bounded size (one batch, within disk.resume_margin_bytes) whatever the buffer"

@@ -212,7 +212,7 @@ pub(crate) fn run_command(
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(async {
+    let published = runtime.block_on(async {
         let stop = CancellationToken::new();
         let signal = tokio::spawn(kyubi_base::launch::stop_on_signal(stop.clone()));
         let faces = kyubi_collector::run_kokonoe::KokonoeTasks::spawn(prepared, &reader);
@@ -231,7 +231,12 @@ pub(crate) fn run_command(
             "one or more Kokonoe faces did not drain and acknowledge shutdown"
         );
         Ok(())
-    })
+    });
+    // A held output's check still on the blocking pool never holds the exit past the slack.
+    runtime.shutdown_timeout(std::time::Duration::from_millis(
+        policy.publishing.shutdown_slack_ms.get(),
+    ));
+    published
 }
 
 fn positions(config: &Path, replica: &Path) -> anyhow::Result<PathBuf> {

@@ -171,7 +171,7 @@ impl Refusals {
             };
             match &self.alarms {
                 Some(alarms) => alarms.raise(alarm),
-                None => eprintln!("{destination}: ALARM stopped: {cause}"),
+                None => kyubi_fs::say!("{destination}: ALARM stopped: {cause}"),
             }
         }
         Error::Stopped(cause)

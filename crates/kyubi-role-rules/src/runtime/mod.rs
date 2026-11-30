@@ -106,7 +106,7 @@ pub(crate) fn settings(config: &Path) -> Settings {
     Settings::load(config).unwrap_or_else(|error| {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| {
-            eprintln!("rules runtime settings: {error:#}; the shipped settings are used");
+            tracing::warn!("rules runtime settings: {error:#}; the shipped settings are used");
         });
         Settings::shipped()
     })

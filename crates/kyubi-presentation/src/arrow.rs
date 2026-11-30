@@ -290,6 +290,7 @@ mod layout_tests {
                 last_seen: kyubi_core::TimestampMs::new(0),
                 detected_at: kyubi_core::TimestampMs::new(1),
                 cause: kyubi_core::GapCause::Disconnected,
+                lost: None,
             }),
         );
         layout.validate().unwrap();

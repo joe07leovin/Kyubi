@@ -557,6 +557,7 @@ mod tests {
                 cause: kyubi_core::GapCause::Disconnected,
                 last_seen: TimestampMs::new(500_000),
                 detected_at: TimestampMs::new(505_000),
+                lost: None,
             }),
             // Live again, the server's queued value first.
             Record::RawPayload(reading(530_000, 510_000, 7, None)),
@@ -633,6 +634,7 @@ mod tests {
                 cause: kyubi_core::GapCause::Disconnected,
                 last_seen: TimestampMs::new(1),
                 detected_at: TimestampMs::new(2),
+                lost: None,
             },
         };
         tx.send(job.clone()).await.unwrap();
@@ -861,6 +863,7 @@ mod tests {
             cause: kyubi_core::GapCause::Disconnected,
             last_seen: TimestampMs::new(100),
             detected_at: TimestampMs::new(200),
+            lost: None,
         };
         writer
             .append(vec![Record::DataGap(gap.clone())])

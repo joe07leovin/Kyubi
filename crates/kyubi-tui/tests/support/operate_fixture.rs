@@ -92,6 +92,7 @@ pub fn snapshot() -> Snapshot {
                 state: None,
                 next_try: None,
                 sizes: None,
+                unchecked: Vec::new(),
             },
             FaceStatus {
                 peer_versions: Vec::new(),
@@ -109,6 +110,7 @@ pub fn snapshot() -> Snapshot {
                 state: None,
                 next_try: None,
                 sizes: None,
+                unchecked: Vec::new(),
             },
         ],
         decision: Some(DecisionStatus {

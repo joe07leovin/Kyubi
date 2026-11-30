@@ -562,6 +562,7 @@ mod journal_tests {
             last_seen: TimestampMs::new(at - 10),
             detected_at: TimestampMs::new(at),
             cause: GapCause::Disconnected,
+            lost: None,
         })
     }
     fn log() -> LogId {

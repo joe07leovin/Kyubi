@@ -30,6 +30,9 @@ fn storage_gauges_use_measured_denominators_and_independent_sample_age() {
         free_bytes: Some(38),
         available_bytes: Some(30),
         unavailable: None,
+        intake_paused_since_ms: None,
+        reserve_bytes: None,
+        set_aside_values: None,
     });
     app.update(Ok(sample.clone()), sample.at);
     let text = plain_text(&render(&app, 160, 50, 60_000));

@@ -14,6 +14,47 @@ named = 255
 # Longest named-kind name; a longer one is refused before it is read.
 named_max_bytes = 128
 
+# Gap causes: why values may be missing (kyubi-core `GapCause`). Codes are part of the hash
+# encoding of a DataGap and are never reused or renumbered. `name` is the published name
+# (payloads, exports); `word` is what a person reads on a screen. Checked against the code by
+# kyubi-core's tests.
+[[gap_cause]]
+code = 1
+name = "disconnected"
+word = "disconnected"
+
+[[gap_cause]]
+code = 2
+name = "silence"
+word = "silence"
+
+[[gap_cause]]
+code = 3
+name = "overflow"
+word = "overflow"
+
+[[gap_cause]]
+code = 4
+name = "downtime"
+word = "downtime"
+
+[[gap_cause]]
+code = 5
+name = "encodeFailure"
+word = "encode failure"
+
+[[gap_cause]]
+code = 6
+name = "reconfiguration"
+word = "reconfiguration"
+
+# Intake paused because free space on the log's volume fell below the reserve (hole 57). The
+# gap carries how many values were set aside unread and the receive times of the first and last.
+[[gap_cause]]
+code = 7
+name = "diskLow"
+word = "disk low"
+
 [[kind]]
 code = 1
 name = "RawPayload"

@@ -205,6 +205,22 @@ describe('App', () => {
     });
   });
 
+  it('says the log disk is below its reserve on every screen until intake resumes', async () => {
+    const healthy = { ...sources, sources: sources.sources.slice(0, 1) };
+    let site: typeof sources = { ...healthy, overview: { ...healthy.overview, intake_paused_since_ms: NOW - 1000, set_aside_values: 41 } };
+    await logIn({ 'look:sources': () => ({ status: 200, body: site }) }, { ...settings, refresh_ms: 20 });
+    for (const hash of ['#/', '#/model', '#/site?tab=out']) {
+      go(hash);
+      const notice = openNotifications();
+      const said = en.r2.diskLow(41, healthy.overview.reserve_bytes);
+      expect(await notice.findByText((_, node) => node?.tagName === 'P' && node.textContent.includes(said))).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: en.notifications.title }));
+    }
+    site = healthy;
+    const notice = openNotifications();
+    expect(await notice.findByText(en.notifications.clear)).toBeTruthy();
+  });
+
   it('groups entirely stale readings with their cause in Notifications', async () => {
     const healthy = { ...sources, sources: sources.sources.slice(0, 1) };
     const old = { ...liveReading, at_ms: NOW - 180_000 };

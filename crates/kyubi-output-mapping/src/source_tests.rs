@@ -774,3 +774,45 @@ fn propose_sign_drift_and_change_a_line_as_the_screens_do() {
         .is_err()
     );
 }
+
+/// A source's contract cites its own schema (`source-<name>@N`), made from the shipped one's
+/// address and levels only. So sparkplug-paths@4, which changed only the outbound quality and
+/// time descriptions (hole 47), leaves an inbound contract signed under @3 as it was: the same
+/// schema, the same version, nothing to sign again.
+#[test]
+fn an_outbound_only_edge_change_leaves_a_signed_inbound_contract_good() {
+    let (central, settings, library) = setup();
+    let now = library.get("sparkplug-paths").unwrap().clone();
+    let mut before = now.clone();
+    before.version = now.version - 1;
+    for f in &mut before.field {
+        match f.name.as_str() {
+            "metric.quality" => f.described = Some("text".into()),
+            "metric.timestamp" => f.described = None,
+            _ => {}
+        }
+    }
+    assert_ne!(before, now);
+    let tags = [tag("G/N/D/m"), tag("G/N/D2/f/m")];
+    let old = propose_source("s", &tags, &[&before], None, None, &central, &settings).unwrap();
+    let signed = sign(&old, &central, &settings);
+    let new = propose_source(
+        "s",
+        &tags,
+        &[&now],
+        None,
+        Some(&old.schema),
+        &central,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(
+        new.schema, old.schema,
+        "the source's own schema did not change"
+    );
+    assert_eq!(new.contract.base, signed.base);
+    assert!(
+        signed.check(&new.schema, &central, &settings).is_ok(),
+        "the signed inbound contract is still good under the new shipped version"
+    );
+}

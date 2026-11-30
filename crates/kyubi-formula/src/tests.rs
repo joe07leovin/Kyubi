@@ -327,6 +327,7 @@ fn a_figure_that_cannot_be_computed_is_a_gap_with_its_reason() {
         cause: GapCause::Disconnected,
         last_seen: TimestampMs::new(SHIFT + 7 * HOUR_MS),
         detected_at: TimestampMs::new(SHIFT + 7 * HOUR_MS + MINUTE_MS),
+        lost: None,
     }));
     plant.read("gapped", "state", SHIFT + 7 * HOUR_MS + 20 * MINUTE_MS, 1.0);
     // A state value outside the state list.
@@ -852,6 +853,7 @@ mod statistics {
             cause: GapCause::Disconnected,
             last_seen: TimestampMs::new(HOUR + 35 * MINUTE_MS),
             detected_at: TimestampMs::new(HOUR + 36 * MINUTE_MS),
+            lost: None,
         }));
         plant.read("gapped", "status", HOUR + 45 * MINUTE_MS, 1.0);
         close_hour(&mut plant, "gapped", 1.0);
