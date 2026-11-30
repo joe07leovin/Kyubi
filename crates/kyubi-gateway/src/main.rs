@@ -26,7 +26,7 @@ struct Args {
 struct Alarms;
 impl AlarmSink for Alarms {
     fn raise(&self, alarm: Alarm) {
-        eprintln!("audit alarm: {alarm:?}");
+        kyubi_fs::say!("audit alarm: {alarm:?}");
     }
 }
 fn now() -> TimestampMs {

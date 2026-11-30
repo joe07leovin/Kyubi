@@ -327,7 +327,13 @@ pub fn main(
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(cause) => {
-            eprintln!("{cause}");
+            let _ = std::io::Write::write_fmt(
+                &mut std::io::stderr(),
+                format_args!(
+                    "{cause}
+"
+                ),
+            );
             std::process::ExitCode::FAILURE
         }
     }

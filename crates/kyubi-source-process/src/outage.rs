@@ -49,6 +49,7 @@ impl Outages {
                     cause,
                     last_seen,
                     detected_at: at,
+                    lost: None,
                 })
             })
             .collect()

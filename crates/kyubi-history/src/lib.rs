@@ -96,6 +96,7 @@ mod tests {
             cause,
             last_seen: secs(from),
             detected_at: secs(to),
+            lost: None,
         }
     }
 

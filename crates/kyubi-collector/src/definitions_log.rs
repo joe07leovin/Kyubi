@@ -130,15 +130,25 @@ pub(crate) fn seal_at(
     kind: LogKind,
     records: Vec<Record>,
 ) -> Result<()> {
-    std::fs::create_dir_all(&folder)?;
-    let wal = wal_at(config, folder, kind)?;
-    let runtime = tokio::runtime::Builder::new_current_thread().build()?;
-    runtime.block_on(async {
-        let mut writer = WalWriter::<Sealing>::open(wal).await?;
-        let sealed = writer.append(records).await;
-        let closed = writer.close().await;
-        sealed?;
-        closed?;
-        Ok(())
+    let sealed = (|| {
+        std::fs::create_dir_all(&folder)?;
+        let wal = wal_at(config, folder, kind)?;
+        let runtime = tokio::runtime::Builder::new_current_thread().build()?;
+        runtime.block_on(async {
+            let mut writer = WalWriter::<Sealing>::open(wal).await?;
+            let sealed = writer.append(records).await;
+            let closed = writer.close().await;
+            sealed?;
+            closed?;
+            anyhow::Ok(())
+        })
+    })();
+    // A full disk is said by this log's owner: an append stores all of the batch or nothing.
+    sealed.map_err(|error| {
+        crate::run_disk::owned(
+            error,
+            &format!("{} log", kind.as_str()),
+            "nothing of this change was stored; save it again once there is room",
+        )
     })
 }

@@ -882,3 +882,8 @@ reason = "Immutable unit definition: one whole is 100 percentage points. The ope
 name = "ALARMS"
 file = "kyubi-front-door/src/fake_plc.rs"
 reason = "fixture size: the synthetic PLC program's alarm table in the fake front door, not a limit"
+
+[[accepted]]
+name = "PROBE_CHUNK"
+file = "kyubi-fs/src/free_space.rs"
+reason = "write buffer of the free-space probe, not a limit: the probe writes exactly its bounded size (one batch, within disk.resume_margin_bytes) whatever the buffer"

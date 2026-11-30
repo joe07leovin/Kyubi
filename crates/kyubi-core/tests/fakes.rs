@@ -46,6 +46,7 @@ fn gap() -> DataGap {
         cause: GapCause::Disconnected,
         last_seen: TimestampMs::new(1_761_739_200_001),
         detected_at: TimestampMs::new(1_761_739_260_000),
+        lost: None,
     }
 }
 

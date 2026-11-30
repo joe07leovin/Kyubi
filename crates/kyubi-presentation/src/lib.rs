@@ -30,6 +30,24 @@ pub struct QualityWords {
     pub gap: String,
 }
 include!(concat!(env!("OUT_DIR"), "/quality_words.rs"));
+include!(concat!(env!("OUT_DIR"), "/gap_causes.rs"));
+
+fn gap_cause_row(cause: kyubi_core::GapCause) -> (&'static str, &'static str) {
+    GAP_CAUSES
+        .iter()
+        .find(|r| r.0 == cause.code())
+        .map_or(("", ""), |r| (r.1, r.2))
+}
+
+/// A gap cause's published name, from the gap-cause table in `config/kinds.toml`.
+pub fn gap_cause_name(cause: kyubi_core::GapCause) -> &'static str {
+    gap_cause_row(cause).0
+}
+
+/// What a person reads for a gap cause, from the gap-cause table in `config/kinds.toml`.
+pub fn gap_cause_word(cause: kyubi_core::GapCause) -> &'static str {
+    gap_cause_row(cause).1
+}
 impl QualityWords {
     /// Select a supplied word without changing the underlying quality class.
     pub fn word(&self, class: QualityClass) -> &str {

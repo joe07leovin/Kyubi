@@ -97,6 +97,7 @@ fn job() -> BackfillJob {
             cause: GapCause::Disconnected,
             last_seen: TimestampMs::new(1000),
             detected_at: TimestampMs::new(2000),
+            lost: None,
         },
     }
 }

@@ -22,6 +22,9 @@ impl Worker {
                 unavailable: measured
                     .err()
                     .map(|e| format!("Storage measurement unavailable: {e}")),
+                intake_paused_since_ms: None,
+                reserve_bytes: None,
+                set_aside_values: None,
             }
         })
     }
@@ -83,6 +86,9 @@ mod tests {
                 free_bytes: None,
                 available_bytes: None,
                 unavailable: Some("fixture".into()),
+                intake_paused_since_ms: None,
+                reserve_bytes: None,
+                set_aside_values: None,
             }
         })
         .unwrap();

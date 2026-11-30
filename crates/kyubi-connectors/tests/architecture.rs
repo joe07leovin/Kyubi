@@ -2058,6 +2058,9 @@ fn workspace_has_no_dependency_cycle() {
 struct KindTable {
     frame: Frame,
     kind: Vec<KindRow>,
+    /// Gap causes; checked against `GapCause` by kyubi-core's own tests.
+    #[serde(rename = "gap_cause")]
+    _gap_cause: Vec<toml::Value>,
 }
 
 #[derive(serde::Deserialize)]
@@ -2801,6 +2804,26 @@ fn the_engine_library_prints_only_what_is_listed() {
         found, listed,
         "prints in the engine library: report through engine_ports::Report instead; a module \
          that prints less lowers PRINTS_IN_ENGINE in the same commit"
+    );
+}
+
+/// A line on standard error that must never panic is said through the one `kyubi_fs::say!`
+/// (hole 57): no crate writes its own copy. The package runtime is a leaf adapters reach
+/// without the file utility, so it keeps its own one function.
+#[test]
+fn a_line_on_standard_error_is_said_through_the_one_say() {
+    let mut copies = BTreeSet::new();
+    for (path, code) in production_files() {
+        let code: String = code.split_whitespace().collect();
+        if (code.contains("writeln!(std::io::stderr()") || code.contains("writeln!(io::stderr()"))
+            && path != "kyubi-package/src/lib.rs"
+        {
+            copies.insert(path);
+        }
+    }
+    assert!(
+        copies.is_empty(),
+        "own copies of a stderr line; use kyubi_fs::say! (or kyubi_process::say): {copies:?}"
     );
 }
 

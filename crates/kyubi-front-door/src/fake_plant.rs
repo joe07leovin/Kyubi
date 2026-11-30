@@ -465,7 +465,7 @@ impl Plant {
         SiteOverview { command_help: BTreeMap::from([("install".into(), "Usage: kyubi adapters install <DIRECTORY> --confirm <DIGEST> --trust-code".into()), ("source".into(), "Usage: kyubi connections template <FILE> --adapter <ADAPTER> --version <VERSION> --id <ID>".into())]), site: Some(SiteView { id: "simulated-site".into(), label: "Simulated site".into(), purpose: "Packaging".into() }), collector: "simulated-edge".into(), runtimes: 1,
             needs_naming: state.tags.iter().filter(|tag| !tag.confirmed).count() as u64,
             named: state.tags.iter().filter(|tag| tag.confirmed).count() as u64, assets: u64::from(state.tags.iter().any(|tag| tag.confirmed)), missing: state.tags.iter().filter(|tag| !tag.confirmed).count() as u64 + 1,
-            log_bytes: Some(1048576), capacity_bytes: Some(1073741824), storage_at_ms: Some(self.settings.at_ms),
+            log_bytes: Some(1048576), capacity_bytes: Some(1073741824), storage_at_ms: Some(self.settings.at_ms), intake_paused_since_ms: None, reserve_bytes: Some(1073741824), set_aside_values: None,
             outputs: vec![DestinationView { id: "simulated-output".into(), profile: Self::profile(false, 0), state: None, cause: None, at_ms: None, backlog: None }], outputs_not_shown: 0 }
     }
 

@@ -23,6 +23,8 @@ pub enum GapCause {
     EncodeFailure = 5,
     /// Intentional pause while replacing or disabling this source worker.
     Reconfiguration = 6,
+    /// Intake paused: the log's disk was below its reserve; [`Lost`] counts (hole 57).
+    DiskLow = 7,
 }
 
 impl GapCause {
@@ -47,9 +49,21 @@ impl GapCause {
             4 => Some(Self::Downtime),
             5 => Some(Self::EncodeFailure),
             6 => Some(Self::Reconfiguration),
+            7 => Some(Self::DiskLow),
             _ => None,
         }
     }
+}
+
+/// Values counted as lost in a [`GapCause::DiskLow`] gap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Lost {
+    /// How many values arrived and were not stored.
+    pub values: u64,
+    /// Receive time of the first value not stored.
+    pub first: TimestampMs,
+    /// Receive time of the last value not stored.
+    pub last: TimestampMs,
 }
 
 /// Possible loss between the last sealed reading and the next sealed reading
@@ -71,65 +85,55 @@ pub struct DataGap {
     pub last_seen: TimestampMs,
     /// Wall time at which the gap was detected.
     pub detected_at: TimestampMs,
+    /// The counted loss of a [`GapCause::DiskLow`] gap; other gaps encode as before.
+    pub lost: Option<Lost>,
 }
 
 impl DataGap {
     pub(crate) fn encode(&self, enc: &mut Encoder) {
+        // A count belongs to a DiskLow gap and to no other: a DiskLow gap without it would seal
+        // a loss of nothing, and a count on another cause would vanish from the log.
+        debug_assert_eq!(
+            self.cause == GapCause::DiskLow,
+            self.lost.is_some(),
+            "a gap carries a count exactly when it is a DiskLow gap: {self:?}"
+        );
         enc.hash(self.channel.as_hash())
             .u8(self.cause.code())
             .i64(self.last_seen.get())
             .i64(self.detected_at.get());
+        if self.cause == GapCause::DiskLow {
+            let (first, last) = (self.last_seen, self.detected_at);
+            let lost = self.lost.unwrap_or(Lost {
+                values: 0,
+                first,
+                last,
+            });
+            enc.u64(lost.values)
+                .i64(lost.first.get())
+                .i64(lost.last.get());
+        }
     }
 
     pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        Ok(Self {
+        let mut gap = Self {
             channel: ChannelId::from_hash(dec.hash()?),
             cause: dec.code("gap cause", GapCause::from_code)?,
             last_seen: TimestampMs::new(dec.i64()?),
             detected_at: TimestampMs::new(dec.i64()?),
-        })
+            lost: None,
+        };
+        if gap.cause == GapCause::DiskLow {
+            let (values, first, last) = (dec.u64()?, dec.i64()?, dec.i64()?);
+            let (first, last) = (TimestampMs::new(first), TimestampMs::new(last));
+            gap.lost = Some(Lost {
+                values,
+                first,
+                last,
+            });
+        }
+        Ok(gap)
     }
 }
 
 crate::record_kind!(DataGap, "DataGap");
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn codes_are_fixed() {
-        assert_eq!(
-            [
-                GapCause::Disconnected,
-                GapCause::Silence,
-                GapCause::Overflow,
-                GapCause::Downtime,
-                GapCause::EncodeFailure,
-                GapCause::Reconfiguration,
-            ]
-            .map(GapCause::code),
-            [1, 2, 3, 4, 5, 6]
-        );
-    }
-
-    #[test]
-    fn from_code_inverts_code() {
-        for code in 0..=u8::MAX {
-            if let Some(c) = GapCause::from_code(code) {
-                assert_eq!(c.code(), code);
-            }
-        }
-        assert_eq!((1..=6).filter_map(GapCause::from_code).count(), 6);
-        assert_eq!(GapCause::from_code(0), None);
-        assert_eq!(GapCause::from_code(7), None);
-    }
-
-    #[test]
-    fn only_encode_failure_is_not_recoverable() {
-        for code in 1..=5 {
-            let cause = GapCause::from_code(code).unwrap();
-            assert_eq!(cause.is_recoverable(), cause != GapCause::EncodeFailure);
-        }
-    }
-}

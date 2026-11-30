@@ -272,6 +272,7 @@ fn unknown_gap_cause_is_named() {
         cause: GapCause::Overflow,
         last_seen: TimestampMs::new(0),
         detected_at: TimestampMs::new(0),
+        lost: None,
     });
     let mut bytes = Envelope::seal(SeqId::FIRST, sample_log().genesis(), gap).to_bytes();
     // id, prev_hash, record kind, channel id, then the cause.

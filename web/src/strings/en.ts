@@ -187,6 +187,7 @@ export const en = {
     shared: 'What they share', edge: 'Kyubi edge', boxes: 'Kyubi boxes', nexo: 'Nexo', nexoNotSetUp: 'Model, cross-site rules, replica and sealed vault for all sites.', nexoSetUp: 'Set up a Nexo', sources: 'Sources', outputs: 'Outputs', flow: 'Data flow',
     notSetup: 'Not set up', testing: 'In testing', stopped: 'Stopped', late: 'Late', held: 'Held until fixed', notKnown: 'Not known yet', healthy: 'Working', sending: 'Sending',
     faultTitle: 'A connection needs attention', more: (n: number) => `Show ${count(n)} more`, openSource: 'Open source', openOutputs: 'See outputs',
+    diskLowName: 'Log disk', diskLow: (setAside: number | null, reserve: number | null) => `Free space is below the reserve${reserve === null ? '' : ` of ${bytes(reserve)}`}: new readings are paused${setAside === null || setAside === 0 ? '' : `, ${count(setAside)} set aside and counted as a gap`}.`, diskLowReaches: 'Outputs keep sending what is already stored.', openStorage: 'See storage',
     routing: 'Known outputs of this collector; effects beyond it are not established.', oldView: 'This view is not live: its observations are old.',
     flowEmpty: 'No connections to show.', link: (from: string, to: string, state: string) => `${from} to ${to}: ${state}`, links: 'Connections in this picture',
     flowStates: { ok: 'Working', warning: 'Needs attention', held: 'Held until fixed', stopped: 'Stopped', not_set_up: 'Not set up', testing: 'In testing' },

@@ -1320,7 +1320,7 @@ impl ProcessSink {
             observer.failure(&reason);
         }
         if self.failures < self.host.down_after.get() {
-            eprintln!("{}: {reason}", self.destination);
+            kyubi_fs::say!("{}: {reason}", self.destination);
         }
     }
     /// Count a failure and choose the wait before the next try through the shared retry
@@ -1333,9 +1333,10 @@ impl ProcessSink {
         let cause = error.to_string();
         let down = self.failures >= self.host.down_after.get();
         if self.failures == self.host.down_after.get() {
-            eprintln!(
+            kyubi_fs::say!(
                 "{}: outage: down after {} failures in a row: {cause}",
-                self.destination, self.failures
+                self.destination,
+                self.failures
             );
             if let Some(observer) = &self.observer {
                 observer.outage(&cause);
@@ -1363,9 +1364,10 @@ impl ProcessSink {
             return;
         }
         if self.failures >= self.host.down_after.get() {
-            eprintln!(
+            kyubi_fs::say!(
                 "{}: recovered after {} failures",
-                self.destination, self.failures
+                self.destination,
+                self.failures
             );
             if let Some(observer) = &self.observer {
                 observer.recovered();
@@ -1943,7 +1945,7 @@ impl Sink for ProcessSink {
                                     },
                                 );
                             }
-                            eprintln!("{}: paused: {cause}", self.destination);
+                            kyubi_fs::say!("{}: paused: {cause}", self.destination);
                             tokio::select! {_=&mut shutdown=>{return self.finish(log,&mut *session).await;},_=crate::wait(tokio::time::sleep(next_try))=>{}}
                         }
                         Ok(Err(error)) => {
@@ -2145,6 +2147,7 @@ mod gate_tests {
             cause: kyubi_core::GapCause::Silence,
             last_seen: kyubi_core::TimestampMs::new(0),
             detected_at: kyubi_core::TimestampMs::new(1),
+            lost: None,
         })
         .kind();
 
