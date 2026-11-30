@@ -251,9 +251,7 @@ pub struct Setup {
     kokonoe: Option<crate::run_kokonoe::Prepared>,
     /// The owners of record kinds the core does not open, from the program.
     owners: kyubi_core::KindOwners,
-    /// The wall clock, from the program.
     clock: crate::engine_ports::Clock,
-    /// Where the logs are stored, from the program.
     logs: crate::engine_ports::Logs,
 }
 impl Setup {
@@ -266,11 +264,9 @@ impl Setup {
         self.progress = Some(progress);
         self
     }
-    /// The edge this run seals as.
     pub fn edge(&self) -> EdgeId {
         self.edge.clone()
     }
-    /// The configuration policy this run was set up with.
     pub fn settings(&self) -> kyubi_adapter_contract::configuration::ConfigurationPolicy {
         self.settings
     }
@@ -672,11 +668,8 @@ async fn pipeline_inner(
 
 /// Native composition; the worker supervisor receives only protocol-neutral launches.
 pub struct ReadServices {
-    /// Browses sources.
     pub browse: Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
-    /// Opens source sessions.
     pub source: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SourceFactory>,
-    /// Reads source history.
     pub history: Arc<dyn kyubi_adapter_contract::adapter_capabilities::HistoryFactory>,
 }
 #[derive(Clone)]
@@ -1271,7 +1264,6 @@ fn push_boundary(
     }
 }
 
-/// A backfill output as the record to seal.
 fn into_record(output: BackfillOutput) -> anyhow::Result<Record> {
     Ok(match output {
         BackfillOutput::Value(reading) => Record::RawPayload(*reading),

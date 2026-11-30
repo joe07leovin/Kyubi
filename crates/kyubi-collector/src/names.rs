@@ -16,11 +16,8 @@ use std::{
 pub const STATE: &str = "source-names.json";
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-/// The imported names state.
 pub struct Saved {
-    /// The names book.
     pub book: Book,
-    /// The review in progress, if any.
     pub review: Option<String>,
     /// Accepted and refused proposals, by source and name.
     pub feedback: BTreeMap<String, BTreeMap<String, (usize, usize)>>,
@@ -29,7 +26,6 @@ pub struct Saved {
 pub fn directory(config: &Path) -> PathBuf {
     crate::state::dir(config).join("source-names")
 }
-/// The saved names state.
 pub fn read(config: &Path, policy: ConfigurationPolicy) -> Result<Saved> {
     let path = directory(config).join(STATE);
     match kyubi_fs::read_bounded(&path, policy.runtime.runtime_input_max_bytes) {

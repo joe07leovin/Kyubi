@@ -49,7 +49,6 @@ pub struct Channels {
 /// The raw log's folder when neither `--log` nor `[edge] log_dir` says.
 pub const DEFAULT_LOG_DIR: &str = "data/raw";
 
-/// The file as written.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ChannelsFile {
@@ -93,7 +92,6 @@ struct EdgeSection {
 }
 
 impl Channels {
-    /// Reads and validates the file.
     pub fn load(path: &Path) -> anyhow::Result<Self> {
         use std::io::Read as _;
         // Bootstrap admission ceiling: policy location cannot be known until
@@ -251,7 +249,6 @@ impl Channels {
         Ok(())
     }
 
-    /// Parses a collection file's text.
     pub fn parse(text: &str) -> anyhow::Result<Self> {
         let file: ChannelsFile = kyubi_config::input::parse_toml(text)?;
         if let Some(settings) = file.json_ingress {

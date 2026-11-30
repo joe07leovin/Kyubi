@@ -64,7 +64,6 @@ fn legacy_dir(config: &Path) -> PathBuf {
     }
 }
 
-/// Whether any of the moved files is in `dir`.
 fn holds_state(dir: &Path) -> bool {
     MOVED
         .iter()

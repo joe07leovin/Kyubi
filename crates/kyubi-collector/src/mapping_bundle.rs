@@ -32,19 +32,16 @@ pub struct Bundle {
     pub rules: PathBuf,
 }
 
-/// The folder that holds the bundles of `store`.
 fn bundles_dir(store: &Path) -> PathBuf {
     let mut name = store.file_name().unwrap_or_default().to_os_string();
     name.push(".bundles");
     store.with_file_name(name)
 }
 
-/// The folder of bundle `name` of `store`.
 pub(crate) fn folder(store: &Path, name: &str) -> PathBuf {
     bundles_dir(store).join(name)
 }
 
-/// The mapping file inside bundle `name` of `store`.
 pub(crate) fn mapping_path(store: &Path, name: &str) -> PathBuf {
     folder(store, name).join(MAPPING)
 }
@@ -76,7 +73,6 @@ pub(crate) fn write_marker(store: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     sync_dir(&dir)
 }
 
-/// The import marker's bytes, or `None` if there is none.
 pub fn read_marker(store: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     let path = marker_path(store);
     match std::fs::read(&path) {

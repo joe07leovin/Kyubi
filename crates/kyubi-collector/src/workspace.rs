@@ -20,7 +20,6 @@ pub mod catalog;
 pub struct EditingSettings {
     /// The file being edited, if the edit came from a file.
     pub file: Option<kyubi_config::appearance::FileEdit>,
-    /// The component that owns the settings, if any.
     pub owner: Option<String>,
     pub(crate) store: PathBuf,
     /// The settings as opened.
@@ -33,7 +32,6 @@ pub struct EditingSettings {
     pub tested: Option<kyubi_adapter_contract::connection_setup::SetupDraft>,
 }
 
-/// Prepares a settings change as a reviewable candidate.
 pub fn prepare_settings_candidate(
     config: &Path,
     editing: &EditingSettings,
@@ -138,7 +136,6 @@ pub struct AdditionalConnection {
     pub(crate) policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     /// The evidence file the change writes beside the collection.
     pub evidence_name: &'static str,
-    /// The mapping store.
     pub store: PathBuf,
     /// The digest a review approves.
     pub digest: String,
@@ -152,7 +149,6 @@ pub struct AdditionalConnection {
     pub description: String,
 }
 
-/// Prepares adding or changing one connection in the collection.
 pub fn connection_change(
     config: &Path,
     store: &Path,
@@ -204,7 +200,6 @@ pub fn connection_change(
         description,
     })
 }
-/// Commits a prepared connection change.
 pub fn commit_connection_change(
     config: &Path,
     candidate: AdditionalConnection,
@@ -254,7 +249,6 @@ pub fn commit_connection_change(
 #[serde(deny_unknown_fields)]
 /// The collection: the configured sources and their channels, as stored.
 pub struct Collection {
-    /// The collection format version.
     pub version: u32,
     /// Required package source configuration; native revision formats are retired.
     pub installed: Option<kyubi_adapter_contract::installed_sources::InstalledSources>,
@@ -269,7 +263,6 @@ pub struct Collection {
     pub component_settings: Vec<kyubi_adapter_contract::connection_setup::SetupDraft>,
 }
 
-/// The configuration file's text.
 pub fn config_text(config: &Path) -> anyhow::Result<String> {
     std::fs::read_to_string(config).with_context(|| format!("cannot read {}", config.display()))
 }
@@ -295,7 +288,6 @@ pub fn collection_head(config: &Path, store: &Path) -> anyhow::Result<String> {
     Ok(mapping_commit::digest_of(&bytes))
 }
 
-/// A collection from its stored bytes.
 pub fn decode(bytes: &[u8]) -> anyhow::Result<Collection> {
     let collection: Collection =
         serde_json::from_slice(bytes).context("invalid collection JSON")?;
@@ -554,7 +546,6 @@ pub fn settings_review_digest(
     ))?))
 }
 
-/// The configured source channels.
 pub fn sources(channels: &Channels) -> Vec<SourceChannel> {
     channels.installed_channels.clone()
 }
@@ -913,7 +904,6 @@ pub fn component_activation_notice(config: &Path, id: &str) -> anyhow::Result<&'
         .activation()
         .notice())
 }
-/// Edits one component's settings.
 pub fn component_edit(
     config: &Path,
     id: &str,
@@ -1012,7 +1002,6 @@ pub fn component_edit(
     ))
 }
 
-/// A component's settings declaration.
 pub fn component_declaration(
     config: &Path,
     owner: &dyn kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner,
