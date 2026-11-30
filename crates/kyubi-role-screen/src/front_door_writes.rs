@@ -323,7 +323,7 @@ impl api::Writes for Ports {
                 .await
                 .map_err(|_| api::Error::Unavailable)??;
                 match left {
-                    Leave::Command(command) => Some(command),
+                    Leave::Command(command) => Some(*command),
                     Leave::Nothing => None,
                 }
             }
