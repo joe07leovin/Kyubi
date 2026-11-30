@@ -520,7 +520,7 @@ impl Dictionary {
     /// Equipment and measure concepts matching a name part in this exact language.
     /// A shared spelling returns all candidates in permanent ID order.
     pub fn concepts_for_word(&self, language: &str, word: &str) -> Option<&BTreeSet<NonZeroU32>> {
-        if word.chars().any(kyubi_context_contract::wording_control) {
+        if kyubi_context_contract::wording_controlled(word) {
             return None;
         }
         let rules = self.fold_rules(language)?;

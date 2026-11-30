@@ -10,7 +10,10 @@
 //!
 //! Gap, said: text with no spaces between words (Japanese, Chinese, Thai) is compared as one word;
 //! nothing here splits it into words.
-use icu_properties::{CodePointMapData, PropertyParser, props::Script};
+use icu_properties::{
+    CodePointMapData, PropertyParser,
+    props::{DefaultIgnorableCodePoint, Script},
+};
 use serde::Deserialize;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
@@ -155,7 +158,10 @@ pub fn fold(word: &str, rules: &Fold) -> String {
             word.to_owned()
         };
     }
-    let mut text: String = word.nfkc().collect();
+    // Default-ignorable code points (among them the joiners Persian and Hindi keep) never make
+    // two spellings differ.
+    let ignorable = icu_properties::CodePointSetData::new::<DefaultIgnorableCodePoint>();
+    let mut text: String = word.nfkc().filter(|c| !ignorable.contains(*c)).collect();
     if rules.case {
         text = case_fold(&text);
     }
@@ -271,6 +277,21 @@ mod tests {
                 .unwrap_err()
                 .contains("Klingon")
         );
+    }
+
+    /// The joiners Persian and Hindi keep in a word do not make it another word.
+    #[test]
+    fn default_ignorables_do_not_part_two_spellings() {
+        let rules = Fold::new(true, vec![], vec![], vec![]).prepared().unwrap();
+        assert_eq!(
+            fold("\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}", &rules),
+            fold("\u{645}\u{6cc}\u{62e}\u{648}\u{627}\u{647}\u{645}", &rules)
+        );
+        assert_eq!(
+            fold("\u{915}\u{94d}\u{200d}\u{937}", &rules),
+            fold("\u{915}\u{94d}\u{937}", &rules)
+        );
+        assert_eq!(fold("so\u{ad}da", &rules), "soda");
     }
 
     #[test]

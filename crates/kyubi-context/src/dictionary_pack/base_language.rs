@@ -115,7 +115,7 @@ fn file(root: &Path, folder: &str, tag: &str) -> Result<PathBuf, String> {
 }
 
 fn valid(text: &str) -> bool {
-    super::valid(text) && !text.chars().any(kyubi_context_contract::wording_control)
+    super::valid(text) && !kyubi_context_contract::wording_controlled(text)
 }
 
 fn apply_words(words: &mut [Word], labels: Vec<Label>) -> Result<(), String> {
@@ -180,7 +180,7 @@ pub(super) fn apply(
             .iter()
             .flat_map(|(from, to)| [from, to])
             .chain(&profile.separators)
-            .any(|text| text.chars().any(kyubi_context_contract::wording_control))
+            .any(|text| kyubi_context_contract::wording_controlled(text))
         {
             return Err(format!(
                 "{}: control character in fold profile",
