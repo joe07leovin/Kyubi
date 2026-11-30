@@ -3038,6 +3038,7 @@
           "at_ms": 1,
           "backlog": 0,
           "cause": null,
+          "down_since_ms": null,
           "id": "archive",
           "profile": {
             "adapter": "independent-adapter",

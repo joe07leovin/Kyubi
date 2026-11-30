@@ -7,7 +7,7 @@ import { en } from '../../strings/en';
 
 describe('local site impact', () => {
   it('counts an output fault and shows its cause in site and selected-output impact', async () => {
-    const site = { ...sources, sources: [upSource], overview: { ...sources.overview, outputs: [{ id: 'Archive', profile, state: 'stopped', cause: 'Archive refused connection', at_ms: sources.at_ms, backlog: 12 }] } };
+    const site = { ...sources, sources: [upSource], overview: { ...sources.overview, outputs: [{ id: 'Archive', profile, state: 'stopped', cause: 'Archive refused connection', at_ms: sources.at_ms, backlog: 12, down_since_ms: sources.at_ms }] } };
     render(engineFor({ 'look:sources': ok(site) }, <HomeScreen />).node);
     expect(await screen.findByText(en.r2.siteSummary(1, 1, 0))).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Plant' }).textContent).toContain('Archive refused connection');
@@ -18,7 +18,7 @@ describe('local site impact', () => {
 
   it('shows a held output as held, with why, in the fault colour, never as late nor as a raw state word', async () => {
     const why = 'Archive was signed on an older form: sign it again';
-    const site = { ...sources, sources: [upSource], overview: { ...sources.overview, outputs: [{ id: 'Archive', profile, state: 'held', cause: why, at_ms: null, backlog: null }] } };
+    const site = { ...sources, sources: [upSource], overview: { ...sources.overview, outputs: [{ id: 'Archive', profile, state: 'held', cause: why, at_ms: null, backlog: null, down_since_ms: null }] } };
     const { container } = render(engineFor({ 'look:sources': ok(site) }, <HomeScreen />).node);
     // Held is a fault (design system): counted as one, never as a warning.
     expect(await screen.findByText(en.r2.siteSummary(1, 1, 0))).toBeTruthy();

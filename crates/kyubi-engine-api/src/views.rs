@@ -1161,6 +1161,9 @@ pub struct DestinationView {
     pub at_ms: Option<i64>,
     /// Pending records, if measured.
     pub backlog: Option<u64>,
+    /// Beginning of the current fault (a cause, or down, stopped or held); none while it
+    /// delivers or before it is measured. A later stop of the same output has a later time.
+    pub down_since_ms: Option<i64>,
 }
 /// Bounded site overview, with unknown measurements preserved as unknown.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

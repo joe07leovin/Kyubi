@@ -9,7 +9,7 @@ import { SiteScreen } from './SiteScreen';
 
 const t = en.site;
 const f = en.source.facts;
-const failing: DestinationView = { id: 'plant-history', profile: { ...profile, protocol: 'SQL' }, state: 'down', cause: 'connection refused', at_ms: null, backlog: 40 };
+const failing: DestinationView = { id: 'plant-history', profile: { ...profile, protocol: 'SQL' }, state: 'down', cause: 'connection refused', at_ms: null, backlog: 40, down_since_ms: AT };
 const site = { ...sources, overview: { ...sources.overview, outputs: [failing] } };
 
 afterEach(() => {
@@ -73,7 +73,7 @@ describe('Site', () => {
   it('shows a held output as a fault, with its reason and the fix, on the banner and its detail', async () => {
     window.location.hash = '#/site?tab=out&selected=output%3Atest-db';
     const healthy = { ...sources, sources: sources.sources.map((source) => ({ ...source, state: 'up' as const, cause: null })) };
-    const db: DestinationView = { id: 'test-db', profile: { ...profile, protocol: 'SQL' }, state: 'up', cause: null, at_ms: AT, backlog: 12 };
+    const db: DestinationView = { id: 'test-db', profile: { ...profile, protocol: 'SQL' }, state: 'up', cause: null, at_ms: AT, backlog: 12, down_since_ms: null };
     const reason = 'contract broken: `reading.quality` was text, is now integer';
     const held = { outputs: [{ output: 'test-db', contract: null, fit: { state: 'unknown' }, proposal: null, paused: reason, parts: [], fields: [], objects: [], schema: null, template: null }] };
     const { node } = engineFor({ 'look:sources': ok({ ...healthy, overview: { ...healthy.overview, outputs: [db] } }), 'look:output_contracts': ok(held) }, <SiteScreen />);

@@ -297,6 +297,7 @@ impl Serialize for Face<'_> {
             backlog_records: _,
             puback: _,
             puback_at: _,
+            down_since: _,
             diagnostic: _,
             state: _,
             next_try: _,
@@ -314,6 +315,7 @@ impl Serialize for Face<'_> {
         m.serialize_entry("backlog_records", &v.backlog_records)?;
         m.serialize_entry("puback_us", &v.puback.map(|v| v.as_micros()))?;
         m.serialize_entry("puback_at_ms", &v.puback_at.map(|v| v.get()))?;
+        m.serialize_entry("down_since_ms", &v.down_since.map(|v| v.get()))?;
         m.serialize_entry("diagnostic", &v.diagnostic)?;
         m.serialize_entry("state", &v.state)?;
         m.serialize_entry("next_try_ms", &v.next_try.map(|v| v.get()))?;

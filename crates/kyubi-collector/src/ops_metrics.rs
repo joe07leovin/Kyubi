@@ -17,11 +17,28 @@ pub struct Sample {
     pub puback: Option<Duration>,
     pub puback_at: Option<kyubi_core::TimestampMs>,
     pub state: Option<&'static str>,
+    /// When the current fault began; None while it delivers.
+    pub down_since: Option<kyubi_core::TimestampMs>,
     /// When the link tries again.
     pub next_try: Option<kyubi_core::TimestampMs>,
     pub sizes: Option<kyubi_adapter_contract::operations::DeliverySizes>,
     /// The mapped fields the last contract check could not check against the target itself.
     pub unchecked: Vec<kyubi_adapter_contract::operations::UncheckedField>,
+}
+impl Sample {
+    /// A fault as the screens show it: a cause, or down, stopped or held.
+    fn faulty(&self) -> bool {
+        self.diagnostic.is_some() || matches!(self.state, Some("down" | "stopped" | "held"))
+    }
+    /// Keeps when the current fault began: set as one begins, kept while it lasts, cleared when
+    /// it ends, so each later stop of the same output has its own time.
+    fn mark(&mut self, now: kyubi_core::TimestampMs) {
+        if !self.faulty() {
+            self.down_since = None;
+        } else if self.down_since.is_none() {
+            self.down_since = Some(now);
+        }
+    }
 }
 #[derive(Debug)]
 /// One delivery link's metrics, stamped with the engine's clock.
@@ -58,14 +75,14 @@ impl LinkObserver for LinkMetrics {
             sample.puback = None;
             sample.puback_at = None;
         }
+        sample.mark(self.1.now());
     }
 }
 impl PublishObserver for LinkMetrics {
     fn failure(&self, reason: &str) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .diagnostic = Some(reason.into());
+        let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        sample.diagnostic = Some(reason.into());
+        sample.mark(self.1.now());
     }
     fn delivered(&self, through: Option<kyubi_core::SeqId>) {
         self.0
@@ -86,6 +103,7 @@ impl PublishObserver for LinkMetrics {
             )
         });
         sample.diagnostic = state.cause().map(str::to_owned);
+        sample.mark(self.1.now());
     }
     fn acknowledged(&self, elapsed: Duration) {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -307,5 +325,52 @@ mod failure_tests {
         );
         face.link(LinkState::Up);
         assert!(metrics.faces()[0].1.diagnostic.is_none());
+    }
+}
+
+#[cfg(test)]
+mod fault_start_tests {
+    use super::*;
+    use kyubi_adapter_contract::operations::DestinationState;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    /// A clock the test moves by hand.
+    #[derive(Debug, Default)]
+    struct Hand(AtomicI64);
+    impl crate::engine_ports::WallClock for Hand {
+        fn now(&self) -> kyubi_core::TimestampMs {
+            kyubi_core::TimestampMs::new(self.0.load(Ordering::Acquire))
+        }
+    }
+    #[test]
+    fn each_stop_of_an_output_has_its_own_start_and_a_delivering_output_has_none() {
+        let hand = Arc::new(Hand::default());
+        let metrics = Arc::new(Metrics::new(hand.clone()));
+        let face = metrics.face("lake");
+        face.link(LinkState::Up);
+        let since = || metrics.faces()[0].1.down_since;
+        assert_eq!(since(), None);
+        hand.0.store(1_000, Ordering::Release);
+        face.state(&DestinationState::Stopped {
+            cause: "refused".into(),
+        });
+        assert_eq!(since(), Some(kyubi_core::TimestampMs::new(1_000)));
+        // Still the same fault: its start does not move.
+        hand.0.store(2_000, Ordering::Release);
+        face.failure("refused again");
+        face.state(&DestinationState::Held {
+            cause: "contract broken".into(),
+            next_check: Duration::from_secs(1),
+        });
+        assert_eq!(since(), Some(kyubi_core::TimestampMs::new(1_000)));
+        // It delivers again, then stops again later: a new fault with its own start.
+        hand.0.store(3_000, Ordering::Release);
+        face.state(&DestinationState::Delivering);
+        assert_eq!(since(), None);
+        hand.0.store(4_000, Ordering::Release);
+        face.state(&DestinationState::Down {
+            cause: "refused".into(),
+            next_try: Duration::from_secs(1),
+        });
+        assert_eq!(since(), Some(kyubi_core::TimestampMs::new(4_000)));
     }
 }

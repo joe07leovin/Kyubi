@@ -492,7 +492,7 @@ impl Plant {
             needs_naming: state.tags.iter().filter(|tag| !tag.confirmed).count() as u64,
             named: state.tags.iter().filter(|tag| tag.confirmed).count() as u64, assets: u64::from(state.tags.iter().any(|tag| tag.confirmed)), missing: state.tags.iter().filter(|tag| !tag.confirmed).count() as u64 + 1,
             log_bytes: Some(1048576), capacity_bytes: Some(1073741824), storage_at_ms: Some(self.settings.at_ms), intake_paused_since_ms: None, reserve_bytes: Some(1073741824), set_aside_values: None,
-            outputs: vec![DestinationView { id: "simulated-output".into(), profile: Self::profile(false, 0), state: None, cause: None, at_ms: None, backlog: None }], outputs_not_shown: 0 }
+            outputs: vec![DestinationView { id: "simulated-output".into(), profile: Self::profile(false, 0), state: None, cause: None, at_ms: None, backlog: None, down_since_ms: None }], outputs_not_shown: 0 }
     }
 
     /// Simulated history for the plant's tags, with the real read side's refusals and shape:

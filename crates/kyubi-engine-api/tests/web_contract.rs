@@ -266,6 +266,7 @@ fn samples() -> serde_json::Value {
             cause: None,
             at_ms: Some(1),
             backlog: Some(0),
+            down_since_ms: None,
         }],
         ..Default::default()
     };

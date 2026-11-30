@@ -8,7 +8,7 @@ import { at, login } from '../support/disposable';
 // the program's log).
 const reason = 'held-lake was signed on an older form: sign it again';
 const sample = contract.sources.overview.outputs[0];
-const held = { ...sample, id: 'held-lake', state: 'held', cause: reason, at_ms: null, backlog: null };
+const held = { ...sample, id: 'held-lake', state: 'held', cause: reason, at_ms: null, backlog: null, down_since_ms: null };
 
 describe('a held output', () => {
   beforeEach(() => {

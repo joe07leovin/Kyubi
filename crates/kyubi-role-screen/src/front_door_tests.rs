@@ -1183,6 +1183,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
             backlog_records: None,
             puback: None,
             puback_at: None,
+            down_since: Some(kyubi_core::TimestampMs::new(7)),
             diagnostic: Some(reason.into()),
             state: Some(
                 kyubi_adapter_contract::operations::DestinationState::Held {
@@ -1202,6 +1203,8 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
         .unwrap();
     assert_eq!(held.outputs[0].state.as_deref(), Some("held"));
     assert_eq!(held.outputs[0].cause.as_deref(), Some(reason));
+    // When this hold began, so the screens tell a later hold of the same output from this one.
+    assert_eq!(held.outputs[0].down_since_ms, Some(7));
     assert!(
         !serde_json::to_string(&overview)
             .unwrap()

@@ -6,7 +6,7 @@ import { NEXO_SETUP_HREF, siteFlow, type Connection, type NexoLink } from './sit
 
 const AT = sources.at_ms;
 const STALE = 60_000;
-const output = (id: string, state: string | null, cause: string | null = null): DestinationView => ({ id, profile: { adapter: 'example-webhook', version: '1', protocol: 'Webhook', address: 'example.test', tags: 0, enabled: true, presentation: null }, state, cause, at_ms: AT, backlog: 0 });
+const output = (id: string, state: string | null, cause: string | null = null): DestinationView => ({ id, profile: { adapter: 'example-webhook', version: '1', protocol: 'Webhook', address: 'example.test', tags: 0, enabled: true, presentation: null }, state, cause, at_ms: AT, backlog: 0, down_since_ms: null });
 const view = (outputs: readonly DestinationView[]): SourcesView => ({ ...sources, overview: { ...sources.overview, outputs } });
 
 describe('siteFlow, all sites', () => {
