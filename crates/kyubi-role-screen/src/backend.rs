@@ -71,6 +71,9 @@ struct Running {
 }
 impl Drop for Running {
     fn drop(&mut self) {
+        // The service stops its writers now, whoever still borrows the ports: their logs are
+        // closed when the service's stop returns, never when the last borrower lets go.
+        self.ports.stop();
         if let Ok(mut current) = self.backend.current.lock()
             && let Some(active) = current.as_mut()
             && active.ports.ptr_eq(&Arc::downgrade(&self.ports))

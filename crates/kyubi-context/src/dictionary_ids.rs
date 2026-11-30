@@ -11,6 +11,14 @@ pub enum ConceptGroup {
     LinkKind,
 }
 
+impl ConceptGroup {
+    /// Whether people's words name this group's meanings in source names, imports and rule
+    /// sentences (machine kinds and measures). Units and link kinds have their own fields.
+    pub fn named_by_words(self) -> bool {
+        matches!(self, Self::EquipmentClass | Self::SignalProperty)
+    }
+}
+
 /// Bidirectional lookup of permanent IDs and qualified legacy names.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConceptIds {
@@ -35,6 +43,11 @@ impl ConceptIds {
         self.names
             .get(&id)
             .map(|(group, name)| (*group, name.as_str()))
+    }
+
+    /// The group a number belongs to.
+    pub fn group(&self, id: NonZeroU32) -> Option<ConceptGroup> {
+        self.names.get(&id).map(|(group, _)| *group)
     }
 
     /// Look up the number assigned to a legacy name in its own namespace.

@@ -68,10 +68,10 @@ describe('Decisions › Kinds', () => {
       cy.contains('p', en.model.done).should('be.visible');
     };
     setTo('feed-pump', 'pump');
-    cy.contains('tr', d.kindRule('FEED', 'pump')).should('contain.text', d.kindRuleFrom(['feed-pump']));
-    cy.get(`button[aria-label="${d.confirmRuleOf('FEED', 'pump')}"]`).click();
+    cy.contains('tr', d.kindRule('FEED', 'Pump')).should('contain.text', d.kindRuleFrom(['feed-pump']));
+    cy.get(`button[aria-label="${d.confirmRuleOf('FEED', 'Pump')}"]`).click();
     cy.contains(d.ruleDone).should('be.visible');
-    cy.contains('tr', d.kindRule('FEED', 'pump')).should('not.exist');
+    cy.contains('tr', d.kindRule('FEED', 'Pump')).should('not.exist');
     setTo('press-1', 'press');
     cy.contains('strong', d.kindsWaiting(0)).should('be.visible');
     // The kind reaches the output: the SQL output keeps a view per kind, and the press is in it.

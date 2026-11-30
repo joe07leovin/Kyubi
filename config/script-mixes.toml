@@ -1,0 +1,22 @@
+# Writing systems one word may mix (data; nothing here is in code). A word whose letters are all
+# of one script (by Unicode's Script_Extensions) is never flagged; a word mixing scripts is
+# flagged unless one entry below holds every letter: a letter of one of its scripts, or one of
+# its symbols. Characters common to every script (digits, punctuation, spaces) and combining
+# marks never count.
+
+# Unicode's "highly restrictive" mixes (UTS #39): Japanese, Chinese and Korean as written.
+[[mix]]
+scripts = ["Latin", "Han", "Hiragana", "Katakana"]
+
+[[mix]]
+scripts = ["Latin", "Han", "Bopomofo"]
+
+[[mix]]
+scripts = ["Latin", "Han", "Hangul"]
+
+# Greek letters as measures and units are written beside Latin ones ("ΔP", "Ωm", "λ-Sonde").
+# Only these letters (the Ohm sign among them): a Greek letter that looks like a Latin one (Α, Ρ,
+# Ο, ρ, ν, ο) stays flagged.
+[[mix]]
+scripts = ["Latin"]
+symbols = "ΔΣΦΨΩΩαβγδεζηθλμπστφψω"

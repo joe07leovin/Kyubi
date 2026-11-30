@@ -1063,6 +1063,10 @@ impl Session {
 pub trait ContractCheck: Send + Sync {
     /// The name each batch carries (`output@version`).
     fn cite(&self) -> String;
+    /// Explicit output label language, if the signed contract selects one.
+    fn language(&self) -> Option<&str> {
+        None
+    }
     /// How long the target's own description is trusted before it is read again.
     fn describe_every(&self) -> Duration;
     /// How long a target that does not answer "describe yourself" is retried like any

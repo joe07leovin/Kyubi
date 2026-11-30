@@ -1566,6 +1566,8 @@
     "span_invalid",
     "no_data_keys",
     "kind_unknown",
+    "word_taken",
+    "words_unreadable",
     "signature_needed",
     "signature_refused",
     "no_security_key",
@@ -2945,6 +2947,19 @@
           }
         ],
         "kept": 1,
+        "language_sample": {
+          "languages": [
+            {
+              "language": "de",
+              "matched": 3
+            },
+            {
+              "language": "en",
+              "matched": 1
+            }
+          ],
+          "parts": 5
+        },
         "parts": [
           {
             "group": "tree",
@@ -3580,6 +3595,25 @@
       "operator",
       "viewer"
     ]
+  },
+  "words": {
+    "language": "de",
+    "next": null,
+    "version": "28543380676da0613a012bd09c1435c4fd404a5fd1f2279674f97fc1329c92f7",
+    "words": [
+      {
+        "group": "equipment_class",
+        "id": 20,
+        "key": "centrifugal-pump",
+        "label": "Kreiselpumpe"
+      }
+    ]
+  },
+  "words_query": {
+    "after": 19,
+    "known": "5f2a",
+    "limit": 50,
+    "operation": "words"
   },
   "write_changes": [
     {

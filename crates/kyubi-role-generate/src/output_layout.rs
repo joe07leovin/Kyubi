@@ -8,10 +8,10 @@ use std::{collections::BTreeMap, path::Path};
 
 pub(super) fn roles(
     config: &Path,
+    mut installed: kyubi_adapter_contract::installed_sources::InstalledSources,
     output: &str,
     signals: &[kyubi_generator::views::Signal],
-) -> Result<BTreeMap<String, String>> {
-    let mut installed = kyubi_collector::workspace::load(config)?.installed;
+) -> Result<(BTreeMap<String, String>, Option<String>)> {
     installed
         .connections
         .retain(|c| c.enabled && c.id == output && c.resource == ResourceKind::Sink);
@@ -57,7 +57,7 @@ pub(super) fn roles(
     let setup = &launch.connection.settings;
     let layout = Layout::selected_from_launch(setup, &launch.data_environment)?;
     let lines = output_contracts::mapped_lines(&contract, schema);
-    match schema.style.as_str() {
+    let roles = match schema.style.as_str() {
         "series" => {
             let mut roles = mapped::apply(&layout, &lines)?.influx_roles()?;
             // After a pivot both tags and fields are addressable as columns.
@@ -86,14 +86,14 @@ pub(super) fn roles(
                 .get("bucket")
                 .context("selected output has no readings bucket")?;
             roles.insert("bucket".into(), bucket.clone());
-            Ok(roles)
+            roles
         }
         "tables" => {
             let table = setup
                 .values
                 .get("table")
                 .context("selected output has no evidence table")?;
-            Ok(mapped::reshape(&layout, &lines, mapped::Unmapped::Keep)?.sql_roles(table)?)
+            mapped::reshape(&layout, &lines, mapped::Unmapped::Keep)?.sql_roles(table)?
         }
         "topic" => {
             // What a subscribing screen needs: where the output connects (its own settings,
@@ -113,7 +113,7 @@ pub(super) fn roles(
                 lines.iter().map(|l| (l.part.as_str(), l.field.as_str())),
             )
             .map_err(anyhow::Error::msg)?;
-            Ok(BTreeMap::from([
+            BTreeMap::from([
                 ("root".to_owned(), layout.topics.values.clone()),
                 ("suffix".to_owned(), layout.topics.state.clone()),
             ])
@@ -130,8 +130,9 @@ pub(super) fn roles(
                     .iter()
                     .map(|(id, value)| (format!("setting_{id}"), value.clone())),
             )
-            .collect())
+            .collect()
         }
         style => anyhow::bail!("output schema style {style} has no readable query layout"),
-    }
+    };
+    Ok((roles, contract.language))
 }

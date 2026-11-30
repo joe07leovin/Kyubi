@@ -94,6 +94,7 @@ impl Capture {
         previous_folders: &[PathBuf],
         mut identity: Digest,
         said: &crate::front_door_documents::Said,
+        words: &kyubi_collector::site_language::SiteWordsCache,
     ) -> anyhow::Result<Prepared> {
         let captured;
         let bytes = if self.bundle.mapping == self.store {
@@ -145,7 +146,7 @@ impl Capture {
             bytes,
             base,
             (identity, finish(view)),
-            said,
+            (said, words),
         )
     }
 }
@@ -211,6 +212,7 @@ mod tests {
                 &[],
                 identity,
                 &crate::front_door_documents::Said::default(),
+                &kyubi_collector::site_language::SiteWordsCache::default(),
             )
             .err()
             .unwrap();

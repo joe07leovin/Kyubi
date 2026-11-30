@@ -239,6 +239,16 @@ file = "kyubi-context-contract/src/access_audit.rs"
 reason = "contract or record bound: changing it is contract work, not a setting"
 
 [[accepted]]
+name = "MAX_LANGUAGE_BYTES"
+file = "kyubi-context/src/label_record.rs"
+reason = "bound of the sealed label-in-force record format"
+
+[[accepted]]
+name = "MAX_TEXT_BYTES"
+file = "kyubi-context/src/label_record.rs"
+reason = "bound of the sealed label-in-force record format"
+
+[[accepted]]
 name = "COMMON"
 file = "kyubi-context/src/mapping_evidence.rs"
 reason = "alias of an evidence-policy value"

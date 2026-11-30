@@ -424,17 +424,12 @@ def project(doc):
            *[("# " + line).rstrip() for line in (ROOT / "ontology/NOTICE").read_text(encoding="utf-8").splitlines()],
            'id = ' + dump(doc["id"]), 'representation_folder = "representations/ont-001"', 'language_folder = "languages"',
            'base_language = ' + dump(POLICY["base_language"]), 'version = ' + dump(doc["version"]),
-           next(line for line in old.splitlines() if line.startswith("sorts =")), "sentences = ["]
-    verbs = {"parent": "is a", "must_have": "must have", "can_have": "can have",
-             "cannot_have": "must not have", "parts": "has part"}
-    for group in ("equipment_classes", "signal_properties"):
-        for row in doc[group]:
-            draft = {(r["field"], r["target"]) for r in row.get("draft_rules", [])}
-            for field, verb in verbs.items():
-                for target in ([row[field]] if field == "parent" and field in row else row.get(field, [])):
-                    if (field, target) not in draft:
-                        out.append("  " + dump(f"{row['name']} {verb} {target}") + ",")
-    out.extend(["]", "", grammar])
+           next(line for line in old.splitlines() if line.startswith("sorts =")), "", grammar]
+    # Links and rules by number (docs/designs/thesaurus.md): the loader reads them through the
+    # pack's own grammar; nothing is keyed by an English word.
+    ids = {row["name"]: row["id"] for group in ("equipment_classes", "signal_properties") for row in doc[group]}
+    numbered = {"parent": "broader", "must_have": "must_have", "can_have": "can_have",
+                "cannot_have": "cannot_have", "parts": "parts"}
     roles = json.loads((ROOT / "context/dictionary/representations/ont-001/pack.json").read_bytes())["meanings"]
     for group in GROUPS:
         for row in doc[group]:
@@ -444,11 +439,20 @@ def project(doc):
                     out.append(field + " = " + dump(row[field]))
                     if group == "signal_properties" and field == "name" and row[field] in roles:
                         out.append("semantic_role = " + dump(roles[row[field]]))
+            if group in ("equipment_classes", "signal_properties"):
+                draft = {(r["field"], r["target"]) for r in row.get("draft_rules", [])}
+                for field, key in numbered.items():
+                    targets = [t for t in ([row[field]] if field == "parent" and field in row else row.get(field, []))
+                               if (field, t) not in draft]
+                    if targets:
+                        out.append(key + " = " + (str(ids[targets[0]]) if field == "parent"
+                                                  else "[" + ", ".join(str(ids[t]) for t in targets) + "]"))
             rules = row.get("draft_rules", [])
-            for field in ("parent", "parts", "can_have"):
+            for field, key in (("parent", "broader"), ("parts", "parts"), ("can_have", "can_have")):
                 targets = list(dict.fromkeys(r["target"] for r in rules if r["field"] == field))
                 if targets:
-                    out.append("advisory." + field + " = " + dump(targets[0] if field == "parent" else targets))
+                    out.append("advisory." + key + " = " + (str(ids[targets[0]]) if field == "parent"
+                                                            else "[" + ", ".join(str(ids[t]) for t in targets) + "]"))
     return "\n".join(out) + "\n"
 
 

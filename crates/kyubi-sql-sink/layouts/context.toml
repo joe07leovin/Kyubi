@@ -230,3 +230,35 @@ relation_keys = ["log","version"]
 table = "{table}_current_{entity}_{shape}"
 register = "{table}_point_register"
 kinds = {entity="asset", attribute="kind", view="{table}_kind_{kind}"}
+# Readings name their measure by number; its label, in the output's language, is kept in order
+# beside them (a new label is a new row, numbered and dated), so a label that changes never
+# splits a measure's history. An output whose tables are the site's, or whose profile cannot
+# create this table, writes the label in each reading instead (the two columns below).
+labels = {table="{table}_labels", columns={concept="concept", language="language", sequence="sequence", version="version", label="label", source="source", since="since_ms"}}
+# The changes made once to rows already there (older readings gaining their measure's number):
+# one row each when done, so a change runs once per table, never at every open.
+migrations = {table="{table}_migrations", columns={name="name", since="since_ms"}}
+
+[[column]]
+name = "measure_concept"
+field = "measure_concept"
+type = "unsigned"
+sql_type = "unsigned"
+json_scope = "readable"
+added = true
+
+[[column]]
+name = "measure_label"
+field = "measure_label"
+type = "text"
+sql_type = "text"
+json_scope = "readable"
+added = true
+
+[[column]]
+name = "measure_label_source"
+field = "measure_label_source"
+type = "text"
+sql_type = "short_text"
+json_scope = "readable"
+added = true

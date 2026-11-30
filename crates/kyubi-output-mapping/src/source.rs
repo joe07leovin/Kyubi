@@ -702,6 +702,8 @@ pub fn propose_source(
         output: source.into(),
         direction: Direction::In,
         version: 0,
+        languages: Vec::new(),
+        language: None,
         base: schema.cite(),
         losses: BTreeSet::new(),
         line: lines,

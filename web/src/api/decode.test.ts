@@ -80,6 +80,11 @@ describe('the engine contract', () => {
     expect(documents.documents[0]?.findings[0]?.page).toBe(2);
     expect(documents.passages[0]?.page).toBe(2);
     expect(documents.documents[0]?.decision?.confirmed).toBe(true);
+    const words = d.decode(d.wordsView, contract.words);
+    expect(words.words).toEqual([{ id: 20, group: 'equipment_class', key: 'centrifugal-pump', label: 'Kreiselpumpe' }]);
+    expect(words.language).toBe('de');
+    expect(words.next).toBeNull();
+    expect(words.version).toMatch(/^[0-9a-f]{64}$/u);
     const languages = d.decode(d.languagePacksView, contract.language_packs);
     expect(languages.packs[0]?.coverage[0]).toEqual({ group: 'equipment_class', total: 3, accepted: 0, proposed: 2 });
     const page = d.decode(d.languageTermsPage, contract.language_terms);
@@ -98,6 +103,7 @@ describe('the engine contract', () => {
     expect(contracts.outputs[0]?.contract?.cite).toBe('example-db@2');
     expect(contract.output_contracts_query).toEqual({ operation: 'output_contracts' });
     const sources = d.decode(d.sourceContractsView, contract.source_contracts);
+    expect(sources.sources[0]?.language_sample).toEqual(contract.source_contracts.sources[0]?.language_sample);
     expect(sources.sources.map((s) => s.verdict.state)).toEqual(['some_wait', 'not_signed']);
     expect(sources.sources[0]?.rows.map((r) => [r.group, r.part, r.field, r.example, r.decided])).toEqual([['tree', 'machine', 'device', 'P-101', true], ['reading', 'unit', null, null, false]]);
     expect(sources.sources[0]?.broken[0]?.why).toMatch(/^contract broken:/);

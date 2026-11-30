@@ -18,6 +18,10 @@ documents = 1000
 store_bytes = 1073741824
 # Resume from the next watched directory entry on the following refresh.
 scan_entries = 8
+# A watched file is read only once its length and modified time are the same at this many
+# looks in a row (and, where the system says so, no one holds it open for writing): a file
+# still being copied in is never sealed half written.
+stable_looks = 2
 # The embedding model of the passage index (a pack name). hashed-ngram is a deterministic CPU
 # embedding shipped in the code; a learned local model replaces it as a pack later.
 embedding = "hashed-ngram"

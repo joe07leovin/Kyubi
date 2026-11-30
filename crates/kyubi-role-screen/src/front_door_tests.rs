@@ -236,18 +236,49 @@ fn history(config: &Path) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The sealed access log, read once the engine that wrote it has closed it: the last reference
-/// to the ports seals every queued decision and closes the log, whichever thread drops it (the
-/// mapping preparation or the rule-wait check may still hold the ports for a moment).
+/// The sealed access log, read once the engine that wrote it has closed it: the explicit stop
+/// seals every queued decision and closes the log before it returns, whoever else still holds
+/// the ports (the mapping preparation or the rule-wait check, for a moment).
 fn closed_access(config: &Path, ports: Arc<Ports>) -> Vec<AccessAudit> {
-    let closed = ports
-        .access
-        .closed()
-        .unwrap_or_else(|| panic!("the access log's close is watched once"));
+    ports.stop();
     drop(ports);
-    // Ends when the log's thread has closed it; no time limit stands in for that event.
-    let _ = closed.recv();
     access(config)
+}
+
+/// The stop signals the preparation worker before it joins it: a worker that has not begun
+/// its steps when the stop comes takes none of them, so the join never waits for them.
+#[test]
+fn the_stop_signals_the_prepare_worker_before_joining_it() {
+    let dir = TempDir::new().unwrap();
+    let config = with_packs(dir.path());
+    let (go, gate) = std::sync::mpsc::channel::<()>();
+    let ports = Ports::start_with_access(
+        &context(&config),
+        pinned,
+        true,
+        AccessLog::start,
+        move || {
+            let _ = gate.recv();
+        },
+    )
+    .unwrap();
+    let stopping = {
+        let ports = ports.clone();
+        std::thread::spawn(move || ports.stop())
+    };
+    // The stop is given (its signal taken) before the stop joins the held worker.
+    while !ports.stopping() {
+        std::thread::yield_now();
+    }
+    drop(go);
+    stopping.join().unwrap();
+    assert_eq!(
+        ports
+            .prepare_steps
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "the preparation went on after the stop"
+    );
 }
 
 fn access(config: &Path) -> Vec<AccessAudit> {
@@ -2390,10 +2421,8 @@ fn two_versions_uploaded_under_one_name_are_both_kept_across_a_restart() {
     });
     assert_ne!(a.version, b.version);
     // Stopped straight after both were acknowledged; started again on the same site once the
-    // first engine has closed its log (whichever thread let go of it last).
-    let closed = before.documents.closed().unwrap();
-    drop(before);
-    let _ = closed.recv();
+    // first engine's stop has closed its logs.
+    stop(before);
     let after = ports(&config);
     // One entry per name, its newest version first, with how many versions are kept.
     // A receipt goes on the engine's turn after its version is sealed.
@@ -2934,9 +2963,8 @@ fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_k
                 .unwrap_err(),
             api::Error::Conflict
         );
-        drop(ports);
+        stop(ports);
         // Started again: the version and its decision come back from the learning log.
-        tokio::time::sleep(Duration::from_millis(200)).await;
         let again = super::Ports::start_with(&context(&config), pinned, true).unwrap();
         let _ = again.prepared();
         again.reads.bind(bindings());
@@ -4821,7 +4849,7 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
         assert_eq!(view.packs, ["EXAMPLE-EM3"]);
     };
     check(register_map(&ports));
-    drop(ports);
+    stop(ports);
     // A restart rebuilds it from the documents log.
     let ports = self::ports(&config);
     let mut view = register_map(&ports);
@@ -5557,11 +5585,10 @@ fn shown(door: &Ports, version: &str) -> api::DocumentView {
     panic!("not kept: {:?}", documents(door, None).refused)
 }
 
-/// Stop the engine and wait until its log is closed.
+/// Stop the engine: its logs are closed when this returns.
 fn stop(door: Arc<Ports>) {
-    let closed = door.documents.closed().unwrap();
+    door.stop();
     drop(door);
-    let _ = closed.recv();
 }
 
 /// Every evidence record of `version` in the site's documents log (the engine stopped).
@@ -5918,15 +5945,21 @@ fn with_jobs(config: &Path, jobs: usize) {
 fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, mpsc::Receiver<AccessEntry>) {
     let capacity = Screens::load(config).unwrap().jobs.get();
     let mut entries = None;
-    let door = Ports::start_with_access(&context(config), pinned, true, |_, _, _| {
-        let (queue, receiver) = mpsc::sync_channel(capacity);
-        entries = Some(receiver);
-        Ok(AccessLog {
-            queue: Some(queue),
-            thread: None,
-            closed: Mutex::new(None),
-        })
-    })
+    let door = Ports::start_with_access(
+        &context(config),
+        pinned,
+        true,
+        |_, _, _| {
+            let (queue, receiver) = mpsc::sync_channel(capacity);
+            entries = Some(receiver);
+            Ok(AccessLog {
+                queue: Mutex::new(Some(queue)),
+                thread: Mutex::new(None),
+                closed: Mutex::new(None),
+            })
+        },
+        || {},
+    )
     .unwrap();
     (door, entries.unwrap())
 }
@@ -6090,9 +6123,7 @@ fn a_change_past_the_running_limit_is_refused_and_the_running_one_stays_known() 
     });
     assert!(!ran_second.load(std::sync::atomic::Ordering::SeqCst));
     // After a restart the engine does not know the handle: not found, never "no effect".
-    let closed = door.documents.closed().unwrap();
-    drop(door);
-    let _ = closed.recv();
+    stop(door);
     let again = ports(&config);
     assert_eq!(
         run(again.progress(&who, &third)).unwrap_err(),

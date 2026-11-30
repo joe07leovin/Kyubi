@@ -1,5 +1,5 @@
 //! Admit the selected pack's base labels before compiling its legacy word index.
-use super::{ConceptGroup, Pack, Word, valid};
+use super::{ConceptGroup, Pack, Word};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -12,6 +12,7 @@ use std::{
 struct Language {
     language: String,
     dictionary: String,
+    fold: Option<crate::Fold>,
     #[serde(default)]
     equipment_classes: Vec<Label>,
     #[serde(default)]
@@ -108,6 +109,10 @@ fn file(root: &Path, folder: &str, tag: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+fn valid(text: &str) -> bool {
+    super::valid(text) && !kyubi_context_contract::wording_controlled(text)
+}
+
 fn apply_words(words: &mut [Word], labels: Vec<Label>) -> Result<(), String> {
     let mut pending: BTreeMap<_, _> = words
         .iter_mut()
@@ -132,6 +137,7 @@ pub(super) fn apply(
     pack: &mut Pack,
     remaining: &mut usize,
     catalog: &mut Wordings,
+    folds: &mut BTreeMap<String, crate::Fold>,
 ) -> Result<(), String> {
     let (folder, tag) = match (&pack.language_folder, &pack.base_language) {
         (None, None) => return Ok(()),
@@ -156,17 +162,45 @@ pub(super) fn apply(
         }
         let base = language.language == *tag;
         found_base |= base;
+        // Without its spelling rule a language's words cannot be compared: the file is refused,
+        // never loaded with one word, one meaning (check 1), its index and the signing check off.
+        let profile = language.fold.ok_or_else(|| {
+            format!(
+                "{}: no [fold] table: a language file says how its words compare (case, strip_marks, replace, separators)",
+                path.display()
+            )
+        })?;
+        if profile
+            .replace
+            .iter()
+            .flat_map(|(from, to)| [from, to])
+            .chain(&profile.separators)
+            .any(|text| kyubi_context_contract::wording_controlled(text))
+        {
+            return Err(format!(
+                "{}: control character in fold profile",
+                path.display()
+            ));
+        }
+        let profile = profile
+            .prepared()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        folds.insert(language.language.clone(), profile);
         let rows = catalog.entry(language.language).or_default();
+        let mixes = crate::ScriptMixes::shipped()?;
         let mut seen = std::collections::BTreeSet::new();
-        let mut record = |group,
+        let mut record = |group: ConceptGroup,
                           id,
                           label: &str,
                           synonyms: &[String],
                           back: Option<&str>,
                           provenance: &[WordingSource]| {
+            // A word that names a meaning is in one writing system (mixed only as Japanese,
+            // Chinese or Korean are written): a look-alike letter from another script is refused.
+            let word = |text: &str| valid(text) && !(group.named_by_words() && mixes.mixed(text));
             if !seen.insert(id)
-                || !valid(label)
-                || !synonyms.iter().all(|s| valid(s))
+                || !word(label)
+                || !synonyms.iter().all(|s| word(s))
                 || back.is_some_and(|b| !valid(b))
             {
                 return Err(format!(

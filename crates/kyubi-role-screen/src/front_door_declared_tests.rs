@@ -251,7 +251,7 @@ fn every_item_of_a_confirmed_drawing_is_in_the_tree_and_two_declared_items_can_b
     // Its type is the dictionary's number for the source's own word, shown by that
     // dictionary's name for the number; a word the dictionary does not know is no type.
     let p = ports.prepared().unwrap();
-    let dictionary = p.dictionary.as_ref().unwrap();
+    let dictionary = p.dictionary.as_deref().unwrap();
     let tank = dictionary.concept_named_by("dexpi", "Tank").unwrap().0;
     assert_eq!(
         named(&after, "t-302").kind.as_deref(),

@@ -1,6 +1,8 @@
 //! Context schema and mapping behavior, driven by injected data packs.
 use kyubi_core::*;
 pub mod behaviour;
+mod language_fold;
+pub use language_fold::{Fold, ScriptMixes, fold, folds_to_nothing};
 pub mod kind_proposals;
 pub mod mapping;
 pub mod mapping_asset;
@@ -29,6 +31,7 @@ pub mod schema_pack;
 pub mod context_mapping;
 
 pub mod custom_schema;
+pub mod label_record;
 pub mod names_confirmed;
 pub mod schema_record;
 
@@ -37,6 +40,7 @@ pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
     vec![
         kyubi_core::kinds::owner::<schema_record::SchemaDefinition>(),
         kyubi_core::kinds::owner::<names_confirmed::NamesConfirmed>(),
+        kyubi_core::kinds::owner::<label_record::LabelInForce>(),
     ]
 }
 

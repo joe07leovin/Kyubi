@@ -14,6 +14,10 @@ pub struct Readable {
     pub point: Option<String>,
     /// Stable channel identity for context joins across source devices.
     pub point_id: Option<String>,
+    /// The number of the meaning this channel measures, from this session's channel mapping.
+    pub measure: Option<std::num::NonZeroU32>,
+    /// The measure's label, only for an output that keeps no labels table.
+    pub measure_label: Option<kyubi_context_contract::ConceptLabel>,
     /// Payload encoding; interpretation is never guessed.
     pub value_type: Option<String>,
     pub value_i64: Option<i64>,
@@ -41,6 +45,8 @@ impl Readable {
             device: None,
             point: None,
             point_id: None,
+            measure: None,
+            measure_label: None,
             value_type: None,
             value_i64: None,
             value_u64: None,

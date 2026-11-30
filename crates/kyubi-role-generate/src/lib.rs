@@ -101,6 +101,10 @@ fn kyubi_generator_name(text: &str) -> bool {
 
 /// The site's views from its confirmed mappings and the configured channels' encodings.
 pub fn views(config: &Path) -> anyhow::Result<Views> {
+    views_for_output(config, None)
+}
+
+fn views_for_output(config: &Path, output: Option<&str>) -> anyhow::Result<Views> {
     let channels = kyubi_collector::workspace::load(config)?;
     let edge = channels.edge_id(None)?.to_string();
     let encodings: std::collections::BTreeMap<(String, String), String> =
@@ -168,7 +172,7 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
                 ))
             })
             .collect();
-    let signals = mappings
+    let mut signals: Vec<_> = mappings
         .into_iter()
         .map(|m| {
             let name = m
@@ -198,12 +202,31 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
                 low: m.range.as_ref().map(|r| r.min()),
                 high: m.range.as_ref().map(|r| r.max()),
                 measure: m.measure.clone(),
+                measure_label: None,
                 range: false,
                 xid: String::new(),
                 key: String::new(),
             }
         })
         .collect();
+    let mut outputs = None;
+    if let Some(output) = output {
+        // The one site dictionary (signed words applied), shared; words that cannot be read
+        // refuse the generation for an output, with why.
+        let site = channels
+            .site_words_once(config)
+            .map_err(anyhow::Error::msg)?;
+        let (roles, language) = output_layout::roles(config, channels.installed, output, &signals)?;
+        outputs = Some(roles);
+        if let Some(site) = site {
+            for signal in &mut signals {
+                signal.measure_label = signal.measure.as_deref().and_then(|alias| {
+                    site.labels
+                        .measure(&site.dictionary, alias, language.as_deref())
+                });
+            }
+        }
+    }
     let parents = channels
         .ontology
         .as_ref()
@@ -223,6 +246,7 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
     .with_declared(declared_machines)
     .with_relations(relations)
     .with_parents(parents);
+    views.outputs = outputs;
     for edge in &mut views.relations {
         if let Some(link) = declared.get(&edge.kind) {
             edge.forward = Some(link.forward.clone());
@@ -281,10 +305,7 @@ fn write_selected_set(
         out.display()
     );
     let (pack, limits) = load(folder, pack)?;
-    let mut model = views(config)?;
-    if let Some(output) = output {
-        model.outputs = Some(output_layout::roles(config, output, &model.signals)?);
-    }
+    let model = views_for_output(config, output)?;
     // Read from the confirmed files, not at a log position: 0 until the engine reads the model
     // on the bus (generator-engine step 5), where the set is sealed with its position.
     let (set, files) = pack.generate(&model, 0, limits)?;

@@ -17,6 +17,12 @@ pub enum Field {
     Device,
     Point,
     PointIdentity,
+    /// The number of the meaning the reading measures; its label is in the labels table.
+    MeasureConcept,
+    /// The measure's label, written in the reading only when the output keeps no labels table.
+    MeasureLabel,
+    /// The step that supplied that label, likewise.
+    MeasureLabelSource,
     Encoding,
     SignedValue,
     UnsignedValue,
@@ -180,7 +186,9 @@ impl Layout {
                 Field::RecordKind | Field::Quality | Field::NativeStatus | Field::SignedValue => {
                     c.data_type == Type::Signed
                 }
-                Field::EvidencePosition | Field::UnsignedValue => c.data_type == Type::Unsigned,
+                Field::EvidencePosition | Field::UnsignedValue | Field::MeasureConcept => {
+                    c.data_type == Type::Unsigned
+                }
                 Field::FloatingValue => c.data_type == Type::Float,
                 Field::BooleanValue => c.data_type == Type::Boolean,
                 Field::Value => true,
@@ -395,6 +403,11 @@ impl Layout {
             Field::Device => serde_json::json!(r.device),
             Field::Point => serde_json::json!(r.point),
             Field::PointIdentity => serde_json::json!(r.point_id),
+            Field::MeasureConcept => serde_json::json!(r.measure),
+            Field::MeasureLabel => serde_json::json!(r.measure_label.as_ref().map(|l| &l.text)),
+            Field::MeasureLabelSource => {
+                serde_json::json!(r.measure_label.as_ref().map(|l| l.source))
+            }
             Field::Encoding => serde_json::json!(r.value_type),
             Field::SignedValue => serde_json::json!(r.value_i64),
             Field::UnsignedValue => serde_json::json!(r.value_u64),
@@ -667,6 +680,66 @@ mod tests {
         }
     }
     #[test]
+    fn context_readings_store_the_opened_channels_measure_by_number_never_its_label() {
+        use kyubi_adapter_contract::adapter_sink::{MEASURE_LABEL, MappingRow};
+        let layout = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+        let mut reading = row();
+        reading.readable.point_id = Some("channel-id".into());
+        let input = MappingRow {
+            channel: "channel-id".into(),
+            fields: BTreeMap::from([(
+                MEASURE_LABEL.into(),
+                r#"{"concept":151,"language":"pt","text":"Temperatura","source":"output"}"#.into(),
+            )]),
+        };
+        let labels = crate::measure_labels(&[input]).unwrap();
+        crate::apply_label(&mut reading, &labels, true);
+        let column = layout
+            .column
+            .iter()
+            .find(|c| c.field == Field::MeasureConcept)
+            .unwrap();
+        assert_eq!(
+            layout.value(column, &reading).unwrap(),
+            serde_json::json!(151)
+        );
+        let object = layout.object(&reading, "fixture/raw", true).unwrap();
+        assert!(!object.to_string().contains("Temperatura"), "{object}");
+        reading.readable.point_id = Some("other-channel".into());
+        crate::apply_label(&mut reading, &labels, true);
+        assert!(Layout::field(&reading, Field::MeasureConcept, "").is_null());
+    }
+
+    /// An output without a labels table writes the label beside the number in each reading:
+    /// never a bare number whose label is lost.
+    #[test]
+    fn readings_carry_the_label_when_no_labels_table_keeps_it() {
+        use kyubi_adapter_contract::adapter_sink::{MEASURE_LABEL, MappingRow};
+        let layout = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+        let mut reading = row();
+        reading.readable.point_id = Some("channel-id".into());
+        let input = MappingRow {
+            channel: "channel-id".into(),
+            fields: BTreeMap::from([(
+                MEASURE_LABEL.into(),
+                r#"{"concept":151,"language":"pt","text":"Temperatura","source":"output"}"#.into(),
+            )]),
+        };
+        let labels = crate::measure_labels(&[input]).unwrap();
+        crate::apply_label(&mut reading, &labels, false);
+        let value = |field| {
+            let column = layout.column.iter().find(|c| c.field == field).unwrap();
+            layout.value(column, &reading).unwrap()
+        };
+        assert_eq!(value(Field::MeasureConcept), serde_json::json!(151));
+        assert_eq!(value(Field::MeasureLabel), serde_json::json!("Temperatura"));
+        assert_eq!(
+            value(Field::MeasureLabelSource),
+            serde_json::json!("output")
+        );
+    }
+
+    #[test]
     fn shipped_names_and_webhook_shape_match_the_existing_schema() {
         let l = Layout::parse(SHIPPED).unwrap();
         let r = row();
@@ -703,7 +776,8 @@ mod tests {
             l.added(&plan.types).unwrap(),
             vec![("box".to_owned(), "box VARCHAR(256)".to_owned())]
         );
-        // The plant model's readings carry the same two, both added to its older tables.
+        // The plant model's readings carry the same two and the measure by number,
+        // all added to its older tables.
         let context = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
         let named_context = context.object(&named, "fixture/raw", true).unwrap();
         assert_eq!(named_context["site"], "Porto Plant");
@@ -715,7 +789,13 @@ mod tests {
                 .into_iter()
                 .map(|(name, _)| name)
                 .collect::<Vec<_>>(),
-            ["site", "box"]
+            [
+                "site",
+                "box",
+                "measure_concept",
+                "measure_label",
+                "measure_label_source"
+            ]
         );
     }
     #[test]

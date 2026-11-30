@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-context-contract"
-description = "Confirmed context: definitions, snapshots and their rows, mapping changes and their port, entrance access decisions, with their record kinds. Built on kyubi-core only; owns its record kinds."
+description = "Confirmed context: definitions, snapshots and their rows, mapping changes and their port, entrance access decisions, with their record kinds. Built on kyubi-core and ICU4X character properties (icu_properties); owns its record kinds."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ test-support = ["dep:proptest", "kyubi-core/test-support"]
 
 [dependencies]
 kyubi-core.workspace = true
+icu_properties.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 proptest = { workspace = true, optional = true }

@@ -5,7 +5,7 @@ dictionary = "ONT-001"
 
 [fold]
 case = true
-strip_marks = false
+strip_marks = []
 replace = []
 separators = ["_", "-", ".", " "]
 

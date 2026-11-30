@@ -680,9 +680,33 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
-            LookQuery::LanguagePacks {} => Ok(LookReply::LanguagePacks(state.languages.packs()?)),
+            LookQuery::LanguagePacks {} => {
+                let mut view = state.languages.packs()?;
+                view.set_outputs(state.contracts.languages());
+                Ok(LookReply::LanguagePacks(view))
+            }
             LookQuery::LanguageTerms(query) => {
                 Ok(LookReply::LanguageTerms(state.languages.page(query)?))
+            }
+            LookQuery::Words {
+                after,
+                limit,
+                known,
+            } => {
+                #[derive(serde::Deserialize)]
+                struct Words {
+                    language: Option<String>,
+                    words: Vec<kyubi_engine_api::WordView>,
+                }
+                let all: Words = serde_json::from_str(include_str!("../../../testdata/words.json"))
+                    .map_err(|_| Error::Unavailable)?;
+                Ok(LookReply::Words(
+                    kyubi_engine_api::WordsView::whole(all.language, all.words).page(
+                        *after,
+                        *limit,
+                        known.as_deref(),
+                    ),
+                ))
             }
             LookQuery::LanguageTerm { language, id } => Ok(LookReply::LanguageTerm(
                 state.languages.exact(language, *id)?,
@@ -3036,6 +3060,7 @@ impl Plant {
             SetupEdit::ContractLine { .. }
             | SetupEdit::ContractLines { .. }
             | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractLanguage { .. }
             | SetupEdit::ContractTable { .. } => {}
             SetupEdit::SourceContractLine { source, .. }
             | SetupEdit::SourceContractLines { source, .. }
@@ -3172,6 +3197,10 @@ impl Plant {
                     part,
                 } => {
                     state.contracts.line(output, field, part.as_deref());
+                    state.setup.clone()
+                }
+                SetupEdit::ContractLanguage { output, language } => {
+                    state.contracts.language(output, language.as_deref())?;
                     state.setup.clone()
                 }
                 SetupEdit::ContractTable {

@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, UncheckedField, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
+import type { FindingMeaning, WordView, WordsView, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, UncheckedField, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -801,6 +801,8 @@ export const packagesView = object<PackagesView>({
 export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });
 
 const contractView = object<ContractView>({
+  languages: optionalTerms,
+  language: (value, path) => value === undefined ? undefined : text(value, path),
   cite: text, base: text, digest: text, losses: list(text),
   lines: list(object<ContractLine>({ part: text, field: text, by: text })),
   // Absent from an engine older than table names: none named.
@@ -861,6 +863,9 @@ export const sourceCameInView = object<SourceCameInView>({
 export const sourceContractsView = object<SourceContractsView>({
   sources: list(object<SourceContractView>({
     source: text, verdict: sourceVerdict,
+    language_sample: absent<SourceContractView['language_sample']>(object<NonNullable<SourceContractView['language_sample']>>({
+      parts: count, languages: list(object<{ language: string; matched: number }>({ language: text, matched: count })),
+    }), undefined),
     rows: list(object<SourceMapRow>({ group: text, part: text, field: nullable(text), example: nullable(text), names: count, decided: flag })),
     contract: nullable(contractView), proposal: nullable(contractView),
     fields: list(mapField),
@@ -877,6 +882,12 @@ export const languagePacksView = object<LanguagePacksView>({
       group: languageGroup, total: count, accepted: count, proposed: count,
     })),
   })),
+});
+export const wordsView = object<WordsView>({
+  language: nullable(text),
+  version: text,
+  words: list(object<WordView>({ id: count, group: languageGroup, key: text, label: text })),
+  next: nullable(count),
 });
 const languageWording = object<NonNullable<LanguageTermView['wording']>>({
   group: languageGroup, label: text, synonyms: list(text), base: flag, back: absent<string | undefined>(text, undefined),

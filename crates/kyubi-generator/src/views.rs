@@ -59,6 +59,9 @@ pub struct Signal {
     pub high: Option<f64>,
     /// The confirmed measure from the dictionary.
     pub measure: Option<String>,
+    /// Label for this output, including where it came from. The measure alias stays stable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub measure_label: Option<kyubi_context_contract::RenderedLabel>,
     /// Whether both ends of the engineering range are known.
     pub range: bool,
     /// An identifier unique in the set (`S1`, `S2`… in name order), for formats that need IDs.

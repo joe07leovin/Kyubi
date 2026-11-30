@@ -22,6 +22,64 @@ pub mod site_mapping;
 pub mod values;
 pub use values::Param;
 
+type MeasureLabels = std::collections::BTreeMap<String, kyubi_context_contract::ConceptLabel>;
+
+fn measure_labels(
+    rows: &[kyubi_adapter_contract::adapter_sink::MappingRow],
+) -> Result<MeasureLabels, Error> {
+    let mut labels = MeasureLabels::new();
+    for row in rows {
+        if let Some(text) = row
+            .fields
+            .get(kyubi_adapter_contract::adapter_sink::MEASURE_LABEL)
+        {
+            let label = serde_json::from_str(text)
+                .map_err(|e| Error::Detail(format!("invalid measure label: {e}")))?;
+            if labels.insert(row.channel.clone(), label).is_some() {
+                return Err(Error::Detail(format!(
+                    "duplicate measurement label for channel {}",
+                    row.channel
+                )));
+            }
+        }
+    }
+    Ok(labels)
+}
+
+/// When each channel's measure label took effect (`MEASURE_LABEL_SINCE`), by channel. A label
+/// given without its time is refused, never dated by a guess.
+fn label_since(
+    rows: &[kyubi_adapter_contract::adapter_sink::MappingRow],
+) -> Result<std::collections::BTreeMap<String, i64>, Error> {
+    use kyubi_adapter_contract::adapter_sink::{MEASURE_LABEL, MEASURE_LABEL_SINCE};
+    rows.iter()
+        .filter(|row| row.fields.contains_key(MEASURE_LABEL))
+        .map(|row| {
+            let since = row
+                .fields
+                .get(MEASURE_LABEL_SINCE)
+                .and_then(|ms| ms.trim().parse::<i64>().ok())
+                .filter(|ms| *ms >= 0)
+                .ok_or_else(|| {
+                    Error::Detail(format!(
+                        "measurement label of channel {} has no valid time it took effect",
+                        row.channel
+                    ))
+                })?;
+            Ok((row.channel.clone(), since))
+        })
+        .collect()
+}
+
+/// A reading names its measure by number. With the labels `apart` (a labels table keeps them),
+/// the number only, so a label that changes never changes a stored reading or splits its history;
+/// otherwise the label beside the number, so it is never lost.
+fn apply_label(row: &mut Row, labels: &MeasureLabels, apart: bool) {
+    let label = row.readable.point_id.as_ref().and_then(|id| labels.get(id));
+    row.readable.measure = label.map(|label| label.concept);
+    row.readable.measure_label = label.filter(|_| !apart).cloned();
+}
+
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
 pub struct Row {
     /// This row accounts input, and must not become a history sample.
@@ -120,6 +178,18 @@ pub trait Database: Send {
     /// Prepare row-dependent schema before the batch transaction (DDL may commit implicitly).
     async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
         Ok(())
+    }
+    /// Each measured channel's measure with its label and when that label took effect (ms, the
+    /// signed decision that worded it); kept apart from the readings, by the next
+    /// [`Database::prepare`], when the output has a labels table. `opened_ms` is when the output
+    /// opened, by this host's clock: it dates a one-time change to rows already there, never a
+    /// label. Whether it does: otherwise each reading carries its label.
+    fn labels(
+        &mut self,
+        _labels: Vec<(String, kyubi_context_contract::ConceptLabel, i64)>,
+        _opened_ms: i64,
+    ) -> bool {
+        false
     }
     /// Create the reviewed table if absent, preserving all existing rows.
     async fn prepare(&mut self) -> Result<(), Error>;
@@ -259,12 +329,29 @@ pub async fn deliver_named(
     site_name: Option<&str>,
     envelopes: Vec<Envelope>,
 ) -> Result<SeqId, Error> {
+    deliver_with_labels(
+        database,
+        log,
+        site_name,
+        (&MeasureLabels::new(), true),
+        envelopes,
+    )
+    .await
+}
+
+async fn deliver_with_labels(
+    database: &mut dyn Database,
+    log: &LogId,
+    site_name: Option<&str>,
+    labels: (&MeasureLabels, bool),
+    envelopes: Vec<Envelope>,
+) -> Result<SeqId, Error> {
     let through = envelopes.last().ok_or(Error::Protocol)?.id();
-    match transaction(database, log, site_name, &envelopes).await {
+    match transaction(database, log, site_name, labels, &envelopes).await {
         Ok(()) => Ok(through),
         Err((index, error)) if index < envelopes.len() && database.refused(&error) => {
             if index > 0 {
-                transaction(database, log, site_name, &envelopes[..index])
+                transaction(database, log, site_name, labels, &envelopes[..index])
                     .await
                     .map_err(|(_, error)| error)?;
             }
@@ -297,11 +384,15 @@ async fn transaction(
     database: &mut dyn Database,
     log: &LogId,
     site_name: Option<&str>,
+    (labels, apart): (&MeasureLabels, bool),
     envelopes: &[Envelope],
 ) -> Result<(), (usize, Error)> {
     let row = |index: usize, envelope: &Envelope| {
         Row::from_envelope(log, envelope)
-            .map(|row| row.named(site_name))
+            .map(|mut row| {
+                apply_label(&mut row, labels, apart);
+                row.named(site_name)
+            })
             .map_err(|e| (index, site_refused(e)))
     };
     for (index, envelope) in envelopes.iter().enumerate() {
@@ -529,6 +620,9 @@ pub struct Sql<'a, D> {
     _driver: std::marker::PhantomData<D>,
     log: Option<LogId>,
     site_name: Option<String>,
+    labels: MeasureLabels,
+    /// Whether a labels table keeps the labels apart from the readings.
+    labels_apart: bool,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     /// The signed contract's lines the next delivery is written from.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
@@ -548,6 +642,8 @@ impl<'a, D> Sql<'a, D> {
             _driver: std::marker::PhantomData,
             log: None,
             site_name: None,
+            labels: MeasureLabels::new(),
+            labels_apart: false,
             peers: Vec::new(),
             lines: Vec::new(),
         }
@@ -605,9 +701,10 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         &mut self,
         log: LogId,
         settings: kyubi_adapter_contract::connection_setup::SetupDraft,
-        _: Vec<kyubi_adapter_contract::adapter_sink::MappingRow>,
+        mappings: Vec<kyubi_adapter_contract::adapter_sink::MappingRow>,
         credentials: kyubi_credentials::CredentialValues,
     ) -> Result<(), Error> {
+        let labels = measure_labels(&mappings)?;
         self.validate(settings.clone())
             .await
             .map_err(|error| Error::Detail(format!("Destination settings: {error}")))?;
@@ -638,6 +735,26 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         compatibility
             .check_peer(&self.peers)
             .map_err(|error| Error::Detail(error.to_string()))?;
+        // A label row is dated by when the label took effect (its signed decision, given with
+        // it), never by this host's clock: a backlog delivered after a relabel is labelled by
+        // when each reading was observed. The clock dates only a one-time change.
+        let since = label_since(&mappings)?;
+        let opened_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        let apart = database.labels(
+            labels
+                .iter()
+                .map(|(channel, label)| {
+                    (
+                        channel.clone(),
+                        label.clone(),
+                        since.get(channel).copied().unwrap_or(0),
+                    )
+                })
+                .collect(),
+            opened_ms,
+        );
         database
             .prepare()
             .await
@@ -645,6 +762,8 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         self.database = Some(database);
         self.log = Some(log);
         self.site_name = site_name();
+        self.labels = labels;
+        self.labels_apart = apart;
         Ok(())
     }
     async fn describe(
@@ -684,12 +803,15 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         limit: std::num::NonZeroUsize,
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
         let database = self.database.as_ref().ok_or(Error::Io)?;
-        mapped::preview::all(
+        mapped::preview::all_mut(
             self.log.as_ref().ok_or(Error::Protocol)?,
             self.site_name.as_deref(),
             &envelopes,
             limit,
-            |row| database.preview(&lines, row),
+            |row| {
+                apply_label(row, &self.labels, self.labels_apart);
+                database.preview(&lines, row)
+            },
         )
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
@@ -698,10 +820,11 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             .ok_or(Error::Io)?
             .map(&self.lines)
             .await?;
-        let result = deliver_named(
+        let result = deliver_with_labels(
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,
             self.site_name.as_deref(),
+            (&self.labels, self.labels_apart),
             envelopes,
         )
         .await;
@@ -1352,6 +1475,34 @@ pub mod qualification {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    /// A label's time comes with it from the host; a label without one is refused, never dated
+    /// by this host's clock.
+    #[test]
+    fn a_label_is_dated_by_the_time_given_with_it_and_refused_without_one() {
+        use kyubi_adapter_contract::adapter_sink::{
+            MEASURE_LABEL, MEASURE_LABEL_SINCE, MappingRow,
+        };
+        let row = |since: Option<&str>| MappingRow {
+            channel: "ch-1".into(),
+            fields: [(MEASURE_LABEL, "{}")]
+                .into_iter()
+                .chain(since.map(|ms| (MEASURE_LABEL_SINCE, ms)))
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect(),
+        };
+        assert_eq!(
+            label_since(&[row(Some("5000"))]).unwrap(),
+            std::collections::BTreeMap::from([("ch-1".to_owned(), 5_000)])
+        );
+        for bad in [None, Some("soon"), Some("-1")] {
+            assert!(label_since(&[row(bad)]).is_err(), "{bad:?}");
+        }
+        let unlabelled = MappingRow {
+            channel: "ch-2".into(),
+            fields: std::collections::BTreeMap::new(),
+        };
+        assert!(label_since(&[unlabelled]).unwrap().is_empty());
+    }
     #[derive(Default)]
     struct Transaction {
         events: Vec<&'static str>,

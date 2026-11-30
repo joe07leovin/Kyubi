@@ -96,7 +96,7 @@ impl Ports {
         })?;
         let findings = self.documents.findings(version)?;
         let prepared = self.prepared().ok();
-        let dictionary = prepared.as_ref().and_then(|p| p.dictionary.as_ref());
+        let dictionary = prepared.as_ref().and_then(|p| p.dictionary.as_deref());
         let symbols = dictionary.and_then(pack);
         // The items: every source identifier a statement is about on its own, named by the
         // first statement about it, of the kind its own word names in the dictionary.

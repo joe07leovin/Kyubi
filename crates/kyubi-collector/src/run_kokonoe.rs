@@ -131,6 +131,11 @@ pub struct Pinned {
     /// Only these destinations (by connection id), when given: the outputs a derived log's
     /// owner lists for it.
     only: Option<std::collections::BTreeSet<String>>,
+    /// The site dictionaries this host built, shared by every check of its outputs.
+    words: Arc<crate::site_language::SiteWordsCache>,
+    /// The labels in force, as the collector sealed them where it took each change: the
+    /// program's one follower of them when given ([`Pinned::with_labels`]).
+    labels: Arc<crate::labels_in_force::InForce>,
 }
 impl Pinned {
     /// Pin the destinations, channels and mappings of a configuration.
@@ -158,7 +163,15 @@ impl Pinned {
             owners: owners.clone(),
             rules_only: false,
             only: None,
+            words: Arc::default(),
+            labels: Arc::new(crate::labels_in_force::InForce::new(path)),
         })
+    }
+    /// Read the labels in force through the program's one follower of them, so preparing an
+    /// output reads only what was sealed since the last look.
+    pub fn with_labels(mut self, labels: Arc<crate::labels_in_force::InForce>) -> Self {
+        self.labels = labels;
+        self
     }
     /// Keep only the destinations whose package declares the rules capability: the outputs
     /// the rules role attaches to its rules log (rule actions, rule results).
@@ -269,6 +282,12 @@ impl Pinned {
             });
         }
         Ok(prepared)
+    }
+    /// The site dictionary and label policy as the workspace has them now (built once per
+    /// revision and shared): a held output checked again labels by today's words and policy,
+    /// never by those of the host's start.
+    fn words(&self) -> std::result::Result<Option<Arc<crate::site_language::SiteWords>>, String> {
+        self.channels.site_words(&self.path, &self.words)
     }
     /// Every destination this revision can prepare now, and the ones it cannot, with why.
     /// `shared` is the host's, when one output is prepared again; `face` the face its
@@ -441,6 +460,75 @@ impl Pinned {
                             shared.memory.bytes()
                         );
                     }
+                    // The output's signed mapping contract, checked against the target before
+                    // each batch.
+                    let contract = crate::output_contracts::check(&root, &id)
+                        .with_context(|| format!("output {id}: mapping contract"))?;
+                    let mut rows = schemas.rows(&id, &mappings).context(Plain(
+                        if schemas.readable() {
+                            format!(
+                                "{id}'s output schema cannot name its signals: correct the schema"
+                            )
+                        } else {
+                            "the output schemas file cannot be read".into()
+                        },
+                    ))?;
+                    // Only an output that labels needs the site's words; one that cannot read
+                    // them waits, with why.
+                    let words = match (&contract, &self.channels.ontology) {
+                        (Some(_), Some(_)) => self.words().map_err(|why| {
+                            anyhow::anyhow!("{why}").context(Plain(format!(
+                                "{id} waits: the site's words cannot be read"
+                            )))
+                        })?,
+                        _ => None,
+                    };
+                    let renders_labels = words.is_some();
+                    if let (Some(signed), Some(words)) = (&contract, &words) {
+                        let (dictionary, labels) = (&*words.dictionary, &words.labels);
+                        // The measure's number with its label in the output's language: an
+                        // output stores the number and keeps the label apart, so a new label
+                        // never splits history.
+                        let mut labelled = Vec::new();
+                        for (n, row) in rows.iter().enumerate() {
+                            if let Some(label) = row.fields.get("measure").and_then(|alias| {
+                                labels.concept_label(
+                                    dictionary,
+                                    kyubi_context::dictionary_pack::ConceptGroup::SignalProperty,
+                                    alias,
+                                    signed.language(),
+                                )
+                            }) {
+                                labelled.push((n, label));
+                            }
+                        }
+                        // When each label took effect: its label-in-force record, sealed where
+                        // the collector took the change (docs/designs/thesaurus.md). A label
+                        // whose change is not sealed yet waits for it, never dated here.
+                        let concept_labels: Vec<_> =
+                            labelled.iter().map(|(_, label)| label.clone()).collect();
+                        let since = self
+                            .labels
+                            .since(crate::labels_in_force::page(&self.path)?, &concept_labels)
+                            .context(Plain(format!(
+                                "{id} waits: when its labels took effect is not sealed yet"
+                            )))?;
+                        for (n, label) in labelled {
+                            let at = since
+                                .get(&(label.concept, label.language.clone()))
+                                .copied()
+                                .ok_or_else(|| anyhow::anyhow!("a label was not sealed"))?;
+                            let row = &mut rows[n];
+                            row.fields.insert(
+                                kyubi_adapter_contract::adapter_sink::MEASURE_LABEL_SINCE.into(),
+                                at.to_string(),
+                            );
+                            row.fields.insert(
+                                kyubi_adapter_contract::adapter_sink::MEASURE_LABEL.into(),
+                                serde_json::to_string(&label)?,
+                            );
+                        }
+                    }
                     let (host, policy) = host(
                         Writer {
                             edge: &self.edge,
@@ -449,11 +537,7 @@ impl Pinned {
                         launch,
                         provider,
                         &root,
-                        schemas.rows(&id, &mappings).context(Plain(if schemas.readable() {
-                            format!("{id}'s output schema cannot name its signals: correct the schema")
-                        } else {
-                            "the output schemas file cannot be read".into()
-                        }))?,
+                        rows,
                         shared.admission.clone(),
                         &self.owners,
                     )?;
@@ -467,17 +551,26 @@ impl Pinned {
                     let (host_settings, kept_store, shown) =
                         (host_policy.clone(), store.clone(), observer.clone());
                     let (memory, ceiling) = (shared.memory.clone(), ceiling.clone());
-                    // The output's signed mapping contract, checked against the target before
-                    // each batch.
-                    let contract = crate::output_contracts::check(&root, &id)
-                        .with_context(|| format!("output {id}: mapping contract"))?;
                     let state = root.clone();
                     let output = id.clone();
+                    let opened_language =
+                        contract.as_ref().map(|c| c.language().map(str::to_owned));
                     let updates: Arc<kyubi_sink_process::ContractUpdate> =
                         Arc::new(move |current| {
-                            crate::output_contracts::newer(&state, &output, current).map_err(|e| {
-                                format!("contract of {output} cannot be checked: {e:#}")
-                            })
+                            let next = crate::output_contracts::newer(&state, &output, current)
+                                .map_err(|e| {
+                                    format!("contract of {output} cannot be checked: {e:#}")
+                                })?;
+                            if renders_labels
+                                && let Some(next) = &next
+                                && opened_language.as_ref().map(|l| l.as_deref())
+                                    != Some(next.language())
+                            {
+                                return Err(format!(
+                                    "waiting for the updated label mapping of {output}"
+                                ));
+                            }
+                            Ok(next)
                         });
                     let kept_host = host.clone();
                     let start: Start = Box::new(move || {
@@ -595,6 +688,9 @@ fn mapping_rows(
                 }
                 if let Some(unit) = &mapping.uom {
                     fields.insert("uom".into(), unit.to_string());
+                }
+                if let Some(alias) = &mapping.measure {
+                    fields.insert("measure".into(), alias.clone());
                 }
                 fields.extend(kyubi_context::engineering::row_fields(context, mapping));
             }

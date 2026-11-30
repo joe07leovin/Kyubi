@@ -296,3 +296,12 @@ logs = ["any"]
 code = 37
 name = "NamesConfirmed"
 owner = "kyubi-context"
+
+# The label of one meaning in one language from when it was sealed, and why it came into force
+# (the site's decision, a pack change, the first load). Sealed by the collector whenever that
+# label changes; a label's effective time is its record's, never guessed.
+[[kind]]
+code = 39
+name = "LabelInForce"
+owner = "kyubi-context"
+logs = ["definitions"]

@@ -243,6 +243,26 @@ pub struct LanguagePacksView {
     pub packs: Vec<LanguagePackSummary>,
 }
 
+impl LanguagePacksView {
+    /// Group the signed output language selections under their exact pack tag.
+    pub fn set_outputs<'a>(&mut self, selections: impl IntoIterator<Item = (&'a str, &'a str)>) {
+        let mut by_language = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for (output, language) in selections {
+            by_language
+                .entry(language)
+                .or_default()
+                .push(output.to_owned());
+        }
+        for pack in &mut self.packs {
+            pack.outputs = by_language
+                .remove(pack.language.as_str())
+                .unwrap_or_default();
+            pack.outputs.sort();
+            pack.outputs.dedup();
+        }
+    }
+}
+
 /// Coverage in a language before applying display fallbacks.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -437,7 +457,7 @@ impl LanguageDecision {
                         .ok_or(crate::Error::Budget)?;
                     if reverse.is_empty()
                         || reverse.trim() != reverse
-                        || reverse.chars().any(char::is_control)
+                        || kyubi_context_contract::wording_controlled(reverse)
                     {
                         return Err(crate::Error::InvalidRequest);
                     }
@@ -449,7 +469,7 @@ impl LanguageDecision {
                         .ok_or(crate::Error::Budget)?;
                     if form.is_empty()
                         || form.trim() != form
-                        || form.chars().any(char::is_control)
+                        || kyubi_context_contract::wording_controlled(form)
                         || !distinct.insert(form)
                     {
                         return Err(crate::Error::InvalidRequest);

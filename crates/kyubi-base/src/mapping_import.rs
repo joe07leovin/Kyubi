@@ -320,6 +320,88 @@ mod tests {
         "TK-202.LT-202",
     ];
 
+    /// The import reads the site dictionary: a German word the site signed for a meaning imports
+    /// as that meaning's key; before it was signed the same word was only proposed.
+    #[test]
+    fn a_word_the_site_signed_in_german_imports_as_its_key() {
+        use kyubi_context::dictionary_pack::ConceptGroup;
+        use kyubi_engine_api as api;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("demo.csv");
+        let store = dir.path().join("mapping.csv");
+        export_demo(&file, MappingFormat::Csv);
+        decided(&file, &FIVE, "confirmed");
+        let schema = schema_fixture::schema();
+        let tank = "TK-201.LT-201";
+        let mut rows = read_mapping(&schema, &std::fs::read(&file).unwrap()).unwrap();
+        let key = rows
+            .iter()
+            .find(|r| r.address.ends_with(tank))
+            .map(|r| r.equipment_class.clone())
+            .unwrap();
+        let word = "Werksbehälter";
+        // Every row of the machine: one machine has one type.
+        for row in rows.iter_mut().filter(|r| r.address.contains("TK-201.")) {
+            "WERKSBEHÄLTER".clone_into(&mut row.equipment_class);
+        }
+        std::fs::write(&file, write_mapping(&schema, &rows).unwrap()).unwrap();
+        let config = config_in(dir.path());
+        let stored_kind = |store: &Path| {
+            let held = kyubi_collector::mapping_bundle::current(store).unwrap();
+            read_mapping(&schema, &std::fs::read(held.mapping).unwrap())
+                .unwrap()
+                .into_iter()
+                .find(|r| r.address.ends_with(tank))
+                .map(|r| r.equipment_class)
+                .unwrap()
+        };
+        // Not signed yet: kept as typed, proposed as a new word.
+        let before = dir.path().join("before.csv");
+        let (result, out, problems) = import(&file, &before, true, "");
+        assert!(result.is_ok(), "{out}{problems}");
+        assert_eq!(stored_kind(&before), "WERKSBEHÄLTER");
+        // The site signs the word for the tank's meaning, in German.
+        let channels = kyubi_collector::channels::Channels::load(&config).unwrap();
+        let dictionary = channels.ontology.unwrap();
+        let id = dictionary
+            .concept_ids
+            .id(ConceptGroup::EquipmentClass, &key)
+            .unwrap();
+        let limit = std::num::NonZeroUsize::new(65_536).unwrap();
+        let base = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        kyubi_collector::site_language::SiteLanguage::load(
+            dir.path(),
+            &dictionary.id,
+            "de",
+            base,
+            limit,
+        )
+        .unwrap()
+        .append(api::SiteWordingDecision {
+            language: "de".into(),
+            refused: false,
+            signed: api::WordingAcceptance {
+                by: "operator".into(),
+                at_ms: 17,
+            },
+            rows: vec![api::ResolvedWording {
+                id,
+                wording: api::LanguageWording {
+                    group: api::LanguageTermGroup::EquipmentClass,
+                    label: word.into(),
+                    synonyms: vec![],
+                    back: None,
+                    base: false,
+                    provenance: vec![],
+                },
+            }],
+        })
+        .unwrap();
+        let (result, out, problems) = import(&file, &store, true, "");
+        assert!(result.is_ok(), "{out}{problems}");
+        assert_eq!(stored_kind(&store), key, "{out}{problems}");
+    }
+
     #[test]
     fn five_yes_rows_are_stored_after_the_list_and_a_re_import_shows_only_the_change() {
         let dir = tempfile::tempdir().unwrap();

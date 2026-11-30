@@ -16,6 +16,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
+import { useConceptLabels } from '../../app/Concept';
 
 const t = en.documents.file;
 
@@ -102,6 +103,7 @@ function FileSection({ view, reload, onBack }: { readonly onBack: () => void; re
 
 /** The machines the program describes, as the plant knows them. */
 function MachinesSection({ view }: { readonly view: DocumentFileView }) {
+  const wordOf = useConceptLabels();
   const { settings } = useEngine();
   // Kyubi's proposed kinds, from the same look Decisions › Kinds reads; decided there.
   const [kinds] = usePoll((client, signal) => client.machineKindProposals(settings.page_items, signal), 'machine-kind-proposals');
@@ -118,7 +120,7 @@ function MachinesSection({ view }: { readonly view: DocumentFileView }) {
       </span>;
     }
     if (p?.would_decide != null) { return <small className="help">{p.would_decide}</small>; }
-    return m.machine.class === null ? <span className="help">{t.noKind}</span> : <span>{t.kindIs(m.machine.class)}</span>;
+    return m.machine.class === null ? <span className="help">{t.noKind}</span> : <span>{t.kindIs(wordOf(m.machine.class))}</span>;
   };
   return (
     <section aria-labelledby="doc-machines">
