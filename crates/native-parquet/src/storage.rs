@@ -183,6 +183,52 @@ impl Destination {
         })))
     }
 
+    /// Whether this archive can be written now, said in plain words when it cannot: a folder
+    /// archive is made (as a delivery makes it), and an empty probe file `.kyubi-probe-<process
+    /// id>` is written in it and removed again, so each describe leaves a brief file a folder
+    /// watcher sees come and go; a bucket answers HEAD for these keys. No archive file is
+    /// written.
+    pub async fn reachable(&self) -> Result<()> {
+        match self {
+            Self::Folder(dir) => {
+                // Proved by doing what a delivery does, in the archive folder itself: make it
+                // (as a delivery would) and write and remove a probe file. A permission bit
+                // says little on Windows or under an ACL; a write says it on every platform.
+                kyubi_fs::create_dir_durable(dir).map_err(|e| {
+                    format!("the archive folder {} cannot be made: {e}", dir.display())
+                })?;
+                let probe = dir.join(format!(".kyubi-probe-{}", std::process::id()));
+                kyubi_fs::save(&probe, b"").map_err(|e| {
+                    format!(
+                        "the archive folder {} cannot be written: {e}",
+                        dir.display()
+                    )
+                })?;
+                std::fs::remove_file(&probe).map_err(|e| {
+                    format!(
+                        "the archive folder {} keeps a probe file it cannot remove: {e}",
+                        dir.display()
+                    )
+                })?;
+                Ok(())
+            }
+            Self::Bucket(b) => {
+                let action = b.bucket.head_bucket(Some(b.credentials()?));
+                let res = b.send(b.client.head(action.sign(b.timeout))).await?;
+                match res.status() {
+                    s if s.is_success() => Ok(()),
+                    StatusCode::NOT_FOUND => {
+                        Err(format!("bucket {} does not exist", b.bucket.name()).into())
+                    }
+                    StatusCode::FORBIDDEN => {
+                        Err(format!("these keys may not use bucket {}", b.bucket.name()).into())
+                    }
+                    other => Err(format!("bucket {} answered {other}", b.bucket.name()).into()),
+                }
+            }
+        }
+    }
+
     pub fn lock(&self) -> Result<Option<kyubi_fs::FileLease>> {
         match self {
             Self::Folder(dir) => {

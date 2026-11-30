@@ -44,12 +44,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
         };
-        let bytes = message.payload().ok_or("message has no evidence")?;
-        let envelope = kyubi_core::Envelope::decode(bytes)?;
+        // A reading is the JSON body its edge schema describes; the sealed record it carries
+        // is in the headers (`kyubi-position`, `kyubi-hash`), and the body says the same.
+        let bytes = message.payload().ok_or("message has no body")?;
+        let body: serde_json::Value = serde_json::from_slice(bytes)?;
+        if !body.is_object() {
+            return Err("message body is not a JSON object".into());
+        }
+        let header = |key: &str| -> Result<String, Box<dyn std::error::Error>> {
+            use rdkafka::message::Headers;
+            let headers = message.headers().ok_or("message has no headers")?;
+            let found = headers
+                .iter()
+                .find(|h| h.key == key)
+                .and_then(|h| h.value)
+                .ok_or_else(|| format!("message has no {key} header"))?;
+            Ok(std::str::from_utf8(found)?.to_owned())
+        };
+        let sequence: u64 = header("kyubi-position")?.parse()?;
         writeln!(
             file,
             "{}",
-            serde_json::json!({"sequence": envelope.id().get(), "evidence": envelope.hash().to_string(), "offset": message.offset()})
+            serde_json::json!({"sequence": sequence, "evidence": header("kyubi-hash")?, "offset": message.offset()})
         )?;
     }
 }

@@ -1,0 +1,38 @@
+# How this output asks its bucket what it holds, for the contract check before each batch
+# (docs/designs/output-map-gate.md, "Describe"). InfluxDB keeps no schema before data arrives:
+# a tag or field key the bucket does not hold yet is created by the first write, so it is never
+# "gone". What can break: the bucket itself (gone, or the token cannot read it), and a key whose
+# type in the bucket differs from the type this output writes (InfluxDB refuses such writes).
+
+# The query language the server speaks; each one is a table below. InfluxDB 2.x speaks Flux.
+dialect = "flux"
+# How far back the newest value of each key is looked for. A key not written in this window
+# counts as not there yet (created by the next write), never as a type it once had.
+start = "-30d"
+# The most bytes one answer may hold; a larger answer is refused before it is read.
+max_bytes = 262144
+
+[flux]
+# Where the bucket list and the queries go (relative to the endpoint).
+buckets = "api/v2/buckets"
+query = "api/v2/query"
+# Every tag key of the measurement the readings are written to. {bucket}, {measurement} and
+# {start} are filled in, the names escaped.
+tags = '''
+import "influxdata/influxdb/schema"
+schema.measurementTagKeys(bucket: "{bucket}", measurement: "{measurement}", start: {start})
+'''
+# Every field key of that measurement with the type its newest value has, one row per key and
+# type: another measurement holding the same key with another type is no break for this one.
+fields = '''
+import "types"
+from(bucket: "{bucket}")
+  |> range(start: {start})
+  |> filter(fn: (r) => r._measurement == "{measurement}")
+  |> last()
+  |> map(fn: (r) => ({_field: r._field, _value: if types.isType(v: r._value, type: "float") then "double" else if types.isType(v: r._value, type: "int") then "long" else if types.isType(v: r._value, type: "uint") then "unsignedLong" else if types.isType(v: r._value, type: "bool") then "boolean" else "string"}))
+  |> group(columns: ["_field", "_value"])
+  |> first()
+  |> group()
+  |> keep(columns: ["_field", "_value"])
+'''

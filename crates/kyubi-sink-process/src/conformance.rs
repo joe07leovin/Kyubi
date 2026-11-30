@@ -2530,3 +2530,89 @@ mod clock_tests {
         );
     }
 }
+
+/// "Describe yourself" held to what the package really does (hole 49), run by every output
+/// package's tests against its own (opened) backend: the manifest declares describe; the line
+/// it really writes (`written`) is answered, alone. Then a second line for the same part, under
+/// a field it never writes (`never`), is sent after it:
+/// - a package that takes the contract's lines (`mapped` capability) writes its body through the
+///   shared renderer (`kyubi_sql_sink::mapped::reshape`, the one renderer for those outputs),
+///   where the last line for a part wins and the body holds the part once: it must answer
+///   `never` (the field its body really holds) and must not answer `written` (overwritten);
+/// - a package that does not take the lines still writes the part where it did: it must answer
+///   `written` and must not answer `never`.
+///
+/// So a blanket "everything asked is mine" answer fails either way. Nothing is answered that was
+/// not asked, and no field twice. Leaves the backend holding `written` and the never-written line.
+///
+/// # Panics
+/// When the package claims more, or other, than it writes.
+pub async fn describe_claims_only_what_is_written(
+    manifest: &kyubi_adapter_contract::adapter::AdapterManifest,
+    backend: &mut dyn Backend,
+    written: kyubi_adapter_contract::adapter_sink::MappedLine,
+    only: Vec<String>,
+) {
+    use kyubi_adapter_contract::adapter_sink::{Capability, MappedLine};
+    let capabilities = &manifest
+        .sink
+        .as_ref()
+        .expect("an output package declares a sink")
+        .capabilities;
+    assert!(
+        capabilities.contains(&Capability::Describe),
+        "an output package with a contract answers describe"
+    );
+    let takes_lines = capabilities.contains(&Capability::Mapped);
+    let never = MappedLine {
+        part: written.part.clone(),
+        field: match written.field.split_once('.') {
+            Some((container, _)) => format!("{container}.kyubi_never_written"),
+            None => "kyubi_never_written".into(),
+        },
+        layout_column: false,
+    };
+    // The line it writes, alone: answered.
+    backend.lines(vec![written.clone()]);
+    let alone = backend
+        .describe(only.clone())
+        .await
+        .expect("an open package answers describe");
+    assert!(
+        alone.iter().any(|f| f.name == written.field),
+        "the line it writes is answered: {alone:?}"
+    );
+    // With a second line for the same part under a field it never wrote before.
+    backend.lines(vec![written.clone(), never.clone()]);
+    let got = backend
+        .describe(only)
+        .await
+        .expect("an open package answers describe");
+    let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
+    let (held, gone) = if takes_lines {
+        // Reshaped by the lines: the last line for the part is where the body holds it.
+        (&never.field, &written.field)
+    } else {
+        (&written.field, &never.field)
+    };
+    assert!(
+        names.contains(&held.as_str()),
+        "the field the body holds for the part (`{held}`) is answered (takes lines: \
+         {takes_lines}): {names:?}"
+    );
+    assert!(
+        !names.contains(&gone.as_str()),
+        "a field the body does not hold for the part (`{gone}`) is not answered (takes lines: \
+         {takes_lines}): {names:?}"
+    );
+    assert!(
+        names
+            .iter()
+            .all(|n| *n == written.field || *n == never.field),
+        "only asked lines are answered: {names:?}"
+    );
+    let mut unique = names.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), names.len(), "no field twice: {names:?}");
+}

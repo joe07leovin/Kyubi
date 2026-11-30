@@ -36,6 +36,9 @@ impl kyubi_sink_process::ContractCheck for Check {
     fn describe_every(&self) -> Duration {
         Duration::from_millis(self.settings.describe_every_ms)
     }
+    fn describe_patience(&self) -> Duration {
+        Duration::from_millis(self.settings.describe_patience_ms)
+    }
     fn containers(&self) -> Vec<String> {
         self.contract
             .line
@@ -336,9 +339,11 @@ mod tests {
         let mut fields: Vec<DescribedField> = contract
             .line
             .iter()
-            .map(|l| DescribedField {
-                name: l.field.clone(),
-                native: native_of(schema.field(&l.field).unwrap().described()),
+            .map(|l| {
+                DescribedField::target(
+                    l.field.clone(),
+                    native_of(schema.field(&l.field).unwrap().described()),
+                )
             })
             .collect();
         assert_eq!(check.check(&fields), Ok(()));

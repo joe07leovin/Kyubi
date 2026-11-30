@@ -153,6 +153,7 @@ pub mod property_value {
     }
 }
 
+const INT32: u32 = 3;
 const UINT32: u32 = 7;
 const UINT64: u32 = 8;
 const DOUBLE: u32 = 10;
@@ -161,6 +162,11 @@ const STRING: u32 = 12;
 fn property(value: &SpProp) -> PropertyValue {
     use property_value::Value as V;
     let (code, v) = match value {
+        // Sparkplug carries a signed 32-bit value in `int_value` as its two's-complement bits.
+        SpProp::Int32(v) => (
+            INT32,
+            v.map(|x| V::IntValue(u32::from_ne_bytes(x.to_ne_bytes()))),
+        ),
         SpProp::UInt32(v) => (UINT32, v.map(V::IntValue)),
         SpProp::UInt64(v) => (UINT64, v.map(V::LongValue)),
         SpProp::String(v) => (STRING, v.clone().map(V::StringValue)),

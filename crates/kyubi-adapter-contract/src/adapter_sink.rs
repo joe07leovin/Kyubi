@@ -354,8 +354,86 @@ pub struct PreviewPiece {
 pub struct DescribedField {
     /// The field, named the way the edge schema names it (`table.column`, `Class.attribute`).
     pub name: String,
-    /// The target's own type name (`double precision`, `reference`).
+    /// The target's own type name (`double precision`, `reference`); empty when the target
+    /// has none to give (see `source`).
     pub native: String,
+    /// Where this answer comes from: the target itself, Kyubi's own writer when the target
+    /// cannot describe itself, or "created by the first write" on a target that keeps no
+    /// schema before data arrives (docs/designs/output-map-gate.md, describe).
+    #[serde(default, skip_serializing_if = "DescribedSource::is_target")]
+    pub source: DescribedSource,
+}
+
+impl DescribedField {
+    /// A field the target itself describes, with its own type name.
+    #[must_use]
+    pub fn target(name: impl Into<String>, native: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            native: native.into(),
+            source: DescribedSource::Target,
+        }
+    }
+
+    /// A field this output's own writer makes, on a target that cannot describe itself.
+    #[must_use]
+    pub fn self_made(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            native: String::new(),
+            source: DescribedSource::SelfMade,
+        }
+    }
+
+    /// A field a schema-on-write target does not hold yet: the first write creates it.
+    #[must_use]
+    pub fn created(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            native: String::new(),
+            source: DescribedSource::Created,
+        }
+    }
+}
+
+/// The lines a package answers "describe yourself" for: each mapped field of the asked
+/// containers (`only`), and each outside any container (`time`, `point`): the host asks the
+/// target only about containers, yet checks every line, so a package answers those itself,
+/// where its writer really writes them. Table-name lines (`table:`, `renamed:`) are no fields.
+pub fn asked<'a>(
+    lines: &'a [MappedLine],
+    only: &'a [String],
+) -> impl Iterator<Item = &'a MappedLine> + 'a {
+    lines
+        .iter()
+        .filter(|l| !l.part.starts_with("table:") && !l.part.starts_with("renamed:"))
+        .filter(move |l| match l.field.split_once('.') {
+            None => true,
+            Some((container, _)) => only.iter().any(|o| o == container),
+        })
+}
+
+/// Where a described field's answer comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DescribedSource {
+    /// The target described it: checked against the contract, type included.
+    #[default]
+    Target,
+    /// Kyubi's own writer makes it and the target cannot describe itself: it passes the
+    /// check and is shown as unchecked, never as "takes everything".
+    SelfMade,
+    /// The target keeps no schema before data arrives (schema on write): the field does not
+    /// exist yet and the first write creates it, so it is not "gone".
+    Created,
+}
+
+impl DescribedSource {
+    /// Whether the target itself gave this answer.
+    #[must_use]
+    pub fn is_target(&self) -> bool {
+        matches!(self, Self::Target)
+    }
 }
 /// Correlated package reply.
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -12,6 +12,7 @@ fn documents<'a>(setup: &'a str, credentials: &'a str) -> Documents<'a> {
         versions: include_str!("../../../connectors/native-postgres/versions.toml"),
         rating: include_str!("../../../connectors/native-postgres/rating.toml"),
         namespace: "fixture",
+        describes: false,
     }
 }
 fn declaration(name: &str, reference: bool) -> String {

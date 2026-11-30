@@ -473,6 +473,11 @@ reason = "The mapping library loads edge profiles for collector contracts and fr
 crates = ["kyubi-output-mapping", "kyubi-front-door", "kyubi-collector"]
 
 [[inputs]]
+paths = ["context/languages/*"]
+reason = "Shared wire languages: the MQTT output writes and the MQTT source reads Sparkplug B from the same file."
+crates = ["kyubi-mqtt", "native-mqtt-in"]
+
+[[inputs]]
 paths = ["tools/tests/test_smoke_reporting.py"]
 reason = "Durable count receipts and context/deadband boundaries in the disposable reporting harness."
 checks = ["smoke-reporting"]

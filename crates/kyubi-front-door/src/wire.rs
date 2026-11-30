@@ -300,6 +300,8 @@ impl Serialize for Face<'_> {
             state: _,
             next_try: _,
             sizes: _,
+            // Shown on the output's contract, not in the status wire.
+            unchecked: _,
         } = v;
 
         let mut m = s.serialize_map(None)?;

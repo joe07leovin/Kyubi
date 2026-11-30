@@ -47,11 +47,32 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
 - `reading.unit` has no column in the shipped readings layouts: a mapped unit is not written to
   the readings table (it is in the model's point tables).
 - InfluxDB and webhook write quality as the code (`Field::Quality`, layout.rs); their edge fields
-  are now `integer`. The Kafka readings topic carries the sealed envelope, not the JSON body
-  `kafka-json` names: that edge schema does not describe what the package writes (unverified
-  beyond reading `kyubi-kafka/src/lib.rs` `records`).
-- Non-SQL outputs have no agreement test yet (InfluxDB, webhook, Kafka, MQTT, Sparkplug,
-  Parquet): their edge data was corrected by reading each writer.
+  are `integer`. The Kafka readings topic carries the JSON body `kafka-json` describes, written
+  from the signed lines the host sends with every batch (the package declares Mapped), with the
+  sealed record in headers (hole 47).
+- Every non-SQL output has an agreement test (`crates/kyubi-bin/tests/output_agrees.rs`): each
+  package's own encoder, its bytes read back in the target's terms, compared with its edge schema.
+
+## A new edge schema version and signed contracts
+
+A new version of an edge schema changes what its fields mean on the wire (hole 47:
+`kafka-json@2`, `webhook-json@2`, `sparkplug-paths@4`). A contract or mapping signed for the old
+version is refused, never carried over (`Contract::check`, contract.rs; `source.rs` for inbound),
+and the Outputs screen shows the reason: "made for kafka-json@1, not kafka-json@2; the edge schema
+changed, sign the mapping again". Nothing is lost while it waits: the log holds every reading and
+the output resumes from its bookmark once the new mapping is signed.
+
+Inbound contracts are not touched by `sparkplug-paths@4`: a source's contract cites its own schema
+(`source-<name>@N`), made from the shipped schema's address and levels only, and v4 changed only
+the outbound quality and time descriptions (test:
+`an_outbound_only_edge_change_leaves_a_signed_inbound_contract_good`, source_tests.rs). When a
+source's own schema does change, its contract is refused with "the edge schema changed, re-sign
+the contract" and a person signs it again on the source's map page.
+
+A Kafka package installed before `kafka-json@2` served `kyubi-envelope-v1`; the new one serves
+`kafka-json@2` only, so the package review refuses it while the old one is installed (a served
+shape dropped, `Compatibility::preserves`). Remove the old package, install the new one and set
+the output up again; the log keeps every reading meanwhile.
 
 ## Held outputs (hole 41)
 

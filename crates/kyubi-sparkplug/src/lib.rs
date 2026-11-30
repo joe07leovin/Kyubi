@@ -274,6 +274,8 @@ pub struct TemplateValue {
 /// A metric property value; `None` is published `is_null`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PropertyValue {
+    /// Type Int32 (a signed code, such as the quality a SCADA reads).
+    Int32(Option<i32>),
     /// Type UInt32.
     UInt32(Option<u32>),
     /// Type UInt64.

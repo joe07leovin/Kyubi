@@ -122,6 +122,10 @@ impl ContractCheck for Maps {
     fn describe_every(&self) -> Duration {
         Duration::ZERO
     }
+    fn describe_patience(&self) -> Duration {
+        // The real server always answers in this walk; a silence would be a fault to see.
+        Duration::from_secs(3600)
+    }
     fn containers(&self) -> Vec<String> {
         vec![self.0.clone()]
     }

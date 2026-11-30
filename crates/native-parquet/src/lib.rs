@@ -99,6 +99,12 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         vec![policy()?.namespace],
         compatibility()?,
     )
+    .and_then(|mut manifest| {
+        // It answers "describe yourself" for its contract check: the folder or bucket must be
+        // there and writable; the files are its own, so their columns are shown unchecked.
+        kyubi_sink_process::package::enable_describe(&mut manifest)?;
+        Ok(manifest)
+    })
 }
 
 #[derive(Deserialize)]
@@ -119,7 +125,23 @@ struct Line {
     field: String,
 }
 
+/// The one Parquet file this output writes for `rows` of `log` under `lines` (the signed
+/// mapping lines as the `mapping_lines` setting holds them, or `shipped`): the same encoder a
+/// folder and a bucket destination write, so the agreement test reads exactly what lands.
+///
+/// # Errors
+/// The lines are refused, or the rows do not encode.
+pub fn file(log: &str, rows: &[kyubi_core::Envelope], lines: &str) -> Result<Vec<u8>> {
+    part::encode(log, None, rows, &layout(lines)?, rows.len())
+}
+
 fn layout(lines: &str) -> Result<Layout> {
+    Ok(mapped_layout(lines)?.0)
+}
+
+/// The layout written under `lines`, and what it really writes: each central part with the
+/// column name that holds it (the default, or the one a line gave it).
+fn mapped_layout(lines: &str) -> Result<(Layout, std::collections::BTreeSet<(String, String)>)> {
     let edge: Edge = toml::from_str(include_str!("../../../context/edge/parquet-readings.toml"))?;
     let mut layout = Layout::default();
     let bindings: std::collections::BTreeMap<_, _> = edge
@@ -160,7 +182,11 @@ fn layout(lines: &str) -> Result<Layout> {
         }
     }
     layout.validate()?;
-    Ok(layout)
+    let written = bindings
+        .iter()
+        .filter_map(|(part, slot)| Some(((*part).to_owned(), layout.columns.get(slot)?.clone())))
+        .collect();
+    Ok((layout, written))
 }
 
 fn configure(
@@ -197,6 +223,7 @@ fn configure(
             "Missing or unexpected S3 credentials"
         );
     }
+    let (layout, written) = mapped_layout(&v["mapping_lines"])?;
     Ok(Archive {
         destination: Destination::new(
             &v["destination"],
@@ -209,13 +236,14 @@ fn configure(
         log: log.into(),
         file_bytes,
         window_ms,
-        layout: layout(&v["mapping_lines"])?,
+        layout,
+        written,
         policy,
     })
 }
 
 #[derive(Default)]
-struct Native(Option<Archive>);
+struct Native(Option<Archive>, Vec<MappedLine>);
 #[async_trait]
 impl Backend for Native {
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
@@ -248,6 +276,29 @@ impl Backend for Native {
                 Err(other) => Error::Detail(other.to_string()),
             })?;
         Ok(through)
+    }
+    fn lines(&mut self, lines: Vec<MappedLine>) {
+        self.1 = lines;
+    }
+    /// (a) The folder or bucket is there and may be written: a folder is proved by writing and
+    /// removing a probe file in it (`Destination::reachable`), a bucket by HEAD. (b) Every mapped field of the
+    /// asked containers, and each outside any container: the files are this output's own, so
+    /// each is answered as unchecked (a declared catalog schema is not read yet).
+    async fn describe(&mut self, only: Vec<String>) -> Result<Vec<DescribedField>, Error> {
+        self.0
+            .as_ref()
+            .ok_or(Error::Protocol)?
+            .destination
+            .reachable()
+            .await
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        // It writes from the mapping lines its setup signed, not the contract's lines: only a
+        // line its columns really carry is answered; another is left unanswered (gone).
+        let written = &self.0.as_ref().ok_or(Error::Protocol)?.written;
+        Ok(asked(&self.1, &only)
+            .filter(|l| written.contains(&(l.part.clone(), l.field.clone())))
+            .map(|l| DescribedField::self_made(l.field.clone()))
+            .collect())
     }
     async fn close(&mut self) -> Result<(), Error> {
         self.0 = None;
