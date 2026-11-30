@@ -72,7 +72,7 @@ pub fn owners() -> kyubi_core::KindOwners {
             .collect(),
     )
 }
-use kyubi_adapter_contract::adapter_sink::{DeliveryPolicy, PositionStore};
+use kyubi_adapter_contract::adapter_sink::{DeliveryPolicy, KeptInForce, PositionStore};
 use kyubi_core::{
     Envelope, LogImport, LogStore, SeqId, Sink,
     testing::{RecordingAlarms, sample_log},
@@ -1682,6 +1682,22 @@ struct CrashOnce {
     crashed: Mutex<bool>,
 }
 impl PositionStore for CrashOnce {
+    fn kept_in_force(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError>
+    {
+        self.inner.kept_in_force(destination, log)
+    }
+    fn keep_in_force(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+        kept: &KeptInForce,
+    ) -> Result<(), kyubi_core::AdapterError> {
+        self.inner.keep_in_force(destination, log, kept)
+    }
     fn load(
         &self,
         destination: &str,
@@ -1736,6 +1752,22 @@ impl SlowDisk {
     }
 }
 impl PositionStore for SlowDisk {
+    fn kept_in_force(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError>
+    {
+        self.inner.kept_in_force(destination, log)
+    }
+    fn keep_in_force(
+        &self,
+        destination: &str,
+        log: &kyubi_core::LogId,
+        kept: &KeptInForce,
+    ) -> Result<(), kyubi_core::AdapterError> {
+        self.inner.keep_in_force(destination, log, kept)
+    }
     fn load(
         &self,
         destination: &str,

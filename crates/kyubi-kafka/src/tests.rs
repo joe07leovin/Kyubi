@@ -465,6 +465,21 @@ async fn readings_and_context_sets_are_written_and_an_oversize_message_is_refuse
         }
         other => panic!("an oversize message is refused, not {other:?}"),
     }
+    // What went out is every message before the refused one, on its own topic, in order; the
+    // refused one and nothing after it.
+    let within = std::time::Duration::from_secs(10);
+    for topic in ["evidence", stream.as_str()] {
+        let landed: Vec<Vec<u8>> = crate::testing::read(&cluster.bootstrap_servers(), topic, within)
+            .into_iter()
+            .map(|l| l.body)
+            .collect();
+        let before: Vec<Vec<u8>> = messages
+            .iter()
+            .filter(|(at, m)| *at < largest_at && m.topic().first().map(String::as_str) == Some(topic))
+            .map(|(_, m)| m.bytes().to_vec())
+            .collect();
+        assert_eq!(landed, before, "{topic}: the messages before the oversize one went out");
+    }
     backend.close().await.unwrap();
 }
 

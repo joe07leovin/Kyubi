@@ -73,52 +73,59 @@ impl Loopback {
     /// consumer; panics when the end is not reached within `within`.
     #[must_use]
     pub fn read(&self, topic: &str, within: Duration) -> Vec<Landed> {
-        let consumer: BaseConsumer = ClientConfig::new()
-            .set("bootstrap.servers", &self.brokers)
-            .set("group.id", "loopback-readback")
-            .set("enable.auto.commit", "false")
-            .set("enable.partition.eof", "true")
-            .create()
-            .unwrap();
-        let mut partitions = TopicPartitionList::new();
-        partitions
-            .add_partition_offset(topic, 0, Offset::Beginning)
-            .unwrap();
-        consumer.assign(&partitions).unwrap();
-        let until = std::time::Instant::now() + within;
-        let mut landed = Vec::new();
-        loop {
-            assert!(
-                std::time::Instant::now() < until,
-                "the readback of {topic} did not reach its end"
-            );
-            match consumer.poll(Duration::from_millis(50)) {
-                Some(Err(KafkaError::PartitionEOF(_))) => return landed,
-                Some(message) => {
-                    let message = message.unwrap();
-                    let headers = message
-                        .headers()
-                        .map(|headers| {
-                            headers
-                                .iter()
-                                .map(|h| {
-                                    (
-                                        h.key.to_owned(),
-                                        String::from_utf8_lossy(h.value.unwrap_or_default())
-                                            .into_owned(),
-                                    )
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    landed.push(Landed {
-                        key: message.key().unwrap_or_default().to_vec(),
-                        headers,
-                        body: message.payload().unwrap_or_default().to_vec(),
-                    });
-                }
-                None => {}
+        read(&self.brokers, topic, within)
+    }
+}
+
+/// Every message on `topic` of the cluster at `brokers`, from its first offset to its end, read
+/// by an independent consumer; panics when the end is not reached within `within`.
+#[must_use]
+pub fn read(brokers: &str, topic: &str, within: Duration) -> Vec<Landed> {
+    let consumer: BaseConsumer = ClientConfig::new()
+        .set("bootstrap.servers", brokers)
+        .set("group.id", "loopback-readback")
+        .set("enable.auto.commit", "false")
+        .set("enable.partition.eof", "true")
+        .create()
+        .unwrap();
+    let mut partitions = TopicPartitionList::new();
+    partitions
+        .add_partition_offset(topic, 0, Offset::Beginning)
+        .unwrap();
+    consumer.assign(&partitions).unwrap();
+    let until = std::time::Instant::now() + within;
+    let mut landed = Vec::new();
+    loop {
+        assert!(
+            std::time::Instant::now() < until,
+            "the readback of {topic} did not reach its end"
+        );
+        match consumer.poll(Duration::from_millis(50)) {
+            Some(Err(KafkaError::PartitionEOF(_))) => return landed,
+            Some(message) => {
+                let message = message.unwrap();
+                let headers = message
+                    .headers()
+                    .map(|headers| {
+                        headers
+                            .iter()
+                            .map(|h| {
+                                (
+                                    h.key.to_owned(),
+                                    String::from_utf8_lossy(h.value.unwrap_or_default())
+                                        .into_owned(),
+                                )
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                landed.push(Landed {
+                    key: message.key().unwrap_or_default().to_vec(),
+                    headers,
+                    body: message.payload().unwrap_or_default().to_vec(),
+                });
             }
+            None => {}
         }
     }
 }

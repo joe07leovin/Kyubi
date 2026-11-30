@@ -895,28 +895,25 @@ impl KeptInForce {
 /// Independent durable progress, injected by composition and advanced after confirmation only.
 pub trait PositionStore: Send + Sync {
     /// The record in force kept with this destination's checkpoint; `None` when none is kept.
+    /// Every store says, so a destination never falls back to reading the whole log unasked.
     ///
     /// # Errors
     /// The kept record cannot be read.
     fn kept_in_force(
         &self,
-        _destination: &str,
-        _log: &LogId,
-    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError> {
-        Ok(None)
-    }
+        destination: &str,
+        log: &LogId,
+    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError>;
     /// Keep `kept` with the checkpoint, durably, before a checkpoint past its record is saved.
     ///
     /// # Errors
     /// It cannot be kept.
     fn keep_in_force(
         &self,
-        _destination: &str,
-        _log: &LogId,
-        _kept: &KeptInForce,
-    ) -> Result<(), kyubi_core::AdapterError> {
-        Ok(())
-    }
+        destination: &str,
+        log: &LogId,
+        kept: &KeptInForce,
+    ) -> Result<(), kyubi_core::AdapterError>;
     /// Select a reviewed delivery layout revision. Changed revisions replay the same sealed path.
     ///
     /// # Errors
