@@ -55,13 +55,30 @@ own measurement. Steps 1-2 cut the most; 6-7 keep it from coming back.
 **1. One integration-test executable per crate.** In each of the 52 crates with several test
 files: `tests/main.rs` declares the files as modules (`mod alarms;`), the files move to
 `tests/it/`, and `[[test]]` entries collapse to one. Test functions keep their names, now
-under a module path (`alarms::x`). Integration executables: 292 to 91. Also `test = false` on
+under a module path (`alarms::x`). Integration executables: 292 to 93. Also `test = false` on
 the 34 libraries without unit tests, and on program targets without them. Test link targets:
-about 475 to about 240. Doctests are already one executable per crate (edition 2024).
+about 475 to about 242. Doctests are already one executable per crate (edition 2024).
+
+One exception, by rule not by list: a `[[test]]` with `harness = false` is a program that
+tests start, not a test file, and stays its own target. Callers find it by its target name:
+`kyubi_lease::testing::test_program(package, target)` (src/testing.rs:257) builds
+`cargo test -p <package> --test <target>` and keeps the artifact whose `target.name` equals
+it; the gateway tests (business_write.rs:51, commission_walk.rs:68, configuration_input.rs:25,
+lease_walk.rs:125, write_path.rs:67) and kyubi-lease tests/package.rs:25 pass the names as
+literals; kyubi-sandbox `child` (child.rs:49) and kyubi-write-process `pipe` (pipe.rs:170,
+:497) start themselves through `current_exe()`. Today there are four: kyubi-gateway
+`fixture_package`, kyubi-lease `witness_fixture`, kyubi-sandbox `child`, kyubi-write-process
+`pipe`. The first two sit in crates that collapse, so kyubi-gateway and kyubi-lease keep two
+integration executables each (`main` plus the program): 91 + 2 = 93. The guard counts every
+`harness = false` target as one, so the exception needs no list in the tool either.
 
 Every caller that names a test file breaks when the file stops being its own target
 (`--test alarms` finds nothing). The same crate's commit rewrites each one to
 `--test main <module>::` (a filter on the module path), never leaving a second target behind.
+A caller naming a target in a crate with one test file, or a `harness = false` target, keeps
+its name (`--test fixture_package`, `--test witness_fixture`, `--test pipe`, kyubi-kafka
+`--test conformance`). A filter that is a plain substring still matches under the module
+path; an `--exact` name does not, and becomes `<module>::<name>`.
 Callers on origin/main today (whole-repo search, tasks/done history excluded as record):
 - `.github/checks.toml` lines 4, 11, 14, 20, 23, 1182, 1186 (several `--test` per entry
   become one `--test main` with the module filters);
@@ -81,16 +98,51 @@ Callers on origin/main today (whole-repo search, tasks/done history excluded as 
   template-business and template-names under `connectors/` (16 entries), and the
   `contract_test="business_contract"` case in `tools/smoke/test_run.py:107`. Run.py then
   passes the module filter beside `--test main`;
-- `Makefile:62`, `tools/test-linux.ps1` (lines 46-72), and the "Run:" lines in test-file
-  comments (kyubi-bin pilot_walk and profiles, kyubi-connectors history_probe and
-  read_only_session, kyubi-mqtt kokonoe_soak and kokonoe_sparkplug, kyubi-opcua-write
-  simulator, native-mysql, native-postgres, native-sql-in, native-sqlserver walks);
+- `.github/checks.toml` `[[expected]]` entries: 163 entries whose `target` key names one of
+  25 test files (`session` 30, `reconnect` 18, `http_read` 14, `browse` 12, ...; the two
+  `kyubi_base` entries are the library and stay); each becomes `target = "main"` with
+  `name = "<module>::<test>"`, since `tools/checks.py:121-151` matches package, target and
+  name exactly and fails on an expected test that did not run;
+- `Makefile:62`, `tools/test-linux.ps1` (lines 46-72, including its `cargo_exact` helper
+  calls, which list with `--exact`), `chaos.yml:49` (`-- --exact`),
+  `tools/rules-rollback.py:18` (`--exact`), `tools/stress/translation.py:36` (`--exact`);
+- the "Run:" lines in test-file comments: kyubi-bin pilot_walk.rs:17 and profiles.rs:2,
+  kyubi-connectors history_probe.rs:37/168/226 and read_only_session.rs:5, kyubi-mqtt
+  kokonoe_soak.rs:16/38 and kokonoe_sparkplug.rs:1171, kyubi-opcua-write simulator.rs:4,
+  native-mysql names_walk.rs:5, native-postgres contract_walk.rs:6 and majors.rs:7,
+  native-sql-in postgres.rs:3, native-sqlserver names_walk.rs:5;
+- docs naming `--test <name>`: `docs/adr/0008-opc-ua-connector.md:1130` (`milestone`),
+  `docs/adr/0018-kokonoe-m6-design.md:72` (`kokonoe_integration`, `kokonoe_soak`,
+  `kokonoe_run_soak`), and the tutorials: 024-context-as-tables.md:29-30,
+  031-delivery-pace.md:50, 034-rules-run.md:63, 039-write-path.md:43,
+  041-security-checks.md:24, 042-business-write.md:114, 050-grpc.md:10,
+  051-websocket.md:10, 052-graphql.md:10, 054-message-format.md:19-22,
+  054-who-owns-a-point.md:56/79/80, adapter-native-emaint.md:54,
+  adapter-native-http-json-write.md:40/53, adapter-native-openmaint.md:58,
+  declared-operating-policy.md:13, destination-host.md:82/124, refused-records.md:51/79/135-137,
+  source-safety.md:24/49, sparkplug-in.md:71, sparkplug-templates.md:30/53/75,
+  typed-list-settings.md:10, update-downloads.md:12 (031-delivery-pace.md:69 and
+  045-health-guard.md:84 name a one-file crate and a `harness = false` target: unchanged);
+- tests that start their own executable through `current_exe()` and pick tests by bare name:
+  kyubi-command execution.rs:648, kyubi-ingest-json http_read.rs:870 and outbox.rs:209/304,
+  kyubi-mqtt installed.rs:344, kyubi-rules-engine crash.rs:180, kyubi-security
+  secret_key_race.rs:44, kyubi-wal crash.rs:122 (all `--exact <name>`), and two that run the
+  whole executable with only `--skip`: native-http-json conformance.rs:133 and native-webhook
+  typed_readings.rs:255 (the latter 50 times). After the move each would run nothing or every
+  test of the crate. Each passes `--exact` with the name built from `module_path!()` (crate
+  root segment dropped), never a literal module name, and the `--skip`-only runs add the
+  module filter. `connectors/tests/conformance.py:161` runs the executable given as `--test`
+  (a path) with no filter; it gains the module filter the same way;
 - `crates/kyubi-connectors/Cargo.toml:9-11`: `[[test]] package_driver_host` with its path in
   `connectors/java-plc4x/tests/host.rs`; it becomes a module of that crate's `tests/main.rs`
   (`#[path]`), and rehearsal.py follows.
 `testdata/source-conformance.json` names no target (timings only); no Makefile, shell or
 workflow file names a target in another form; `tools/checks.py` and `tools/trim_build.py`
-read target names generically and need no change.
+read target names generically and need no code change (checks.py's data does, above).
+Searched and needing nothing: kyubi-gateway src/peer.rs:536 and lease_walk.rs:101 find
+program binaries (`kyubi`, `kyubi-broker`), not tests; kyubi-process src/lib.rs:477/550 and
+kyubi-base full_output.rs:95 re-run a library unit-test executable or a one-file crate's;
+`CARGO_BIN_EXE_*` names programs.
 
 Moving files one directory down also breaks relative paths inside them: 60 test files use
 `include_str!`/`include_bytes!`/`#[path]` with `../` or sibling paths (for example
@@ -107,8 +159,13 @@ every tracked file except `tasks/done/` for the old target names in all three fo
 flag form (`--test[ =]+<name>`), the array form (`"--test"\s*,\s*"<name>"`, either quote),
 and any key whose name ends in `_test` or contains `test_target` with a string value naming
 a test target (`contract_test = "conformance"` style, TOML or JSON), plus code that compares
-an artifact's `target.name` with a literal. Any hit naming a target that no longer exists
-fails the commit. trybuild cases (read_only_session) keep their `tests/ui` paths relative to
+an artifact's `target.name` with a literal. It also catches `"--test",` with the name on a
+following line or held in a variable (kyubi-lease src/testing.rs:266 passes `target`): such
+a builder is then followed to its callers, so every `test_program("<package>", "<target>")`
+call's literals are checked as target names; a `target = "<name>"` key beside
+`package = "<package>"` (checks.toml `[[expected]]`); and `--exact <name>` (in a command,
+an args array, or a `current_exe()` re-run) whose name has no `::` in a crate that now has
+one `main` target. Any hit naming a target that no longer exists fails the commit. trybuild cases (read_only_session) keep their `tests/ui` paths relative to
 the crate, not the moved file.
 
 The guard lands with the first crate's commit, not at the end: `tools/affected.py` counts
@@ -239,8 +296,8 @@ baseline; the 53 below is the lock's count, an upper bound.
 
 | Measure | Baseline | Target |
 |---|---|---|
-| Test link targets | ~475 | ~240 |
-| Integration-test executables | 292 | 91 |
+| Test link targets | ~475 | ~242 |
+| Integration-test executables | 292 | 93 (91 + two `harness = false` programs) |
 | Duplicate versions, built (`cargo tree -d --target all`) | first guard run records it (lock says at most 53) | under 25 (rest upstream) |
 | Crypto providers running | 3 | 1, ring (+ OpenSSL for rdkafka only); aws-lc-rs still compiled under tiberius until upstream |
 | tokio feature sets | 42 | 1 |
