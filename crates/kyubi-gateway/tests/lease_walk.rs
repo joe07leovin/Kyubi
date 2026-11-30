@@ -686,6 +686,8 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
                     () = tokio::time::sleep(Duration::from_millis(900)) => {}
                 }
             }
+            // The last request sent (with its approval).
+            format!("w-{n}")
         })
     };
     let by = |who: &str| -> Vec<Write> {
@@ -837,6 +839,28 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
         "TIMING replay: refused {} ms after it was sent again; A wrote nothing since its restart",
         ms(Instant::now().duration_since(replayed) - Duration::from_millis(1_500))
     );
+    // The requests stop, and box B's last one ends, before the standby request is asked: one
+    // request per point waits at a time, so a request still waiting there would leave the
+    // standby request refused as busy, never taken.
+    let _ = stop.send(true);
+    let last = sender.await.unwrap();
+    until("B ending its last request", Duration::from_secs(20), || {
+        gateway_b.states(&last).last().is_some_and(|s| {
+            s["state"].as_str().is_some_and(|state| {
+                [
+                    "Confirmed",
+                    "Failed",
+                    "Refused",
+                    "Cancelled",
+                    "Reached",
+                    "NotReached",
+                ]
+                .iter()
+                .any(|end| state.starts_with(end))
+            })
+        })
+    })
+    .await;
     // 4. Hole 63: the same request asked of both boxes, approved on box A only. That approval's
     // signature, handed to the standby under its own policy digest, is refused there: it signs
     // box A's sealed request, not box B's.
@@ -875,8 +899,6 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
             .iter()
             .any(|s| s["state"] == "Approved")
     );
-    let _ = stop.send(true);
-    sender.await.unwrap();
     gateway_a.alive();
     gateway_b.alive();
     witness.alive();

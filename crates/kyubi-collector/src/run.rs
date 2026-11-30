@@ -306,6 +306,8 @@ pub(crate) struct Counters {
     /// The disk refused an append for lack of room (the reactive path): the sealing loop
     /// pauses intake at once once that append is through.
     pub(crate) disk_refused: std::sync::atomic::AtomicBool,
+    /// Where the sealing path says what happened to its appends.
+    pub(crate) notes: crate::engine_ports::Notes,
 }
 impl Counters {
     fn progressing(&self) {
@@ -346,11 +348,10 @@ struct RunStats {
 
 impl RunStats {
     fn report(&self, phase: &'static str) {
-        tracing::info!(
-            phase,
-            worst_append_ms = self.counters.worst_append_ms.load(Ordering::Relaxed),
-            "run statistics"
-        );
+        self.counters
+            .notes
+            .0
+            .run_statistics(phase, self.counters.worst_append_ms.load(Ordering::Relaxed));
     }
 }
 
@@ -1299,10 +1300,7 @@ pub(crate) async fn append(
         match wal.append(batch.clone()).await {
             Ok(_) => {
                 if failures > 0 {
-                    tracing::warn!(
-                        attempts = failures,
-                        "stored after {failures} failed attempts"
-                    );
+                    counters.notes.0.stored_after(failures);
                 }
                 if wal.is_poisoned() {
                     counters.blocked();
@@ -1377,12 +1375,10 @@ pub(crate) async fn append(
                         >= Duration::from_millis(counters.logging.repeat_ms.get())
                 }) {
                     said = Some(now);
-                    tracing::error!(
-                        attempts = failures,
-                        disk_full = full,
-                        "cannot store {} records: {error:#}; trying again",
-                        batch.len()
-                    );
+                    counters
+                        .notes
+                        .0
+                        .cannot_store(batch.len(), failures, full, &error);
                 }
                 tokio::time::sleep(Duration::from_millis(policy.append_retry_ms.get())).await;
             }
@@ -1672,45 +1668,28 @@ mod tests {
 
     #[test]
     fn engine_statistics_survive_error_scope_exit() {
-        use std::io::Write;
-        use std::sync::Mutex;
-        #[derive(Clone)]
-        struct Capture(Arc<Mutex<Vec<u8>>>);
-        impl Write for Capture {
-            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let bytes = Arc::new(Mutex::new(Vec::new()));
-        let capture = Capture(bytes.clone());
-        let subscriber = tracing_subscriber::fmt()
-            .without_time()
-            .with_ansi(false)
-            .with_writer(move || capture.clone())
-            .finish();
-        tracing::subscriber::with_default(subscriber, || {
-            let stats = RunStats {
-                counters: Arc::default(),
-            };
-            stats.counters.worst_append_ms.store(42, Ordering::Relaxed);
-            stats.report("before source close");
-            stats.report("periodic");
-            // The guard runs on Result errors as well as a clean stop.
-            let failure = || -> anyhow::Result<()> {
-                let _guard = stats;
-                Err(anyhow!("test failure"))
-            };
-            assert!(failure().is_err());
-        });
-        let text = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
-        assert!(text.contains("before source close"));
-        assert!(text.contains("periodic"));
-        assert!(text.contains("run statistics scope ended"));
-        for line in text.lines() {
+        let said = crate::engine_ports::Said::default();
+        let stats = RunStats {
+            counters: Arc::new(Counters {
+                notes: said.notes(),
+                ..Counters::default()
+            }),
+        };
+        stats.counters.worst_append_ms.store(42, Ordering::Relaxed);
+        stats.report("before source close");
+        stats.report("periodic");
+        // The guard runs on Result errors as well as a clean stop.
+        let failure = || -> anyhow::Result<()> {
+            let _guard = stats;
+            Err(anyhow!("test failure"))
+        };
+        assert!(failure().is_err());
+        let lines = said.lines();
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert!(lines[0].contains("before source close"));
+        assert!(lines[1].contains("periodic"));
+        assert!(lines[2].contains("run statistics scope ended"));
+        for line in &lines {
             assert!(line.contains("worst_append_ms=42"), "{line}");
         }
     }
@@ -2450,24 +2429,7 @@ mod disk_tests {
 
     #[tokio::test]
     async fn a_refused_append_is_said_once_per_repeat_interval_with_its_count() {
-        #[derive(Clone, Default)]
-        struct Capture(Arc<Mutex<Vec<u8>>>);
-        impl std::io::Write for Capture {
-            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let capture = Capture::default();
-        let out = capture.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || out.clone())
-            .finish();
-        let _guard = tracing::subscriber::set_default(subscriber);
+        let said = crate::engine_ports::Said::default();
         let dir = tempfile::tempdir().unwrap();
         let faults = FaultyStorage::new();
         let config = WalConfig::builder(
@@ -2484,7 +2446,10 @@ mod disk_tests {
         let mut settings = crate::settings::bootstrap();
         settings.runtime.append_retry_ms = 1.try_into().unwrap();
         settings.logging.repeat_ms = 3_600_000.try_into().unwrap();
-        let counters = Counters::with_settings(&settings);
+        let counters = Counters {
+            notes: said.notes(),
+            ..Counters::with_settings(&settings)
+        };
         for _ in 0..5 {
             faults.inject(Fault::DiskFull { written: 0 });
         }
@@ -2512,9 +2477,12 @@ mod disk_tests {
         .unwrap();
         assert_eq!(counters.append_failures.load(Ordering::Relaxed), 5);
         assert!(counters.disk_refused.load(Ordering::Acquire));
-        let text = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
-        assert_eq!(text.matches("cannot store").count(), 1, "{text}");
-        assert!(text.contains("stored after 5 failed attempts"), "{text}");
+        // Five refusals inside one repeat interval: said once, then the count once stored.
+        let lines = said.lines();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].starts_with("cannot store 1 records"), "{lines:?}");
+        assert!(lines[0].contains("attempts=1 disk_full=true"), "{lines:?}");
+        assert_eq!(lines[1], "stored after 5 failed attempts");
     }
 }
 
