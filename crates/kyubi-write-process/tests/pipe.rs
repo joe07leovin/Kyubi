@@ -422,7 +422,7 @@ async fn restart_cases() {
         driver.write(&command("s1", 5, ADAPTER)).await,
         WriteOutcome::Accepted(NativeStatus::new(5))
     );
-    std::fs::write(&data, b"swapped package data!").unwrap();
+    swap(&data, b"swapped package data!");
     // The running package is not stopped by the swap; once it dies, it is not started again.
     assert_eq!(
         driver.write(&command("s2", 9, ADAPTER)).await,
@@ -437,12 +437,20 @@ async fn restart_cases() {
         Err(OpenError::Start(reason)) if reason.contains("changed since review")
     ));
     // Each restart checks again: with the reviewed bytes back it starts.
-    std::fs::write(&data, b"reviewed package data").unwrap();
+    swap(&data, b"reviewed package data");
     assert_eq!(
         driver.write(&command("s4", 4, ADAPTER)).await,
         WriteOutcome::Accepted(NativeStatus::new(4))
     );
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Put ytes at path by rename, as a package file is replaced (on Windows a checked file
+/// refuses a writer into it).
+fn swap(path: &std::path::Path, bytes: &[u8]) {
+    let beside = path.with_extension("swap");
+    std::fs::write(&beside, bytes).unwrap();
+    std::fs::rename(&beside, path).unwrap();
 }
 
 fn intake_open(settings: &str) -> IntakeOpen {

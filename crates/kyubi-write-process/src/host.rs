@@ -40,13 +40,14 @@ struct Pipe {
     frame_bytes: NonZeroUsize,
 }
 impl Pipe {
-    fn start(spec: &ProcessSpec, frame_bytes: NonZeroUsize) -> Result<Self, OpenError> {
+    async fn start(spec: &ProcessSpec, frame_bytes: NonZeroUsize) -> Result<Self, OpenError> {
         let admission = Admission::new(NonZeroUsize::MIN)
             .map_err(|error| OpenError::Start(error.to_string()))?;
         let permit = admission
             .acquire()
             .map_err(|error| OpenError::Start(error.to_string()))?;
-        let mut child = ManagedChild::spawn(spec, permit)
+        let mut child = ManagedChild::start(spec, permit)
+            .await
             .map_err(|error| OpenError::Start(plain(&error.to_string())))?;
         let process = child
             .get()
@@ -152,7 +153,7 @@ impl PackageDriver {
 
     async fn start(&mut self) -> Result<String, OpenError> {
         self.pipe = None;
-        let mut pipe = Pipe::start(&self.spec, self.declaration.frame_bytes)?;
+        let mut pipe = Pipe::start(&self.spec, self.declaration.frame_bytes).await?;
         let wait = Duration::from_millis(self.declaration.open_ms.get());
         match opened(&mut pipe, &DriverRequest::Open(self.open.clone()), wait).await? {
             DriverReply::Ready { settings } => {
@@ -295,7 +296,7 @@ impl PackageIntake {
         if declaration.adapter.is_some() {
             return Err(OpenError::Refused("not a command intake".into()));
         }
-        let mut pipe = Pipe::start(&spec, declaration.frame_bytes)?;
+        let mut pipe = Pipe::start(&spec, declaration.frame_bytes).await?;
         let wait = Duration::from_millis(declaration.open_ms.get());
         match opened(&mut pipe, &IntakeRequest::Open(open), wait).await? {
             IntakeReply::Ready => {}

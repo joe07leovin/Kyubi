@@ -1,10 +1,37 @@
 //! A reviewed file checked again at the moment it is used; no package or launch policy here.
 use sha2::Digest;
 use std::{
+    collections::BTreeMap,
     io::{self, Read},
     num::NonZeroUsize,
-    path::PathBuf,
+    path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
+
+/// A file this process read whole and found with its reviewed digest, and evidence that it
+/// still has those bytes ([`crate::Unchanged`]: on Unix length, write and change time and
+/// identity; on Windows a handle that refuses writers). A start reads a file again only when
+/// that evidence no longer holds. One entry per pinned path, so it is bounded by the files
+/// pinned (a package store's inventory), not by the number of starts.
+struct Verified {
+    sha256: String,
+    unchanged: crate::Unchanged,
+}
+
+static VERIFIED: Mutex<BTreeMap<PathBuf, Verified>> = Mutex::new(BTreeMap::new());
+/// Whole reads per pinned path (bounded like [`VERIFIED`]).
+static READS: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
+
+/// How many times this process has read `path` whole to check it: once, then again only after
+/// the file changed. What a test counts to prove a restart is not a re-read.
+pub fn reads(path: &Path) -> u64 {
+    READS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(path)
+        .copied()
+        .unwrap_or(0)
+}
 
 /// A caller-admitted regular file with the exact digest reviewed and a byte budget for the read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +64,20 @@ impl PinnedFile {
                 "pinned file must be an absolute regular file",
             ));
         }
+        // Evidence about the file at the path, taken before it is opened and checked again after:
+        // the handle is then the file the evidence (and the cached answer) is about.
+        let cached = {
+            let held = VERIFIED.lock().unwrap_or_else(PoisonError::into_inner);
+            held.get(&self.path).is_some_and(|verified| {
+                verified.sha256.eq_ignore_ascii_case(&self.sha256)
+                    && verified.unchanged.holds(&self.path)
+            })
+        };
+        let evidence = if cached {
+            None
+        } else {
+            crate::Unchanged::take(&self.path)?
+        };
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
         // The handle itself refuses a link put at the path after the check above, and never
@@ -67,9 +108,49 @@ impl PinnedFile {
         {
             return Err(refused());
         }
-        match digest(&file, self.limit, self.chunk)? {
-            Some(digest) if digest.eq_ignore_ascii_case(&self.sha256) => Ok(file),
-            _ => Err(refused()),
+        if cached {
+            let still = VERIFIED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&self.path)
+                .is_some_and(|verified| verified.unchanged.holds(&self.path));
+            if still {
+                return Ok(file);
+            }
+            // Changed between the look and the open: read it whole like a first time.
+            return self.open();
+        }
+        let checked = digest(&file, self.limit, self.chunk)?;
+        *READS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(self.path.clone())
+            .or_default() += 1;
+        let mut held = VERIFIED.lock().unwrap_or_else(PoisonError::into_inner);
+        match checked {
+            Some(digest) if digest.eq_ignore_ascii_case(&self.sha256) => {
+                match evidence.filter(|evidence| evidence.holds(&self.path)) {
+                    Some(unchanged) => {
+                        held.insert(
+                            self.path.clone(),
+                            Verified {
+                                sha256: digest,
+                                unchanged,
+                            },
+                        );
+                    }
+                    // No evidence, or the file changed while it was read: nothing is kept, so
+                    // the next start reads it again.
+                    None => {
+                        held.remove(&self.path);
+                    }
+                }
+                Ok(file)
+            }
+            _ => {
+                held.remove(&self.path);
+                Err(refused())
+            }
         }
     }
 
@@ -192,6 +273,52 @@ mod tests {
 
     const CHUNK: NonZeroUsize = NonZeroUsize::new(4096).unwrap();
 
+    /// Put ytes at path the way an installer or an attacker replaces a file: by rename.
+    pub(super) fn swap(path: &std::path::Path, bytes: &[u8]) {
+        let beside = path.with_extension("swap");
+        std::fs::write(&beside, bytes).unwrap();
+        std::fs::rename(&beside, path).unwrap();
+    }
+
+    #[test]
+    fn a_checked_file_is_read_once_until_it_changes_and_a_write_into_it_is_caught_or_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("program");
+        std::fs::write(&path, b"reviewed").unwrap();
+        let pinned = pin(path.clone(), b"reviewed");
+        for _ in 0..1_000 {
+            drop(pinned.open().unwrap());
+        }
+        assert_eq!(reads(&path), 1, "a thousand starts read the file once");
+        // A write into the same file: Unix sees its change time move and reads it again (and
+        // refuses it); on Windows the kept evidence refuses the writer.
+        match std::fs::OpenOptions::new().write(true).open(&path) {
+            Ok(mut file) => {
+                use std::io::Write as _;
+                file.write_all(b"replaced").unwrap();
+                drop(file);
+                assert!(pinned.open().is_err());
+                assert_eq!(reads(&path), 2);
+            }
+            Err(error) => assert!(
+                windows_refuses(),
+                "only Windows refuses the writer: {error}"
+            ),
+        }
+        // Replaced by rename: read again and refused; the reviewed bytes back: read and kept.
+        swap(&path, b"replaced");
+        assert!(pinned.open().is_err());
+        swap(&path, b"reviewed");
+        drop(pinned.open().unwrap());
+        drop(pinned.open().unwrap());
+        assert_eq!(reads(&path), if cfg!(windows) { 3 } else { 4 });
+    }
+
+    /// Whether this platform keeps a writer out of a checked file.
+    fn windows_refuses() -> bool {
+        cfg!(windows)
+    }
+
     fn pin(path: PathBuf, bytes: &[u8]) -> PinnedFile {
         PinnedFile {
             path,
@@ -209,8 +336,8 @@ mod tests {
         std::fs::write(&path, b"reviewed").unwrap();
         let pinned = pin(path.clone(), b"reviewed");
         drop(pinned.open().unwrap());
-        // Same length, other bytes.
-        std::fs::write(&path, b"replaced").unwrap();
+        // Same length, other bytes, put in place by rename (a write into it is the next test).
+        swap(&path, b"replaced");
         assert_eq!(
             pinned.open().unwrap_err().kind(),
             io::ErrorKind::InvalidData

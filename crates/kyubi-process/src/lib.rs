@@ -180,23 +180,52 @@ pub struct ManagedChild {
 impl ManagedChild {
     /// Spawn reviewed code with explicit environment and piped stdin/stdout.
     /// Stderr is discarded so vendor diagnostics cannot leak into operator logs.
+    /// The pinned files are checked on this thread: a host on an async runtime uses
+    /// [`Self::start`], which checks them on a blocking thread.
     pub fn spawn(spec: &ProcessSpec, permit: OwnedSemaphorePermit) -> io::Result<Self> {
-        Self::spawn_with(spec, permit, Stdio::null())
+        Self::spawn_held(spec, permit, Stdio::null(), Checked::hold(&spec.checked)?)
     }
-    fn spawn_with(
+    /// [`Self::spawn`] for a host on an async runtime: reading the pinned files (a whole
+    /// package, the first time) runs on a blocking thread, never on the thread that serves
+    /// the host's other work.
+    ///
+    /// # Errors
+    /// A pinned file changed, or the program cannot start.
+    pub async fn start(spec: &ProcessSpec, permit: OwnedSemaphorePermit) -> io::Result<Self> {
+        let held = Self::check(spec).await?;
+        Self::spawn_held(spec, permit, Stdio::null(), held)
+    }
+    /// [`Self::spawn_keeping`] for a host on an async runtime (see [`Self::start`]).
+    ///
+    /// # Errors
+    /// A pinned file changed, or the program cannot start.
+    pub async fn start_keeping(
+        spec: &ProcessSpec,
+        permit: OwnedSemaphorePermit,
+        kept: NonZeroUsize,
+    ) -> io::Result<(Self, ErrorTail)> {
+        let held = Self::check(spec).await?;
+        Ok(Self::keeping(
+            Self::spawn_held(spec, permit, Stdio::piped(), held)?,
+            kept,
+        ))
+    }
+    /// Check the pinned files on a blocking thread.
+    async fn check(spec: &ProcessSpec) -> io::Result<Checked> {
+        if spec.checked.is_empty() {
+            return Checked::hold(&[]);
+        }
+        let pins = spec.checked.clone();
+        tokio::task::spawn_blocking(move || Checked::hold(&pins))
+            .await
+            .map_err(|_| io::Error::other("the start check did not finish"))?
+    }
+    /// The start itself, with the checked files held until it returns.
+    fn spawn_held(
         spec: &ProcessSpec,
         permit: OwnedSemaphorePermit,
         stderr: Stdio,
-    ) -> io::Result<Self> {
-        Self::spawn_checked(spec, permit, stderr, || {})
-    }
-    /// The start itself: `between` runs after the check and before the spawn (tests swap the
-    /// file there to prove what starts is what was checked).
-    fn spawn_checked(
-        spec: &ProcessSpec,
-        permit: OwnedSemaphorePermit,
-        stderr: Stdio,
-        between: impl FnOnce(),
+        held: Checked,
     ) -> io::Result<Self> {
         if !spec.executable.is_absolute() {
             return Err(io::Error::new(
@@ -204,8 +233,6 @@ impl ManagedChild {
                 "absolute executable required",
             ));
         }
-        let held = Checked::hold(&spec.checked)?;
-        between();
         let mut command = held.command(&spec.executable)?;
         command
             .args(&spec.arguments)
@@ -244,14 +271,21 @@ impl ManagedChild {
         permit: OwnedSemaphorePermit,
         kept: NonZeroUsize,
     ) -> io::Result<(Self, ErrorTail)> {
-        let mut child = Self::spawn_with(spec, permit, Stdio::piped())?;
+        let held = Checked::hold(&spec.checked)?;
+        Ok(Self::keeping(
+            Self::spawn_held(spec, permit, Stdio::piped(), held)?,
+            kept,
+        ))
+    }
+    /// Keep the last `kept` bytes of a started child's error output.
+    fn keeping(mut child: Self, kept: NonZeroUsize) -> (Self, ErrorTail) {
         let (end, ended) = tokio::sync::watch::channel(false);
         let tail = ErrorTail {
             kept,
             bytes: std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new())),
             ended,
         };
-        if let Some(mut stderr) = child.get()?.stderr.take() {
+        if let Some(mut stderr) = child.child.as_mut().and_then(|child| child.stderr.take()) {
             let bytes = tail.bytes.clone();
             tokio::spawn(async move {
                 // Dropped (ended) however the reading stops.
@@ -271,7 +305,7 @@ impl ManagedChild {
                 }
             });
         }
-        Ok((child, tail))
+        (child, tail)
     }
     /// Borrow the child for bounded protocol-specific pipe I/O or exit collection.
     pub fn get(&mut self) -> io::Result<&mut tokio::process::Child> {
@@ -462,6 +496,14 @@ mod launch_tests {
             });
     }
 
+    /// Put ytes at path by rename, as a replacement is made (on Windows a checked file
+    /// refuses a writer into it).
+    fn swap(path: &std::path::Path, bytes: &[u8]) {
+        let beside = path.with_extension("swap");
+        std::fs::write(&beside, bytes).unwrap();
+        std::fs::rename(&beside, path).unwrap();
+    }
+
     /// The read size these tests check with (the store's shipped copy size).
     const CHUNK: NonZeroUsize = NonZeroUsize::new(64 * 1024).unwrap();
 
@@ -496,7 +538,7 @@ mod launch_tests {
     }
 
     async fn start(spec: &ProcessSpec, admission: &Admission) -> io::Result<String> {
-        let mut owned = ManagedChild::spawn(spec, admission.acquire().unwrap())?;
+        let mut owned = ManagedChild::start(spec, admission.acquire().unwrap()).await?;
         let output = owned.child.take().unwrap().wait_with_output().await?;
         assert!(output.status.success());
         Ok(String::from_utf8(output.stdout).unwrap())
@@ -514,13 +556,18 @@ mod launch_tests {
                 let admission = Admission::new(1.try_into().unwrap()).unwrap();
                 let said = start(&spec, &admission).await.unwrap();
                 assert!(said.contains(&format!("ARGV0={}", program.display())));
+                // A restart of an unchanged program does not read it again.
+                for _ in 0..3 {
+                    start(&spec, &admission).await.unwrap();
+                }
+                assert_eq!(kyubi_fs::pinned_reads(&program), 1);
                 // Swapped after review and before the next start: refused, nothing runs.
-                std::fs::write(&program, b"not the reviewed program").unwrap();
+                swap(&program, b"not the reviewed program");
                 let refused = start(&spec, &admission).await.unwrap_err();
                 assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
                 assert_eq!(admission.available(), 1, "a refused start keeps no slot");
                 // A restart checks again rather than trusting an earlier answer.
-                std::fs::write(&program, &bytes).unwrap();
+                swap(&program, &bytes);
                 assert!(start(&spec, &admission).await.is_ok());
                 std::fs::remove_file(&program).unwrap();
                 assert!(start(&spec, &admission).await.is_err());
@@ -549,11 +596,13 @@ mod launch_tests {
             .unwrap()
             .block_on(async {
                 let admission = Admission::new(1.try_into().unwrap()).unwrap();
-                let started = ManagedChild::spawn_checked(
+                let held = Checked::hold(&spec.checked).unwrap();
+                *renamed.lock().unwrap() = Some(std::fs::rename(&swapped, &program).is_ok());
+                let started = ManagedChild::spawn_held(
                     &spec,
                     admission.acquire().unwrap(),
                     Stdio::null(),
-                    || *renamed.lock().unwrap() = Some(std::fs::rename(&swapped, &program).is_ok()),
+                    held,
                 );
                 let renamed = renamed.lock().unwrap().unwrap();
                 // Windows refuses the swap while the start holds the file; Unix allows it.
@@ -628,6 +677,15 @@ mod launch_tests {
             });
     }
 
+    /// The scanner holds its package once per scanned file: a thousand files, one read.
+    #[test]
+    fn a_thousand_checks_of_an_unchanged_package_read_it_once() {
+        let (_dir, program, _, pin) = reviewed_copy();
+        for _ in 0..1_000 {
+            drop(Checked::hold(std::slice::from_ref(&pin)).unwrap());
+        }
+        assert_eq!(kyubi_fs::pinned_reads(&program), 1);
+    }
     #[test]
     fn a_start_whose_program_is_none_of_the_reviewed_files_is_refused() {
         let (_dir, program, _, pin) = reviewed_copy();
@@ -669,7 +727,7 @@ mod launch_tests {
         );
         let mut last = vec![7_u8; bytes];
         last[bytes - 1] = 8;
-        std::fs::write(&path, last).unwrap();
+        swap(&path, &last);
         assert!(Checked::hold(&[pin]).is_err(), "the last byte is covered");
     }
 }

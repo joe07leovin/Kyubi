@@ -1402,7 +1402,9 @@ mod tests {
         fs::write(&swapped, b"other bytes").unwrap();
         fs::rename(&swapped, &artifact.path).unwrap();
         assert!(artifact.open().is_err());
-        fs::write(&runtime, b"replaced runtime").unwrap();
+        let beside = dir.path().join("runtime-replacement");
+        fs::write(&beside, b"replaced runtime").unwrap();
+        fs::rename(&beside, &runtime).unwrap();
         assert!(launch.checked.last().unwrap().open().is_err());
     }
 

@@ -231,16 +231,19 @@ fn checked_files(
         .map_err(|error| format!("{}: {error}", artifact.display()))?;
     // Only the names of a path count ("./bin/x" is "bin/x"): a `.` joined onto a Windows
     // long path would name nothing, and would pop one folder too many here.
-    let names = |path: &str| -> Vec<std::ffi::OsString> {
+    // A `..`, a root or a drive in a package path is refused, never dropped: it would name a
+    // file outside the package.
+    let names = |path: &str| -> Result<Vec<std::ffi::OsString>, String> {
         Path::new(path)
             .components()
             .filter_map(|part| match part {
-                std::path::Component::Normal(name) => Some(name.to_owned()),
-                _ => None,
+                std::path::Component::Normal(name) => Some(Ok(name.to_owned())),
+                std::path::Component::CurDir => None,
+                _ => Some(Err(format!("Package path {path} leaves the package"))),
             })
             .collect()
     };
-    let entry = names(package.manifest.entry.artifact());
+    let entry = names(package.manifest.entry.artifact())?;
     let mut root = artifact.clone();
     for _ in &entry {
         root.pop();
@@ -250,7 +253,7 @@ fn checked_files(
         .files
         .iter()
         .map(|file| {
-            let parts = names(&file.path);
+            let parts = names(&file.path)?;
             let path = if parts == entry {
                 artifact.clone()
             } else {
@@ -534,6 +537,32 @@ pub fn selected_document(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_package_path_that_leaves_the_package_is_refused_not_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let artifact = dir.path().join("fixture");
+        std::fs::write(&artifact, b"x").unwrap();
+        let mut package: InstalledAdapter = serde_json::from_value(serde_json::json!({
+            "digest":"11".repeat(32), "bytes":1, "manifest": {
+                "format_version":1,"id":"fixture","version":"1","publisher":"fixture",
+                "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],
+                "resources":"signals","capabilities":["read"],
+                "setup":{"id":"fixture","label":"Fixture","description":"Paths","fields":[],"actions":[]},
+                "entry":{"kind":"native","artifact":"./fixture","arguments":[]},
+                "files":[{"path":"./fixture","sha256":"22".repeat(32),"bytes":1}]
+            }
+        })).unwrap();
+        let chunk = NonZeroUsize::new(64).unwrap();
+        let pins = checked_files(&package, &artifact, None, chunk, chunk).unwrap();
+        assert_eq!(pins.len(), 1, "a `./` is the same name");
+        for outside in ["../outside", "/etc/passwd", "a/../../b"] {
+            package.manifest.files[0].path = outside.into();
+            assert!(
+                checked_files(&package, &artifact, None, chunk, chunk).is_err(),
+                "{outside}"
+            );
+        }
+    }
     #[test]
     fn shipped_and_site_source_hosting_load() {
         assert_eq!(source_host(None).unwrap().kept_output_bytes.get(), 4096);

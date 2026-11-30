@@ -614,7 +614,7 @@ mod windows_tests {
 
 mod pinned_file;
 mod pinned_text;
-pub use pinned_file::PinnedFile;
+pub use pinned_file::{PinnedFile, reads as pinned_reads};
 pub use pinned_text::PinnedText;
 
 /// Versioned envelope for caller-admitted text pins, not arbitrary filesystem access.

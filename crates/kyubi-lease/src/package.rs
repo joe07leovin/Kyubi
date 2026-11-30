@@ -117,7 +117,7 @@ impl PackageWitness {
             .admission
             .acquire()
             .map_err(|e| WitnessError::Unreachable(e.to_string()))?;
-        let mut child = ManagedChild::spawn(
+        let mut child = ManagedChild::start(
             &ProcessSpec {
                 executable: s.executable.clone(),
                 arguments: Vec::new(),
@@ -126,6 +126,7 @@ impl PackageWitness {
             },
             permit,
         )
+        .await
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::InvalidData {
                 WitnessError::Refused(

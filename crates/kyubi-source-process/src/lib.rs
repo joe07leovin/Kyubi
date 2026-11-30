@@ -267,11 +267,12 @@ impl Host {
     pub async fn start(&self) -> Result<Session, Error> {
         // The error output is always kept (bounded): a package that stops before it answers,
         // for example a service account that cannot load a library, says why only there.
-        let (mut child, tail) = ManagedChild::spawn_keeping(
+        let (mut child, tail) = ManagedChild::start_keeping(
             &self.spec,
             self.admission.acquire()?,
             self.stopped.kept_output_bytes,
         )
+        .await
         .map_err(|error| {
             Error::Detail(
                 format!(
