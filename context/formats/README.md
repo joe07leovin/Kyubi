@@ -14,8 +14,8 @@ loss). No record is confirmed with neither a message nor a declaration.
 | Profile | For |
 |---|---|
 | `readable-json` | Message transports (brokers, topics, posts) |
-| `readable-row` | PostgreSQL and Parquet (NaN, infinity, raw bytes and 8-bit codes carried as they are; PostgreSQL holds u8 as `smallint`, u64 as `numeric(20,0)`) |
-| `sql-row` | MySQL, MariaDB and SQL Server (no NaN or infinity: written as no value, a loss; u64 is `BIGINT UNSIGNED` in MySQL and MariaDB, `DECIMAL(20,0)` in SQL Server) |
+| `readable-row` | PostgreSQL, TimescaleDB and Parquet (gaps in their own table; NaN, infinity, raw bytes and 8-bit codes carried as they are; PostgreSQL holds u8 as `smallint`, u64 as `numeric(20,0)`) |
+| `sql-row` | MySQL, MariaDB and SQL Server (gaps in their own table; no NaN or infinity: written as no value, a loss; u64 is `BIGINT UNSIGNED` in MySQL and MariaDB, `DECIMAL(20,0)` and u8 `SMALLINT` in SQL Server) |
 | `influx-row` | InfluxDB (no NaN or infinity, bytes as base64 text, no 8-bit columns; the line's time is the reading's time, device clock else receipt clock; a context set over the 64 KB string-field limit is a loss) |
 | `sparkplug-b` | Sparkplug B metrics (family `metrics`) |
 
@@ -67,7 +67,8 @@ the output opens. Built for the broker and post outputs and MQTT JSON (whose rea
 topic from the site's map, its own addressing; its context topic is in its `addressing.toml`), and
 for InfluxDB (`row` family: a row names its own table, the line's measurement; the line protocol's
 write side, `kyubi_clr::influx_line::write`, turns the row into one line carrying the audit set);
-the other transports follow.
+and for the SQL outputs (`row` family, `crates/kyubi-sql-sink/formats.toml`: each row its own
+table, `rows.toml`); the other transports follow.
 
 Every message carries the audit set (`kyubi_clr::output::Audit::headers`) where its transport has
 headers: `kyubi-log` is the log's name (`<site>/<log>`, what consumers key on, as before),

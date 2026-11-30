@@ -80,6 +80,19 @@ the output resumes from its bookmark once the new mapping is signed.
 
 ## Rows from the CLR (hole 60)
 
+PostgreSQL, TimescaleDB, MySQL, MariaDB and SQL Server write only these rows (hole 60): one
+`format` setting (`readable-row@4` or `sql-row@4`), one table per profile table named
+`<table>_<profile table>_v<version>` (`crates/kyubi-sql-sink/rows.toml`), keyed by the record's
+log and position, the audit set as columns before the cells, each cell of the target's own type.
+A new format version writes new tables; the old ones and every row in them stay as they are. The
+evidence table keeps every position's sealed bytes (a kind the format declares not sent included),
+so a replay is checked against it exactly as before. The lines never reshape a row (a field the
+format does not write is not answered); they may rename the plant model's tables. The `layout`
+setting is gone: `model` says whether the plant model's own tables are kept beside the rows
+(carried from `layout`, a recorded upgrade). Edge schema `sql-context@3` names the row's fields.
+A site-owned readings table (a layout with `existing = true`) is no longer written; its plant
+model tables still are.
+
 A schema-bound target receives `kyubi_clr::output::TypedRow`: every column has a fixed declared
 type and role (tag, field, time) from its write profile (`context/formats/*.toml`), the same for
 every record. The row says which shape it is (`shape()`: a reading or a context set) and its

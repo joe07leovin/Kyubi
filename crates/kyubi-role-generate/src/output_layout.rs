@@ -1,9 +1,8 @@
 //! The installed output selected for a generator set. Resolve the same package pins,
-//! contract lines and readable layout as delivery without opening a connection.
+//! contract lines and format as delivery without opening a connection.
 use anyhow::{Context, Result, ensure};
 use kyubi_adapter_contract::adapter::ResourceKind;
 use kyubi_collector::output_contracts;
-use kyubi_sql_sink::{layout::Layout, mapped};
 use std::{collections::BTreeMap, path::Path};
 
 pub(super) fn roles(
@@ -55,7 +54,6 @@ pub(super) fn roles(
         "signed map's edge schema version changed"
     );
     let setup = &launch.connection.settings;
-    let lines = output_contracts::mapped_lines(&contract, schema);
     match schema.style.as_str() {
         "series" => {
             // Where a point holds each part, exactly as the output's format writes it (its
@@ -123,12 +121,24 @@ pub(super) fn roles(
             Ok(roles)
         }
         "tables" => {
+            // The table each reading's row is written to and the column holding each part,
+            // exactly as the output's format writes them (its `format` setting, the row profile
+            // the CLR writer encodes every record with).
             let table = setup
                 .values
                 .get("table")
                 .context("selected output has no evidence table")?;
-            let layout = Layout::selected_from_launch(setup, &launch.data_environment)?;
-            Ok(mapped::reshape(&layout, &lines, mapped::Unmapped::Keep)?.sql_roles(table)?)
+            let profile = format_profile(output, setup)?;
+            Ok(std::iter::once((
+                "table".to_owned(),
+                kyubi_sql_sink::rows::readings_table(&profile, table)?,
+            ))
+            .chain(
+                profile
+                    .written(kyubi_clr::output::Shape::Reading)
+                    .map(|(part, column)| (format!("column_{part}"), column.to_owned())),
+            )
+            .collect())
         }
         "topic" => {
             // What a subscribing screen needs: where the output connects (its own settings,

@@ -163,6 +163,19 @@ fn carry(layout: &mut toml::Value, carries: &str) -> Result<Vec<String>, Error> 
     }
     Ok(said)
 }
+/// The setting saying whether the plant model's own tables are kept (`layouts/policy.toml`).
+///
+/// # Errors
+/// The shipped policy does not name it.
+pub fn model_setting() -> Result<String, Error> {
+    let policy: toml::Value =
+        toml::from_str(include_str!("../layouts/policy.toml")).map_err(crate::failure)?;
+    policy
+        .get("setting")
+        .and_then(toml::Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| invalid("the policy names no setting"))
+}
 fn invalid(message: impl Into<String>) -> Error {
     Error::Detail(format!("Layout: {}", message.into()))
 }
@@ -277,13 +290,18 @@ impl Layout {
             .map_err(crate::failure)?;
         let selection = settings
             .values
-            .get("layout")
+            .get(
+                policy
+                    .get("setting")
+                    .and_then(toml::Value::as_str)
+                    .ok_or_else(|| invalid("the policy names no setting"))?,
+            )
             .ok_or_else(|| invalid("selection is missing"))?;
         let default = if Some(selection.as_str())
-            == policy.get("shipped").and_then(toml::Value::as_str)
+            == policy.get("none").and_then(toml::Value::as_str)
         {
             include_str!("../layouts/default.toml")
-        } else if Some(selection.as_str()) == policy.get("context").and_then(toml::Value::as_str) {
+        } else if Some(selection.as_str()) == policy.get("tables").and_then(toml::Value::as_str) {
             include_str!("../layouts/context.toml")
         } else {
             ""
@@ -577,6 +595,7 @@ mod tests {
             position: "1".into(),
             evidence: "abcd".into(),
             readable,
+            typed: Vec::new(),
         }
     }
     #[test]
@@ -679,7 +698,7 @@ mod tests {
         )]);
         let settings = kyubi_adapter_contract::connection_setup::SetupDraft {
             adapter: "fixture".into(),
-            values: BTreeMap::from([("layout".into(), "reviewed-layout".into())]),
+            values: BTreeMap::from([("model".into(), "reviewed-layout".into())]),
         };
         let layout = Layout::selected_from_launch(&settings, &pins).unwrap();
         assert_eq!(
@@ -740,7 +759,7 @@ mod tests {
         assert!(Layout::parse(&old).is_err(), "the reader stays strict");
         let settings = kyubi_adapter_contract::connection_setup::SetupDraft {
             adapter: "fixture".into(),
-            values: BTreeMap::from([("layout".into(), "site-layout".into())]),
+            values: BTreeMap::from([("model".into(), "site-layout".into())]),
         };
         let layout = Layout::selected_from_launch(&settings, &pinned(dir.path(), &old)).unwrap();
         let current = Layout::parse(RENAMED).unwrap();

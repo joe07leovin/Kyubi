@@ -39,7 +39,9 @@ class Store:
         self.control = Path(control) if control else None
         TRACE.append(self.path.parent)
         layout=tomllib.loads(Path(os.environ.get('KYUBI_FIXTURE_LAYOUT',Path(__file__).resolve().parents[1]/'layouts/default.toml')).read_text())
-        self.readable_table=layout['table'].replace('{table}','kyubi_evidence').upper()
+        # The format's row tables (crates/kyubi-sql-sink/rows.toml): one per table it names, under
+        # the evidence table's name with the format's version.
+        self.readable_table=r'KYUBI_EVIDENCE_[A-Z_]+_V[0-9]+'
         self.projection=None
         self.context_tables={t['table'].replace('{table}','kyubi_evidence').upper() for t in layout.get('context',[])}
         self.database=None
@@ -84,16 +86,27 @@ class Store:
 
     async def query(self, text, staged):
         upper = text.upper()
+        if self.database and re.search(r'CREATE TABLE (?:IF NOT EXISTS )?'+self.readable_table+r'\b', upper):
+            # A row table of the format: the dialect's types (utf8mb4 text, NVARCHAR(MAX)) are
+            # not SQLite's; the projection keeps its columns and key, untyped.
+            found=re.search(r'CREATE TABLE (?:IF NOT EXISTS )?('+self.readable_table+r')\b', upper)
+            name=found.group(1)
+            body=text[text.index('(',found.end())+1:text.rindex(')')]
+            parts,depth,cell=[],0,''
+            for ch in body:
+                depth+=(ch=='(')-(ch==')')
+                if ch==',' and depth==0:parts.append(cell.strip());cell=''
+                else:cell+=ch
+            parts.append(cell.strip())
+            columns=[p.split()[0] for p in parts if not p.upper().startswith('PRIMARY KEY')]
+            keys=next(p[p.index('(')+1:p.rindex(')')] for p in parts if p.upper().startswith('PRIMARY KEY'))
+            self.projection.execute('CREATE TABLE IF NOT EXISTS '+name+' ('+','.join(columns)+', PRIMARY KEY('+keys+'))')
+            return None
         if self.database and self.database.current_statement(text):
             return self.database.execute(text)
         if self.database and self.database.prepare_context(text):return None
         if self.projection and upper.startswith(('INSERT','UPDATE','DELETE')) and any(re.search(r'\b'+re.escape(name)+r'\b',upper) for name in self.database.current_names):
             self.projection.execute(re.sub(r"\bN'", "'",text));return None
-        # A readings table here is always made with the current layout: an added column is there.
-        if upper.startswith('SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS'):
-            return '1'
-        if re.match(r"(IF COL_LENGTH\(N'[A-Z0-9_]+', N'[A-Z0-9_]+'\) IS NULL )?ALTER TABLE "+re.escape(self.readable_table)+r' ADD ', upper):
-            return None
         if self.database and upper.startswith('SELECT COUNT(*)'):
             return self.database.execute(text)
         if self.database and any(text.startswith(template.split('{table_name}')[0]) for key,template in self.database.plan.items() if key in ('catalog_tables','catalog_columns','catalog_keys','update_permission')):
@@ -110,12 +123,13 @@ class Store:
         elif 'ROLLBACK' in upper:
             staged.clear()
             if self.projection:self.projection.rollback()
-        elif upper.startswith(('INSERT', 'IF NOT EXISTS')) and re.search(r'INSERT INTO '+re.escape(self.readable_table)+r'\b', upper):
+        elif upper.startswith(('INSERT', 'IF NOT EXISTS')) and re.search(r'INSERT INTO '+self.readable_table+r'\b', upper):
             match = re.search(r"VALUES \((?:N)?'([0-9a-f]+)',(?:N)?'([0-9]+)',(.+)\)", text, re.S)
             if not match:
                 raise ValueError('unsupported readable insert')
             log, seq, values = match.groups()
-            self.readings.setdefault((log,int(seq)), values)
+            table=re.search(r'INSERT INTO ('+self.readable_table+r')\b', upper).group(1)
+            self.readings.setdefault((table,log,int(seq)), values)
             if self.projection:
                 projected=text[text.upper().index('INSERT INTO'):]
                 projected=re.sub(r' ON (?:DUPLICATE KEY UPDATE|CONFLICT).*$', '',projected,flags=re.I)

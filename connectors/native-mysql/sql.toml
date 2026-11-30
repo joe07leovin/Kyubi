@@ -1,3 +1,5 @@
+# The target the format names its column types for (its `[native.<target>]`).
+row_target = "mysql"
 rules_evidence = { label = "rules-records", version = "1" }
 catalog_bytes = 1048576
 identifier_bytes = 64
@@ -28,9 +30,6 @@ context_history_reference_exists = "SELECT COUNT(*) FROM information_schema.TABL
 context_readings_reference = ["SET SESSION foreign_key_checks=0", "ALTER TABLE {readings} ADD CONSTRAINT {name} FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns})", "SET SESSION foreign_key_checks=1"]
 context_readings_reference_exists = "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = '{name}'"
 prepare = ["SET SESSION sql_mode=CONCAT(@@sql_mode,',NO_BACKSLASH_ESCAPES')", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, position VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, evidence LONGTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL, PRIMARY KEY(log_id,position)) ENGINE=InnoDB", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, PRIMARY KEY({keys})) ENGINE=InnoDB"]
-# A readings table made before a column the layout added gains it (nullable).
-readings_column_exists = "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{readings}' AND COLUMN_NAME = '{column}'"
-readings_add_column = ["ALTER TABLE {readings} ADD COLUMN {definition}"]
 history_put = [1]
 
 # "What arrived": one readings row as JSON text, newest first (read-only).

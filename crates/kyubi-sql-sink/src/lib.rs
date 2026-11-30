@@ -12,6 +12,7 @@ pub mod mapped;
 /// A signed contract's table names: checked, applied, and renamed to (rows kept).
 pub mod names;
 pub mod readable;
+pub mod rows;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_sink_process::Error;
@@ -43,6 +44,9 @@ pub struct Row {
     pub readable: Readable,
     /// Sealed context set, when this row changes confirmed meaning.
     pub context: Option<kyubi_context_contract::context_rows::Snapshot>,
+    /// What the output's format writes of this record (the CLR writer's typed rows); none when
+    /// the format declares its kind not sent.
+    pub typed: Vec<kyubi_clr::output::TypedRow>,
 }
 impl Row {
     /// One lossless row construction shared by every destination.
@@ -66,7 +70,14 @@ impl Row {
             context: envelope
                 .open::<kyubi_context_contract::context_rows::Snapshot>()
                 .transpose()?,
+            typed: Vec::new(),
         })
+    }
+    /// The same row carrying what the format writes of it.
+    #[must_use]
+    pub fn with_rows(mut self, typed: Vec<kyubi_clr::output::TypedRow>) -> Self {
+        self.typed = typed;
+        self
     }
     /// The same row carrying the site's signed name.
     #[must_use]
@@ -188,6 +199,22 @@ pub trait Database: Send {
     fn refused(&self, _error: &Error) -> bool {
         false
     }
+    /// What the output's format writes of `envelopes` (the CLR writer's typed rows, read from
+    /// where the last confirmed batch left the writer); none for a database that writes no format.
+    fn rows(
+        &self,
+        _envelopes: &[Envelope],
+    ) -> Result<Option<kyubi_clr::writer::Batch<kyubi_clr::output::TypedRow>>, Error> {
+        Ok(None)
+    }
+    /// The target confirmed `envelopes`: the format reads on from after them.
+    fn confirmed(&mut self, _envelopes: &[Envelope]) -> Result<(), Error> {
+        Ok(())
+    }
+    /// The contract the next rows are written under, as the host cites it.
+    fn contract(&mut self, _cited: Option<&str>) {}
+    /// Resume mid-log from the record in force before the next one.
+    fn resume(&mut self, _in_force: &Envelope) {}
 }
 /// Optional parameter transport. Both operations are required before it can be advertised.
 #[async_trait]
@@ -230,10 +257,6 @@ pub trait Driver: Send {
                 .await
         }
     }
-    /// A row-bearing statement; HTTP transports can send the row separately.
-    async fn statement_row(&mut self, sql: &str, _row: &Row) -> Result<(), Error> {
-        self.statement(sql).await
-    }
 }
 /// A far-side answer with its own code; the driver reports it, profile data classifies it.
 pub fn answered(code: impl std::fmt::Display, reason: impl std::fmt::Display) -> Error {
@@ -252,7 +275,9 @@ pub async fn deliver(
 ) -> Result<SeqId, Error> {
     deliver_named(database, log, None, envelopes).await
 }
-/// [`deliver`], with readable rows carrying the site's signed name.
+/// [`deliver`], with readable rows carrying the site's signed name. A record the format refuses
+/// ends the batch as a refusal by the database does: the records before it are written and
+/// confirmed, and it is reported refused, for the host to set aside.
 pub async fn deliver_named(
     database: &mut dyn Database,
     log: &LogId,
@@ -260,20 +285,41 @@ pub async fn deliver_named(
     envelopes: Vec<Envelope>,
 ) -> Result<SeqId, Error> {
     let through = envelopes.last().ok_or(Error::Protocol)?.id();
-    match transaction(database, log, site_name, &envelopes).await {
-        Ok(()) => Ok(through),
-        Err((index, error)) if index < envelopes.len() && database.refused(&error) => {
-            if index > 0 {
-                transaction(database, log, site_name, &envelopes[..index])
-                    .await
-                    .map_err(|(_, error)| error)?;
+    let mut write = envelopes.len();
+    let mut refused = None;
+    if let Some(batch) = database.rows(&envelopes)?
+        && let Some((at, reason)) = batch.refused
+    {
+        write = envelopes
+            .iter()
+            .position(|e| e.id() == at)
+            .ok_or(Error::Protocol)?;
+        refused = Some(Error::Refused { at, reason });
+    }
+    if write > 0 {
+        match transaction(database, log, site_name, &envelopes[..write]).await {
+            Ok(()) => {}
+            Err((index, error)) if index < write && database.refused(&error) => {
+                if index > 0 {
+                    transaction(database, log, site_name, &envelopes[..index])
+                        .await
+                        .map_err(|(_, error)| error)?;
+                }
+                write = index;
+                refused = Some(Error::Refused {
+                    at: envelopes[index].id(),
+                    reason: error.to_string(),
+                });
             }
-            Err(Error::Refused {
-                at: envelopes[index].id(),
-                reason: error.to_string(),
-            })
+            Err((_, error)) => return Err(error),
         }
-        Err((_, error)) => Err(error),
+        if write > 0 {
+            database.confirmed(&envelopes[..write])?;
+        }
+    }
+    match refused {
+        Some(error) => Err(error),
+        None => Ok(through),
     }
 }
 /// One transaction; a failure names the row index (the batch length for commit).
@@ -299,9 +345,20 @@ async fn transaction(
     site_name: Option<&str>,
     envelopes: &[Envelope],
 ) -> Result<(), (usize, Error)> {
+    // What the format writes of each record, read once for the whole transaction.
+    let mut typed: std::collections::BTreeMap<SeqId, Vec<kyubi_clr::output::TypedRow>> =
+        std::collections::BTreeMap::new();
+    if let Some(batch) = database.rows(envelopes).map_err(|e| (0, e))? {
+        for (at, row) in batch.items {
+            typed.entry(at).or_default().push(row);
+        }
+    }
     let row = |index: usize, envelope: &Envelope| {
         Row::from_envelope(log, envelope)
-            .map(|row| row.named(site_name))
+            .map(|row| {
+                row.named(site_name)
+                    .with_rows(typed.get(&envelope.id()).cloned().unwrap_or_default())
+            })
             .map_err(|e| (index, site_refused(e)))
     };
     for (index, envelope) in envelopes.iter().enumerate() {
@@ -494,6 +551,26 @@ impl Documents<'_> {
         Ok(manifest)
     }
 }
+/// The output's writer: the write profile its `format` setting names among the shapes this
+/// package serves, of the `row` family every SQL output takes (`formats.toml`).
+///
+/// # Errors
+/// The format is not one this package serves, or does not load.
+pub fn writer(
+    documents: &Documents<'_>,
+    settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+) -> Result<kyubi_clr::writer::Writer, Error> {
+    kyubi_clr::writer::Writer::selected(
+        settings
+            .values
+            .get(kyubi_adapter_contract::adapter_versions::FORMAT)
+            .map(String::as_str),
+        &kyubi_sink_process::data::text("formats.toml", include_str!("../formats.toml"))
+            .map_err(Error::Detail)?,
+        &documents.compatibility().map_err(Error::Detail)?.formats(),
+    )
+    .map_err(Error::Detail)
+}
 /// Safe fixed protocol failure: driver diagnostics may contain credentials or evidence.
 pub fn failure<E>(_: E) -> Error {
     Error::Protocol
@@ -532,6 +609,8 @@ pub struct Sql<'a, D> {
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     /// The signed contract's lines the next delivery is written from.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    /// The contract the host cites for the next rows (kept for a session opened later).
+    contract: Option<String>,
 }
 impl<'a, D> Sql<'a, D> {
     /// Attach a reviewed data plan, without selecting a vendor in shared code.
@@ -550,6 +629,7 @@ impl<'a, D> Sql<'a, D> {
             site_name: None,
             peers: Vec::new(),
             lines: Vec::new(),
+            contract: None,
         }
     }
 }
@@ -578,27 +658,23 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         if let Some(plan) = &self.profile {
             plan.validate()?;
         }
-        table(settings.values.get("table").ok_or(Error::Protocol)?)?;
+        let base = table(settings.values.get("table").ok_or(Error::Protocol)?)?;
         let layout = layout::Layout::selected(&settings)?;
-        layout.table(settings.values.get("table").ok_or(Error::Protocol)?)?;
+        layout.table(base)?;
         let plan = self
             .profile
             .clone()
             .or(self.documents.sql_plan().map_err(failure)?)
             .ok_or_else(|| Error::Detail("SQL destination requires a reviewed SQL plan".into()))?;
         layout.definitions(&plan.types)?;
-        crate::context_layout::prepare(
-            &layout,
-            settings.values.get("table").ok_or(Error::Protocol)?,
+        crate::context_layout::prepare(&layout, base, &plan)?;
+        // The format's tables are named and typed before anything connects.
+        rows::RowTables::new(
+            writer(self.documents, &settings)?.profile(),
+            plan.row_target()?,
             &plan,
+            base,
         )?;
-        if let Some(field) = plan.http.as_ref().and_then(|h| h.evidence_field.as_ref())
-            && layout.column.iter().any(|c| &c.name == field)
-        {
-            return Err(Error::Detail(
-                "Layout: column shadows sealed evidence".into(),
-            ));
-        }
         Ok(())
     }
     async fn open(
@@ -622,8 +698,15 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             .await
             .map_err(|error| Error::Detail(format!("Destination connection: {error}")))?;
         let version = plan.version(&version)?;
-        let mut database: Box<dyn Database> =
-            Box::new(profile::Planned::new(driver, plan.clone(), &settings)?);
+        let mut writer = writer(self.documents, &settings)?;
+        writer.open(log.clone());
+        writer.contract(self.contract.as_deref());
+        let mut database: Box<dyn Database> = Box::new(profile::Planned::new(
+            driver,
+            plan.clone(),
+            &settings,
+            writer,
+        )?);
         let compatibility = self.documents.compatibility().map_err(Error::Detail)?;
         self.peers = compatibility
             .speaks
@@ -677,20 +760,68 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
+    fn contract(&mut self, contract: Option<String>) {
+        if let Some(database) = self.database.as_mut() {
+            database.contract(contract.as_deref());
+        }
+        self.contract = contract;
+    }
+    fn resume(&mut self, in_force: Envelope) {
+        if let Some(database) = self.database.as_mut() {
+            database.resume(&in_force);
+        }
+    }
+    /// What the delivery would write of `envelopes`, by its own writer, without writing it: each
+    /// record the format writes as its statements, each it declares not sent or refuses with why
+    /// (never hidden), newest first. The writer's reader is left as it was.
     async fn preview(
         &mut self,
         envelopes: Vec<Envelope>,
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
         limit: std::num::NonZeroUsize,
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        use kyubi_sink_process::preview;
         let database = self.database.as_ref().ok_or(Error::Io)?;
-        mapped::preview::all(
-            self.log.as_ref().ok_or(Error::Protocol)?,
-            self.site_name.as_deref(),
-            &envelopes,
-            limit,
-            |row| database.preview(&lines, row),
-        )
+        let log = self.log.as_ref().ok_or(Error::Protocol)?;
+        let batch = database
+            .rows(&envelopes)?
+            .ok_or_else(|| Error::Detail("this output writes no format".into()))?;
+        let mut items: Vec<(SeqId, kyubi_adapter_contract::adapter_sink::PreviewItem)> = batch
+            .not_sent
+            .iter()
+            .map(|n| (n.at, preview::declared(n.at.get(), &n.kind, &n.why)))
+            .collect();
+        if let Some((at, why)) = &batch.refused {
+            let mut pieces = Vec::new();
+            preview::push(&mut pieces, format!("refused, not sent: {why}"));
+            items.push((*at, preview::item("refused", pieces)));
+        }
+        let mut typed: std::collections::BTreeMap<SeqId, Vec<kyubi_clr::output::TypedRow>> =
+            std::collections::BTreeMap::new();
+        for (at, row) in batch.items {
+            typed.entry(at).or_default().push(row);
+        }
+        for envelope in &envelopes {
+            let Some(rows) = typed.remove(&envelope.id()) else {
+                continue;
+            };
+            let row = Row::from_envelope(log, envelope)
+                .map_err(|e| Error::Detail(e.to_string()))?
+                .named(self.site_name.as_deref())
+                .with_rows(rows);
+            for item in database.preview(&lines, &row)? {
+                items.push((envelope.id(), item));
+            }
+        }
+        let more = items.len().saturating_sub(limit.get());
+        // Newest first, each record's statements in the order they are sent.
+        items.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        let items = items
+            .into_iter()
+            .take(limit.get())
+            .map(|(_, item)| item)
+            .collect();
+        Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         self.database
@@ -746,6 +877,9 @@ pub mod qualification {
         child: Mutex<Child>,
         confirmed: Arc<Mutex<Vec<SeqId>>>,
         policy: DeliveryPolicy,
+        /// The installed output's writer, as its settings select it (none for a package that
+        /// writes no format): what the format writes of a record, independently of the output.
+        writer: Option<kyubi_clr::writer::Writer>,
     }
     #[derive(Default)]
     struct FixtureOptions<'a> {
@@ -916,8 +1050,9 @@ pub mod qualification {
             }
             // The plant model's layout, for a package whose writer has layouts (one writing
             // through a CLR write profile writes context sets as that profile says).
-            if context && settings.values.contains_key("layout") {
-                settings.values.insert("layout".into(), "context".into());
+            let model = crate::layout::model_setting().unwrap();
+            if context && settings.values.contains_key(&model) {
+                settings.values.insert(model, "tables".into());
             }
             let mut credentials = CredentialValues::new();
             for field in &package.package.manifest.credentials {
@@ -935,6 +1070,7 @@ pub mod qualification {
                     .unwrap(),
                 );
             }
+            let writer = crate::writer(documents, &settings).ok();
             let host = conformance::installed_host(&package, settings, credentials).unwrap();
             Arc::new(Self {
                 package,
@@ -943,6 +1079,7 @@ pub mod qualification {
                 child: Mutex::new(child),
                 confirmed: Arc::default(),
                 policy: documents.delivery().unwrap(),
+                writer,
             })
         }
         /// The installed host, as the connection Test and the running output use it.
@@ -1168,6 +1305,23 @@ pub mod qualification {
                 )
             })
             .collect();
+        // What the output's format writes of each record: a value it cannot carry (text with
+        // NUL where the target holds none) is written as no value and recorded as a loss.
+        let lost: std::collections::BTreeSet<SeqId> = fixture
+            .writer
+            .clone()
+            .map(|mut writer| {
+                writer.open(log.clone());
+                writer
+                    .rows(&sealed)
+                    .unwrap()
+                    .items
+                    .into_iter()
+                    .filter(|(_, row)| row.losses().iter().any(|l| l.field.starts_with("value")))
+                    .map(|(at, _)| at)
+                    .collect()
+            })
+            .unwrap_or_default();
         for (value, envelope) in values.iter().zip(&sealed) {
             let seq = envelope.id();
             if aside.contains(&seq) {
@@ -1183,14 +1337,20 @@ pub mod qualification {
                 Some(&kyubi_fs::hex::encode(&envelope.to_bytes())),
                 "sealed evidence stored exactly"
             );
-            assert!(
-                trace.iter().any(|entry| entry["params"]
+            let arrived = trace.iter().any(|entry| {
+                entry["params"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .any(|p| p.as_str() == Some(value.as_str()))),
-                "value {seq} did not arrive exactly as a value"
-            );
+                    .any(|p| p.as_str() == Some(value.as_str()))
+            });
+            if lost.contains(&seq) {
+                // No value and a recorded loss: never a cut or changed value in its place.
+                assert!(!arrived, "value {seq} was recorded lost but arrived");
+                assert!(value.contains('\0'), "value {seq} lost: {value:?}");
+            } else {
+                assert!(arrived, "value {seq} did not arrive exactly as a value");
+            }
         }
     }
     /// Deliver a reading from an encrypted WAL through the installed process and check its seal.

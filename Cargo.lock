@@ -4185,6 +4185,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-config",
  "kyubi-context",
  "kyubi-context-contract",

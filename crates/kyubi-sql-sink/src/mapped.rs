@@ -40,17 +40,6 @@ pub(crate) fn column<'a>(
         .map(|c| c.name.as_str())
 }
 
-/// [`column`] with the shipped central fields.
-///
-/// # Errors
-/// The central fields do not read.
-pub(crate) fn column_in<'a>(
-    layout: &'a Layout,
-    line: &'a MappedLine,
-) -> Result<Option<&'a str>, Error> {
-    Ok(column(layout, &parts()?, line))
-}
-
 /// What happens to a column carrying a central part that no line maps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unmapped {
@@ -346,6 +335,7 @@ mod tests {
             position: "1".into(),
             evidence: "abcd".into(),
             readable,
+            typed: Vec::new(),
         }
     }
 

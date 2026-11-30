@@ -1730,12 +1730,67 @@ fn influx_writes_gaps_and_context_sets_and_declares_every_other_kind_not_sent() 
 }
 
 #[test]
+fn sql_and_file_rows_write_gaps_to_their_own_table_and_declare_every_other_kind_not_sent() {
+    // The same declarations as InfluxDB's: a gap is a row of the `gaps` table, every other kind
+    // is named with why, so no record is confirmed with neither a row nor a declaration.
+    let declared = |name: &str| profile(name).profile().not_sent.clone();
+    for name in ["readable-row", "sql-row"] {
+        let rows = profile(name);
+        assert_eq!(declared(name), declared("influx-row"), "{name}");
+        let gap = read_with(
+            &sealed(Record::DataGap(DataGap {
+                channel: channel(PayloadEncoding::F32Be, "fixture").id(),
+                last_seen: TimestampMs::new(500),
+                detected_at: TimestampMs::new(900),
+                cause: GapCause::Disconnected,
+                lost: Some(Lost {
+                    values: 7,
+                    first: TimestampMs::new(600),
+                    last: TimestampMs::new(800),
+                }),
+            })),
+            &mut reader(),
+        );
+        let row = encode_row(&gap, &rows).unwrap();
+        assert_eq!(row.table(), "gaps", "{name}");
+        let cell = |field: &str| {
+            row.cells()
+                .iter()
+                .find(|c| c.name() == field)
+                .map(|c| c.cell().clone())
+        };
+        assert_eq!(cell("gap_from_ms"), Some(Cell::TimeMs(500)), "{name}");
+        assert_eq!(cell("gap_detected_ms"), Some(Cell::TimeMs(900)), "{name}");
+        assert_eq!(cell("gap_lost"), Some(Cell::U64(7)), "{name}");
+        assert_eq!(cell("point_id"), Some(Cell::Text(point_id())), "{name}");
+        let check = read_with(
+            &sealed(Record::CheckResult {
+                subject: RecordRef {
+                    log: log(),
+                    seq: SeqId::FIRST,
+                },
+                check: CheckId::new("range").unwrap(),
+                outcome: CheckOutcome::Pass,
+            }),
+            &mut reader(),
+        );
+        assert!(
+            matches!(
+                rows.disposition(&check),
+                kyubi_clr::output::Disposition::NotSent(_)
+            ),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn every_row_profile_names_each_targets_type_for_every_column_and_no_integer_is_cut() {
     // Types that hold every u8 and every u64 exactly, per target (the targets' own documents).
     let holds_u8 = [
         "smallint",
         "TINYINT UNSIGNED",
-        "TINYINT",
+        "SMALLINT",
         "INT32 (INTEGER(8, false))",
     ];
     let holds_u64 = [

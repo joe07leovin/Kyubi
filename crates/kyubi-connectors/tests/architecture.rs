@@ -1573,7 +1573,8 @@ impl<'ast> syn::visit::Visit<'ast> for MessageCalls {
     }
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
         match node.method.to_string().as_str() {
-            "messages" | "messages_from" => self.shared = true,
+            // The CLR writer's three forms: messages, typed rows, metric lists.
+            "messages" | "messages_from" | "rows" | "metrics" => self.shared = true,
             own @ ("reading_body" | "reading_body_of" | "object") => {
                 self.own.push(format!(".{own}(..)"));
             }
@@ -1610,9 +1611,9 @@ impl MessageCalls {
     }
 }
 
-/// Kafka, the webhook and MQTT JSON send only what the CLR writer builds
-/// (`kyubi_clr::writer::Writer::messages`, hole 60): each one's encoding file calls it, and none
-/// builds a body itself ([`MessageCalls`]).
+/// Kafka, the webhook, MQTT JSON, InfluxDB and the SQL outputs send only what the CLR writer
+/// builds (`kyubi_clr::writer::Writer::messages`, `rows`, hole 60): each one's encoding file calls
+/// it, and none builds a body or row itself ([`MessageCalls`]).
 #[test]
 fn message_outputs_send_only_what_the_clr_writer_builds() {
     let meta = metadata();
@@ -1622,6 +1623,8 @@ fn message_outputs_send_only_what_the_clr_writer_builds() {
         ("native-webhook", "src/lib.rs"),
         ("kyubi-mqtt", "src/kokonoe_projection.rs"),
         ("kyubi-mqtt", "src/package.rs"),
+        ("native-influxdb", "src/lib.rs"),
+        ("kyubi-sql-sink", "src/profile.rs"),
     ] {
         let path = ws[name]
             .manifest_path
@@ -1665,6 +1668,158 @@ fn the_message_output_guard_catches_a_planted_encoder() {
             .own
             .is_empty()
     );
+}
+
+/// The SQL target's own table drawing (`kyubi_sql_sink::layout`, `kyubi_sql_sink::mapped`) and
+/// record row builder (`kyubi_sql_sink::Row::from_envelope`) that a file names, read from its
+/// parsed code (test code included: a test that builds a row itself proves another encoder). The
+/// `Row` type alone may be named (a database port's signature takes it). A comment or a string
+/// naming them does not count.
+#[derive(Default)]
+struct SqlInternals {
+    named: Vec<String>,
+    /// `kyubi_sql_sink::Row` is brought in by a `use`.
+    row: bool,
+}
+
+impl SqlInternals {
+    const SQL_CRATE: &'static str = "kyubi_sql_sink";
+    const INTERNALS: [&'static str; 2] = ["layout", "mapped"];
+
+    fn read(text: &str) -> Self {
+        let mut found = Self::default();
+        syn::visit::Visit::visit_file(&mut found, &syn::parse_file(text).unwrap());
+        found
+    }
+
+    fn check(&mut self, segments: &[String]) {
+        if segments.first().map(String::as_str) == Some(Self::SQL_CRATE)
+            && segments
+                .get(1)
+                .is_some_and(|s| Self::INTERNALS.contains(&s.as_str()))
+        {
+            self.named.push(segments.join("::"));
+        }
+    }
+
+    fn use_tree(&mut self, prefix: &mut Vec<String>, tree: &syn::UseTree) {
+        match tree {
+            syn::UseTree::Path(p) => {
+                prefix.push(p.ident.to_string());
+                self.use_tree(prefix, &p.tree);
+                prefix.pop();
+            }
+            syn::UseTree::Name(n) => {
+                prefix.push(n.ident.to_string());
+                self.check(prefix);
+                self.row |= prefix.as_slice() == [Self::SQL_CRATE, "Row"];
+                prefix.pop();
+            }
+            syn::UseTree::Rename(r) => {
+                prefix.push(r.ident.to_string());
+                self.check(prefix);
+                if prefix.as_slice() == [Self::SQL_CRATE, "Row"] {
+                    self.named
+                        .push(format!("{}::Row as {}", Self::SQL_CRATE, r.rename));
+                }
+                prefix.pop();
+            }
+            syn::UseTree::Glob(_) => {
+                // `use kyubi_sql_sink::*` brings every internal in.
+                if prefix.len() == 1 && prefix[0] == Self::SQL_CRATE {
+                    self.named.push(format!("{}::*", Self::SQL_CRATE));
+                } else {
+                    self.check(prefix);
+                }
+            }
+            syn::UseTree::Group(g) => {
+                for item in &g.items {
+                    self.use_tree(prefix, item);
+                }
+            }
+        }
+    }
+}
+
+impl<'ast> syn::visit::Visit<'ast> for SqlInternals {
+    fn visit_item_use(&mut self, node: &'ast syn::ItemUse) {
+        self.use_tree(&mut Vec::new(), &node.tree);
+    }
+    fn visit_path(&mut self, node: &'ast syn::Path) {
+        let segments: Vec<String> = node.segments.iter().map(|s| s.ident.to_string()).collect();
+        self.check(&segments);
+        if let [.., row, build] = segments.as_slice()
+            && row == "Row"
+            && build == "from_envelope"
+            && (segments[0] == Self::SQL_CRATE || self.row)
+        {
+            self.named.push(segments.join("::"));
+        }
+        syn::visit::visit_path(self, node);
+    }
+}
+
+/// Only the SQL target crate draws SQL tables or builds a record's row (hole 60, rule F): no
+/// other package, in its code or its tests, names `kyubi_sql_sink::layout`,
+/// `kyubi_sql_sink::mapped` or `kyubi_sql_sink::Row` (and so never `Row::from_envelope`). Every
+/// other output sends what the CLR writer builds.
+#[test]
+fn only_the_sql_target_names_its_layout_or_its_record_row() {
+    let meta = metadata();
+    let mut offenders = Vec::new();
+    for package in workspace_packages(&meta).values() {
+        if package.name.as_str() == "kyubi-sql-sink" {
+            continue;
+        }
+        let root = package.manifest_path.parent().unwrap().as_std_path();
+        let mut files = Vec::new();
+        for dir in ["src", "tests", "examples", "benches"] {
+            if root.join(dir).is_dir() {
+                rust_files(&root.join(dir), &mut files);
+            }
+        }
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            // The planted fixtures below are this guard's own test data.
+            if file.ends_with("kyubi-connectors/tests/architecture.rs") {
+                continue;
+            }
+            let found = SqlInternals::read(&text);
+            if !found.named.is_empty() {
+                offenders.push(format!("{}: {:?}", file.display(), found.named));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "only the SQL target crate may name its layout or record row:\n{}",
+        offenders.join("\n")
+    );
+}
+
+/// The guard is red on each planted import or call, and green on the SQL target's public
+/// session and the CLR writer.
+#[test]
+fn the_sql_internals_guard_catches_a_planted_import_or_row() {
+    for planted in [
+        "use kyubi_sql_sink::layout::Layout;",
+        "use kyubi_sql_sink::{credential, layout};",
+        "use kyubi_sql_sink::mapped as m;",
+        "use kyubi_sql_sink::*;",
+        "fn f(e: &E) { let _ = kyubi_sql_sink::Row::from_envelope(&l, e); }",
+        "use kyubi_sql_sink::Row; fn f(e: &E) { let _ = Row::from_envelope(&l, e); }",
+        "fn f() -> kyubi_sql_sink::layout::Layout { todo!() }",
+    ] {
+        assert!(!SqlInternals::read(planted).named.is_empty(), "{planted}");
+    }
+    for clean in [
+        "use kyubi_sql_sink::{credential, failure, Documents};",
+        "fn f(w: &W, e: &[E]) { w.rows(e); }",
+        "async fn put(&mut self, row: &kyubi_sql_sink::Row) {}",
+        "/// kyubi_sql_sink::layout\nfn f() { let _ = \"kyubi_sql_sink::Row\"; }",
+    ] {
+        assert!(SqlInternals::read(clean).named.is_empty(), "{clean}");
+    }
 }
 
 /// The two answers to what a written body holds (docs/designs/output-map-gate.md), as

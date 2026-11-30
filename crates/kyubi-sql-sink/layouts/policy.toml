@@ -1,3 +1,7 @@
 bytes = 65536
-shipped = "shipped"
-context = "context"
+# The setting that chooses the plant model tables.
+setting = "model"
+# The `model` setting's choices: no plant model tables (`default.toml`), or the plant model's own
+# tables (`context.toml`). Any other value is a reviewed package data key.
+none = "none"
+tables = "tables"

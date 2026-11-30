@@ -20,6 +20,7 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
                 Param::Unsigned(u) => u.into(),
                 Param::Float(f) => f.into(),
                 Param::Bool(b) => i64::from(b).into(),
+                Param::Bytes(b) => b.into(),
             })
             .collect()
     };

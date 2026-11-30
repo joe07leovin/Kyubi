@@ -76,14 +76,20 @@ pub async fn walk<D: Connect>(
     let plan = documents.sql_plan().unwrap().unwrap();
     let mut settings = settings.clone();
     settings.values.insert("table".into(), base.into());
-    settings.values.insert("layout".into(), "context".into());
+    settings
+        .values
+        .insert(crate::layout::model_setting().unwrap(), "tables".into());
+    let log = kyubi_core::testing::sample_log();
     let open = |settings: SetupDraft| {
         let plan = plan.clone();
+        let log = log.clone();
         async move {
             let (driver, _) = D::connect_profile(&settings, credentials, &plan)
                 .await
                 .unwrap();
-            let mut db = Planned::new(driver, plan, &settings).unwrap();
+            let mut writer = crate::writer(documents, &settings).unwrap();
+            writer.open(log);
+            let mut db = Planned::new(driver, plan, &settings, writer).unwrap();
             db.prepare().await.unwrap();
             db
         }
@@ -91,7 +97,6 @@ pub async fn walk<D: Connect>(
     let (mut raw, _) = D::connect_profile(&settings, credentials, &plan)
         .await
         .unwrap();
-    let log = kyubi_core::testing::sample_log();
     let evidence = kyubi_context_contract::testing::evidence();
 
     // 1. An output signed before names: its tables keep the names it always had.

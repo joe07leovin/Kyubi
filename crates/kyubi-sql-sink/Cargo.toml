@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-sql-sink"
-description = "Readable SQL delivery layouts and durable sink contracts; timestamp text built on time."
+description = "SQL delivery of the CLR writer's typed rows and durable sink contracts; timestamp text built on time."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,6 +20,7 @@ tempfile = { workspace = true, optional = true }
 kyubi-security = { workspace = true, optional = true }
 kyubi-wal = { workspace = true, optional = true }
 kyubi-core.workspace = true
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-fs.workspace = true
 kyubi-sink-context.workspace = true
 kyubi-sink-process.workspace = true
@@ -29,6 +30,7 @@ serde_json.workspace = true
 toml.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "process", "io-std", "rt-multi-thread"] }
 [dev-dependencies]
+kyubi-clr = { path = "../kyubi-clr", features = ["test-support"] }
 kyubi-observation-contract = { workspace = true, features = ["test-support"] }
 kyubi-context.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }

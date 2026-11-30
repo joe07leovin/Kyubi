@@ -201,7 +201,19 @@ impl Delivery for RecordedDelivery {
             .iter()
             .map(Envelope::id)
             .collect();
-        let ack = self.session.deliver(envelopes).await?;
+        let ack = match self.session.deliver(envelopes).await {
+            Ok(ack) => ack,
+            // A refusal confirms the records before it, as the host takes them (it moves past
+            // them and sets only the refused one aside).
+            Err(Error::Refused { at, reason }) => {
+                self.confirmed
+                    .lock()
+                    .unwrap()
+                    .extend(ids.iter().copied().take_while(|id| *id < at));
+                return Err(Error::Refused { at, reason });
+            }
+            Err(error) => return Err(error),
+        };
         if ids.last() != Some(&ack) {
             return Err(Error::Protocol);
         }

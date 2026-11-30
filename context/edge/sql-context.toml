@@ -1,5 +1,5 @@
 id = "sql-context"
-version = 2
+version = 3
 title = "SQL context tables (PostgreSQL, TimescaleDB, MySQL, MariaDB, SQL Server)"
 directions = ["out"]
 style = "tables"
@@ -25,15 +25,20 @@ style = "tables"
 "datetimeoffset" = "time"
 "datetime" = "time"
 "timestamp" = "time"
+"smallint" = "integer"
+"tinyint unsigned" = "integer"
+"bigint unsigned" = "number"
 "boolean" = "flag"
 "tinyint" = "flag"
 "bit" = "flag"
 "reference" = "ref"
 
-# `layout_column`: a field of the readings table is written to the column the package's own
-# layout (crates/kyubi-sql-sink/layouts) gives its part; the layout is the one drawing of that
-# table (docs/designs/output-tables.md). `described`: how the database describes it when that
-# differs from the field's type (a time held as whole milliseconds describes as integer).
+# Version 3: a reading is the row its format writes (context/formats/readable-row.toml for
+# PostgreSQL and TimescaleDB, sql-row.toml for MySQL, MariaDB and SQL Server): each `reading.`
+# field named as the row names its column, the value in the column of its kind; the row is never
+# reshaped by the lines, so a column the format does not write cannot be mapped. A contract signed
+# on version 2 is signed again. `described`: how the database describes a field when that differs
+# from its type (a time held as whole milliseconds describes as integer).
 [[field]]
 name = "site.name"
 type = "text"
@@ -64,15 +69,34 @@ name = "relation.to_id"
 type = "ref"
 from = "related"
 [[field]]
-name = "reading.signal"
+name = "reading.point"
 type = "text"
 from = "signal"
-layout_column = true
 [[field]]
-name = "reading.value"
+name = "reading.point_id"
+type = "text"
+[[field]]
+name = "reading.machine"
+type = "text"
+[[field]]
+name = "reading.value_f64"
 type = "number"
 from = "value"
-layout_column = true
+[[field]]
+name = "reading.value_i64"
+type = "integer"
+[[field]]
+name = "reading.value_u64"
+type = "number"
+[[field]]
+name = "reading.value_bool"
+type = "flag"
+[[field]]
+name = "reading.value_text"
+type = "text"
+[[field]]
+name = "reading.value_kind"
+type = "text"
 [[field]]
 name = "reading.unit"
 type = "text"
@@ -81,14 +105,24 @@ from = "unit"
 name = "reading.quality"
 type = "integer"
 from = "quality"
-layout_column = true
 [[field]]
-name = "reading.time"
+name = "reading.source_time_ms"
 type = "time"
 from = "time"
 required = true
-layout_column = true
 described = "integer"
+[[field]]
+name = "reading.observed_time_ms"
+type = "integer"
+[[field]]
+name = "reading.messages"
+type = "number"
+[[field]]
+name = "reading.contract"
+type = "text"
+[[field]]
+name = "reading.contract_version"
+type = "number"
 [[field]]
 name = "current.value"
 type = "number"

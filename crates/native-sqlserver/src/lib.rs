@@ -112,14 +112,28 @@ impl Sqlserver {
         Ok(())
     }
 }
-/// Values travel as RPC parameters (@P1 …), as exact text the server converts.
-fn values(params: &[Param]) -> Vec<Option<String>> {
+/// One RPC parameter: exact text the server converts, or bytes for a bytes column.
+enum Value {
+    Text(Option<String>),
+    Bytes(Vec<u8>),
+}
+impl tiberius::ToSql for Value {
+    fn to_sql(&self) -> tiberius::ColumnData<'_> {
+        match self {
+            Self::Text(text) => text.to_sql(),
+            Self::Bytes(bytes) => bytes.to_sql(),
+        }
+    }
+}
+/// Values travel as RPC parameters (@P1 …), as exact text the server converts; bytes as bytes.
+fn values(params: &[Param]) -> Vec<Value> {
     params
         .iter()
         .map(|p| match p {
-            Param::Null => None,
-            Param::Bool(b) => Some(if *b { "1" } else { "0" }.into()),
-            other => other.text(),
+            Param::Null => Value::Text(None),
+            Param::Bool(b) => Value::Text(Some(if *b { "1" } else { "0" }.into())),
+            Param::Bytes(b) => Value::Bytes(b.clone()),
+            other => Value::Text(other.text()),
         })
         .collect()
 }

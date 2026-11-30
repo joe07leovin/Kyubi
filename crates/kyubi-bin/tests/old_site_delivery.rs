@@ -70,10 +70,11 @@ async fn an_old_site_bearing_command_frame_reaches_a_sink_with_its_exact_site() 
     let delivered = decode_delivery(&bytes, &hints).unwrap();
     let mut old_commands = 0;
     for envelope in &delivered {
-        let row = kyubi_sql_sink::Row::from_envelope(&log(), envelope).unwrap();
+        // The site every output's row is keyed by, as the record names it.
+        let sealed_site = envelope.site(&log()).unwrap().to_string();
         if CommandAudit::is(&envelope.kind()) && envelope.assigned_site().is_some() {
             old_commands += 1;
-            assert_eq!(row.site, site.as_str());
+            assert_eq!(sealed_site, site.as_str());
             assert!(envelope.open::<CommandAudit>().unwrap().is_ok());
         }
     }
@@ -89,6 +90,6 @@ async fn an_old_site_bearing_command_frame_reaches_a_sink_with_its_exact_site() 
     let unknown: Vec<_> = blind_rows.iter().filter(|e| e.site_unknown()).collect();
     assert!(unknown.len() >= old_commands);
     for envelope in unknown {
-        assert!(kyubi_sql_sink::Row::from_envelope(&log(), envelope).is_err());
+        assert!(envelope.site(&log()).is_err());
     }
 }

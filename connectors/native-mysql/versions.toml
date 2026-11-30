@@ -4,7 +4,18 @@ minimum = "8.4"
 maximum = "8.4.99"
 [[serves]]
 level = "mysql-8.4"
-shape = "readable-evidence-v2"
-[[serves]]
-level = "mysql-8.4"
-shape = "sealed-sql-row-v1"
+shape = "sql-row@4"
+
+# Settings an earlier version saved: carried once into this version as a recorded upgrade.
+[[carries]]
+setting = "payload_shape"
+to = "format"
+# Every earlier form is written as the format's rows now; each record's sealed evidence is still
+# kept under its log and position, and its log, position and hash travel with every row.
+values = { "readable-evidence-v2" = "sql-row@4", "sealed-sql-row-v1" = "sql-row@4" }
+why = "one format setting now names the write profile each record is written in"
+[[carries]]
+setting = "layout"
+to = "model"
+values = { "shipped" = "none", "context" = "tables" }
+why = "readings are written by the format; the setting now only says whether the plant model's own tables are kept too"

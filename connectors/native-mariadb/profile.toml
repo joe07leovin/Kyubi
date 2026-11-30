@@ -1,7 +1,7 @@
 base = "native-mysql"
 id = "native-mariadb"
 label = "mariadb"
-description = "Reviewed readable rows and immutable sealed evidence; exact replay semantics"
+description = "Readings, gaps and context sets as the rows of the format the output names, with the immutable sealed evidence of every record; exact replay semantics"
 namespace = "mysql"
 version = "1.0.0"
 
@@ -17,9 +17,22 @@ label = "mariadb server"
 accepted = ["11.4.4"]
 [[compatibility.serves]]
 level = "mariadb-11.4.4"
-shape = "readable-evidence-v2"
+shape = "sql-row@4"
+# Settings an earlier version saved: carried once into this version as a recorded upgrade.
+[[compatibility.carries]]
+setting = "payload_shape"
+to = "format"
+values = { "readable-evidence-v2" = "sql-row@4" }
+why = "one format setting now names the write profile each record is written in"
+[[compatibility.carries]]
+setting = "layout"
+to = "model"
+values = { "shipped" = "none", "context" = "tables" }
+why = "readings are written by the format; the setting now only says whether the plant model's own tables are kept too"
 
 [sql]
+# The target the format names its column types for (its `[native.<target>]`).
+row_target = "mariadb"
 catalog_bytes = 1048576
 identifier_bytes = 64
 # Read-only destination structure and permissions: https://dev.mysql.com/doc/refman/8.4/en/information-schema.html

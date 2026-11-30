@@ -1,15 +1,14 @@
-# Readable layouts
+# Layouts: the plant model's tables
 
-Every destination in this lane selects the same bounded TOML layout through its
-`layout` setup field. `shipped` selects the standard `layout.toml` document with
-`default.toml` as its compiled default. A different setup value selects a logical
-package data key. Inventory the file and its exact size/hash in adapter.toml and
-map that key under `[data]`, then review/install the package. The host pins the
-reviewed file; the adapter never opens an arbitrary Setup path. A mapping for
-`layout.toml` replaces the default directly. Invalid or modified documents fail
-closed. `layout-policy.toml` is also a standard runtime document.
-The shipped layout is compiled into the generic executables; its names, field types,
-and JSON scopes reproduce the existing schema.
+A SQL output writes every record as the rows of its `format` (context/formats, `../rows.toml`);
+a layout no longer draws a readings table it writes. What a layout still says is the plant model's
+own tables (`context`, `derive`), kept beside the rows when the `model` setup field chooses them
+(`policy.toml`: `none` selects `default.toml`, no model tables; `tables` selects `context.toml`).
+Another value is a logical package data key: inventory the file and its exact size/hash in
+adapter.toml and map that key under `[data]`, then review/install the package. The host pins the
+reviewed file; the adapter never opens an arbitrary Setup path. `layout-policy.toml` is also a
+standard runtime document. A layout's readings columns are still read and checked (the plant
+model's foreign keys name them) but no row is written to them.
 
 `table` names the readable SQL table (the shipped `{table}_readings` expands the
 existing evidence-table setting). Each `column` declares `name`, neutral `field`,

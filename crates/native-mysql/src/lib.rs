@@ -39,9 +39,6 @@ impl Connect for Mysql {
         c: &CredentialValues,
         plan: &kyubi_sql_sink::profile::SqlPlan,
     ) -> Result<(Self, String), Error> {
-        if plan.http.is_some() {
-            return Err(Error::Protocol);
-        }
         Self::open_session(s, c, Some(&plan.version_query)).await
     }
 }
@@ -95,6 +92,8 @@ fn values(params: &[Param]) -> mysql_async::Params {
             .map(|p| match p {
                 Param::Null => mysql_async::Value::NULL,
                 Param::Bool(b) => mysql_async::Value::Bytes(if *b { b"1" } else { b"0" }.to_vec()),
+                // A bytes column takes the bytes as they are.
+                Param::Bytes(b) => mysql_async::Value::Bytes(b.clone()),
                 other => mysql_async::Value::Bytes(other.text().unwrap_or_default().into_bytes()),
             })
             .collect(),

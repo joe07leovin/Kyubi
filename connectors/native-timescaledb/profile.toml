@@ -1,7 +1,7 @@
 base = "native-postgres"
 id = "native-timescaledb"
 label = "timescaledb"
-description = "Reviewed readable rows and immutable sealed evidence; exact replay semantics"
+description = "Readings, gaps and context sets as the rows of the format the output names, with the immutable sealed evidence of every record; exact replay semantics"
 namespace = "postgres"
 version = "1.0.0"
 
@@ -17,9 +17,22 @@ label = "TimescaleDB extension"
 accepted = ["2.17.2"]
 [[compatibility.serves]]
 level = "timescaledb-2.17.2"
-shape = "readable-hypertable-v1"
+shape = "readable-row@4"
+# Settings an earlier version saved: carried once into this version as a recorded upgrade.
+[[compatibility.carries]]
+setting = "payload_shape"
+to = "format"
+values = { "readable-hypertable-v1" = "readable-row@4" }
+why = "one format setting now names the write profile each record is written in"
+[[compatibility.carries]]
+setting = "layout"
+to = "model"
+values = { "shipped" = "none", "context" = "tables" }
+why = "readings are written by the format; the setting now only says whether the plant model's own tables are kept too"
 
 [sql]
+# The target the format names its column types for (its `[native.<target>]`).
+row_target = "postgresql"
 catalog_bytes = 1048576
 identifier_bytes = 63
 # Read-only destination structure and permissions: https://www.postgresql.org/docs/current/catalogs.html

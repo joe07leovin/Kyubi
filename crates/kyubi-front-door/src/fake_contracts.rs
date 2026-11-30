@@ -594,7 +594,10 @@ mod tests {
         let v = super::preview(
             &edits,
             "simulated-output",
-            &[line("time", "reading.time"), line("area", "site.name")],
+            &[
+                line("time", "reading.source_time_ms"),
+                line("area", "site.name"),
+            ],
         )
         .unwrap();
         assert!(!v.items.is_empty() && v.unavailable.is_none());
@@ -640,8 +643,8 @@ mod tests {
         assert!(matches!(v.fit, kyubi_engine_api::FitView::CantTake { .. }));
         for bad in [
             line("value", "reading.drop table x"),
-            line("nonsense", "reading.time"),
-            line("site", "reading.value"),
+            line("nonsense", "reading.source_time_ms"),
+            line("site", "reading.value_f64"),
         ] {
             assert!(super::preview(&edits, "simulated-output", &[bad]).is_err());
         }
@@ -670,7 +673,7 @@ mod tests {
         // The time line taken away (the output can't take it), or a hostile field: refused.
         for bad in [
             kyubi_engine_api::LineChange {
-                field: "reading.time".into(),
+                field: "reading.source_time_ms".into(),
                 part: None,
             },
             kyubi_engine_api::LineChange {
@@ -740,7 +743,7 @@ mod tests {
             "simulated-output",
             &[kyubi_engine_api::PreviewLine {
                 part: "time".into(),
-                field: "reading.time".into(),
+                field: "reading.source_time_ms".into(),
             }],
         )
         .unwrap();

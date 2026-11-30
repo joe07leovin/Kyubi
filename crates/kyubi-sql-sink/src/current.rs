@@ -395,8 +395,8 @@ pub fn reading(
     register.add(plan, &row.log, id).map(Some)
 }
 
-/// The readings table's FOREIGN KEY to the register, as the dialect adds it to a table that may
-/// already hold readings (existing rows are not checked; new ones are): a query answering whether
+/// The FOREIGN KEY of the readings table `readings` (by its `columns`, the log and point id) to
+/// the register, as the dialect adds it to a table that may already hold readings (existing rows are not checked; new ones are): a query answering whether
 /// it is there already (absent when the statements check that themselves), and the statements.
 /// None when the layout keeps no register, the destination owns the tables, or the dialect cannot.
 ///
@@ -406,6 +406,8 @@ pub fn readings_reference(
     layout: &Layout,
     base: &str,
     plan: &SqlPlan,
+    readings: &str,
+    columns: &str,
 ) -> Result<Option<ReadingsReference>, Error> {
     if layout.existing || plan.context_readings_reference.is_empty() {
         return Ok(None);
@@ -413,20 +415,13 @@ pub fn readings_reference(
     let Some(register) = Register::of(layout, base)? else {
         return Ok(None);
     };
-    let readings = layout.table(base)?;
+    crate::table(readings)?;
     let name = format!("{readings}_point_fk");
     crate::table(&name)?;
     let bindings = BTreeMap::from([
-        ("readings".into(), readings),
+        ("readings".into(), readings.to_owned()),
         ("name".into(), name),
-        (
-            "columns".into(),
-            format!(
-                "{},{}",
-                layout.key(crate::layout::Field::EvidenceLog)?,
-                layout.key(crate::layout::Field::PointIdentity)?
-            ),
-        ),
+        ("columns".into(), columns.to_owned()),
         ("target".into(), register.name.clone()),
         (
             "target_columns".into(),

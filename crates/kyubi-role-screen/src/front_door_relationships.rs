@@ -203,8 +203,8 @@ fn kind_view(template: &str, table: &str, kind: &str) -> Option<String> {
     plain.then(|| template.replace("{table}", table).replace("{kind}", &slug))
 }
 
-/// The configured outputs that write the model to SQL (a sink with a `layout` setting), and the
-/// register and per-kind view names their layout gives, for the model's `kinds`.
+/// The configured outputs that write the model to SQL (a sink with a `model` setting), and the
+/// register and per-kind view names their model tables take, for the model's `kinds`.
 pub(super) fn model_outputs(
     connections: &[kyubi_adapter_contract::installed_sources::InstalledConnection],
     kinds: &[String],
@@ -212,7 +212,13 @@ pub(super) fn model_outputs(
     let policy: Option<toml::Value> = toml::from_str(LAYOUT_POLICY).ok();
     let model_key = policy
         .as_ref()
-        .and_then(|p| p.get("context"))
+        .and_then(|p| p.get("tables"))
+        .and_then(toml::Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let setting = policy
+        .as_ref()
+        .and_then(|p| p.get("setting"))
         .and_then(toml::Value::as_str)
         .unwrap_or_default()
         .to_owned();
@@ -232,7 +238,7 @@ pub(super) fn model_outputs(
         .iter()
         .filter(|c| c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink)
         .filter_map(|c| {
-            let layout = c.settings.values.get("layout")?.clone();
+            let layout = c.settings.values.get(&setting)?.clone();
             let table = c.settings.values.get("table").cloned();
             let on_model = !model_key.is_empty() && layout == model_key;
             let base = table.clone().filter(|_| on_model);
@@ -301,15 +307,15 @@ mod tests {
                 connection(
                     "plant-db",
                     ResourceKind::Sink,
-                    &[("table", "plant"), ("layout", "context")],
+                    &[("table", "plant"), ("model", "tables")],
                 ),
                 connection(
                     "readings-only",
                     ResourceKind::Sink,
-                    &[("table", "raw"), ("layout", "shipped")],
+                    &[("table", "raw"), ("model", "none")],
                 ),
                 connection("broker", ResourceKind::Sink, &[("topic", "x")]),
-                connection("press", ResourceKind::Signals, &[("layout", "context")]),
+                connection("press", ResourceKind::Signals, &[("model", "tables")]),
             ],
             &kinds,
         );

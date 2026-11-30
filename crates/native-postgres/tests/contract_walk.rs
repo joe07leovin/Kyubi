@@ -113,7 +113,7 @@ impl DeliveryFactory for Factory {
         Ok(Box::new(Session(sink)))
     }
 }
-/// The signed contract maps `<table>_readings.value_f64`: the target must still have it.
+/// The signed contract maps `<table>_readings_v4.value_f64`: the target must still have it.
 struct Maps(String);
 impl ContractCheck for Maps {
     fn cite(&self) -> String {
@@ -151,7 +151,7 @@ fn sink(name: &str, port: u16, table: &'static str, dir: &std::path::Path) -> Pr
         positions,
     )
     .unwrap()
-    .contracted(Arc::new(Maps(format!("{table}_readings"))))
+    .contracted(Arc::new(Maps(format!("{table}_readings_v4"))))
 }
 
 async fn rows(client: &tokio_postgres::Client, table: &str) -> i64 {
@@ -196,7 +196,7 @@ async fn a_dropped_mapped_column_pauses_only_that_output_and_it_resumes_from_its
     assert_eq!(rows(&client, "example_a").await, 3);
     // The mapped column is dropped on example-a's table; more records arrive.
     client
-        .batch_execute("ALTER TABLE example_a_readings DROP COLUMN value_f64")
+        .batch_execute("ALTER TABLE example_a_readings_v4 DROP COLUMN value_f64")
         .await
         .unwrap();
     log.append(kyubi_core::testing::sample_records(4..7))
@@ -218,7 +218,7 @@ async fn a_dropped_mapped_column_pauses_only_that_output_and_it_resumes_from_its
     assert_eq!(rows(&client, "example_b").await, 6);
     // Restored: example-a resumes from its bookmark, nothing lost or repeated.
     client
-        .batch_execute("ALTER TABLE example_a_readings ADD COLUMN value_f64 double precision")
+        .batch_execute("ALTER TABLE example_a_readings_v4 ADD COLUMN value_f64 double precision")
         .await
         .unwrap();
     while a.turn(&mut log, &mut *sa).await.unwrap() {}
@@ -283,10 +283,12 @@ async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_bac
         field: field.into(),
         layout_column: false,
     };
+    // A line names a column the format does not write: the rows are the format's, never
+    // reshaped, so no such column is made.
     sink.lines(vec![
-        line("value", "example_m_readings.measured"),
-        line("signal", "example_m_readings.point"),
-        line("time", "example_m_readings.source_time_ms"),
+        line("value", "example_m_readings_v4.measured"),
+        line("signal", "example_m_readings_v4.point"),
+        line("time", "example_m_readings_v4.source_time_ms"),
     ]);
     sink.deliver(kyubi_core::testing::sealed_chain(&log, 3))
         .await
@@ -297,7 +299,7 @@ async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_bac
     let task = tokio::spawn(connection);
     let columns: Vec<String> = client
         .query(
-            "SELECT column_name::text FROM information_schema.columns WHERE table_name = 'example_m_readings'",
+            "SELECT column_name::text FROM information_schema.columns WHERE table_name = 'example_m_readings_v4'",
             &[],
         )
         .await
@@ -305,7 +307,8 @@ async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_bac
         .iter()
         .map(|r| r.get::<_, String>(0))
         .collect();
-    assert!(columns.contains(&"measured".to_owned()), "{columns:?}");
+    assert!(!columns.contains(&"measured".to_owned()), "{columns:?}");
+    assert!(columns.contains(&"value_f64".to_owned()), "{columns:?}");
     let (items, _) = sink
         .arrived(std::num::NonZeroUsize::new(2).unwrap(), None)
         .await
@@ -315,7 +318,7 @@ async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_bac
     task.abort();
     sink.close().await.unwrap();
     println!(
-        "real PostgreSQL: a line named column `measured`, it was added and written; What arrived read back {} rows",
+        "real PostgreSQL: a line naming `measured` reshaped nothing; What arrived read back {} rows",
         items.len()
     );
 }

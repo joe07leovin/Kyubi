@@ -1,3 +1,5 @@
+# The target the format names its column types for (its `[native.<target>]`).
+row_target = "sqlserver"
 rules_evidence = { label = "rules-records", version = "1" }
 catalog_bytes = 1048576
 identifier_bytes = 128
@@ -28,8 +30,6 @@ context_history_reference_exists = "SELECT COUNT(*) FROM sys.foreign_keys WHERE 
 context_history_validate = ["ALTER TABLE {table} WITH CHECK CHECK CONSTRAINT {name}"]
 context_readings_reference = ["IF OBJECT_ID(N'{name}', N'F') IS NULL ALTER TABLE {readings} WITH NOCHECK ADD CONSTRAINT {name} FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns})"]
 prepare = ["IF OBJECT_ID(N'{table}', N'U') IS NULL CREATE TABLE {table} (log_id VARCHAR(128) COLLATE Latin1_General_100_BIN2 NOT NULL, position VARCHAR(20) COLLATE Latin1_General_100_BIN2 NOT NULL, evidence VARCHAR(MAX) COLLATE Latin1_General_100_BIN2 NOT NULL, PRIMARY KEY(log_id,position))", "IF OBJECT_ID(N'{readings}', N'U') IS NULL CREATE TABLE {readings} ({definitions}, PRIMARY KEY({keys}))"]
-# A readings table made before a column the layout added gains it (nullable).
-readings_add_column = ["IF COL_LENGTH(N'{readings}', N'{column}') IS NULL ALTER TABLE {readings} ADD {definition}"]
 history_put = [1]
 
 # "What arrived": one readings row as JSON text, newest first (read-only).

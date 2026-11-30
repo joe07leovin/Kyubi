@@ -224,29 +224,57 @@ fn a_week_of_captured_ticks_reproduces_the_database_evidence_after_redelivery() 
     drop(database);
     let mut database = Database(rusqlite::Connection::open(path).unwrap());
     runtime.block_on(database.prepare()).unwrap();
-    // A different value at the same position fails inside the transaction.
+    // The evidence the database holds for a record: its log, position and sealed bytes.
+    let key = |envelope: &kyubi_core::Envelope| {
+        (
+            log.genesis().to_string(),
+            envelope.id().get().to_string(),
+            kyubi_fs::hex::encode(&envelope.to_bytes()),
+        )
+    };
+    // A different value at the same position fails inside the transaction: the stored evidence
+    // of the first record is changed, and delivering that record again is refused.
     let first = &replay.records[0];
-    let mut conflict = kyubi_sql_sink::Row::from_envelope(&log, first).unwrap();
-    conflict.evidence.push('0');
-    runtime.block_on(database.begin()).unwrap();
-    assert!(runtime.block_on(database.put(&conflict)).is_err());
-    runtime.block_on(database.rollback());
+    let (first_log, first_position, first_bytes) = key(first);
+    database
+        .0
+        .execute(
+            "UPDATE evidence SET bytes=?3 WHERE log=?1 AND position=?2",
+            rusqlite::params![first_log, first_position, format!("{first_bytes}0")],
+        )
+        .unwrap();
+    assert!(
+        runtime
+            .block_on(kyubi_sql_sink::deliver(
+                &mut database,
+                &log,
+                vec![first.clone()]
+            ))
+            .is_err()
+    );
+    database
+        .0
+        .execute(
+            "UPDATE evidence SET bytes=?3 WHERE log=?1 AND position=?2",
+            rusqlite::params![first_log, first_position, first_bytes],
+        )
+        .unwrap();
     let stored: i64 = database
         .0
         .query_row("SELECT count(*) FROM evidence", [], |row| row.get(0))
         .unwrap();
     assert_eq!(stored, i64::try_from(replay.records.len()).unwrap());
-    for row in &replay.records {
-        let row = kyubi_sql_sink::Row::from_envelope(&log, row).unwrap();
+    for envelope in &replay.records {
+        let (log_id, position, evidence) = key(envelope);
         let bytes: String = database
             .0
             .query_row(
                 "SELECT bytes FROM evidence WHERE log=? AND position=?",
-                rusqlite::params![row.log, row.position],
+                rusqlite::params![log_id, position],
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(bytes, row.evidence);
+        assert_eq!(bytes, evidence);
     }
     runtime
         .block_on(kyubi_sql_sink::deliver(&mut database, &log, replay.records))
@@ -342,7 +370,11 @@ fn previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_
             )
         })
         .expect("sealed firing shown on the Rules screen");
-    let key = kyubi_sql_sink::Row::from_envelope(&log, fired).unwrap();
+    let key = (
+        log.genesis().to_string(),
+        fired.id().get().to_string(),
+        kyubi_fs::hex::encode(&fired.to_bytes()),
+    );
     let path = dir.path().join("evidence.sqlite");
     let mut database = Database(rusqlite::Connection::open(&path).unwrap());
     runtime.block_on(database.prepare()).unwrap();
@@ -354,10 +386,10 @@ fn previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_
         .unwrap()
         .query_row(
             "SELECT bytes FROM evidence WHERE log=? AND position=?",
-            rusqlite::params![key.log, key.position],
+            rusqlite::params![key.0, key.1],
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(stored, key.evidence);
+    assert_eq!(stored, key.2);
     runtime.block_on(host.close()).unwrap();
 }

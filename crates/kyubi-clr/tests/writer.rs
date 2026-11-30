@@ -33,8 +33,8 @@ fn a_format_is_written_only_as_served_at_its_own_version_and_family() {
     assert!(refused("readable-json", JSON, &served(&["readable-json"])).contains("no version"));
     assert!(refused("no-such@1", JSON, &served(&["no-such@1"])).contains("not shipped"));
     // A row profile for a transport that sends messages.
-    let rows = served(&["readable-row@3"]);
-    assert!(refused("readable-row@3", JSON, &rows).contains("this output sends"));
+    let rows = served(&["readable-row@4"]);
+    assert!(refused("readable-row@4", JSON, &rows).contains("this output sends"));
     assert!(Writer::selected(None, "family = \"tea\"\n", &serves).is_err());
     assert!(Writer::selected(None, JSON, &[]).is_err());
 }

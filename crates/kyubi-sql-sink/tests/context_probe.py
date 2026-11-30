@@ -23,10 +23,20 @@ def verify(folder,real,layout,owner,port,receipts):
         assert any(r[point['columns']['measure']]=='pressure' and r[point['columns']['valid_to']] is None for r in effective.values())
         print('PASS: webhook carries closed and current context rows; replay preserves two meanings');return
     tables={t['entity']:t for t in selected['context']}
-    columns={c['field']:c['name'] for c in selected['column']}
+    # A reading is the row of the output's format (context/formats, crates/kyubi-sql-sink/rows.toml):
+    # its columns by the part each holds, keyed by the record's log; its table named with the
+    # format's version.
+    root=Path(__file__).resolve().parents[3]
+    rows=tomllib.loads((root/'crates/kyubi-sql-sink/rows.toml').read_text(encoding='utf-8'))
+    profile=tomllib.loads((root/'context/formats/readable-row.toml').read_text(encoding='utf-8'))
+    by_part={f['part']:f['name'] for f in profile['field'] if 'path' not in f}
+    columns=dict(source_time=by_part['source_time'],observed_time=by_part['observed_time'],
+                 point_identity=by_part['point_id'],
+                 signed_value=next(f['name'] for f in profile['field'] if f['part']=='value' and f['type']=='i64'),
+                 evidence_log=next(a['column'] for a in rows['audit'] if a['header']=='kyubi-log-genesis'))
     def table(entity):return tables[entity]['table'].replace('{table}','kyubi_evidence')
     def c(entity,role):return tables[entity]['columns'][role]
-    reading=selected['table'].replace('{table}','kyubi_evidence')
+    reading=rows['table'].replace('{table}','kyubi_evidence').replace('{rows}',profile['tables']['readings']).replace('{version}',str(profile['version']))
     clock=f"COALESCE(r.{columns['source_time']},r.{columns['observed_time']})"
     def end(alias,entity):
         if tables[entity].get('existing') and tables[entity].get('history','append_only')=='append_only':

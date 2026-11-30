@@ -108,7 +108,7 @@ def run(folder,real=False,layout=None,query=None,context=False,seed=None):
                                 if spec['format']=='csv':
                                     import csv,io
                                     lines=[row['_value'] for row in csv.DictReader(io.StringIO('\n'.join(line for line in result.splitlines() if line and not line.startswith('#'))))]
-                                assert sorted(lines)==['READABLE|temperature|i64be|'+str(n) for n in (21,22,23)]
+                                assert sorted(lines)==['READABLE|temperature|i64|'+str(n) for n in (21,22,23)]
                             break
                         assert time.monotonic()<until,'readable rows/count did not reach the confirmed state'
                         time.sleep(spec['poll_seconds'])

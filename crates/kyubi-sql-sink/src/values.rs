@@ -15,10 +15,12 @@ pub enum Param {
     Integer(i64),
     /// Unsigned integer, exact through u64::MAX.
     Unsigned(u64),
-    /// Finite floating point.
+    /// Floating point; non-finite only where the format keeps it (a row profile's `non_finite`).
     Float(f64),
     /// Boolean; the driver writes it as the column's type needs.
     Bool(bool),
+    /// Raw bytes, for a bytes column (a row profile's `bytes = "raw"`).
+    Bytes(Vec<u8>),
 }
 impl Param {
     /// From a layout value; `text` keeps numbers as exact text for text columns.
@@ -47,6 +49,7 @@ impl Param {
             Self::Unsigned(u) => Some(u.to_string()),
             Self::Float(f) => Some(f.to_string()),
             Self::Bool(b) => Some(b.to_string()),
+            Self::Bytes(b) => Some(kyubi_fs::hex::encode(b)),
         }
     }
 }
@@ -143,6 +146,13 @@ impl<'a> Binder<'a> {
                 Param::Float(f) => f.to_string(),
                 Param::Bool(true) => self.plan.true_literal.clone(),
                 Param::Bool(false) => self.plan.false_literal.clone(),
+                // No escaping function writes bytes: refused, never written as their text.
+                Param::Bytes(_) => {
+                    return Err(crate::answered(
+                        UNWRITABLE,
+                        "bytes cannot be written by this profile's escaping",
+                    ));
+                }
                 Param::Text(text) => {
                     if text.contains('\0') {
                         return Err(crate::answered(

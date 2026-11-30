@@ -46,6 +46,12 @@ impl Driver {
         self.request(json!({"admin":sql})).unwrap()
     }
 }
+/// The shipped PostgreSQL format's writer, open on the sample log.
+fn writer() -> kyubi_clr::writer::Writer {
+    let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@4").unwrap();
+    writer.open(kyubi_core::testing::sample_log());
+    writer
+}
 #[async_trait]
 impl SqlDriver for Driver {
     fn parameters(&mut self) -> Option<&mut dyn Parameters> {
@@ -73,6 +79,7 @@ impl Parameters for Driver {
                 Param::Unsigned(v) => json!(v),
                 Param::Float(v) => json!(v),
                 Param::Bool(v) => json!(i64::from(*v)),
+                Param::Bytes(v) => json!(v),
             })
             .collect();
         self.request(json!({"sql":sql,"params":values}))
@@ -182,6 +189,17 @@ fn fixture() -> (Planned<Driver>, Driver, SqlPlan, Layout) {
             label.replace('\'', "''")
         ));
     }
+    // The site made the format's tables itself, from the statements the output shows.
+    let rows =
+        kyubi_sql_sink::rows::RowTables::new(writer().profile(), "postgresql", &plan, "fixture")
+            .unwrap();
+    for table in rows.tables() {
+        let bindings = rows.bindings(table).unwrap();
+        seed.push(format!(
+            "CREATE TABLE {} ({}, PRIMARY KEY({}))",
+            table.name, bindings["definitions"], bindings["keys"]
+        ));
+    }
     writeln!(input,"{}",json!({"plan":toml::from_str::<toml::Value>(plan_text).unwrap(),"layout":text,"base":"fixture","seed":seed})).unwrap();
     input.flush().unwrap();
     let driver = Driver(Arc::new(Mutex::new(Peer {
@@ -190,7 +208,14 @@ fn fixture() -> (Planned<Driver>, Driver, SqlPlan, Layout) {
         output,
     })));
     (
-        Planned::with_layout(driver.clone(), plan.clone(), layout.clone(), "fixture").unwrap(),
+        Planned::with_layout(
+            driver.clone(),
+            plan.clone(),
+            layout.clone(),
+            "fixture",
+            writer(),
+        )
+        .unwrap(),
         driver,
         plan,
         layout,
@@ -300,7 +325,8 @@ async fn catalog_proposals_and_missing_or_changed_site_columns_recover_without_h
     peer.admin(&format!(
         "CREATE TABLE later_points ({definitions},PRIMARY KEY(log,id,version))"
     ));
-    let mut destination = Planned::with_layout(peer.clone(), plan, added, "fixture").unwrap();
+    let mut destination =
+        Planned::with_layout(peer.clone(), plan, added, "fixture", writer()).unwrap();
     destination.prepare().await.unwrap();
     deliver(
         &mut destination,
@@ -354,8 +380,12 @@ async fn site_keys_load_replay_and_trigger_refusal_use_shared_delivery() {
         peer.admin("SELECT COUNT(*) FROM fixture WHERE CAST(position AS INTEGER)>=6"),
         Some("10000".into())
     );
-    assert_eq!(peer.admin("SELECT COUNT(*) FROM fixture_context_readings r JOIN fixture_points p ON r.point_id=p.id JOIN equipment_keys e ON p.asset=e.site_key WHERE CAST(r.position AS INTEGER)>=6 AND r.source_time_ms>=p.valid_from AND NOT EXISTS (SELECT 1 FROM fixture_points n WHERE n.id=p.id AND n.valid_from>p.valid_from AND n.valid_from<=r.source_time_ms)"),Some("10000".into()));
-    peer.admin("CREATE TRIGGER refuse_site_row BEFORE INSERT ON fixture_context_readings WHEN NEW.value_i64=123456 BEGIN SELECT RAISE(ABORT,'site rejects value'); END");
+    // Every reading is the format's row; the plant model's tables keep the site's own keys.
+    assert_eq!(
+        peer.admin("SELECT COUNT(*) FROM fixture_readings_v4 WHERE CAST(position AS INTEGER)>=6"),
+        Some("10000".into())
+    );
+    peer.admin("CREATE TRIGGER refuse_site_row BEFORE INSERT ON fixture_readings_v4 WHEN NEW.value_i64=123456 BEGIN SELECT RAISE(ABORT,'site rejects value'); END");
     let refused = kyubi_core::Envelope::seal(
         kyubi_core::SeqId::new(10006).unwrap(),
         previous,
@@ -434,6 +464,7 @@ async fn append_only_removal_is_a_tombstone_and_equal_times_require_ordering() {
         evidence: "fixture".into(),
         readable: kyubi_sql_sink::Readable::from_envelope(&evidence[0]),
         context: Some(simultaneous),
+        typed: Vec::new(),
     };
     let (_, _, plan, mut layout) = fixture();
     let error =

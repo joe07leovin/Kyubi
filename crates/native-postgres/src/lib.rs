@@ -42,9 +42,6 @@ impl Connect for Postgres {
         c: &CredentialValues,
         plan: &kyubi_sql_sink::profile::SqlPlan,
     ) -> Result<(Self, String), Error> {
-        if plan.http.is_some() {
-            return Err(Error::Protocol);
-        }
         Self::open_session(s, c, Some(&plan.version_query)).await
     }
 }
@@ -140,7 +137,9 @@ impl Bound<'_> {
             Param::Unsigned(u) => i64::try_from(*u)?,
             Param::Bool(b) => i64::from(*b),
             Param::Text(t) => t.parse()?,
-            Param::Float(_) | Param::Null => return Err("not an integer".into()),
+            Param::Float(_) | Param::Null | Param::Bytes(_) => {
+                return Err("not an integer".into());
+            }
         })
     }
 }
@@ -243,8 +242,16 @@ impl tokio_postgres::types::ToSql for Bound<'_> {
                 let at = kyubi_fs::calendar::instant(fields).ok_or("timestamp out of range")?;
                 out.put_i64(i64::try_from((at - EPOCH).whole_microseconds())?);
             }
+            // Bytes go only to a bytes column, as they are; never as their text.
+            Type::BYTEA => match self.0 {
+                Param::Bytes(b) => out.put_slice(b),
+                _ => return Err("not bytes".into()),
+            },
             Type::TEXT | Type::VARCHAR | Type::BPCHAR | Type::NAME | Type::UNKNOWN => {
-                out.put_slice(self.0.text().unwrap_or_default().as_bytes());
+                match self.0 {
+                    Param::Bytes(_) => return Err("bytes are not text".into()),
+                    other => out.put_slice(other.text().unwrap_or_default().as_bytes()),
+                }
             }
             _ => return Err(format!("unsupported column type {ty}").into()),
         }
@@ -347,6 +354,20 @@ mod tests {
         assert!(
             Bound(&Param::Unsigned(u64::MAX))
                 .to_sql(&Type::INT8, &mut out)
+                .is_err()
+        );
+        assert_eq!(
+            bytes(Param::Bytes(vec![0, 0xff, b'\'']), Type::BYTEA),
+            [0, 0xff, b'\'']
+        );
+        assert!(
+            Bound(&Param::Bytes(vec![1]))
+                .to_sql(&Type::TEXT, &mut out)
+                .is_err()
+        );
+        assert!(
+            Bound(&Param::Text("x".into()))
+                .to_sql(&Type::BYTEA, &mut out)
                 .is_err()
         );
         assert!(matches!(

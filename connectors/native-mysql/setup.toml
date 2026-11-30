@@ -1,6 +1,6 @@
 id = "native-mysql"
 label = "Mysql"
-description = "Confirmed sealed evidence with stable log and position replay keys"
+description = "Readings, gaps and context sets as the rows of the format the output names, with the sealed evidence of every record under stable log and position replay keys"
 actions = []
 
 [[fields]]
@@ -74,14 +74,14 @@ default = "env:KYUBI_DATABASE_PASSWORD"
 type = "reference"
 
 [[fields]]
-id = "layout"
+id = "model"
 essential = true
-label = "What is written"
-help = "Readings and their evidence only, or also the plant model: machines, places and signals as their own tables, with references between them and a current table per kind"
+label = "Plant model tables"
+help = "Besides the rows its format writes (readings, gaps and context sets), the database can also keep the plant model: machines, places and signals as their own tables, with references between them and a current table per kind"
 required = true
 max_bytes = 4096
-default = "shipped"
+default = "none"
 [fields.kind]
 type = "choice"
-options = [{value="shipped",label="Readings and evidence"},{value="context",label="Readings, evidence and the plant model"}]
+options = [{value="none",label="Rows only"},{value="tables",label="Rows and the plant model"}]
 

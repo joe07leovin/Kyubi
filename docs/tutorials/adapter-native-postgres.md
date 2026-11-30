@@ -1,6 +1,6 @@
 # Query PostgreSQL readings
 
-Like a filing cabinet with an index beside each original receipt, this destination keeps exact evidence and a readable view. The adapter uses PostgreSQL 16 transactions. It creates `kyubi_evidence` and `kyubi_evidence_readings` by default. Both rows commit together; an identical replay inserts neither twice. TimescaleDB is supported as an ordinary-table shape; this does not create a hypertable.
+Like a filing cabinet with an index beside each original receipt, this destination keeps the exact evidence of every record and, beside it, the rows its format writes: readings, gaps and context sets, each in its own table. The adapter uses PostgreSQL 16 transactions. It creates `kyubi_evidence`, `kyubi_evidence_readings_v4`, `kyubi_evidence_gaps_v4` and `kyubi_evidence_context_sets_v4` by default. Both rows commit together; an identical replay inserts neither twice. TimescaleDB is supported as an ordinary-table shape; this does not create a hypertable.
 
 ## Try it
 
@@ -19,51 +19,22 @@ The plain query used against the sample is:
 
 ```sql
 SELECT point, source_time_ms, value_i64, quality, log_id, position
-FROM kyubi_evidence_readings
+FROM kyubi_evidence_readings_v4
 WHERE point='temperature' AND source_time_ms BETWEEN 1700000000000 AND 1700000001000
 ORDER BY source_time_ms;
 ```
 
-The query check returns temperature values 21, 22 and 23 with distinct evidence positions. It prints `PASS: one point over a time range returns typed values; replay keeps 3 evidence and 3 readable rows`. Log and position identify the exact original bytes. `readable-evidence-v2` is the default declared shape; prior evidence shapes remain declared.
+The query check returns temperature values 21, 22 and 23 with distinct evidence positions. It prints `PASS: one point over a time range returns typed values; replay keeps 3 evidence and 3 readable rows`. Log and position identify the exact original bytes. The setup's `format` is `readable-row@4`: the `_v4` in each table's name is the format's version, so a later version writes new tables and leaves these, and every row in them, as they are. A record kind the format does not send (a check result, a settings change) keeps only its evidence; "Will send" shows it with why. A saved `payload_shape` or `layout` from an earlier version is carried over once, as a recorded upgrade.
 
-Source time stays NULL when absent; observation time is a separate field. Asset, semantic kind, measure, unit and sort are not fields in the delivered raw record, so this adapter does not invent them. Record-kind codes remain available. Unsupported/nonfinite/opaque scalar bytes remain in text/hex and in exact evidence, rather than fabricated numeric values.
+Source time stays NULL when absent; observation time is a separate field. Asset, semantic kind, measure, unit and sort are not fields in the delivered raw record, so this adapter does not invent them. Record-kind codes remain available. Each value lands in the column of its kind (`value_i64`, `value_u64`, `value_f64`, `value_bool`, `value_text`, `value_bytes`), never narrowed; a value the database cannot hold (NaN where it has none, text with NUL in PostgreSQL) is written as no value and recorded as a loss, and stays exact in the evidence.
 
 ## When something goes wrong
 
 A failed build preflight names the missing tool. `FAIL ...; evidence ...` retains disposable logs. An unreachable server, rejected credentials or unconfirmed commit/HTTP response keeps the record pending; correct the endpoint or permissions and retry. The database user needs create-table, insert and select permissions in the reviewed database. A filesystem refused by the WAL must be replaced with supported storage, never bypassed.
 
-## Try renamed columns without changing code
+## The plant model's tables
 
-The [shipped layout](../../crates/kyubi-sql-sink/layouts/default.toml) keeps the existing
-column names. The [site example](../../crates/kyubi-sql-sink/layouts/renamed.toml) selects
-`site_samples`, fewer columns, `journal`/`ordinal` evidence references, `sensor`, a
-native UTC `at_utc` timestamp and one signed `reading` column. In Setup choose
-`shipped` or a logical reviewed package data key, such as `site-layout.toml`. The same file changes webhook JSON and
-Influx fields/tags; see [format and validation](../../crates/kyubi-sql-sink/layouts/README.md).
-A missing reference, duplicate column or unknown field is refused with its cause.
-Use a new table for a changed schema; existing rows are never migrated or rewritten.
-
-Using the same `$python` and checkout as above, this runs the same three sealed
-readings twice, reconnects, and checks the selected layout's query. Its public
-fixture credentials are automatic:
-
-```powershell
-& $python tools/build_setup.py -- python crates/kyubi-sql-sink/tests/profile_probe.py connectors/native-postgres --real
-& $python tools/build_setup.py -- python crates/kyubi-sql-sink/tests/profile_probe.py connectors/native-postgres --real --layout crates/kyubi-sql-sink/layouts/renamed.toml --query connectors/native-postgres/renamed-query.toml
-```
-
-Expect `PASS: point/time query returns three typed readings; replay keeps three logical rows`
-and values 21, 22, 23 for each layout. Both runs use fresh owned servers, so they
-compare schemas without rewriting any previously stored data.
-
-The renamed layout's plain query returns those same three readings:
-
-```sql
-SELECT sensor, at_utc, reading, journal, ordinal
-FROM site_samples
-WHERE sensor='temperature'
-  AND at_utc BETWEEN '2023-11-14 22:13:20' AND '2023-11-14 22:13:21'
-ORDER BY at_utc;
-```
-
-Runtime documents follow the standard package data path. Inventory the site layout in `adapter.toml` files with its exact size and SHA-256, map its logical key under `[data]`, and select that key in Setup. Mapping `"layout.toml" = "site-layout.toml"` replaces the shipped default without changing Setup. Review/install the revised package; the host pins the reviewed bytes and rejects later changes. An arbitrary filesystem path is no longer read by the adapter. The `--layout` probe argument performs the same pinning for a disposable native-process test. Profile `--profile PATH` is an assembly input only; installed profile sessions read the inventoried `profile.toml` through the same runtime data API.
+Set-up's "Plant model tables" adds, beside the rows, the plant model as its own tables (machines,
+places and signals, with references between them and a current table per kind). A contract's
+lines can rename those tables; the rows themselves are always the format's, so a line naming a
+column the format does not write is not answered and adds no column.

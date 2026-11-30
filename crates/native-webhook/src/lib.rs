@@ -1,6 +1,5 @@
 //! Serial HTTP POST destination; receivers must durably deduplicate Idempotency-Key.
 /// SQL-over-HTTP row format available to data profiles.
-pub mod http_sql;
 use async_trait::async_trait;
 use kyubi_adapter_contract::{adapter_sink::MappingRow, connection_setup::SetupDraft};
 use kyubi_core::{Envelope, LogId, SeqId};

@@ -169,7 +169,7 @@ fn review_shows_the_changed_line_and_a_stale_review_is_refused() {
     let mut next = v1.clone();
     for l in &mut next.line {
         if l.field == "current.value" {
-            l.part = "@reading.value".into();
+            l.part = "@reading.value_f64".into();
             l.by = "owner".into();
         }
     }
@@ -210,11 +210,11 @@ fn hostile_mappings_are_refused_whole() {
     // A copy chain that loops.
     let mut looping = good.clone();
     for l in &mut looping.line {
-        if l.field == "reading.value" {
+        if l.field == "reading.value_f64" {
             l.part = "@current.value".into();
         }
         if l.field == "current.value" {
-            l.part = "@reading.value".into();
+            l.part = "@reading.value_f64".into();
         }
     }
     assert!(refuse(looping).contains("loops"));
@@ -228,18 +228,18 @@ fn hostile_mappings_are_refused_whole() {
         });
         c
     };
-    assert!(refuse(with("weather", "reading.signal")).contains("twice"));
+    assert!(refuse(with("weather", "reading.point")).contains("twice"));
     let mut unknown = good.clone();
     unknown.line[0].part = "weather".into();
     assert!(refuse(unknown).contains("not a central part"));
     assert!(refuse(with("value", "no.such")).contains("not a field"));
     let mut wrong = good.clone();
     for l in &mut wrong.line {
-        if l.field == "reading.time" {
+        if l.field == "reading.source_time_ms" {
             l.part = "unit".into();
         }
     }
-    assert!(refuse(wrong).contains("reading.time is time but unit is text"));
+    assert!(refuse(wrong).contains("reading.source_time_ms is time but unit is text"));
     let mut other = good.clone();
     other.base = "sql-context@1".into();
     assert!(refuse(other).contains("made for"));
@@ -321,14 +321,14 @@ fn sql_discovery_proposes_from_both_sides_and_drift_pauses_on_a_dropped_or_chang
     // A type changed on the target.
     let mut changed = described.clone();
     changed.fields.insert(
-        "reading.value".into(),
+        "reading.value_f64".into(),
         FieldDesc {
             native: "text".into(),
             kind: Some("text".into()),
         },
     );
     assert!(
-        matches!(&drift(&contract, &changed, expected)[..], [Break::TypeChanged { field, .. }] if field == "reading.value")
+        matches!(&drift(&contract, &changed, expected)[..], [Break::TypeChanged { field, .. }] if field == "reading.value_f64")
     );
 }
 
@@ -391,7 +391,7 @@ fn a_broken_contract_pauses_only_its_output_which_resumes_in_order_from_its_book
         Vec::new(),
     );
     let mut broken = full.clone();
-    broken.fields.remove("reading.time");
+    broken.fields.remove("reading.source_time_ms");
     a.0.described(broken, 0);
     b.0.described(full.clone(), 0);
     for (gate, bookmark, sent) in [&mut a, &mut b] {

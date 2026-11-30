@@ -2,8 +2,10 @@
 # raw bytes, unsigned 8-bit): every column has a fixed declared type and role, the same for every
 # record; the value goes to the column whose kinds take its kind, the others stay a typed null
 # (docs/designs/output-tables.md). InfluxDB writes influx-row, MySQL and SQL Server sql-row.
+# Version 4: gaps are written (their own `gaps` table) and every other record kind is declared
+# not sent, with why; PostgreSQL and the files output take the same rows.
 id = "readable-row"
-version = 3
+version = 4
 label = "Readable row"
 family = "row"
 
@@ -25,6 +27,7 @@ unit = "unit"
 [tables]
 readings = "readings"
 context = "context_sets"
+gaps = "gaps"
 
 # Each target's own type per column type, so no value is cut: PostgreSQL has no unsigned types,
 # so u8 is smallint and u64 numeric(20,0) (0 to 18446744073709551615 exactly); times are whole
@@ -158,3 +161,60 @@ role = "tag"
 name = "contract_version"
 part = "contract_version"
 type = "u64"
+
+# A gap: its channel, cause (the kinds table's code), the start of what may be missing, when it
+# was found (the line's time) and how many values it counts as lost.
+[[gap_field]]
+name = "point_id"
+part = "point_id"
+type = "text"
+role = "tag"
+[[gap_field]]
+name = "gap_cause"
+part = "gap_cause"
+type = "i64"
+[[gap_field]]
+name = "gap_from_ms"
+part = "gap_from"
+type = "time_ms"
+[[gap_field]]
+name = "gap_detected_ms"
+part = "gap_detected"
+type = "time_ms"
+role = "time"
+[[gap_field]]
+name = "gap_lost"
+part = "gap_lost"
+type = "u64"
+[[gap_field]]
+name = "contract"
+part = "contract"
+type = "text"
+role = "tag"
+[[gap_field]]
+name = "contract_version"
+part = "contract_version"
+type = "u64"
+
+# The record kinds this format does not send, each with why (shown on the output's screens).
+[not_sent]
+CheckResult = "a check's outcome on an earlier record; the log view shows it"
+Tombstone = "an earlier record marked not to be trusted; the log view shows it"
+MappingChange = "a change to the site's mapping; its result goes out as the next context set"
+MappingChangeProvenance = "where a mapping change came from; the log view shows it"
+GapRecovery = "history recovery bookkeeping; the recovered readings go out as readings"
+GapRecoveryDedupe = "history recovery bookkeeping; the recovered readings go out as readings"
+CommandAudit = "a command's audit; the write log shows it"
+CommandExecution = "a command's outcome; the write log shows it"
+RuntimeConfig = "a settings change; the settings history shows it"
+SourceLifecycle = "a source starting or stopping; Sources shows it"
+SourcePosition = "a source's resume bookmark, for its own restart"
+BusinessObservation = "a business-system record; business outputs send it"
+BusinessActionAudit = "a business action's audit; business outputs send it"
+BusinessExecution = "a business action's outcome; business outputs send it"
+AccessAudit = "who read what; the audit shows it"
+TranslationTableRevision = "a translation table boundary; its words go out with the context set"
+NamesConfirmed = "names a person confirmed; they go out with the next context set"
+ReportingPolicy = "how a source reports by exception; Sources shows it"
+StorageCompressed = "storage bookkeeping of the log itself"
+Encrypted = "a record sealed for readers this output is not authorised as"

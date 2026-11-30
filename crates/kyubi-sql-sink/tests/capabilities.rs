@@ -30,10 +30,22 @@ fn bound_plan() -> SqlPlan {
 fn layout() -> Layout {
     Layout::parse(include_str!("../layouts/default.toml")).unwrap()
 }
+/// The shipped PostgreSQL format's writer, open on the sample log.
+fn writer() -> kyubi_clr::writer::Writer {
+    let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@4").unwrap();
+    writer.open(kyubi_core::testing::sample_log());
+    writer
+}
 #[test]
 fn reviewed_composition_refuses_missing_parameters_before_any_statement() {
     let calls = Arc::new(AtomicUsize::new(0));
-    let result = Planned::with_layout(Direct(calls.clone()), bound_plan(), layout(), "fixture");
+    let result = Planned::with_layout(
+        Direct(calls.clone()),
+        bound_plan(),
+        layout(),
+        "fixture",
+        writer(),
+    );
     let cause = result.err().unwrap().to_string();
     assert!(cause.contains("cannot"), "{cause}");
     assert_eq!(calls.load(Ordering::SeqCst), 0);
@@ -64,7 +76,7 @@ async fn absent_parameter_capability_never_falls_back_to_statement_text() {
         escape: "double-quote".into(),
         requires: vec![],
     };
-    assert!(Planned::with_layout(direct, plan, layout(), "fixture").is_ok());
+    assert!(Planned::with_layout(direct, plan, layout(), "fixture", writer()).is_ok());
 }
 #[derive(Default)]
 struct Bound {
