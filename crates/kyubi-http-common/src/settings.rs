@@ -56,23 +56,17 @@ pub struct RetrySettings {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RateSettings {
-    /// Requests per window.
     pub requests: NonZeroUsize,
-    /// Window length.
     pub window_ms: NonZeroU64,
     /// Longest a request waits for a slot before it is refused.
     pub max_wait_ms: u64,
 }
 
-/// The client's settings.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HttpSettings {
-    /// Budgets.
     pub limits: Limits,
-    /// Retry.
     pub retry: RetrySettings,
-    /// Rate limit.
     pub rate: RateSettings,
 }
 impl HttpSettings {

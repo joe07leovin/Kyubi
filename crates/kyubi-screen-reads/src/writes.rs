@@ -25,15 +25,11 @@ pub struct WriteSettings {
 /// A request waiting for approval.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Waiting {
-    /// The request's id.
     pub id: String,
     /// Source and address it would write.
     pub source: String,
-    /// The point's address.
     pub address: String,
-    /// The value asked for.
     pub value: f64,
-    /// Who asked.
     pub by: String,
     /// When the gateway received it.
     pub at_ms: i64,
@@ -65,7 +61,6 @@ fn fields(parameters: &[u8]) -> Vec<(String, String)> {
     }
 }
 
-/// How a write ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     /// Refused at review.
@@ -74,7 +69,6 @@ pub enum Outcome {
     Sent,
     /// The device refused it.
     Refused,
-    /// Not sent.
     NotSent,
     /// Sent, result unknown.
     Uncertain,
@@ -94,16 +88,12 @@ pub enum Outcome {
     NotReached,
 }
 
-/// One write and how it ended.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LastWrite {
-    /// The request's id.
     pub id: String,
     /// Source, address and value, when the request is remembered.
     pub target: Option<(String, String, f64)>,
-    /// How it ended.
     pub outcome: Outcome,
-    /// When.
     pub at_ms: i64,
     /// Sequence of this event in the sealed write log.
     pub sequence: SeqId,
@@ -132,7 +122,6 @@ struct Known {
     receipt: Receipt,
 }
 
-/// The writes read side.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Writes {
     settings: WriteSettings,

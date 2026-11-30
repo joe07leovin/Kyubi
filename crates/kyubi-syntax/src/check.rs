@@ -15,7 +15,6 @@ pub struct Span {
     pub end: usize,
 }
 
-/// How serious a diagnostic is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
@@ -30,24 +29,18 @@ pub enum Severity {
 /// One recognised part of the text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Token {
-    /// Where.
     pub span: Span,
     /// The segment it belongs to (`separator` for one).
     pub segment: String,
-    /// The text.
     pub text: String,
     /// Its meaning from the pack's table, when it has one.
     pub meaning: Option<String>,
 }
 
-/// One finding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Diagnostic {
-    /// How serious.
     pub severity: Severity,
-    /// Where.
     pub span: Span,
-    /// What, in words.
     pub message: String,
     /// Real names or table words close to what was written.
     pub did_you_mean: Vec<String>,
@@ -55,13 +48,11 @@ pub struct Diagnostic {
     pub fix: Option<String>,
 }
 
-/// What a suggestion offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Offer {
     /// A token from the pack's table.
     Token,
-    /// A separator.
     Separator,
     /// Digits or a number go here.
     Number,
@@ -72,7 +63,6 @@ pub enum Offer {
 /// What may come next at the cursor.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Suggestion {
-    /// What it offers.
     pub offer: Offer,
     /// The text to put in place of the word at the cursor (for a token or separator, to add).
     pub insert: String,
@@ -83,7 +73,6 @@ pub struct Suggestion {
 /// The answer for one text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
 pub struct Checked {
-    /// Recognised parts.
     pub tokens: Vec<Token>,
     /// Findings, most serious first.
     pub diagnostics: Vec<Diagnostic>,
@@ -127,12 +116,10 @@ impl Model {
         Self { names, left_out }
     }
 
-    /// How many names it holds.
     pub fn len(&self) -> usize {
         self.names.len()
     }
 
-    /// Whether it holds none.
     pub fn is_empty(&self) -> bool {
         self.names.is_empty()
     }

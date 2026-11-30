@@ -98,7 +98,6 @@ pub enum Error {
     /// Parser admission failure.
     #[error(transparent)]
     Syntax(#[from] kyubi_rules_lang::expression::Error),
-    /// Unit check failure.
     #[error(transparent)]
     Unit(#[from] kyubi_rules_lang::pack::Error),
     /// Invalid duration or overflow.

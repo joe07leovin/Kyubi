@@ -10,7 +10,6 @@ use crate::error::{ChainError, ChainFault, ImportError};
 use crate::id::{Hash32, SeqId};
 use crate::log::LogId;
 
-/// The outcome of a successful import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImportReceipt {
     /// Envelopes newly stored.

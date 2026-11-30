@@ -7,13 +7,10 @@ use sha2::Digest as _;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
-    /// A rule.
     Rule,
     /// A pack (schema, naming, units).
     Pack,
-    /// A formula.
     Formula,
-    /// A grammar.
     Grammar,
 }
 
@@ -45,17 +42,14 @@ pub struct Sealed {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Definition {
-    /// The file format.
     pub format: u32,
     /// What it defines.
     pub kind: Kind,
     /// Its id: a plain name, also its file name.
     pub id: String,
-    /// Its version.
     pub version: u32,
     /// The SHA-256 of `canonical` (hex).
     pub hash: String,
-    /// Where it was sealed.
     pub sealed: Sealed,
     /// The id of the key that signed it.
     pub key: String,
@@ -68,7 +62,6 @@ pub struct Definition {
 /// The one format this reads and writes.
 pub const FORMAT: u32 = 1;
 
-/// Why a file is refused.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Refused {
     /// Larger than the budget.

@@ -92,7 +92,6 @@ impl Sizes {
             self.window = self.window.min(self.ceiling.1);
         }
     }
-    /// The smallest batch.
     pub(crate) fn smallest(&self) -> usize {
         self.floor.0
     }
@@ -173,7 +172,6 @@ impl MemoryBudget {
             free: tokio::sync::Semaphore::new(bytes),
         })
     }
-    /// The whole budget.
     pub fn bytes(&self) -> usize {
         self.bytes
     }

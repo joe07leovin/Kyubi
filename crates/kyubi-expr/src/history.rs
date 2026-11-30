@@ -15,7 +15,6 @@ pub struct Reading {
     pub at: i64,
     /// Receive time used to map intent expiry to wall time.
     pub wall: i64,
-    /// How event time was chosen.
     pub time_source: TimeSource,
     /// Total merged order, not arrival clock order.
     pub order: u64,
@@ -423,11 +422,9 @@ impl Histories {
     pub fn id(&self, channel: &str) -> Option<u32> {
         self.ids.get(channel).copied()
     }
-    /// History of a channel by name.
     pub fn get(&self, channel: &str) -> Option<&History> {
         self.by_id(self.id(channel)?)
     }
-    /// History of a channel by number.
     pub fn by_id(&self, id: u32) -> Option<&History> {
         self.list.get(id as usize)?.as_ref()
     }

@@ -50,7 +50,6 @@ impl NamedKind {
         Ok(Self { name, version })
     }
 
-    /// The kind's name.
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -194,7 +193,6 @@ pub trait RecordKind: Sized {
         Ok(())
     }
 
-    /// Writes the body.
     fn encode_body(&self, enc: &mut Encoder);
 
     /// Reads a body stored as `name` at `version`; an older version is read or refused here.
@@ -224,7 +222,6 @@ pub trait RecordKind: Sized {
 /// The crate that owns some kinds, passed to a reader by the composition root: it tells where a
 /// body of its kinds ends, so a log sealed with the site after the body reads back exactly.
 pub trait KindOwner: Send + Sync {
-    /// Whether this owner reads `kind`.
     fn owns(&self, kind: &Kind) -> bool;
 
     /// Bytes the body of `kind` at the start of `bytes` takes.

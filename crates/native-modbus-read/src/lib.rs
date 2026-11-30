@@ -135,9 +135,7 @@ pub enum Kind {
     Bool,
     /// One bit (0 = least significant) of a register.
     Bit(u8),
-    /// Signed 16-bit.
     I16,
-    /// Unsigned 16-bit.
     U16,
     /// Signed 32-bit, two registers.
     I32,
@@ -247,11 +245,9 @@ impl Order {
 pub struct Point {
     /// Unit identifier (0-247; 255 for a TCP device that ignores it).
     pub unit: u8,
-    /// The data table.
     pub table: Table,
     /// Zero-based protocol address.
     pub register: u16,
-    /// What it holds.
     pub kind: Kind,
     /// Word and byte order.
     pub order: Order,
@@ -342,11 +338,9 @@ impl Point {
 pub struct Batch {
     /// Unit identifier.
     pub unit: u8,
-    /// The table.
     pub table: Table,
     /// First register or bit.
     pub start: u16,
-    /// How many.
     pub count: u16,
     /// The points it reads (indexes into the planned points).
     pub members: Vec<usize>,

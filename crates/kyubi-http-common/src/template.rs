@@ -34,11 +34,9 @@ impl BodyEscape for FormEscape {
 /// Where a rendered template is placed.
 #[derive(Clone, Copy)]
 pub enum Position<'a> {
-    /// One path segment.
     PathSegment,
     /// One query value (or name).
     Query,
-    /// One header value.
     Header,
     /// A request body with its format's escaping.
     Body(&'a dyn BodyEscape),
@@ -50,7 +48,6 @@ enum Part {
     Var(String),
 }
 
-/// A parsed template.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Template {
     parts: Vec<Part>,

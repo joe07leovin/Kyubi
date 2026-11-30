@@ -5,7 +5,7 @@
 //! Sealed as named kinds (`ContextEvidence`, `ContextDecision`), owned here.
 use kyubi_core::{DecodeError, Decoder, Encoder};
 
-/// What a claim is about.
+/// Kind of subject a claim is about; sealed as code 0 tag, 1 asset, 2 link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SubjectKind {
     /// One tag of a source (`device<TAB>address`).
@@ -19,13 +19,13 @@ pub enum SubjectKind {
 /// The subject of a claim.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Subject {
-    /// A tag or an asset.
+    /// Tag, asset or link; decides the format of `id`.
     pub kind: SubjectKind,
-    /// Its identity.
+    /// Tag `device<TAB>address`, asset model path, or link `first<TAB>second`; at most the hub's `text_bytes`.
     pub id: String,
 }
 
-/// What is claimed.
+/// Kind of claim; sealed as its index in `ClaimKind::ALL`, so that order is part of the record format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ClaimKind {
     /// Where it sits in the model (levels joined with `/`).
@@ -38,7 +38,7 @@ pub enum ClaimKind {
     Relation,
 }
 
-/// Who claims it.
+/// Producer of a claim; sealed as its index in `Source::ALL`, so that order is part of the record format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Source {
     /// The syntax engine (a naming pattern).
@@ -62,7 +62,7 @@ impl Source {
         Self::Learning,
         Self::Person,
     ];
-    /// Its stable name.
+    /// Lower-case key used in hub settings `weights` and the screen API; `parse` reads it back.
     pub fn name(self) -> &'static str {
         match self {
             Self::Syntax => "syntax",
@@ -81,7 +81,7 @@ impl Source {
 impl ClaimKind {
     /// Every claim kind, in code order.
     pub const ALL: [Self; 4] = [Self::Placement, Self::Type, Self::Unit, Self::Relation];
-    /// Its stable name.
+    /// Lower-case name the screen API shows for the claim; `parse` reads it back.
     pub fn name(self) -> &'static str {
         match self {
             Self::Placement => "placement",
@@ -99,13 +99,13 @@ impl ClaimKind {
 /// One claim about one subject from one source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Evidence {
-    /// About what.
+    /// Tag, asset or link the claim is about.
     pub subject: Subject,
-    /// What kind of claim.
+    /// Which claim of the subject; the hub decides each subject and claim kind separately.
     pub claim: ClaimKind,
-    /// The claimed value.
+    /// Non-empty plain text in the claim kind's form (`/`-joined placement, type, unit, `<relation>:<other>`).
     pub value: String,
-    /// Who claims it.
+    /// Producer of the claim; `Person` must set `by` and always wins, others are weighed by hub settings.
     pub source: Source,
     /// How strongly (finite, at least 0; a person's weight is not compared).
     pub weight: f64,
@@ -294,7 +294,7 @@ pub enum Standing {
 }
 
 impl Standing {
-    /// Its stable name.
+    /// Lower-case name the screen API shows for the standing.
     pub fn name(self) -> &'static str {
         match self {
             Self::Decided => "decided",
@@ -307,13 +307,13 @@ impl Standing {
 /// The hub's decision on one claim of one subject, sealed when it changes, with why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
-    /// About what.
+    /// Subject the decision is about, the same identity its evidence used.
     pub subject: Subject,
-    /// Which claim.
+    /// Claim kind decided; one decision stands per subject and claim kind.
     pub claim: ClaimKind,
     /// The value decided (for a conflict, the leading one).
     pub value: String,
-    /// How it stands.
+    /// Decided by weight, in conflict for a person to settle, or confirmed by a person.
     pub standing: Standing,
     /// Why, in words: which sources said what, with what weight.
     pub why: String,

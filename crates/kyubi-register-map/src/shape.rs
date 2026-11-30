@@ -5,7 +5,6 @@
 /// One register's shape over the rounds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shape {
-    /// The register.
     pub register: u16,
     /// It answered in every round.
     pub present: bool,

@@ -65,7 +65,6 @@ pub struct Basic {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Header {
-    /// Header name.
     pub name: String,
     /// Plain value from settings (for example a user-agent name).
     #[serde(default)]
@@ -109,7 +108,6 @@ impl Header {
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Place {
-    /// Query parameters.
     #[default]
     Query,
     /// Top-level fields of the JSON request body (POST queries only).
@@ -158,14 +156,12 @@ pub enum Paging {
         /// the first request carries only the size.
         #[serde(default = "yes")]
         send_first: bool,
-        /// Query or body.
         #[serde(default)]
         place: Place,
         /// Continuation text template; see [`Paging::Offset`].
         #[serde(default)]
         cursor: Option<String>,
     },
-    /// Offset and limit.
     Offset {
         /// Offset field name.
         offset_param: String,
@@ -181,7 +177,6 @@ pub enum Paging {
         /// it and a page past it is refused.
         #[serde(default)]
         total: Option<String>,
-        /// Query or body.
         #[serde(default)]
         place: Place,
         /// Continuation text template: exactly one `{offset}` (`{page}` for
@@ -229,13 +224,10 @@ pub enum Payload {
 pub enum Kind {
     /// An integer literal (no fraction or exponent).
     Integer,
-    /// Text.
     String,
     /// `true` or `false`.
     Boolean,
-    /// An object.
     Object,
-    /// An array.
     Array,
 }
 
@@ -303,10 +295,8 @@ impl Check {
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Range {
-    /// Smallest allowed value.
     #[serde(default)]
     pub min: Option<u64>,
-    /// Largest allowed value.
     #[serde(default)]
     pub max: Option<u64>,
 }
@@ -459,7 +449,6 @@ pub enum Stage {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Refusal {
-    /// HTTP status.
     pub status: u16,
     /// Shown when this status answers.
     pub message: String,
@@ -545,7 +534,6 @@ pub struct RestSettings {
     /// Field every page must hold, else the page is refused.
     #[serde(default)]
     pub accept: Option<Accept>,
-    /// Paging style.
     pub paging: Paging,
     /// Exact (default) or canonical record bytes.
     #[serde(default)]
@@ -1373,9 +1361,7 @@ pub struct Entity {
 /// One runnable part of a profile: settings, mapping, record and suite.
 #[derive(Clone, Debug)]
 pub struct Run {
-    /// Settings file.
     pub settings: String,
-    /// Mapping file.
     pub mapping: String,
     /// Record file for the simulator.
     pub record: String,
@@ -1414,7 +1400,6 @@ pub struct Profile {
     /// Further entities of the same profile.
     #[serde(default)]
     pub entities: Vec<Entity>,
-    /// Simulator address shape.
     #[serde(default)]
     pub simulator: simulator::Shape,
     /// Shared business suite mutations (test data).

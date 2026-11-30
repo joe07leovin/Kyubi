@@ -43,7 +43,6 @@ pub fn point_name(
 ) -> Result<String, SourceFailure> {
     kyubi_clr::influx_line::point_key(measurement, tags, field).map_err(config)
 }
-/// Influx line-protocol decoder.
 pub struct LineProtocol;
 impl Codec for LineProtocol {
     /// Supply immutable package metadata.

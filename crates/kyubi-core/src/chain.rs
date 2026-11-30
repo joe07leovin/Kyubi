@@ -73,7 +73,6 @@ impl Chain {
         }
     }
 
-    /// The log this chain belongs to.
     pub fn log(&self) -> &LogId {
         &self.log
     }

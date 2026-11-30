@@ -46,7 +46,6 @@ impl RecordType {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::RawPayload),
@@ -72,7 +71,6 @@ impl RecordType {
 pub enum CheckOutcome {
     /// The record passed the check.
     Pass = 1,
-    /// The record was flagged by the check.
     Flagged = 2,
 }
 
@@ -82,7 +80,6 @@ impl CheckOutcome {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::Pass),
@@ -114,7 +111,6 @@ impl TombstoneReason {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::OperatorCorrection),
@@ -150,11 +146,8 @@ pub enum Record {
     /// Sealed by the cloud into the edge's derived log; `subject` points into
     /// the edge's raw log.
     CheckResult {
-        /// Record that was checked.
         subject: RecordRef,
-        /// Check that ran.
         check: CheckId,
-        /// What the check concluded.
         outcome: CheckOutcome,
     },
     /// Invalidates the earlier record `subject`, which stays in the log unchanged.
@@ -164,11 +157,8 @@ pub enum Record {
     /// `subject` may point into either of an edge's logs, for example at a
     /// wrong check result in the derived log.
     Tombstone {
-        /// Record being invalidated.
         subject: RecordRef,
-        /// Why it is invalidated.
         reason: TombstoneReason,
-        /// Who invalidated it.
         actor: ActorId,
         /// Free-text explanation for auditors.
         note: String,

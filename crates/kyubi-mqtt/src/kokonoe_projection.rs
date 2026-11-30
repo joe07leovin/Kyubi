@@ -41,16 +41,13 @@ use kyubi_payload::{KokonoeMessage, MappingVersion, MessageKind};
 /// A message ready to publish.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Projected {
-    /// Where it goes.
     pub topic: Topic,
     /// The JSON message; its [`KokonoeMessage::kind`] says which topic.
     pub message: KokonoeMessage,
 }
 
-/// What a record projects to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Projection {
-    /// Publish this.
     Publish(Projected),
     /// Not a point message, or its channel has no point.
     NotPublished,
@@ -111,7 +108,6 @@ impl KokonoeProjection {
         self
     }
 
-    /// The topic map.
     pub fn map(&self) -> &TopicMap {
         &self.map
     }

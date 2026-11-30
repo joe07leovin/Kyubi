@@ -47,9 +47,7 @@ pub struct Shell {
     ontology_linked: bool,
     settings: Settings,
     help: Option<crate::help::Help>,
-    /// Currently visible workspace.
     pub tab: Tab,
-    /// Shared terminal theme.
     pub theme: Theme,
 }
 impl Shell {

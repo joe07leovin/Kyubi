@@ -32,5 +32,9 @@ kyubi-documents.workspace = true
 kyubi-clr = { path = "../kyubi-clr" }
 tempfile.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

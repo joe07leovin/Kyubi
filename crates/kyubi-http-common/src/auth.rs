@@ -11,13 +11,10 @@ use reqwest::header::{HeaderName, HeaderValue};
 use serde::Deserialize;
 use std::time::Duration;
 
-/// Where an API key goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeyPlace {
-    /// A request header.
     Header,
-    /// A query parameter.
     Query,
 }
 
@@ -25,31 +22,22 @@ pub enum KeyPlace {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Auth {
-    /// No authentication.
     #[default]
     None,
     /// HTTP Basic (RFC 7617).
     Basic {
-        /// User name reference.
         user: SecretRef,
-        /// Password reference.
         password: SecretRef,
     },
     /// Bearer token (RFC 6750).
-    Bearer {
-        /// Token reference.
-        token: SecretRef,
-    },
+    Bearer { token: SecretRef },
     /// An API key in a named header or query parameter.
     ApiKey {
-        /// Header or parameter name.
         name: String,
-        /// Header or query.
         place: KeyPlace,
         /// Optional word before the key in a header (for example `Token`).
         #[serde(default)]
         prefix: Option<String>,
-        /// Key reference.
         value: SecretRef,
     },
     /// OAuth2 client credentials grant (RFC 6749 4.4); the token is cached until shortly
@@ -58,11 +46,8 @@ pub enum Auth {
     OAuth2ClientCredentials {
         /// Token endpoint (HTTPS, or loopback HTTP with the connection's consent).
         token_url: String,
-        /// Client id reference.
         client_id: SecretRef,
-        /// Client secret reference.
         client_secret: SecretRef,
-        /// Requested scope.
         #[serde(default)]
         scope: Option<String>,
     },
@@ -89,7 +74,6 @@ impl Mtls {
 }
 
 impl Auth {
-    /// Every reference this authentication uses.
     pub fn references(&self) -> Vec<&SecretRef> {
         match self {
             Self::None => vec![],
@@ -105,7 +89,6 @@ impl Auth {
     }
 }
 
-/// What a request gets.
 pub(crate) enum Credential {
     Header(HeaderName, HeaderValue),
     Query(String, SecretValue),

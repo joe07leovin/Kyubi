@@ -46,13 +46,10 @@ pub(crate) use fail;
 pub struct Limits {
     /// Deepest nesting of template blocks.
     pub template_depth: usize,
-    /// Longest identifier.
     pub name_chars: usize,
     /// Largest file read or written.
     pub file_bytes: usize,
-    /// Largest set.
     pub set_bytes: usize,
-    /// Most files in a set.
     pub files: usize,
     /// Most machines or signals in a view.
     pub items: usize,
@@ -148,13 +145,9 @@ struct FileSpec {
 #[derive(Debug, Clone)]
 pub struct Pack {
     faceplates: BTreeMap<String, representation::Faceplate>,
-    /// The pack's name.
     pub name: String,
-    /// Its version.
     pub version: String,
-    /// Its licence.
     pub licence: String,
-    /// What it makes.
     pub description: String,
     /// Where its target format is defined.
     pub cites: Vec<String>,

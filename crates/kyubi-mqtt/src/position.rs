@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use kyubi_adapter_contract::{KokonoePosition, PositionError};
 use kyubi_core::{LogId, SeqId};
 
-/// What [`PositionFile::load`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PositionLoad {
     /// A valid position for this log.
@@ -34,7 +33,6 @@ impl PositionLoad {
     }
 }
 
-/// Kokonoe's position file.
 #[derive(Debug, Clone)]
 pub struct PositionFile {
     path: PathBuf,
@@ -46,7 +44,6 @@ impl PositionFile {
         Self { path: path.into() }
     }
 
-    /// The file path.
     pub fn path(&self) -> &Path {
         &self.path
     }

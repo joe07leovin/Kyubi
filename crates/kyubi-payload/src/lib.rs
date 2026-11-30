@@ -52,12 +52,10 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub struct MappingVersion(u32);
 
 impl MappingVersion {
-    /// Wraps a bundle number.
     pub const fn new(number: u32) -> Self {
         Self(number)
     }
 
-    /// The bundle number.
     pub const fn get(self) -> u32 {
         self.0
     }
@@ -80,7 +78,6 @@ pub struct Identity<'a> {
 pub struct Spelling<'a> {
     /// Logical field slot to emitted JSON key; every role is present (validated by the owner).
     pub keys: &'a BTreeMap<String, String>,
-    /// The quality words.
     pub quality: &'a QualityWords,
     /// The point identity key, when the installed context capability adds one.
     pub point_identity: Option<&'a str>,
@@ -106,7 +103,6 @@ pub enum MessageKind {
     Recovery,
 }
 
-/// One encoded message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KokonoeMessage {
     kind: MessageKind,
@@ -114,7 +110,6 @@ pub struct KokonoeMessage {
 }
 
 impl KokonoeMessage {
-    /// A message of `kind` with this JSON text.
     pub fn new(kind: MessageKind, json: String) -> Self {
         Self { kind, json }
     }
@@ -124,7 +119,6 @@ impl KokonoeMessage {
         self.kind
     }
 
-    /// The JSON text.
     pub fn as_str(&self) -> &str {
         &self.json
     }
@@ -134,7 +128,6 @@ impl KokonoeMessage {
         self.json.as_bytes()
     }
 
-    /// The JSON text, owned.
     pub fn into_json(self) -> String {
         self.json
     }
@@ -217,10 +210,7 @@ pub enum Latest {
         time: TimestampMs,
     },
     /// A gap, at the time it was detected.
-    Gap {
-        /// When the gap was detected.
-        time: TimestampMs,
-    },
+    Gap { time: TimestampMs },
 }
 
 /// Where a value came from: the payload's `source`.
@@ -277,7 +267,6 @@ impl Latest {
         }
     }
 
-    /// The entry's time.
     pub fn time(&self) -> TimestampMs {
         match self {
             Self::Value { time, .. } | Self::Gap { time } => *time,

@@ -20,7 +20,6 @@ pub enum ValueError {
     KindNotInLog {
         /// The kind, by name or code.
         kind: String,
-        /// The log kind.
         log: &'static str,
     },
     /// Confirmed context has malformed references, intervals or representation.
@@ -29,7 +28,6 @@ pub enum ValueError {
     /// Source declaration uses an unknown representation or malformed namespace.
     #[error("invalid installed source declaration")]
     InvalidAdapterSource,
-    /// Invalid canonical business observation.
     #[error("invalid business observation")]
     InvalidBusiness,
     /// Runtime configuration audit violates its bounded contract.
@@ -55,18 +53,10 @@ pub enum ValueError {
     SeqOverflow,
     /// A row limit outside `1..=max`.
     #[error("limit {value} is outside 1..={max}")]
-    LimitOutOfRange {
-        /// The rejected value.
-        value: u32,
-        /// The largest accepted value.
-        max: u32,
-    },
+    LimitOutOfRange { value: u32, max: u32 },
     /// An identifier that must not be empty was empty.
     #[error("{kind} must not be empty")]
-    EmptyText {
-        /// Which identifier was empty.
-        kind: &'static str,
-    },
+    EmptyText { kind: &'static str },
     /// A string that is not 64 hexadecimal digits.
     #[error("hash must be 64 hexadecimal digits")]
     InvalidHashHex,
@@ -74,28 +64,16 @@ pub enum ValueError {
     #[error(
         "invalid edge id {value:?}: use [a-z0-9-], 1 to 64 characters, no leading or trailing '-'"
     )]
-    InvalidEdgeId {
-        /// The rejected value.
-        value: String,
-    },
+    InvalidEdgeId { value: String },
     /// A source message id outside the format: 1 to 64 printable ASCII characters.
     #[error("invalid source message id {value:?}: use 1 to 64 printable ASCII characters")]
-    InvalidSourceMessageId {
-        /// The rejected value.
-        value: String,
-    },
+    InvalidSourceMessageId { value: String },
     /// A log id that is not `<edge>/raw` or `<edge>/derived`.
     #[error("invalid log id {value:?}: expected <edge>/raw or <edge>/derived")]
-    InvalidLogId {
-        /// The rejected value.
-        value: String,
-    },
+    InvalidLogId { value: String },
     /// A canonical identifier segment outside the format: lowercase `[a-z0-9-]`, 1 to 64 bytes, no leading or trailing `-`.
     #[error("invalid segment {value:?}: use lowercase letters, digits and dashes, e.g. \"tk-201\"")]
-    InvalidSegment {
-        /// The rejected value.
-        value: String,
-    },
+    InvalidSegment { value: String },
     /// An engineering range with an end that is not finite, or `min` above `max`.
     #[error("invalid range: min {min} and max {max} must be finite with min <= max")]
     InvalidRange {
@@ -106,10 +84,7 @@ pub enum ValueError {
     },
     /// A unit of measure that is empty or longer than 32 characters.
     #[error("invalid unit of measure {value:?}: use 1 to 32 characters")]
-    InvalidUnitOfMeasure {
-        /// The rejected value.
-        value: String,
-    },
+    InvalidUnitOfMeasure { value: String },
 }
 
 /// The first point at which a sequence of envelopes stops forming a valid chain.
@@ -120,7 +95,6 @@ pub struct ChainError {
     pub index: usize,
     /// Id carried by the failing envelope.
     pub id: SeqId,
-    /// What is wrong with it.
     pub fault: ChainFault,
 }
 
@@ -161,13 +135,11 @@ fn unexpected_id_kind(expected: SeqId, found: SeqId) -> &'static str {
     }
 }
 
-/// An envelope that failed verification.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EnvelopeError {
     /// The stored hash does not match the hash recomputed from the contents.
     #[error("envelope {id}: stored hash {stored} does not match computed hash {computed}")]
     HashMismatch {
-        /// Id of the envelope that failed.
         id: SeqId,
         /// Hash read from storage.
         stored: Hash32,
@@ -200,7 +172,6 @@ pub enum DecodeError {
     UnknownCode {
         /// Which field held the code.
         field: &'static str,
-        /// The unknown code.
         code: u8,
     },
     /// An option tag other than 0 or 1.
@@ -208,7 +179,6 @@ pub enum DecodeError {
     InvalidOptionTag {
         /// Where the tag is.
         offset: usize,
-        /// The tag found.
         tag: u8,
     },
     /// Text that is not UTF-8.
@@ -226,7 +196,6 @@ pub enum DecodeError {
     /// A field states a length over its limit; refused before it is read.
     #[error("{field} longer than its limit of {limit} bytes")]
     Oversized {
-        /// Which field.
         field: &'static str,
         /// The limit, from settings.
         limit: usize,
@@ -236,7 +205,6 @@ pub enum DecodeError {
 /// Cause reported by an adapter, kept opaque so core stays free of adapter types.
 pub type AdapterError = Box<dyn std::error::Error + Send + Sync + 'static>;
 
-/// Failure of a [`Source`](crate::Source).
 #[derive(Debug, thiserror::Error)]
 pub enum SourceError {
     /// Far-side data was malformed; retry on the host's long wait.
@@ -331,7 +299,6 @@ pub enum ImportError {
         /// Hash received for that id.
         received: Hash32,
     },
-    /// The underlying storage failed.
     #[error("log storage failed")]
     Storage(#[source] AdapterError),
     /// A stored envelope read for comparison does not match its hash.
@@ -342,7 +309,6 @@ pub enum ImportError {
 /// Failure of a [`RowReader`](crate::RowReader).
 #[derive(Debug, thiserror::Error)]
 pub enum ReadError {
-    /// The underlying storage failed.
     #[error("row storage failed")]
     Storage(#[source] AdapterError),
     /// A stored envelope does not match its hash.

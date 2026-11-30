@@ -25,7 +25,6 @@ pub enum StartError {
     /// Invalid trust anchor.
     #[error("Client trust certificate is invalid: {0}")]
     ClientCertificate(#[from] tokio_rustls::rustls::Error),
-    /// Certificate verifier configuration failed.
     #[error("Client certificate verifier failed: {0}")]
     ClientVerifier(#[from] tokio_rustls::rustls::server::VerifierBuilderError),
     /// Invalid policy, reference, name or incompatible limits.
@@ -43,7 +42,6 @@ pub enum StartError {
     /// Binding, accepting or discovering the listener address failed.
     #[error("Front door listener is unavailable")]
     Listener(#[source] std::io::Error),
-    /// Connection admission was closed.
     #[error("Connection admission closed: {0}")]
     Admission(#[from] tokio::sync::AcquireError),
     /// Credential lookup failed without exposing its value.
@@ -90,7 +88,6 @@ pub struct Limits {
     pub shutdown_ms: NonZeroU64,
     /// Calls admitted for one person in a window, across all their tokens.
     pub calls_per_window: NonZeroU32,
-    /// Rate window duration.
     pub window_ms: NonZeroU64,
     /// Maximum configured distinct people, including local anonymous identity.
     pub max_people: NonZeroUsize,
@@ -149,7 +146,6 @@ pub struct Settings {
     pub anonymous_role: Option<Name>,
     /// Public certificate and private-key reference.
     pub tls: Option<Tls>,
-    /// Operational budgets.
     pub limits: Limits,
     /// A role is exactly a list of groups, with no hardcoded role vocabulary.
     pub roles: BTreeMap<Name, Vec<Group>>,

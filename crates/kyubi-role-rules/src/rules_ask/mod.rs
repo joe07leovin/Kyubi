@@ -61,7 +61,6 @@ impl Prepared {
     pub(crate) fn depth(&self) -> usize {
         self.limits.document_depth
     }
-    /// The site's rules pack.
     pub(crate) fn pack(&self) -> &Pack {
         &self.pack
     }

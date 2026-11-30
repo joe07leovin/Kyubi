@@ -8,7 +8,6 @@ mod runtime;
 
 use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 
-/// The rules role.
 #[derive(Debug, Default)]
 pub struct Rules;
 

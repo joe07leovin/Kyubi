@@ -41,7 +41,6 @@ pub struct Limits {
     pub value_bytes: usize,
     /// SQLite's page cache for one query, in KiB.
     pub cache_kib: u32,
-    /// Deepest expression.
     pub expr_depth: u32,
     /// Most SELECTs joined by UNION and the like.
     pub compound_selects: u32,
@@ -95,11 +94,9 @@ impl Limits {
     }
 }
 
-/// What a column holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
-    /// Text.
     Text,
     /// Whole numbers (true and false are 1 and 0).
     Integer,
@@ -117,7 +114,6 @@ impl Kind {
     }
 }
 
-/// One column of a view.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Column {
@@ -126,7 +122,6 @@ pub struct Column {
     /// Where the value is in one row of the read (a JSON pointer, `/a/b`).
     #[serde(skip_serializing)]
     pub path: String,
-    /// What it holds.
     #[serde(rename = "type")]
     pub kind: Kind,
     /// What it is, in plain words.
@@ -151,7 +146,6 @@ pub struct View {
     /// `after`.
     #[serde(default, skip_serializing)]
     pub next: Option<String>,
-    /// The columns.
     #[serde(rename = "column")]
     pub columns: Vec<Column>,
 }
@@ -233,7 +227,6 @@ impl Views {
         Ok(Self { views: file.views })
     }
 
-    /// The view called `name`.
     pub fn get(&self, name: &str) -> Option<&View> {
         self.views.iter().find(|v| v.name == name)
     }
@@ -484,18 +477,14 @@ where
 /// One view's filling, as an answer reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ViewFilled {
-    /// The view.
     pub view: String,
-    /// Rows filled.
     pub rows: usize,
     /// False when the read side had more rows than were filled.
     pub complete: bool,
 }
 
-/// A query's answer.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Answer {
-    /// The column names.
     pub columns: Vec<String>,
     /// The rows (numbers, text or null).
     pub rows: Vec<Vec<Value>>,

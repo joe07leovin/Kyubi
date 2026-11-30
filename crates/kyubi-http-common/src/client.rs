@@ -19,21 +19,14 @@ use serde::Deserialize;
 use std::{net::IpAddr, num::NonZeroUsize, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 
-/// Request method.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum Method {
-    /// Read.
     Get,
-    /// Read the headers only.
     Head,
-    /// Create or act.
     Post,
-    /// Replace.
     Put,
-    /// Change.
     Patch,
-    /// Remove.
     Delete,
 }
 impl Method {
@@ -49,7 +42,6 @@ impl Method {
     }
 }
 
-/// A request body and its media type.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Body {
     /// `Content-Type` sent with it.
@@ -70,7 +62,6 @@ pub struct Request {
     pub query: Vec<(String, String)>,
     /// Extra headers (plain values, never secrets).
     pub headers: Vec<(String, String)>,
-    /// Body, if any.
     pub body: Option<Body>,
     /// A shorter whole-exchange deadline for this request than `timeout_ms` (never longer).
     pub timeout: Option<Duration>,
@@ -90,7 +81,6 @@ impl std::fmt::Debug for Request {
     }
 }
 impl Request {
-    /// A request with a method and path.
     pub fn new(method: Method, path: Vec<String>) -> Self {
         Self {
             method: Some(method),
@@ -107,11 +97,9 @@ impl Request {
 
 /// One answer, byte-exact. `Debug` shows status and sizes only.
 pub struct Response {
-    /// HTTP status.
     pub status: u16,
     /// Header names (lower case) and exact value bytes.
     pub headers: Vec<(String, Vec<u8>)>,
-    /// Body bytes.
     pub body: Vec<u8>,
     pub(crate) url: Url,
 }
@@ -175,11 +163,8 @@ pub struct ClientConfig {
     pub base_url: String,
     /// Consent to plain HTTP toward a simulator on this computer.
     pub allow_loopback_http: bool,
-    /// Trusted roots.
     pub trust: Trust,
-    /// Authentication.
     pub auth: Auth,
-    /// Client certificate.
     pub mtls: Option<Mtls>,
     /// Fixed plain headers of every request.
     pub headers: Vec<(String, String)>,
@@ -373,12 +358,10 @@ impl Client {
         })
     }
 
-    /// The endpoint.
     pub fn base(&self) -> &Url {
         &self.base
     }
 
-    /// The settings in force.
     pub fn settings(&self) -> &HttpSettings {
         &self.settings
     }

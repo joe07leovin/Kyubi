@@ -13,7 +13,6 @@ use crate::app::{App, Screen};
 use crate::theme::{Theme, status_label};
 
 impl App {
-    /// Renders the current screen to `frame`.
     pub fn render(&mut self, frame: &mut Frame) {
         frame.render_widget(
             Block::default().style(Theme::new(self.no_color, self.utf8).surface()),

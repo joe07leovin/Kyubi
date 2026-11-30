@@ -22,16 +22,12 @@ use kyubi_core::{ChannelAddress, ChannelId, DeviceId};
 pub enum TopicError {
     /// A root prefix is empty, has an empty level, has a wildcard, or starts with `$`.
     #[error("invalid topic root {value:?}: no empty levels, no '+' or '#', no leading '$'")]
-    InvalidRoot {
-        /// The rejected root.
-        value: String,
-    },
+    InvalidRoot { value: String },
     /// A device id or address with nothing left once folded to `[a-z0-9-]`.
     #[error("{kind} {value:?} has no letter or digit to build a topic level from")]
     Unfoldable {
         /// `device` or `address`.
         kind: &'static str,
-        /// The rejected text.
         value: String,
     },
     /// Two channels would publish to one topic.
@@ -85,12 +81,10 @@ impl TopicRoot {
     }
 }
 
-/// A full topic to publish to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Topic(String);
 
 impl Topic {
-    /// The topic as text.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -117,7 +111,6 @@ pub enum PointPath {
 }
 
 impl PointPath {
-    /// A mapped point.
     pub fn mapped(path: impl Into<ResolvedContext>) -> Self {
         Self::Mapped(path.into())
     }
@@ -309,7 +302,6 @@ impl TopicMap {
         &self.tree
     }
 
-    /// The channel's point, if it has one.
     pub fn point(&self, channel: &ChannelId) -> Option<&PointPath> {
         self.points.get(channel)
     }

@@ -10,7 +10,6 @@ use std::collections::BTreeMap;
 pub mod physics;
 pub mod shape;
 
-/// Why a map or pack is refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct Refused(pub String);
@@ -23,15 +22,12 @@ fn refused(why: impl Into<String>) -> Refused {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct About {
-    /// The pack's name.
     pub name: String,
-    /// The maker.
     pub maker: String,
     /// The model or family.
     pub model: String,
     /// Where the map was taken from (a public manual, a person's confirmation).
     pub source: String,
-    /// Its licence.
     pub licence: String,
     /// How a device is recognised as this one.
     #[serde(default)]
@@ -63,15 +59,12 @@ pub struct ModelRegister {
     pub value: f64,
 }
 
-/// One point of a map.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MapPoint {
-    /// Its name.
     pub name: String,
     /// `table/register/type[/order]`.
     pub address: String,
-    /// Engineering unit.
     #[serde(default)]
     pub unit: Option<String>,
     /// Engineering value = raw * scale + offset.
@@ -116,7 +109,6 @@ impl MapPoint {
 pub struct Pack {
     /// Who made it and where the map comes from.
     pub pack: About,
-    /// Its points.
     #[serde(default)]
     pub point: Vec<MapPoint>,
 }

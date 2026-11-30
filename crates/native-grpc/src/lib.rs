@@ -1,7 +1,6 @@
 //! Runtime protobuf schemas and transport for a profile-selected gRPC method.
 mod error;
 use error::require;
-/// Protocol-specific result and errors.
 pub use error::{Error, Result};
 use prost::Message;
 use prost_reflect::{DescriptorPool, DynamicMessage, MessageDescriptor, MethodDescriptor};

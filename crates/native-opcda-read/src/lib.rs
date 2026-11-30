@@ -166,7 +166,6 @@ fn sample(vt: u16) -> Option<Typed> {
 /// One read item: its value, OPC quality word, and server timestamp (ms since 1970).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
-    /// The value.
     pub value: DaValue,
     /// OPC quality (bits 7-6: 11 good, 01 uncertain, 00 bad; then substatus and limit).
     pub quality: u16,

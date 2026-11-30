@@ -67,7 +67,6 @@ impl Timing {
         Ok(Self { ttl, margin })
     }
 
-    /// How often the holder renews.
     pub fn renew_every(&self) -> Duration {
         self.ttl / 3
     }
@@ -131,7 +130,6 @@ pub struct Holder {
     floor: u64,
 }
 
-/// What a renewal did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Renewal {
     /// This box holds tenure `generation`.
@@ -166,7 +164,6 @@ impl Holder {
         self.floor
     }
 
-    /// Its timing.
     pub fn timing(&self) -> Timing {
         self.timing
     }

@@ -24,7 +24,7 @@ pub enum ActivationOutcome {
 pub struct RuntimeConfigChange {
     /// Runtime actor, not a claim of end-user authentication.
     pub by: ActorId,
-    /// Recording time.
+    /// Collector clock time of the decision, Unix milliseconds UTC.
     pub at: TimestampMs,
     /// Previously active snapshot, absent on first start.
     pub from: Option<Hash32>,

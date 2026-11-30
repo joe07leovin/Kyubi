@@ -21,5 +21,9 @@ thiserror.workspace = true
 serde.workspace = true
 toml.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

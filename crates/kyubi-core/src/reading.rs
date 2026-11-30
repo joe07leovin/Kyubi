@@ -17,12 +17,10 @@ use crate::time::{MonoNs, RunId, TimestampMs};
 pub struct Payload(Vec<u8>);
 
 impl Payload {
-    /// Returns the bytes.
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
     }
 
-    /// Returns the owned bytes.
     pub fn into_vec(self) -> Vec<u8> {
         self.0
     }
@@ -61,7 +59,6 @@ impl SourceMessageId {
         }
     }
 
-    /// Returns the id as a string slice.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -92,7 +89,6 @@ impl QualityClass {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::Good),
@@ -135,7 +131,6 @@ pub enum LateDelivery {
     Operator {
         /// Who pushed it in.
         operator: ActorId,
-        /// Why.
         reason: LateReason,
     },
     /// The connector recovered it from the source's history, to fill the
@@ -149,7 +144,6 @@ pub enum LateDelivery {
 /// One reading as handed over by a source, before anything else touches it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RawReading {
-    /// Channel the reading came from.
     pub channel: SourceChannel,
     /// Bytes exactly as received.
     pub payload: Payload,

@@ -34,7 +34,6 @@ pub struct Found {
     pub names: Vec<String>,
     /// Each name's label, in the same order.
     pub labels: Vec<Option<String>>,
-    /// Nodes visited.
     pub visited: usize,
     /// Whether the search stopped at its bound before looking everywhere.
     pub cut: bool,
@@ -89,12 +88,10 @@ impl Trie {
         }
     }
 
-    /// How many names it holds.
     pub fn len(&self) -> usize {
         self.len
     }
 
-    /// Whether it holds none.
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -107,7 +104,6 @@ impl Trie {
         Some(at)
     }
 
-    /// The label of a held name.
     pub fn label(&self, name: &str) -> Option<&str> {
         self.walk(name)
             .and_then(|at| self.nodes[at].label.as_deref())

@@ -60,14 +60,10 @@ pub async fn collect<T>(mut stream: BoxStream<'_, T>) -> Vec<T> {
     items
 }
 
-/// One scripted event of a [`FakeSource`].
 #[derive(Debug, Clone)]
 pub enum FakeEvent {
-    /// Yield a host lifecycle observation.
     Lifecycle(crate::source_lifecycle::SourceLifecycle),
-    /// Yield this reading.
     Reading(RawReading),
-    /// Yield this gap.
     Gap(DataGap),
     /// Yield a [`SourceError::Receive`] with this message (retryable).
     Fail(String),
@@ -120,7 +116,6 @@ impl FakeSource {
         self
     }
 
-    /// Whether `connect` has succeeded.
     pub fn is_connected(&self) -> bool {
         self.connected
     }
@@ -218,7 +213,6 @@ pub struct InMemoryLogStore {
 }
 
 impl InMemoryLogStore {
-    /// An empty log for `log`.
     pub fn new(log: LogId) -> Self {
         Self {
             envelopes: Vec::new(),
@@ -295,10 +289,8 @@ impl RowReader for InMemoryLogStore {
 
 /// What the [`LogStore`] contract suite needs from an implementation under test.
 pub trait LogStoreFixture {
-    /// The store being tested.
     type Store: LogStore;
 
-    /// Creates an empty store for `log`.
     fn empty(&mut self, log: LogId) -> Self::Store;
 
     /// Makes the next `append` on `store` fail after `records` records of its

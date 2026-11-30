@@ -32,12 +32,10 @@ impl BrokerAddr {
         &self.host
     }
 
-    /// The broker's TCP port.
     pub fn port(&self) -> u16 {
         self.port
     }
 
-    /// Whether to connect to this broker over TLS.
     pub fn tls(&self) -> bool {
         self.tls
     }

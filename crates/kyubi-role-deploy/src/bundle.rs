@@ -16,10 +16,8 @@ const STANDARD: &str = "kyubi-standard";
 const NEEDED: &str = "secrets/needed.txt";
 const NEEDED_HEADER: &str = "# Put one file per name below in this folder, holding that secret's value.\n# The values never come from Kyubi and are never part of the bundle.\n";
 
-/// What to render.
 #[derive(Debug, Clone)]
 pub struct Request {
-    /// The plan to render.
     pub plan: Plan,
     /// The folder holding packs/ and starters/.
     pub packs: PathBuf,

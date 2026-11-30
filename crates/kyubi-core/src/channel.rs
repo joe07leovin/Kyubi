@@ -55,7 +55,6 @@ pub enum ScalarValue {
     Signed(i64),
     /// Unsigned integer, widened exactly.
     Unsigned(u64),
-    /// Boolean value.
     Boolean(bool),
 }
 
@@ -95,7 +94,6 @@ impl PayloadEncoding {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::F32Be),
@@ -154,7 +152,6 @@ impl PayloadEncoding {
         }
     }
 
-    /// Returns the encoding with this name, if any.
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|e| e.name() == name)
     }
@@ -186,7 +183,6 @@ impl ChannelId {
         Self(hash)
     }
 
-    /// Returns the underlying hash.
     pub const fn as_hash(&self) -> &Hash32 {
         &self.0
     }
@@ -201,13 +197,10 @@ impl fmt::Display for ChannelId {
 /// One readable point on a device.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SourceChannel {
-    /// Device the channel belongs to.
     pub device: DeviceId,
     /// Open adapter identity, independent of device and address.
     pub adapter: String,
-    /// Address within the device.
     pub address: ChannelAddress,
-    /// How the payload bytes are encoded.
     pub encoding: PayloadEncoding,
 }
 
