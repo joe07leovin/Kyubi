@@ -207,7 +207,7 @@ enum Seen {
 impl Seen {
     /// Taken before the file is read, so a change after it is seen at the next look.
     fn take(path: &Path) -> Result<Self, api::Error> {
-        match kyubi_fs::Unchanged::take(path) {
+        match kyubi_fs::Unchanged::take(path, std::time::SystemTime::now()) {
             Ok(Some(held)) => Ok(Self::Held(held)),
             Ok(None) => Ok(Self::Unknown),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::Absent),

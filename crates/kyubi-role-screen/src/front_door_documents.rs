@@ -126,7 +126,7 @@ impl WatchedFolders {
             // Where the system says whether a writer holds the file (Windows), a held file is
             // not taken; everywhere this proves the file did not change while it was read. A
             // file that changed looks different at the next look and waits again from there.
-            let unchanged = kyubi_fs::Unchanged::take(&path).ok()?;
+            let unchanged = kyubi_fs::Unchanged::take(&path, std::time::SystemTime::now()).ok()?;
             let read = read_watched(&path, limit);
             let settled = unchanged.as_ref().is_none_or(|u| u.holds(&path))
                 && !read.as_ref().is_ok_and(|bytes| bytes.len() as u64 != len);
