@@ -1,3 +1,3 @@
-/** An open fault. `held`: an output held until its cause is fixed (it has not stopped). */
+/** An open fault. `held`: an output held until its cause is fixed (it has not stopped); its reason says so. */
 export interface Fault { readonly id: string; readonly name: string; readonly reason: string; readonly held?: boolean; readonly since: number | null; readonly reaches: string; readonly affectedOutputs?: readonly string[]; readonly says?: string; readonly action: { readonly label: string; readonly href: string } }
 export type NotificationState = { readonly kind: 'clear' } | { readonly kind: 'offline'; readonly lastAnswer: number | null } | { readonly kind: 'stale'; readonly at: number | null } | { readonly kind: 'faults'; readonly faults: readonly Fault[]; readonly warnings?: readonly Pick<Fault, 'id' | 'name' | 'reason'>[]; readonly impact?: string };

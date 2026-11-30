@@ -26,10 +26,10 @@ export function FaultBanner({ state, now, onDismiss, onRetry }: { readonly state
     <span className="mark" aria-hidden="true" />
     <div className="fault-copy">
       <p className="fault-headline"><strong>{title}</strong>{first === undefined ? null : <span>{first.held === true ? first.name : en.r3.stoppedAt(first.name)}</span>}{at === null ? null : <time dateTime={new Date(at).toISOString()} title={en.when(at, now)}>{en.r3.at(en.shortWhen(at))}</time>}</p>
-      <p className="fault-detail">{state.kind === 'offline' ? en.unreachable.body : state.kind === 'stale' ? en.r3.lastKnown : first === undefined ? null : `${first.held === true ? en.r3.heldBecause(first.reason) : first.reason}. ${first.reaches}`}</p>
+      <p className="fault-detail">{state.kind === 'offline' ? en.unreachable.body : state.kind === 'stale' ? en.r3.lastKnown : first === undefined ? null : `${first.reason}. ${first.reaches}`}</p>
       {rest <= 0 ? null : <>
         <button type="button" className="linkish more-faults" aria-expanded={expanded} onClick={() => { setExpanded(!expanded); }}>{en.r3.more(rest, faults.length, warnings.length)}</button>
-        {expanded ? <ul className="fault-list">{[...faults.slice(1), ...warnings].map((fault) => <li key={fault.id}>{fault.name}{en.r3.colon}{'held' in fault && fault.held === true ? en.r3.heldBecause(fault.reason) : fault.reason}</li>)}</ul> : null}
+        {expanded ? <ul className="fault-list">{[...faults.slice(1), ...warnings].map((fault) => <li key={fault.id}>{fault.name}{en.r3.colon}{fault.reason}</li>)}</ul> : null}
       </>}
     </div>
     <div className="fault-actions">{state.kind !== 'faults'

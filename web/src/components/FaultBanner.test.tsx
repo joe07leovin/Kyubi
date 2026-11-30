@@ -11,8 +11,8 @@ describe('fault banner', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  it('says a held output is held until fixed with its cause, never that it stopped', () => {
-    const fault = { id: 'output:db', name: 'db', reason: 'map no longer fits', held: true, since: null, reaches: en.r3.outputReaches('db'), action: { label: en.r2.openOutputs, href: '#/site?tab=out' } };
+  it('names a held output without saying it stopped, its reason in the detail and the list', () => {
+    const fault = { id: 'output:db', name: 'db', reason: en.r3.heldBecause('map no longer fits'), held: true, since: null, reaches: en.r3.outputReaches('db'), action: { label: en.r2.openOutputs, href: '#/site?tab=out' } };
     render(<FaultBanner state={{ kind: 'faults', faults: [fault, { ...fault, id: 'output:b', name: 'b' }] }} now={0} />);
     const banner = screen.getByRole('alert');
     expect(banner.textContent).toContain(en.r3.heldBecause('map no longer fits'));

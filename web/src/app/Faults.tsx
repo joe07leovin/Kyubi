@@ -30,7 +30,7 @@ export function useAttention() {
     if (view.overview.intake_paused_since_ms !== null) { faults.push({ id: 'storage', name: en.r2.diskLowName, reason: en.r2.diskLow(view.overview.set_aside_values, view.overview.reserve_bytes), says: `${en.r2.diskLowName}: ${en.r2.diskLow(view.overview.set_aside_values, view.overview.reserve_bytes)} ${en.r2.diskLowReaches}`, since: view.overview.intake_paused_since_ms, reaches: en.r2.diskLowReaches, action: { label: en.r2.openStorage, href: '#/site?tab=kept' } }); }
     // An output stopped, or held until its cause is fixed (by the engine, or its map no longer
     // fitting), is a fault (design system); what it reaches is said in plant words.
-    const outputFault = (id: string, reason: string, held: boolean): Fault => ({ id: `output:${id}`, name: id, reason, held, since: null, reaches: en.r3.outputReaches(id), action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${id}`)}` } });
+    const outputFault = (id: string, cause: string, held: boolean): Fault => ({ id: `output:${id}`, name: id, reason: held ? en.r3.heldBecause(cause) : cause, held, since: null, reaches: en.r3.outputReaches(id), action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${id}`)}` } });
     for (const output of view.overview.outputs) {
       const node = outputNodeState(output, now, settings.stale_after_ms);
       if (node === 'stopped' || node === 'held') { faults.push(outputFault(output.id, output.cause ?? (node === 'held' ? en.r2.notKnown : en.r2.stopped), node === 'held')); }

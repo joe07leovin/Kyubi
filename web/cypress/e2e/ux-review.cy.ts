@@ -51,7 +51,8 @@ describe('UX review', () => {
     login('/#/');
     cy.get('#notifications-toggle').click();
     cy.contains('example-uns').should('be.visible');
-    cy.contains(en.source.map.heldBecause).should('be.visible');
+    // Held until fixed with its cause, in the panel as on the banner (never "stopped").
+    cy.contains(en.r3.heldBecause('')).should('be.visible');
   });
 
   it('keeps a dismissed banner closed until the open faults change', () => {
