@@ -555,15 +555,18 @@ impl Watch {
             .fault_controls
             .validate_sources(&channels.installed)
             .map_err(anyhow::Error::msg)?;
+        // Reading is checked as a whole, as at start; each output alone by its host, so one
+        // that cannot start is held and never blocks this change.
+        let reading = crate::output_checks::reading(&channels.installed);
         let launches = kyubi_config::installed_sources::resolve_all(
             &self.state,
-            &channels.installed,
+            &reading,
             policy.packages,
             policy.packages.executable_bytes,
         )
         .map_err(anyhow::Error::msg)?;
         kyubi_integration::sources::validate(
-            &channels.installed,
+            &reading,
             &launches
                 .into_iter()
                 .map(|launch| launch.package)
@@ -1593,6 +1596,98 @@ log_dir={:?}
             Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
         assert_ne!(watch.snapshot.digest, candidate.digest);
         assert!(watch.prepare(&candidate).is_ok());
+    }
+    /// Stage `installed` as the next collection revision, as an engineer's change does.
+    fn revise(
+        watch: &Watch,
+        installed: kyubi_adapter_contract::installed_sources::InstalledSources,
+        transaction: &str,
+    ) {
+        let held = crate::mapping_bundle::current(&watch.store).unwrap();
+        let bytes = std::fs::read(held.mapping).unwrap();
+        let mut collection = crate::workspace::capture(&watch.config, &watch.store).unwrap();
+        collection.version = 2;
+        // Each connection keeps its retained catalogue: what it selects, for a new one.
+        for connection in &installed.connections {
+            collection
+                .source_catalog
+                .entry(connection.id.clone())
+                .or_insert_with(|| connection.channels.clone());
+        }
+        collection.installed = Some(installed);
+        let name = crate::mapping_bundle::stage_revision(
+            &watch.store,
+            &bytes,
+            None,
+            Some(&serde_json::to_vec(&collection).unwrap()),
+        )
+        .unwrap();
+        crate::mapping_bundle::switch(&watch.store, &name).unwrap();
+        crate::mapping_history::append(
+            &crate::mapping_history::dir_beside(&watch.store),
+            &watch.edge,
+            kyubi_context_contract::context_audit::MappingChange {
+                by: ActorId::new("engineer").unwrap(),
+                at: crate::log_view::now(),
+                file: "workspace.csv".into(),
+                added: 1,
+                changed: 0,
+                removed: 0,
+                approved: Default::default(),
+                provenance: Some(kyubi_context_contract::context_audit::Provenance {
+                    transaction: transaction.into(),
+                    bundle: name.clone(),
+                    digest: crate::mapping_bundle::revision_digest(&watch.store, &name)
+                        .unwrap()
+                        .unwrap(),
+                }),
+            },
+        )
+        .unwrap();
+    }
+    /// One output that cannot start (its package is not installed) never blocks a later live
+    /// change: a source edited and a source added beside it apply; the output is held by its
+    /// own host.
+    #[test]
+    fn a_held_output_never_blocks_a_live_change_to_the_sources() {
+        let (_dir, watch) = fixture();
+        mapping(&watch, "level");
+        let mut installed = crate::workspace::load(&watch.config).unwrap().installed;
+        let source = installed.connections[0].clone();
+        let mut output = source.clone();
+        output.resource = kyubi_adapter_contract::adapter::ResourceKind::Sink;
+        output.id = "lake".into();
+        output.adapter = "not-installed-output".into();
+        output.channels.clear();
+        installed.connections.push(output);
+        revise(&watch, installed.clone(), "held-output");
+        let candidate =
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
+        watch
+            .prepare(&candidate)
+            .expect("a held output does not refuse the revision it is in");
+        // A source edited, and another added, beside the held output.
+        installed.connections[0]
+            .settings
+            .values
+            .insert("endpoint".into(), "fixture://reload-edited".into());
+        let mut added = source;
+        added.id = "plc-2".into();
+        installed.connections.push(added);
+        revise(&watch, installed, "edited-source");
+        let candidate =
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs).unwrap();
+        let prepared = watch
+            .prepare(&candidate)
+            .expect("the sources' change applies while the output is held");
+        assert!(
+            prepared
+                .channels
+                .installed
+                .connections
+                .iter()
+                .any(|c| c.id == "plc-2")
+        );
     }
     #[tokio::test]
     async fn readiness_timeout_is_sealed_and_retained_in_the_status_cache() {

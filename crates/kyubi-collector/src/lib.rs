@@ -46,6 +46,8 @@ pub mod ontology;
 pub mod operations;
 /// Run metrics.
 pub mod ops_metrics;
+/// Reading checked as a whole, each output alone: one output never stops another's change.
+pub mod output_checks;
 pub mod output_contracts;
 /// The output schemas a site's packages are given, from the confirmed mapping.
 pub mod output_schemas;

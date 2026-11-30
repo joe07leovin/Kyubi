@@ -32,12 +32,37 @@ struct Destination {
     observer: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
     alarms: Option<Arc<dyn kyubi_core::AlarmSink>>,
 }
+/// What every destination of one host shares, held ones included: a held output that
+/// recovers joins these, never a copy of its own.
+#[derive(Clone)]
+struct Shared {
+    /// The worker budget.
+    admission: Arc<kyubi_process::Admission>,
+    /// Bytes of unconfirmed batches, all destinations together.
+    memory: Arc<kyubi_sink_process::MemoryBudget>,
+    /// Destinations the worker budget takes, at start.
+    workers: usize,
+    /// How long shutdown waits, in milliseconds: the longest confirmation deadline of every
+    /// destination that started, raised when a held one recovers.
+    bound_ms: Arc<std::sync::atomic::AtomicU64>,
+}
+impl Shared {
+    fn wait_at_least(&self, waits: Duration) {
+        self.bound_ms.fetch_max(
+            u64::try_from(waits.as_millis()).unwrap_or(u64::MAX),
+            std::sync::atomic::Ordering::AcqRel,
+        );
+    }
+    fn bound(&self) -> Duration {
+        Duration::from_millis(self.bound_ms.load(std::sync::atomic::Ordering::Acquire))
+    }
+}
 /// Destinations ready to deliver, built from a pinned revision.
 pub struct Prepared {
     sinks: Vec<Destination>,
     hosts: Vec<(String, Arc<kyubi_sink_process::Host>)>,
     root: PathBuf,
-    bound: Duration,
+    shared: Shared,
 }
 impl Prepared {
     /// After a person fixed the cause: resend one destination's set-aside records and,
@@ -170,8 +195,93 @@ impl Pinned {
         self.metrics = Some(metrics);
         self
     }
-    /// Prepare every destination's delivery.
+    /// Prepare every destination's delivery. One output that cannot be prepared (its
+    /// contract, schema, package, credential or settings do not resolve) is held with its
+    /// reason and checks again on its own; every other output and all reading start.
     pub fn build(&self) -> Result<Prepared> {
+        let (prepared, held) = self.assemble(None, None)?;
+        self.holding(prepared, held)
+    }
+    /// The output's sink if it can be prepared now; why not, as `Held`, otherwise. It joins
+    /// the host's shared budgets and reports to the face its supervisor reports to.
+    fn ready(
+        &self,
+        id: &str,
+        shared: &Shared,
+        face: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
+    ) -> Result<kyubi_sink_process::ProcessSink, kyubi_sink_process::Error> {
+        use kyubi_sink_process::Error;
+        let one = self
+            .clone()
+            .only(std::collections::BTreeSet::from([id.to_owned()]));
+        let (prepared, failed) = one
+            .assemble(Some(shared), face)
+            .map_err(|e| Error::Held(held(id, &e)))?;
+        if let Some((_, why)) = failed.into_iter().next() {
+            return Err(Error::Held(why));
+        }
+        let destination = prepared.sinks.into_iter().next().ok_or_else(|| {
+            if self.rules_only {
+                // Resolved without the rules capability: not the rules log's, and never will
+                // be on this revision. It leaves the rules host, said once.
+                Error::NotHere(not_the_rules_logs(id))
+            } else {
+                Error::NotHere(format!("{id} is not among this revision's outputs"))
+            }
+        })?;
+        (destination.start)().map_err(|e| match e {
+            Error::Held(why) => Error::Held(why),
+            other => Error::Held(kyubi_sink_process::Held::new(
+                other.to_string(),
+                format!("output {id}: {other}"),
+            )),
+        })
+    }
+    /// Held outputs become destinations whose every start prepares them again.
+    fn holding(
+        &self,
+        mut prepared: Prepared,
+        held: Vec<(String, kyubi_sink_process::Held)>,
+    ) -> Result<Prepared> {
+        let shared = prepared.shared.clone();
+        for (id, _why) in held {
+            // The supervisor reports it held, with its own check's reason, on its first check.
+            // The site's waits for this output; the shipped ones when the site's file is what
+            // holds it.
+            let site = site_settings(
+                &prepared.root,
+                kyubi_config::installed_sinks::DESTINATION_HOST_FILE,
+            )
+            .ok()
+            .flatten();
+            let host = kyubi_config::installed_sinks::destination_host(site.as_deref(), &id)
+                .or_else(|_| kyubi_config::installed_sinks::destination_host(None, &id))
+                .context("shipped destination-host settings are invalid")?;
+            // One face per output, held or recovered: the supervisor and the sink it starts
+            // once the cause is fixed report to the same one.
+            let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
+            let pinned = self.clone();
+            let name = id.clone();
+            let (shared, face) = (shared.clone(), observer.clone());
+            prepared.sinks.push(Destination {
+                id,
+                start: Box::new(move || pinned.ready(&name, &shared, face.clone())),
+                host,
+                store: Arc::new(positions(&prepared.root)),
+                observer,
+                alarms: None,
+            });
+        }
+        Ok(prepared)
+    }
+    /// Every destination this revision can prepare now, and the ones it cannot, with why.
+    /// `shared` is the host's, when one output is prepared again; `face` the face its
+    /// supervisor reports to.
+    fn assemble(
+        &self,
+        shared: Option<&Shared>,
+        face: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
+    ) -> Result<(Prepared, Vec<(String, kyubi_sink_process::Held)>)> {
         let root = self
             .positions
             .clone()
@@ -182,179 +292,342 @@ impl Pinned {
             .as_deref()
             .context("Credential resolver was not injected")?;
         let settings = crate::settings::effective(&self.path)?;
-        let mut installed = self.channels.installed.clone();
-        installed.connections = self.destinations.clone();
-        installed.runtimes.retain(|runtime| {
-            installed
-                .connections
-                .iter()
-                .any(|destination| destination.runtime.as_ref() == Some(&runtime.id))
-        });
-        let launches = kyubi_config::installed_sources::resolve_all(
-            &crate::state::dir(&self.path),
-            &installed,
-            settings.packages,
-            settings.packages.executable_bytes,
-        )
-        .map_err(anyhow::Error::msg)?;
+        let mut failed: Vec<(String, kyubi_sink_process::Held)> = vec![];
+        // Each output checked alone, with every check reading gets as a whole (its name, its
+        // admission, runtime, package, credentials and declaration): one that fails holds
+        // only itself.
+        let mut launches = vec![];
+        for (n, connection) in self.destinations.iter().enumerate() {
+            if self
+                .only
+                .as_ref()
+                .is_some_and(|ids| !ids.contains(connection.id.as_str()))
+            {
+                continue;
+            }
+            let repeated = crate::output_checks::repeated(&self.destinations, n);
+            match crate::output_checks::output(
+                &crate::state::dir(&self.path),
+                &self.channels.installed,
+                connection,
+                repeated,
+                &settings,
+            ) {
+                Ok(found) => launches.push(found),
+                Err(why) => failed.push((connection.id.clone(), why)),
+            }
+        }
         let launches: Vec<_> = if self.rules_only {
+            // A rules log takes only outputs whose package declares rules. One whose package
+            // does not resolve may be one: it is held here too, and checks again. One that
+            // resolves without it is not the rules log's, and says so.
             launches
                 .into_iter()
                 .filter(|launch| {
-                    launch.package.manifest.sink.as_ref().is_some_and(|sink| {
+                    let rules = launch.package.manifest.sink.as_ref().is_some_and(|sink| {
                         sink.capabilities
                             .contains(&kyubi_adapter_contract::adapter_sink::Capability::Rules)
-                    })
+                    });
+                    if !rules {
+                        tracing::info!(
+                            output = %launch.connection.id,
+                            "{}", not_the_rules_logs(&launch.connection.id)
+                        );
+                    }
+                    rules
                 })
                 .collect()
         } else {
             launches
         };
-        let launches: Vec<_> = match &self.only {
-            Some(ids) => launches
-                .into_iter()
-                .filter(|launch| ids.contains(launch.connection.id.as_str()))
-                .collect(),
-            None => launches,
-        };
 
-        ensure!(
-            self.destinations.len() <= settings.runtime.max_source_workers.get(),
-            "Installed destinations exceed the configured worker budget"
-        );
-        let admission = Arc::new(kyubi_process::Admission::new(
-            settings.runtime.max_source_workers,
-        )?);
-        let mut sinks = vec![];
-        let mut hosts = vec![];
-        let mut bound = Duration::from_millis(self.policy.shutdown_slack_ms.get());
-        let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
-        // Each output names signals in its own schema, when the site gives it one.
-        let schemas = crate::output_schemas::OutputSchemas::prepare(&self.path, &self.mappings)?;
-        let site = set_aside_settings(&root)?;
-        let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)?;
-        // One memory budget for every destination of this host: the top-level setting.
-        let memory = kyubi_sink_process::MemoryBudget::new(
-            kyubi_config::installed_sinks::destination_host(site_host.as_deref(), "")
-                .context("destination-host settings are invalid")?
-                .delivery_memory_bytes,
-        );
-        let ceiling: DeliveryPolicy =
-            kyubi_config::input::parse_toml(kyubi_config::installed_sinks::DEFAULTS)?;
-        for launch in launches {
-            let id = launch.connection.id.clone();
-            let store = Arc::new(positions(&root));
-            let positions: Arc<dyn PositionStore> = store.clone();
-            let aside = kyubi_config::installed_sinks::set_aside(site.as_deref(), &id)
-                .context("set-aside settings are invalid")?;
-            let host_policy =
-                kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
-                    .context("destination-host settings are invalid")?;
-            let contract = crate::output_contracts::check(&root, &id)
-                .with_context(|| format!("output {id}: mapping contract"))?;
-            let mut rows = schemas.rows(&id, &mappings)?;
-            // The one site dictionary, its signed words applied when the workspace was loaded.
-            if let (Some(signed), Some(dictionary), Some(policy)) = (
-                &contract,
-                &self.channels.ontology,
-                &self.channels.label_policy,
-            ) {
-                // The measure's number with its label in the output's language: an output stores
-                // the number and keeps the label apart, so a new label never splits history.
-                for row in &mut rows {
-                    if let Some(label) = row.fields.get("measure").and_then(|alias| {
-                        policy.concept_label(
-                            dictionary,
-                            kyubi_context::dictionary_pack::ConceptGroup::SignalProperty,
-                            alias,
-                            signed.language(),
-                        )
-                    }) {
-                        row.fields.insert(
-                            kyubi_adapter_contract::adapter_sink::MEASURE_LABEL.into(),
-                            serde_json::to_string(&label)?,
-                        );
-                    }
+        // A site file that cannot be read holds every output that reads it, not the host.
+        let unreadable = |e: anyhow::Error| format!("{e:#}");
+        let site = set_aside_settings(&root).map_err(unreadable);
+        let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)
+            .map_err(unreadable);
+        // Checking a held output again: the host's budgets were fixed at start.
+        let rechecking = shared.is_some();
+        let shared = match shared {
+            Some(shared) => shared.clone(),
+            None => {
+                // One memory budget for every destination of this host: the site's top-level
+                // setting, the shipped one when the site's file does not read (the outputs
+                // that read it are held with why).
+                let site_memory = site_host.as_ref().ok().and_then(|site| {
+                    kyubi_config::installed_sinks::destination_host(site.as_deref(), "").ok()
+                });
+                let memory = match site_memory {
+                    Some(host) => host,
+                    None => kyubi_config::installed_sinks::destination_host(None, "")
+                        .context("shipped destination-host settings are invalid")?,
+                }
+                .delivery_memory_bytes;
+                Shared {
+                    admission: Arc::new(kyubi_process::Admission::new(
+                        settings.runtime.max_source_workers,
+                    )?),
+                    memory: kyubi_sink_process::MemoryBudget::new(memory),
+                    workers: settings.runtime.max_source_workers.get(),
+                    bound_ms: Arc::new(std::sync::atomic::AtomicU64::new(
+                        self.policy.shutdown_slack_ms.get(),
+                    )),
                 }
             }
-            let (host, policy) = host(
-                Writer {
-                    edge: &self.edge,
-                    site_name: self.channels.context.site_name(),
-                },
-                launch,
-                provider,
-                &root,
-                rows,
-                admission.clone(),
-                &self.owners,
-            )?;
-            bound = bound.max(
-                Duration::from_millis(policy.ack_timeout_ms.get())
-                    .saturating_add(Duration::from_millis(self.policy.shutdown_slack_ms.get())),
-            );
-            let host = Arc::new(host.keeping(host_policy.kept_output_bytes));
-            hosts.push((id.clone(), host.clone()));
-            let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
-            let name = id.clone();
-            let (host_settings, kept_store, shown) =
-                (host_policy.clone(), store.clone(), observer.clone());
-            let (memory, ceiling) = (memory.clone(), ceiling.clone());
-            // The output's signed mapping contract, checked against the target before each batch.
-
-            let state = root.clone();
-            let output = id.clone();
-            let renders_labels = self.channels.ontology.is_some();
-            let opened_language = contract.as_ref().map(|c| c.language().map(str::to_owned));
-            let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
-                let next = crate::output_contracts::newer(&state, &output, current)
-                    .map_err(|e| format!("contract of {output} cannot be checked: {e:#}"))?;
-                if renders_labels
-                    && let Some(next) = &next
-                    && opened_language.as_ref().map(|l| l.as_deref()) != Some(next.language())
-                {
-                    return Err(format!("waiting for the updated label mapping of {output}"));
+        };
+        // The worker budget takes the first destinations; the others are held with why.
+        let over: std::collections::BTreeSet<&str> = self
+            .destinations
+            .iter()
+            .skip(shared.workers)
+            .map(|d| d.id.as_str())
+            .collect();
+        let mut sinks = vec![];
+        let mut hosts = vec![];
+        let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
+        // Each output names signals in its own schema, when the site gives it one.
+        let schemas = crate::output_schemas::OutputSchemas::prepare(&self.path, &self.mappings);
+        let ceiling: DeliveryPolicy =
+            kyubi_config::input::parse_toml(kyubi_config::installed_sinks::DEFAULTS)?;
+        // The site's words and label policy. Checking a held output again: the workspace's
+        // current ones, so an output that recovers labels by today's policy, never by the one
+        // captured when the host started.
+        let reloaded = rechecking.then(|| crate::channels::Channels::load(&self.path));
+        let words: std::result::Result<_, String> = match &reloaded {
+            None => Ok((
+                self.channels.ontology.as_ref(),
+                self.channels.label_policy.as_ref(),
+            )),
+            Some(Ok(current)) => Ok((current.ontology.as_ref(), current.label_policy.as_ref())),
+            Some(Err(e)) => Err(format!("{e:#}")),
+        };
+        for launch in launches {
+            let id = launch.connection.id.clone();
+            if over.contains(id.as_str()) {
+                failed.push((
+                    id.clone(),
+                    kyubi_sink_process::Held::new(
+                        format!(
+                            "{id} waits: this box runs {} outputs at most and {} are set up; \
+                             allow more in the settings and restart Kyubi",
+                            shared.workers,
+                            self.destinations.len()
+                        ),
+                        format!(
+                            "output {id}: {} outputs are installed and the worker budget \
+                             (max_source_workers) takes {}",
+                            self.destinations.len(),
+                            shared.workers
+                        ),
+                    ),
+                ));
+                continue;
+            }
+            let prepared =
+                (|| -> Result<(Destination, Arc<kyubi_sink_process::Host>, Duration)> {
+                    let store = Arc::new(positions(&root));
+                    let positions: Arc<dyn PositionStore> = store.clone();
+                    let unreadable =
+                        || Plain("the site's output settings file cannot be read".into());
+                    let site = site
+                        .as_ref()
+                        .map_err(|e| anyhow::anyhow!("{e}"))
+                        .context(unreadable())?;
+                    let site_host = site_host
+                        .as_ref()
+                        .map_err(|e| anyhow::anyhow!("{e}"))
+                        .context(unreadable())?;
+                    let aside = kyubi_config::installed_sinks::set_aside(site.as_deref(), &id)
+                        .context("set-aside settings are invalid")
+                        .context(unreadable())?;
+                    let host_policy =
+                        kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
+                            .context("destination-host settings are invalid")
+                            .context(unreadable())?;
+                    // A site file fixed while the output was held: its waits and limits apply
+                    // now; the one memory budget of the host only after a restart.
+                    if rechecking
+                        && host_policy.delivery_memory_bytes.get() != shared.memory.bytes()
+                    {
+                        tracing::warn!(
+                            output = %id,
+                            "the site's delivery memory budget ({} bytes) takes effect after \
+                             Kyubi restarts; this host keeps {} bytes until then",
+                            host_policy.delivery_memory_bytes,
+                            shared.memory.bytes()
+                        );
+                    }
+                    // The output's signed mapping contract, checked against the target before
+                    // each batch.
+                    let contract = crate::output_contracts::check(&root, &id)
+                        .with_context(|| format!("output {id}: mapping contract"))?;
+                    let mut rows = schemas.rows(&id, &mappings).context(Plain(if schemas.readable() {
+                        format!("{id}'s output schema cannot name its signals: correct the schema")
+                    } else {
+                        "the output schemas file cannot be read".into()
+                    }))?;
+                    let (dictionary, labels) = match &words {
+                        Ok(words) => *words,
+                        Err(why) => return Err(anyhow::anyhow!("{why}").context(Plain(format!(
+                            "{id} waits: the site's words cannot be read"
+                        )))),
+                    };
+                    if let (Some(signed), Some(dictionary), Some(labels)) =
+                        (&contract, dictionary, labels)
+                    {
+                        // The measure's number with its label in the output's language: an
+                        // output stores the number and keeps the label apart, so a new label
+                        // never splits history.
+                        for row in &mut rows {
+                            if let Some(label) = row.fields.get("measure").and_then(|alias| {
+                                labels.concept_label(
+                                    dictionary,
+                                    kyubi_context::dictionary_pack::ConceptGroup::SignalProperty,
+                                    alias,
+                                    signed.language(),
+                                )
+                            }) {
+                                row.fields.insert(
+                                    kyubi_adapter_contract::adapter_sink::MEASURE_LABEL.into(),
+                                    serde_json::to_string(&label)?,
+                                );
+                            }
+                        }
+                    }
+                    let (host, policy) = host(
+                        Writer {
+                            edge: &self.edge,
+                            site_name: self.channels.context.site_name(),
+                        },
+                        launch,
+                        provider,
+                        &root,
+                        rows,
+                        shared.admission.clone(),
+                        &self.owners,
+                    )?;
+                    let waits = Duration::from_millis(policy.ack_timeout_ms.get())
+                        .saturating_add(Duration::from_millis(self.policy.shutdown_slack_ms.get()));
+                    let host = Arc::new(host.keeping(host_policy.kept_output_bytes));
+                    let observer = face
+                        .clone()
+                        .or_else(|| self.metrics.as_ref().map(|metrics| metrics.face(&id)));
+                    let name = id.clone();
+                    let (host_settings, kept_store, shown) =
+                        (host_policy.clone(), store.clone(), observer.clone());
+                    let (memory, ceiling) = (shared.memory.clone(), ceiling.clone());
+                    let state = root.clone();
+                    let output = id.clone();
+                    let renders_labels = dictionary.is_some();
+                    let opened_language = contract.as_ref().map(|c| c.language().map(str::to_owned));
+                    let updates: Arc<kyubi_sink_process::ContractUpdate> =
+                        Arc::new(move |current| {
+                            let next = crate::output_contracts::newer(&state, &output, current)
+                                .map_err(|e| format!("contract of {output} cannot be checked: {e:#}"))?;
+                            if renders_labels
+                                && let Some(next) = &next
+                                && opened_language.as_ref().map(|l| l.as_deref())
+                                    != Some(next.language())
+                            {
+                                return Err(format!(
+                                    "waiting for the updated label mapping of {output}"
+                                ));
+                            }
+                            Ok(next)
+                        });
+                    let kept_host = host.clone();
+                    let start: Start = Box::new(move || {
+                        // A restart starts again from the package's starting sizes.
+                        let mut sink = kyubi_sink_process::ProcessSink::new(
+                            name.clone(),
+                            policy.clone(),
+                            host_policy.clone(),
+                            host.clone(),
+                            positions.clone(),
+                        )?
+                        .bounded(&ceiling)?
+                        .sharing(memory.clone())?
+                        .setting_aside(store.clone(), aside.clone());
+                        if let Some(observer) = &observer {
+                            sink = sink.observed(observer.clone());
+                        }
+                        if let Some(contract) = &contract {
+                            sink = sink.contracted(contract.clone());
+                        }
+                        Ok(sink.following_contract(updates.clone()))
+                    });
+                    // Settings are checked now, not at the first start.
+                    start()?;
+                    Ok((
+                        Destination {
+                            id: id.clone(),
+                            start,
+                            host: host_settings,
+                            store: kept_store,
+                            observer: shown,
+                            alarms: None,
+                        },
+                        kept_host,
+                        waits,
+                    ))
+                })();
+            match prepared {
+                Ok((destination, host, waits)) => {
+                    shared.wait_at_least(waits);
+                    hosts.push((id, host));
+                    sinks.push(destination);
                 }
-                Ok(next)
-            });
-            let start: Start = Box::new(move || {
-                // A restart starts again from the package's starting sizes.
-                let mut sink = kyubi_sink_process::ProcessSink::new(
-                    name.clone(),
-                    policy.clone(),
-                    host_policy.clone(),
-                    host.clone(),
-                    positions.clone(),
-                )?
-                .bounded(&ceiling)?
-                .sharing(memory.clone())?
-                .setting_aside(store.clone(), aside.clone());
-                if let Some(observer) = &observer {
-                    sink = sink.observed(observer.clone());
+                Err(why) => {
+                    let held = held(&id, &why);
+                    failed.push((id, held));
                 }
-                if let Some(contract) = &contract {
-                    sink = sink.contracted(contract.clone());
-                }
-                Ok(sink.following_contract(updates.clone()))
-            });
-            // Settings are checked now, not at the first start.
-            start()?;
-            sinks.push(Destination {
-                id,
-                start,
-                host: host_settings,
-                store: kept_store,
-                observer: shown,
-                alarms: None,
-            });
+            }
         }
-        Ok(Prepared {
-            sinks,
-            hosts,
-            root,
-            bound,
-        })
+        Ok((
+            Prepared {
+                sinks,
+                hosts,
+                root,
+                shared,
+            },
+            failed,
+        ))
     }
+}
+/// Why the rules log does not deliver to an output, in plain words.
+fn not_the_rules_logs(id: &str) -> String {
+    format!("{id} does not take rule results, so the rules log does not deliver to it")
+}
+/// What the screens say about a cause, in plain words; the cause it wraps goes to the log.
+#[derive(Debug)]
+struct Plain(String);
+impl std::fmt::Display for Plain {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+/// Why an output is held: the plain reason a known cause gives (a contract signed on another
+/// form, a login that cannot be reached, a site file that does not read), else a plain
+/// pointer to the log. Never the raw chain: it carries reference ids, file and setting names;
+/// the details keep it, with the output's id, for the log.
+fn held(id: &str, why: &anyhow::Error) -> kyubi_sink_process::Held {
+    if let Some(other) = why.downcast_ref::<crate::output_contracts::OtherForm>() {
+        return kyubi_sink_process::Held::new(
+            other.to_string(),
+            format!("output {id}: mapping contract: {}", other.details()),
+        );
+    }
+    let reason = if let Some(plain) = why.downcast_ref::<Plain>() {
+        plain.0.clone()
+    } else if why
+        .downcast_ref::<kyubi_credentials::CredentialError>()
+        .is_some()
+    {
+        format!("{id} cannot reach its login: add it on the output's set-up page")
+    } else {
+        format!("{id} cannot start: the program's log says why")
+    };
+    kyubi_sink_process::Held::new(reason, format!("output {id}: {why:#}"))
 }
 fn mapping_rows(
     configured: &[SourceChannel],
@@ -599,7 +872,8 @@ pub struct KokonoeTasks {
         tokio::task::JoinHandle<Option<Report>>,
         tokio::task::AbortHandle,
     )>,
-    bound: Duration,
+    /// Read at shutdown: a held output that recovered since start counts.
+    shared: Shared,
 }
 impl KokonoeTasks {
     /// In-process delivery shares the verified writer's synced head and growing
@@ -660,13 +934,13 @@ impl KokonoeTasks {
         Self {
             stop,
             tasks,
-            bound: prepared.bound,
+            shared: prepared.shared,
         }
     }
     /// Stop every task within the bound and collect what each says.
     pub async fn finish(mut self) -> Vec<(String, Option<Report>)> {
         self.stop.cancel();
-        let deadline = tokio::time::Instant::now() + self.bound;
+        let deadline = tokio::time::Instant::now() + self.shared.bound();
         let mut reports = vec![];
         for (id, mut task, abort) in std::mem::take(&mut self.tasks) {
             let report = match tokio::time::timeout_at(deadline, &mut task).await {
