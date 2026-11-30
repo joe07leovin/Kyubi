@@ -124,7 +124,7 @@ describe('the ceremony', () => {
 describe('what the confirm step shows of a write', () => {
   it('shows every fact the digest is made from, a business write\'s fields exactly as sealed', () => {
     const fields = '{"order":"PO-17","qty":"40"}';
-    const what: Signed = { kind: 'write', action: 'approve', id: 'w-1', point: 'work-order', encoding: 'json', value: 0, parameters: fields, unit: null, by: 'consumer-a', issued_at_ms: 3, expires_at_ms: 1, gateway_policy: '5e'.repeat(32), approval_policy: 'ab'.repeat(32) };
+    const what: Signed = { kind: 'write', action: 'approve', id: 'w-1', point: 'work-order', encoding: 'json', value: 0, parameters: { form: 'text', shown: fields }, unit: null, by: 'consumer-a', issued_at_ms: 3, expires_at_ms: 1, gateway_policy: '5e'.repeat(32), approval_policy: 'ab'.repeat(32) };
     const rows = signedRows(what, (at) => `t${String(at)}`);
     const shown = (label: string) => rows.find((r) => r.label === label)?.value;
     expect(shown(en.keys.parameters)).toBe(fields);
@@ -136,6 +136,10 @@ describe('what the confirm step shows of a write', () => {
     expect(shown(en.keys.approvalPolicy)).toBe('ab'.repeat(32));
     // A device write has no fields row.
     expect(signedRows(signing.what, String).some((r) => r.label === en.keys.parameters)).toBe(false);
+    // Bytes that are not text are marked as bytes, never shown as text.
+    const bytes = signedRows({ ...what, parameters: { form: 'hex', shown: 'ff0041' } }, String);
+    expect(bytes.find((r) => r.label === en.keys.parametersHex)?.value).toBe('ff0041');
+    expect(bytes.some((r) => r.label === en.keys.parameters)).toBe(false);
   });
 });
 

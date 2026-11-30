@@ -47,7 +47,8 @@ export function signedRows(what: Signed, when: (at: number) => string): { readon
       { label: k.action, value: k.write(what.action) },
       { label: k.point, value: what.point },
       { label: k.value, value: k.valueWith(what.value, what.unit) },
-      ...(what.parameters === null ? [] : [{ label: k.parameters, value: what.parameters }]),
+      // Marked text (escaped) or bytes (hex), never one read as the other.
+      ...(what.parameters === null ? [] : [{ label: what.parameters.form === 'text' ? k.parameters : k.parametersHex, value: what.parameters.shown }]),
       { label: k.askedBy, value: what.by },
       { label: k.askedAt, value: when(what.issued_at_ms) },
       { label: k.validUntil, value: when(what.expires_at_ms) },

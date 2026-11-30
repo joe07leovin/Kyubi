@@ -286,11 +286,7 @@ pub(crate) fn signed_write(
         point: facts.target.to_owned(),
         encoding: facts.encoding.to_owned(),
         value,
-        // Exactly as sealed: the text when it is text, else every byte in hex.
-        parameters: (!facts.parameters.is_empty()).then(|| {
-            std::str::from_utf8(facts.parameters)
-                .map_or_else(|_| kyubi_fs::hex::encode(facts.parameters), str::to_owned)
-        }),
+        parameters: (!facts.parameters.is_empty()).then(|| sealed_bytes(facts.parameters)),
         unit: text(facts.unit),
         by: facts.by.to_owned(),
         issued_at_ms: facts.issued_at_ms,
@@ -298,6 +294,33 @@ pub(crate) fn signed_write(
         gateway_policy: kyubi_fs::hex::encode(facts.gateway_policy),
         approval_policy: kyubi_fs::hex::encode(facts.approval_policy),
     }
+}
+
+/// Bytes exactly as sealed, marked: the text when it is text (control and bidirectional
+/// characters escaped as `\u{..}`, a backslash doubled, so nothing shown hides or reorders
+/// what is signed), else every byte in hex.
+pub(crate) fn sealed_bytes(bytes: &[u8]) -> api::SealedBytes {
+    use std::fmt::Write as _;
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return api::SealedBytes::Hex(kyubi_fs::hex::encode(bytes));
+    };
+    let bidi = |c: char| {
+        matches!(
+            c,
+            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+    };
+    let mut shown = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c == '\\' {
+            shown.push_str("\\\\");
+        } else if c.is_control() || bidi(c) {
+            let _ = write!(shown, "\\u{{{:04x}}}", u32::from(c));
+        } else {
+            shown.push(c);
+        }
+    }
+    api::SealedBytes::Text(shown)
 }
 
 /// A key signature from the browser's answer; anything else is no signature.

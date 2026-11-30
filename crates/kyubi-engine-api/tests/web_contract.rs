@@ -156,7 +156,7 @@ fn signing_reviews() -> Vec<ReviewResult> {
                 point: "work-order".into(),
                 encoding: "json".into(),
                 value: Number(0.0),
-                parameters: Some(r#"{"order":"PO-17","qty":"40"}"#.into()),
+                parameters: Some(SealedBytes::Text(r#"{"order":"PO-17","qty":"40"}"#.into())),
                 unit: None,
                 by: "ann".into(),
                 issued_at_ms: 1_800_000_000_000,

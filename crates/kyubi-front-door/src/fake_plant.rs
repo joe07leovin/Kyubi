@@ -1988,14 +1988,16 @@ impl Plant {
                         value: waiting.value,
                         // The simulated business fields, as a sealed object would carry them.
                         parameters: (!waiting.fields.is_empty()).then(|| {
-                            serde_json::Value::Object(
-                                waiting
-                                    .fields
-                                    .iter()
-                                    .map(|f| (f.name.clone(), f.value.clone().into()))
-                                    .collect(),
+                            SealedBytes::Text(
+                                serde_json::Value::Object(
+                                    waiting
+                                        .fields
+                                        .iter()
+                                        .map(|f| (f.name.clone(), f.value.clone().into()))
+                                        .collect(),
+                                )
+                                .to_string(),
                             )
-                            .to_string()
                         }),
                         unit: point.unit.clone(),
                         by: waiting.by.clone(),

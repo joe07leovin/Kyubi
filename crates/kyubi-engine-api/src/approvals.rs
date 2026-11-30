@@ -198,6 +198,18 @@ pub struct SigningPerson {
     pub handle: String,
 }
 
+/// Bytes exactly as sealed, shown with what they are: text, its control and bidirectional
+/// characters escaped (`\u{202e}`, a backslash as `\\`), or every byte in hex when they are
+/// not text. The form is part of what is shown, so a person never reads bytes as words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "form", content = "shown", rename_all = "snake_case")]
+pub enum SealedBytes {
+    /// UTF-8 text, escaped.
+    Text(String),
+    /// Every byte in hex.
+    Hex(String),
+}
+
 /// What a signature is for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -214,8 +226,9 @@ pub enum Signed {
         encoding: String,
         /// The value, in the point's own value.
         value: Number,
-        /// A business write's fields exactly as sealed (their text); `None` for a device write.
-        parameters: Option<String>,
+        /// A business write's fields exactly as sealed, marked text or bytes; `None` for a
+        /// device write.
+        parameters: Option<SealedBytes>,
         /// Its unit, when the point declares one.
         unit: Option<String>,
         /// Who asked.

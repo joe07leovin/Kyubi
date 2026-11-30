@@ -48,7 +48,7 @@ import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTe
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  ApprovalsView, ApprovalPerson, ApprovalClass, ApprovalKey, ApprovalProposal, PolicyChange, Signing, Signed, WriteAction,
+  ApprovalsView, ApprovalPerson, ApprovalClass, ApprovalKey, ApprovalProposal, PolicyChange, Signing, Signed, SealedBytes, WriteAction,
   FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, DocumentDrawingView, DrawingNodeView, DrawingTieView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
@@ -940,12 +940,13 @@ export const approvalsView = object<ApprovalsView>({
 });
 
 const writeActions: readonly WriteAction[] = ['request', 'approve', 'refuse'];
+const sealedBytes = object<SealedBytes>({ form: oneOf(['text', 'hex'] as const), shown: text });
 const signed: Decoder<Signed> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
   switch (value.kind) {
     case 'write': return {
       kind: 'write', action: oneOf(writeActions)(value.action, `${path}.action`), id: text(value.id, `${path}.id`), point: text(value.point, `${path}.point`), encoding: text(value.encoding, `${path}.encoding`),
-      value: count(value.value, `${path}.value`), parameters: nullable(text)(value.parameters, `${path}.parameters`), unit: nullable(text)(value.unit, `${path}.unit`), by: text(value.by, `${path}.by`),
+      value: count(value.value, `${path}.value`), parameters: nullable(sealedBytes)(value.parameters, `${path}.parameters`), unit: nullable(text)(value.unit, `${path}.unit`), by: text(value.by, `${path}.by`),
       issued_at_ms: count(value.issued_at_ms, `${path}.issued_at_ms`), expires_at_ms: count(value.expires_at_ms, `${path}.expires_at_ms`), gateway_policy: text(value.gateway_policy, `${path}.gateway_policy`), approval_policy: text(value.approval_policy, `${path}.approval_policy`),
     };
     case 'key': return { kind: 'key', person: text(value.person, `${path}.person`) };

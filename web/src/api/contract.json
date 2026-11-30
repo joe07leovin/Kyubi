@@ -2727,7 +2727,10 @@
             "id": "w-2",
             "issued_at_ms": 1800000000000,
             "kind": "write",
-            "parameters": "{\"order\":\"PO-17\",\"qty\":\"40\"}",
+            "parameters": {
+              "form": "text",
+              "shown": "{\"order\":\"PO-17\",\"qty\":\"40\"}"
+            },
             "point": "work-order",
             "unit": null,
             "value": 0.0

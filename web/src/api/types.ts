@@ -681,8 +681,10 @@ export interface ApprovalsView {
 }
 /** What one touch of a security key signs, with the facts the screen words. */
 export type WriteAction = 'request' | 'approve' | 'refuse';
+/** Bytes exactly as sealed, with what they are: escaped text, or every byte in hex. */
+export interface SealedBytes { readonly form: 'text' | 'hex'; readonly shown: string }
 export type Signed =
-  | { readonly kind: 'write'; readonly action: WriteAction; readonly id: string; readonly point: string; readonly encoding: string; readonly value: number; readonly parameters: string | null; readonly unit: string | null; readonly by: string; readonly issued_at_ms: number; readonly expires_at_ms: number; readonly gateway_policy: string; readonly approval_policy: string }
+  | { readonly kind: 'write'; readonly action: WriteAction; readonly id: string; readonly point: string; readonly encoding: string; readonly value: number; readonly parameters: SealedBytes | null; readonly unit: string | null; readonly by: string; readonly issued_at_ms: number; readonly expires_at_ms: number; readonly gateway_policy: string; readonly approval_policy: string }
   | { readonly kind: 'key'; readonly person: string }
   | { readonly kind: 'policy'; readonly version: number; readonly changes: readonly PolicyChange[] }
   | { readonly kind: 'clear_kill' }

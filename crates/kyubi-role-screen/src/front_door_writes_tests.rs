@@ -566,12 +566,13 @@ fn shown_digest(what: &api::Signed) -> [u8; 32] {
         kyubi_command_contract::command::value::from_number(encoded, value.0).unwrap()
     };
     let (gateway, approval) = (hex32(gateway_policy), hex32(approval_policy));
+    let parameters = parameters.as_ref().map_or_else(Vec::new, unshown);
     RequestFacts {
         id,
         target: point,
         encoding,
         value: raw,
-        parameters: parameters.as_deref().unwrap_or_default().as_bytes(),
+        parameters: &parameters,
         unit: unit.as_deref().unwrap_or_default(),
         by,
         issued_at_ms: *issued_at_ms,
@@ -580,6 +581,62 @@ fn shown_digest(what: &api::Signed) -> [u8; 32] {
         approval_policy: &approval,
     }
     .digest()
+}
+
+/// The sealed bytes back from what is shown: the hex decoded, the text unescaped.
+fn unshown(shown: &api::SealedBytes) -> Vec<u8> {
+    match shown {
+        api::SealedBytes::Hex(hex) => kyubi_fs::hex::decode(hex).unwrap(),
+        api::SealedBytes::Text(text) => {
+            let mut out = String::new();
+            let mut chars = text.chars();
+            while let Some(c) = chars.next() {
+                if c != '\\' {
+                    out.push(c);
+                    continue;
+                }
+                match chars.next().unwrap() {
+                    '\\' => out.push('\\'),
+                    'u' => {
+                        assert_eq!(chars.next(), Some('{'));
+                        let code: String = chars.by_ref().take_while(|c| *c != '}').collect();
+                        out.push(char::from_u32(u32::from_str_radix(&code, 16).unwrap()).unwrap());
+                    }
+                    other => panic!("not an escape: {other}"),
+                }
+            }
+            out.into_bytes()
+        }
+    }
+}
+
+/// Fields are shown with their form: text with control and bidirectional characters escaped,
+/// bytes that are not text in hex; what is shown is exactly what is signed.
+#[test]
+fn sealed_fields_show_text_escaped_or_bytes_in_hex() {
+    use crate::front_door::approvals::sealed_bytes;
+    let tricky = "qty\u{202e}04\u{2066}\n\u{0}\\u{41}".as_bytes();
+    let shown = sealed_bytes(tricky);
+    assert_eq!(
+        shown,
+        api::SealedBytes::Text(r"qty\u{202e}04\u{2066}\u{000a}\u{0000}\\u{41}".into())
+    );
+    let api::SealedBytes::Text(text) = &shown else {
+        panic!("not text")
+    };
+    assert!(
+        !text
+            .chars()
+            .any(|c| c.is_control() || ('\u{202a}'..='\u{2069}').contains(&c))
+    );
+    assert_eq!(unshown(&shown), tricky);
+    let bytes = [0xff, 0x00, 0x41];
+    assert_eq!(sealed_bytes(&bytes), api::SealedBytes::Hex("ff0041".into()));
+    assert_eq!(unshown(&sealed_bytes(&bytes)), bytes);
+    assert_eq!(
+        serde_json::to_value(sealed_bytes(b"ok")).unwrap(),
+        serde_json::json!({"form": "text", "shown": "ok"})
+    );
 }
 
 /// A business write's signing dialog shows its fields exactly as sealed: the parameters the
@@ -613,7 +670,10 @@ fn a_business_write_shows_the_fields_its_digest_covers() {
     else {
         panic!("not a write")
     };
-    assert_eq!(fields.as_deref().map(str::as_bytes), Some(&parameters[..]));
+    assert_eq!(
+        fields.as_ref().map(unshown).as_deref(),
+        Some(&parameters[..])
+    );
     assert_eq!(shown_digest(&shown), facts.digest());
     // Another field than the one shown is another digest.
     let other = RequestFacts {

@@ -477,7 +477,7 @@ export const en = {
     // What a key signs, in the words a person checks before touching it.
     signs: 'Your security key signs this',
     action: 'What', point: 'Point', value: 'Value', askedBy: 'Asked by', validUntil: 'Valid until', digest: 'Digest signed',
-    parameters: 'Fields, as sealed', askedAt: 'Asked at', command: 'Command', encoding: 'Encoding', gatewayPolicy: 'Gateway policy', approvalPolicy: 'Approval policy',
+    parameters: 'Fields, as sealed (text)', parametersHex: 'Fields, as sealed (bytes in hex)', askedAt: 'Asked at', command: 'Command', encoding: 'Encoding', gatewayPolicy: 'Gateway policy', approvalPolicy: 'Approval policy',
     write: (action: 'request' | 'approve' | 'refuse') => ({ request: 'Ask for this write', approve: 'Approve this write and send it', refuse: 'Refuse this write' })[action],
     valueWith: (value: number, unit: string | null) => (unit === null ? count(value) : `${count(value)} ${unit}`),
     key: (person: string) => `Register a new security key for ${person}`,
