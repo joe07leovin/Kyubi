@@ -644,6 +644,27 @@ fn sealed_fields_show_text_escaped_or_bytes_in_hex() {
     );
 }
 
+/// Zero-width characters and the line and paragraph separators are escaped too: nothing in a
+/// signed field is invisible or breaks its line.
+#[test]
+fn sealed_fields_escape_zero_width_and_separators() {
+    use crate::front_door::approvals::sealed_bytes;
+    let hidden = [
+        '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}', '\u{2028}', '\u{2029}',
+    ];
+    for c in hidden {
+        let sealed = format!("a{c}b");
+        let shown = sealed_bytes(sealed.as_bytes());
+        assert_eq!(
+            shown,
+            api::SealedBytes::Text(format!("a\\u{{{:04x}}}b", u32::from(c))),
+            "U+{:04X} is shown escaped",
+            u32::from(c)
+        );
+        assert_eq!(unshown(&shown), sealed.as_bytes());
+    }
+}
+
 /// A business write's signing dialog shows its fields exactly as sealed: the parameters the
 /// digest covers, so a person never signs fields they were not shown.
 #[test]

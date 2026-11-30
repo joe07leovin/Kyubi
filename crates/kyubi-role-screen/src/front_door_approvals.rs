@@ -298,25 +298,31 @@ pub(crate) fn signed_write(
     }
 }
 
-/// Bytes exactly as sealed, marked: the text when it is text (control and bidirectional
-/// characters escaped as `\u{..}`, a backslash doubled, so nothing shown hides or reorders
-/// what is signed), else every byte in hex.
+/// Bytes exactly as sealed, marked: the text when it is text (control, bidirectional,
+/// zero-width and line or paragraph separator characters escaped as `\u{..}`, a backslash
+/// doubled, so nothing shown hides, breaks or reorders what is signed), else every byte in hex.
 pub(crate) fn sealed_bytes(bytes: &[u8]) -> api::SealedBytes {
     use std::fmt::Write as _;
     let Ok(text) = std::str::from_utf8(bytes) else {
         return api::SealedBytes::Hex(kyubi_fs::hex::encode(bytes));
     };
-    let bidi = |c: char| {
+    // Bidirectional marks, zero-width characters and the line and paragraph separators.
+    let hidden = |c: char| {
         matches!(
             c,
-            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+            '\u{061c}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{feff}'
         )
     };
     let mut shown = String::with_capacity(text.len());
     for c in text.chars() {
         if c == '\\' {
             shown.push_str("\\\\");
-        } else if c.is_control() || bidi(c) {
+        } else if c.is_control() || hidden(c) {
             let _ = write!(shown, "\\u{{{:04x}}}", u32::from(c));
         } else {
             shown.push(c);
