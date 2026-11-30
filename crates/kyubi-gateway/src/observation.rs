@@ -230,7 +230,6 @@ mod tests {
             adapter: Some("opcua".into()),
             frame_bytes: std::num::NonZeroUsize::MIN,
             open_ms: std::num::NonZeroU64::MIN,
-            fencing: false,
         };
         let launch = crate::config::Launch {
             owner: "driver".into(),

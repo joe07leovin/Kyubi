@@ -4888,10 +4888,12 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-command-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-package",
  "kyubi-write-process",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "toml",
 ]

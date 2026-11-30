@@ -2,9 +2,11 @@
 use crate::{from_wire, plain};
 use kyubi_adapter_contract::adapter_write::{
     Declaration, Delivery, DriverOpen, DriverReply, DriverRequest, IntakeOpen, IntakeReply,
-    IntakeRequest, WriteFrame,
+    IntakeRequest, ReseedFrame, WriteFrame,
 };
-use kyubi_command_contract::write::{NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
+use kyubi_command_contract::write::{
+    FencePair, Fencing, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+};
 use kyubi_core::BoxFuture;
 use kyubi_process::framing::PrivateInput;
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
@@ -100,7 +102,9 @@ pub struct PackageDriver {
     adapter: String,
     pipe: Option<Pipe>,
     in_flight: bool,
-    fence: u64,
+    /// What the package declared for the point when it opened it; a restarted process that
+    /// declares otherwise is refused (the policy was approved against the first).
+    fencing: Fencing,
 }
 impl std::fmt::Debug for PackageDriver {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -133,16 +137,13 @@ impl PackageDriver {
             adapter,
             pipe: None,
             in_flight: false,
-            fence: 0,
+            fencing: Fencing::Unfenced {
+                reason: String::new(),
+            },
         };
-        let settings = driver.start().await?;
+        let (settings, fencing) = driver.start().await?;
+        driver.fencing = fencing;
         Ok((driver, settings))
-    }
-
-    /// This box's fencing number (0 until a takeover numbered it), sent with every write. A
-    /// package that does not keep the fencing rule is sent nothing once the number is set.
-    pub fn set_fence(&mut self, fence: u64) {
-        self.fence = fence;
     }
 
     /// The adapter id of the channels this driver owns.
@@ -150,14 +151,14 @@ impl PackageDriver {
         &self.adapter
     }
 
-    async fn start(&mut self) -> Result<String, OpenError> {
+    async fn start(&mut self) -> Result<(String, Fencing), OpenError> {
         self.pipe = None;
         let mut pipe = Pipe::start(&self.spec, self.declaration.frame_bytes)?;
         let wait = Duration::from_millis(self.declaration.open_ms.get());
         match opened(&mut pipe, &DriverRequest::Open(self.open.clone()), wait).await? {
-            DriverReply::Ready { settings } => {
+            DriverReply::Ready { settings, fencing } => {
                 self.pipe = Some(pipe);
-                Ok(settings)
+                Ok((settings, crate::fence::from_wire(fencing)))
             }
             DriverReply::Refused { reason } => Err(OpenError::Refused(plain(&reason))),
             DriverReply::Outcome(_) => Err(OpenError::Contract),
@@ -174,26 +175,9 @@ impl PackageDriver {
         {
             return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
         }
-        if self.fence > 0 && !self.declaration.fencing {
-            // Safer refused than written by two boxes: this package cannot tell them apart.
-            return WriteOutcome::NotSent(NotSentReason::Fenced);
+        if let Err(outcome) = self.ready().await {
+            return outcome;
         }
-        if std::mem::take(&mut self.in_flight) {
-            // The gateway abandoned the previous attempt mid-way.
-            self.pipe = None;
-        }
-        if self.pipe.is_none()
-            && let Err(error) = self.start().await
-        {
-            eprintln!(
-                "write package for {} unavailable: {error}",
-                self.open.device
-            );
-            return WriteOutcome::NotSent(NotSentReason::NotConnected);
-        }
-        let Some(pipe) = self.pipe.as_mut() else {
-            return WriteOutcome::NotSent(NotSentReason::NotConnected);
-        };
         let parameters = if command.parameters().is_empty() {
             None
         } else {
@@ -206,9 +190,59 @@ impl PackageDriver {
             id: command.id().as_str().to_owned(),
             value: command.value(),
             timeout_ms: u32::try_from(command.timeout().duration().as_millis()).unwrap_or(u32::MAX),
-            fence: self.fence,
+            generation: command.fence().generation,
+            sequence: command.fence().sequence,
             parameters,
         });
+        self.exchange(frame).await
+    }
+
+    /// A running package that declares what it declared first, or the outcome to answer.
+    async fn ready(&mut self) -> Result<(), WriteOutcome> {
+        if std::mem::take(&mut self.in_flight) {
+            // The gateway abandoned the previous attempt mid-way.
+            self.pipe = None;
+        }
+        if self.pipe.is_none() {
+            match self.start().await {
+                Ok((_, fencing)) if fencing == self.fencing => {}
+                Ok(_) => {
+                    eprintln!(
+                        "write package for {} changed its fence declaration since it was opened; refused",
+                        self.open.device
+                    );
+                    self.pipe = None;
+                    return Err(WriteOutcome::NotSent(NotSentReason::UnsupportedTarget));
+                }
+                Err(error) => {
+                    eprintln!(
+                        "write package for {} unavailable: {error}",
+                        self.open.device
+                    );
+                    return Err(WriteOutcome::NotSent(NotSentReason::NotConnected));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn reseeding(&mut self, fence: FencePair, timeout: WriteTimeout) -> WriteOutcome {
+        if let Err(outcome) = self.ready().await {
+            return outcome;
+        }
+        let frame = DriverRequest::Reseed(ReseedFrame {
+            generation: fence.generation,
+            sequence: fence.sequence,
+            timeout_ms: u32::try_from(timeout.duration().as_millis()).unwrap_or(u32::MAX),
+        });
+        self.exchange(frame).await
+    }
+
+    /// Send one frame and take its one outcome.
+    async fn exchange(&mut self, frame: DriverRequest) -> WriteOutcome {
+        let Some(pipe) = self.pipe.as_mut() else {
+            return WriteOutcome::NotSent(NotSentReason::NotConnected);
+        };
         self.in_flight = true;
         if pipe.send(&frame).await.is_err() {
             // A frame cut short is never a valid frame: nothing was sent.
@@ -234,6 +268,12 @@ impl PackageDriver {
 impl WriteDriver for PackageDriver {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
         Box::pin(self.attempt(command))
+    }
+    fn fencing(&self) -> Fencing {
+        self.fencing.clone()
+    }
+    fn reseed(&mut self, fence: FencePair, timeout: WriteTimeout) -> BoxFuture<'_, WriteOutcome> {
+        Box::pin(self.reseeding(fence, timeout))
     }
 }
 

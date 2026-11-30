@@ -1,11 +1,12 @@
 //! Package side: wrap a package's own driver or transport on the pipe.
+use crate::fence::{Admit, Rule, request_tag};
 use crate::{plain, to_wire};
 use kyubi_adapter_contract::adapter_write::{
-    DriverOpen, DriverReply, DriverRequest, IntakeOpen, IntakeReply, IntakeRequest, WireNotSent,
-    WireOutcome,
+    DriverOpen, DriverReply, DriverRequest, IntakeOpen, IntakeReply, IntakeRequest, ReseedFrame,
+    WireNotSent, WireOutcome, WriteFrame,
 };
 use kyubi_command_contract::command::CommandId;
-use kyubi_command_contract::write::{NativeWrite, WriteDriver, WriteTimeout};
+use kyubi_command_contract::write::{FencePair, Keeps, NativeWrite, WriteDriver, WriteTimeout};
 use kyubi_core::{BoxFuture, ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 use kyubi_process::framing::{FrameError, PrivateInput};
 use std::future::Future;
@@ -102,7 +103,7 @@ where
         return Err(ServeError::Contract);
     };
     // Kept authority that cannot be read refuses the driver: it is never taken as none.
-    let mut gate = match FenceGate::open(std::path::Path::new(&request.state)) {
+    let mut gate = match PairGate::open(std::path::Path::new(&request.state)) {
         Ok(gate) => gate,
         Err(reason) => {
             eprintln!("write driver refused: {reason}");
@@ -113,7 +114,13 @@ where
     let (channel, mut driver) = match target(adapter, &request) {
         Ok(channel) => match open(channel.clone(), request).await {
             Ok((driver, settings)) => {
-                send(&mut output, &DriverReply::Ready { settings }, frame_bytes).await?;
+                let fencing = crate::fence::to_wire(driver.fencing());
+                send(
+                    &mut output,
+                    &DriverReply::Ready { settings, fencing },
+                    frame_bytes,
+                )
+                .await?;
                 (channel, driver)
             }
             Err(reason) => {
@@ -127,95 +134,191 @@ where
         }
     };
     while let Some(request) = receive::<_, DriverRequest>(&mut input).await? {
-        let DriverRequest::Write(frame) = request else {
-            return Err(ServeError::Contract);
-        };
-        if let Err(reason) = gate.admit(frame.fence) {
-            eprintln!("write refused: {reason}");
-            send(
-                &mut output,
-                &DriverReply::Outcome(WireOutcome::NotSent(WireNotSent::Fenced)),
-                frame_bytes,
-            )
-            .await?;
-            continue;
-        }
-        let outcome = match (
-            CommandId::new(frame.id),
-            WriteTimeout::from_millis(frame.timeout_ms),
-        ) {
-            (Ok(id), Some(timeout)) => {
-                let command = NativeWrite::new(id, channel.clone(), frame.value, timeout)
-                    .with_parameters(frame.parameters.map(String::into_bytes).unwrap_or_default());
-                to_wire(driver.write(&command).await)
-            }
-            (Err(_), _) => WireOutcome::NotSent(WireNotSent::UnsupportedTarget),
-            (_, None) => WireOutcome::NotSent(WireNotSent::DeadlineExpired),
+        let outcome = match request {
+            DriverRequest::Open(_) => return Err(ServeError::Contract),
+            DriverRequest::Write(frame) => write(&mut gate, &mut driver, &channel, frame).await,
+            DriverRequest::Reseed(frame) => reseed(&mut gate, &mut driver, &frame).await,
         };
         send(&mut output, &DriverReply::Outcome(outcome), frame_bytes).await?;
     }
     Ok(())
 }
 
-/// The fencing rule on the package side: writes only from the highest fencing number seen, the
-/// number kept in the package's state folder (`fence`) so a restart does not forget a takeover.
-/// A number that cannot be kept refuses the write: never two writers. A kept number that cannot
-/// be read (damaged, unreadable) refuses the driver and is left as found (audit N01): only a
-/// state folder with no `fence` file at all is a new installation, starting from none.
-struct FenceGate {
-    file: Option<std::path::PathBuf>,
-    highest: u64,
+async fn write<D: WriteDriver>(
+    gate: &mut PairGate,
+    driver: &mut D,
+    channel: &SourceChannel,
+    frame: WriteFrame,
+) -> WireOutcome {
+    let pair = FencePair {
+        generation: frame.generation,
+        sequence: frame.sequence,
+    };
+    let (Ok(id), Some(timeout)) = (
+        CommandId::new(frame.id),
+        WriteTimeout::from_millis(frame.timeout_ms),
+    ) else {
+        return WireOutcome::NotSent(WireNotSent::UnsupportedTarget);
+    };
+    let tag = request_tag(id.as_str());
+    match gate.admit(pair, tag) {
+        Err(reason) => {
+            eprintln!("write refused: {reason}");
+            return WireOutcome::NotSent(WireNotSent::Fenced);
+        }
+        // The same request again: answered as before, nothing sent twice.
+        Ok(Some(before)) => return before,
+        Ok(None) => {}
+    }
+    let command = NativeWrite::new(id, channel.clone(), frame.value, timeout)
+        .with_parameters(frame.parameters.map(String::into_bytes).unwrap_or_default())
+        .with_fence(pair);
+    let outcome = to_wire(driver.write(&command).await);
+    gate.answered(&outcome);
+    outcome
 }
 
-impl FenceGate {
+async fn reseed<D: WriteDriver>(
+    gate: &mut PairGate,
+    driver: &mut D,
+    frame: &ReseedFrame,
+) -> WireOutcome {
+    let pair = FencePair {
+        generation: frame.generation,
+        sequence: frame.sequence,
+    };
+    let Some(timeout) = WriteTimeout::from_millis(frame.timeout_ms) else {
+        return WireOutcome::NotSent(WireNotSent::DeadlineExpired);
+    };
+    if let Err(reason) = gate.admit(pair, crate::fence::SEED_TAG) {
+        eprintln!("re-seed refused: {reason}");
+        return WireOutcome::NotSent(WireNotSent::Fenced);
+    }
+    let outcome = to_wire(driver.reseed(pair, timeout).await);
+    gate.answered(&outcome);
+    outcome
+}
+
+/// The fence rule on the package side, kept in the package's state folder (`fence`): this box
+/// never sends one pair for two requests, never a pair below one it sent, and answers a repeat
+/// of the last request as before without sending it again. It guards this box only; the
+/// controller's own check is the fence form (docs/designs/write-ownership.md). A pair that
+/// cannot be kept refuses the write (on a numbered box); a kept pair that cannot be read
+/// refuses the driver and is left as found (audit N01). Only a state folder with no `fence`
+/// file is a new installation.
+struct PairGate {
+    file: Option<std::path::PathBuf>,
+    kept: Option<Kept>,
+}
+
+/// The last request this package sent, as kept.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Kept {
+    generation: u64,
+    sequence: u64,
+    request: u64,
+    /// Its outcome; uncertain until the driver answered.
+    outcome: WireOutcome,
+}
+
+impl PairGate {
     const FILE: &'static str = "fence";
 
     fn open(state: &std::path::Path) -> Result<Self, String> {
         let file = (!state.as_os_str().is_empty()).then(|| state.join(Self::FILE));
-        let highest = match &file {
-            None => 0,
-            Some(path) => Self::kept(path)?,
+        let kept = match &file {
+            None => None,
+            Some(path) => Self::read(path)?,
         };
-        Ok(Self { file, highest })
+        Ok(Self { file, kept })
     }
 
-    /// The number kept at `path`: none for a file that is not there (a new installation),
-    /// else the number it holds, or why it cannot be trusted.
-    fn kept(path: &std::path::Path) -> Result<u64, String> {
+    fn read(path: &std::path::Path) -> Result<Option<Kept>, String> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => {
                 return Err(format!(
-                    "the kept fencing number {} cannot be read ({e}); writes are refused until it is repaired",
+                    "the kept fence {} cannot be read ({e}); writes are refused until it is repaired",
                     path.display()
                 ));
             }
         };
-        text.trim().parse::<u64>().map_err(|_| {
+        serde_json::from_str(&text).map(Some).map_err(|_| {
             format!(
-                "the kept fencing number {} is damaged; it is left as found and writes are refused until it is repaired",
+                "the kept fence {} is damaged; it is left as found and writes are refused until it is repaired",
                 path.display()
             )
         })
     }
 
-    fn admit(&mut self, fence: u64) -> Result<(), String> {
-        if fence < self.highest {
-            return Err(format!(
-                "fencing number {fence} is below {}: another box took over",
-                self.highest
-            ));
+    /// `Ok(Some(outcome))` for a repeat of the last request, `Ok(None)` when it may be sent
+    /// (and is kept as sent, uncertain, before it leaves), else why not.
+    fn admit(&mut self, pair: FencePair, request: u64) -> Result<Option<WireOutcome>, String> {
+        let mut rule = match &self.kept {
+            Some(kept) => Rule::kept(
+                Keeps::Retentive,
+                FencePair {
+                    generation: kept.generation,
+                    sequence: kept.sequence,
+                },
+                kept.request,
+            ),
+            None => Rule::new(Keeps::Retentive),
+        };
+        match rule.admit(pair, request) {
+            Admit::Duplicate => {
+                return Ok(self.kept.as_ref().map(|k| k.outcome.clone()));
+            }
+            Admit::Stale | Admit::Unseeded if request == crate::fence::SEED_TAG => {
+                // A re-seed is taken when above everything this box sent.
+                if !rule.seed(pair) {
+                    return Err(format!(
+                        "re-seed pair {}/{} is not above the last one sent",
+                        pair.generation, pair.sequence
+                    ));
+                }
+            }
+            Admit::Stale | Admit::Unseeded => {
+                let last = rule.last().map(|(p, _)| p).unwrap_or_default();
+                return Err(format!(
+                    "pair {}/{} is not above {}/{}: another box took over, or a delayed request",
+                    pair.generation, pair.sequence, last.generation, last.sequence
+                ));
+            }
+            Admit::Apply => {}
         }
-        if fence > self.highest {
-            let Some(file) = &self.file else {
-                return Err("no state folder to keep the fencing number in".into());
-            };
-            kyubi_fs::save(file, fence.to_string().as_bytes())
-                .map_err(|e| format!("the fencing number cannot be kept: {e}"))?;
-            self.highest = fence;
+        let kept = Kept {
+            generation: pair.generation,
+            sequence: pair.sequence,
+            request,
+            outcome: WireOutcome::Uncertain,
+        };
+        match &self.file {
+            Some(file) => kyubi_fs::save(file, &serde_json::to_vec(&kept).unwrap_or_default())
+                .map_err(|e| format!("the fence cannot be kept: {e}"))?,
+            None if pair.generation > 0 => {
+                return Err("no state folder to keep the fence in".into());
+            }
+            None => {}
         }
-        Ok(())
+        self.kept = Some(kept);
+        Ok(None)
+    }
+
+    /// The driver's answer to the request kept last. A failure to keep it leaves it uncertain,
+    /// which a repeat then answers: never claimed better than known.
+    fn answered(&mut self, outcome: &WireOutcome) {
+        let Some(kept) = self.kept.as_mut() else {
+            return;
+        };
+        kept.outcome = outcome.clone();
+        if let Some(file) = &self.file
+            && let Err(e) = kyubi_fs::save(file, &serde_json::to_vec(&*kept).unwrap_or_default())
+        {
+            eprintln!("the fence's outcome cannot be kept: {e}");
+        }
     }
 }
 

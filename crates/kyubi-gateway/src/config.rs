@@ -522,7 +522,6 @@ impl Config {
                 .insert(reference.clone(), value.expose().to_owned());
         }
         let launch = self.launches()?.driver.clone();
-        let fence = self.fence()?;
         let business = self.launches()?.business.clone();
         // A business point's settings are the business package's own document.
         let business_document = match self
@@ -562,8 +561,6 @@ impl Config {
             )
             .await
             .map_err(|error| anyhow!("target {}: {error}", point.alias))?;
-            let mut driver = driver;
-            driver.set_fence(fence);
             let value: serde_json::Value = serde_json::from_str(&canonical)
                 .map_err(|_| anyhow!("target {}: driver settings are not JSON", point.alias))?;
             settings.insert(point.alias.clone(), value);

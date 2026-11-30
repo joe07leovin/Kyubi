@@ -201,6 +201,37 @@ maximum write window, then becomes Uncertain. SIGINT/SIGTERM stop intake and let
 owned bounded workers finish, close the audit WAL and leave outstanding claims
 for replay. Filesystem flush latency is not a real-time shutdown guarantee.
 
+## Fence forms: a write proves itself at the controller (write-v2, hole 31)
+
+Every write a package receives carries the sending box's **generation** (the lease's, or the
+fence file's, 0 without either) and **sequence** (the write log position of the sealed send
+claim, so no two requests of one box carry one pair), beside the command id. When a package
+opens a point it declares, from the point's settings, its **fence form** or that the point is
+**unfenced** (with the reason); the gateway knows no form.
+
+- **Package side, every package** (`kyubi-write-process`): the last pair, request and outcome
+  are kept in the point's state folder (`fence`). A pair below the last, or the last pair for
+  another request, is `NotSent(Fenced)`; the last request again is answered as before and not
+  sent twice. A fence that cannot be kept refuses the write; one that cannot be read refuses the
+  driver. This guards one box only.
+- **Controller side, a fence form**: one request carries the pair, the request (a 64-bit tag of
+  the command id) and the value, and the controller's own logic applies the value only above the
+  pair it keeps. Register block (`fence_form = "register-block"`: generation, sequence and
+  request in 12 holding registers at `fence_block`, then the value, in one FC16; the program's
+  status at `fence_status` is read back, a refusal is `Rejected(0x100)`); session message (three
+  more metrics in the same command message, named per point; the broker's acknowledgement says
+  delivered, the read-back says applied); method call (`[opcua_write_fence]`: one Call whose
+  arguments are generation, sequence, request and value).
+- **Restart**: a controller declared `retentive` keeps its pair. One declared `reseed` names a
+  restart signal (a start counter); a package that sees it change, or never saw it, answers
+  `NotSent(Reseed)` and sends nothing until the lease holder re-seeds it (a block with request 0
+  and no value). Without a restart signal the point is unfenced.
+- Every package passes the one shared fence contract (`kyubi_write_process::contract`): carried
+  in one request, stale refused, duplicate applied once, restart, unfenced declared.
+
+What the gateway does with an unfenced point's receipts, the witness's generation floor, owners,
+holds and release are the next pieces (docs/designs/write-ownership.md, "Build order").
+
 ## Signed approvals and the kill switch (hole 63)
 
 Nothing on the box can approve a write. The trust root is the admins' own security

@@ -1,5 +1,5 @@
 //! The gateway's installed packages: write drivers and command intake, each its
-//! own process on the `write-v1` / `intake-v2` pipes (frames in
+//! own process on the `write-v2` / `intake-v2` pipes (frames in
 //! [`kyubi_adapter_contract::adapter_write`]).
 //!
 //! [`host`] is the gateway side: [`host::PackageDriver`] is a [`WriteDriver`]
@@ -9,6 +9,7 @@
 //! driver or transport. Nothing here names a protocol.
 //!
 //! [`WriteDriver`]: kyubi_command_contract::write::WriteDriver
+pub mod fence;
 pub mod host;
 pub mod package;
 
@@ -28,6 +29,7 @@ pub fn to_wire(outcome: WriteOutcome) -> WireOutcome {
             NotSentReason::InvalidValue => WireNotSent::InvalidValue,
             NotSentReason::DeadlineExpired => WireNotSent::DeadlineExpired,
             NotSentReason::Fenced => WireNotSent::Fenced,
+            NotSentReason::Reseed => WireNotSent::Reseed,
         }),
     }
 }
@@ -45,6 +47,7 @@ pub fn from_wire(outcome: WireOutcome) -> WriteOutcome {
             WireNotSent::InvalidValue => NotSentReason::InvalidValue,
             WireNotSent::DeadlineExpired => NotSentReason::DeadlineExpired,
             WireNotSent::Fenced => NotSentReason::Fenced,
+            WireNotSent::Reseed => NotSentReason::Reseed,
         }),
     }
 }
@@ -58,4 +61,7 @@ pub(crate) fn plain(reason: &str) -> String {
         .collect()
 }
 
+/// The one contract test every write-capable package passes (fence forms, hole 31).
+#[cfg(feature = "test-support")]
+pub mod contract;
 pub mod parameters;

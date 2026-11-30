@@ -885,3 +885,18 @@ reason = "COSE key label or algorithm number (RFC 9052/9053), the protocol's own
 [[pattern]]
 name = "FLAG_*"
 reason = "WebAuthn authenticator data flag bit (the protocol's own value)"
+
+[[accepted]]
+name = "SEED_TAG"
+file = "kyubi-write-process/src/fence.rs"
+reason = "format fact of the fence forms: the request tag a re-seed carries, never a command's"
+
+[[accepted]]
+name = "FENCE_REGISTERS"
+file = "native-modbus-write/src/lib.rs"
+reason = "format fact of the register-block fence form: generation, sequence and request take four registers each"
+
+[[accepted]]
+name = "FENCE_REFUSED"
+file = "native-modbus-write/src/lib.rs"
+reason = "protocol code: the status a write refused by the PLC program's fence answers with, above every one-byte Modbus exception code"

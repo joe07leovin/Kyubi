@@ -8,6 +8,13 @@
 //! layer (TLS, login, reconnect waits). After any doubt the client is dropped,
 //! so nothing it queued is ever sent again.
 //!
+//! Fence (docs/designs/write-ownership.md): with the session-message form the generation,
+//! sequence and request travel as three more metrics of the same command message, so the edge
+//! node reads them with the value or not at all; its logic applies the value only above the
+//! pair it keeps (retentive at the edge node; a node that forgets is unfenced, this package names
+//! no restart signal). The broker's PUBACK says only that the message was delivered: a refusal
+//! shows in the read-back.
+//!
 //! Outcomes: `Accepted` on PUBACK; `Uncertain` when the PUBLISH left and no
 //! PUBACK came before the deadline or the connection; `NotSent` for a target
 //! this driver does not own, a value its datatype cannot hold exactly, no
@@ -18,7 +25,7 @@
 pub mod package;
 
 use kyubi_command_contract::write::{
-    NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
+    Fencing, Keeps, NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
 };
 use kyubi_core::BoxFuture;
 use kyubi_protocol::{Credentials, TlsOptions};
@@ -80,6 +87,22 @@ pub enum ConfigError {
     Tls,
 }
 
+/// The fence form this package offers.
+pub const FORM: &str = "session-message";
+
+/// A point's session-message fence: the metric names the edge node reads, in the same command
+/// message as the value, for the generation, the sequence and the request (each a UInt64).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct FenceMetrics {
+    /// The generation's metric.
+    pub generation: String,
+    /// The sequence's metric.
+    pub sequence: String,
+    /// The request tag's metric.
+    pub request: String,
+}
+
 /// One Sparkplug write driver: the targets it owns, keyed by channel address.
 pub struct SparkplugWriteDriver {
     adapter: String,
@@ -89,6 +112,7 @@ pub struct SparkplugWriteDriver {
     session: Option<(AsyncClient, EventLoop)>,
     backoff: Backoff,
     retry_at: Option<Instant>,
+    fences: HashMap<String, FenceMetrics>,
 }
 
 impl std::fmt::Debug for SparkplugWriteDriver {
@@ -158,7 +182,30 @@ impl SparkplugWriteDriver {
             targets: owned,
             session: None,
             retry_at: None,
+            fences: HashMap::new(),
         })
+    }
+
+    /// Fence the target at `address` with the session-message form; the edge node keeps its
+    /// pair retentively.
+    ///
+    /// # Errors
+    /// No such target, or a fence metric that repeats the value's name or another's.
+    pub fn with_fence(mut self, address: &str, fence: FenceMetrics) -> Result<Self, ConfigError> {
+        let target = self.targets.get(address).ok_or(ConfigError::Targets)?;
+        let names = [
+            &target.metric,
+            &fence.generation,
+            &fence.sequence,
+            &fence.request,
+        ];
+        if names.iter().any(|n| n.is_empty())
+            || (1..names.len()).any(|i| names[..i].contains(&names[i]))
+        {
+            return Err(ConfigError::Targets);
+        }
+        self.fences.insert(address.to_owned(), fence);
+        Ok(self)
     }
 
     /// Whether a session is open now.
@@ -217,7 +264,27 @@ impl SparkplugWriteDriver {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-        let message = kyubi_sparkplug::command(&metric, value, now);
+        let mut message = kyubi_sparkplug::command(&metric, value, now);
+        if let Some(fence) = self.fences.get(target.address.as_str()) {
+            // The pair and the request in the same message as the value: all or nothing.
+            let pair = command.fence();
+            let request = kyubi_write_process::fence::request_tag(command.id().as_str());
+            for (name, number) in [
+                (&fence.generation, pair.generation),
+                (&fence.sequence, pair.sequence),
+                (&fence.request, request),
+            ] {
+                message.payload.metrics.push(kyubi_sparkplug::Metric {
+                    name: Some(name.clone()),
+                    alias: None,
+                    timestamp: Some(now),
+                    datatype: kyubi_sparkplug::DataType::UInt64,
+                    is_historical: false,
+                    value: Some(MetricValue::Long(number)),
+                    properties: Vec::new(),
+                });
+            }
+        }
         let bytes = proto::encode(&message.payload);
         if bytes.len() > self.connection.max_packet_bytes {
             return WriteOutcome::NotSent(NotSentReason::InvalidValue);
@@ -259,6 +326,19 @@ impl SparkplugWriteDriver {
 impl WriteDriver for SparkplugWriteDriver {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
         Box::pin(self.once(command))
+    }
+    fn fencing(&self) -> Fencing {
+        // A driver process owns one point; a driver over several is fenced only when all are.
+        if !self.fences.is_empty() && self.fences.len() == self.targets.len() {
+            Fencing::Fenced {
+                form: FORM.into(),
+                keeps: Keeps::Retentive,
+            }
+        } else {
+            Fencing::Unfenced {
+                reason: "the point's settings name no fence metrics".into(),
+            }
+        }
     }
 }
 

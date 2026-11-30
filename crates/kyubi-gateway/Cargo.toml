@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-gateway"
-description = "Opt-in simulator write gateway: policy, approvals, audit and read-back; write drivers and command intake are installed packages behind the write-v1 / intake-v2 pipes. Names no protocol."
+description = "Opt-in simulator write gateway: policy, approvals, audit and read-back; write drivers and command intake are installed packages behind the write-v2 / intake-v2 pipes. Names no protocol."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

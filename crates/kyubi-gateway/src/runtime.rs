@@ -12,7 +12,7 @@ use kyubi_command::{CommandCoordinator, CommandState, Dispatch, LedgerLimits, Re
 use kyubi_command_contract::command::{
     CommandContext, CommandId, CommandPolicy, CommandRefusal, CommandRequest, CommandReview,
 };
-use kyubi_command_contract::write::{WriteDriver, WriteOutcome, WriteTimeout};
+use kyubi_command_contract::write::{FencePair, WriteDriver, WriteOutcome, WriteTimeout};
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
 use kyubi_security::approval::digest::Purpose;
 use kyubi_security::approval::trust::{TrustEvent, TrustState};
@@ -978,32 +978,38 @@ async fn worker(
                     }
                 }
                 Dispatch::Send(receipt, operation) => {
+                    let sequence = receipt.latest.seq.get();
                     queue.jobs.lock().await.pop_front();
                     shared
                         .publish(by, job.id.as_str(), Some(receipt), None)
                         .await;
                     // Audit N02: a write starts only under a held lease, carrying its generation;
-                    // without one it is not sent at all.
-                    let fenced = match &shared.lease {
-                        Some(lease) => match lease.may_write() {
-                            Some(generation) => {
-                                driver.set_fence(generation);
-                                false
-                            }
-                            None => true,
-                        },
-                        None => false,
+                    // without one it is not sent at all. The sequence is the position of the
+                    // send's claim in the write log, sealed before the request leaves, so no
+                    // two requests of this box ever carry one pair (write-ownership.md, 2).
+                    let generation = match &shared.lease {
+                        Some(lease) => lease.may_write(),
+                        None => Some(shared.config.fence()?),
                     };
-                    let outcome = if fenced {
-                        eprintln!(
-                            "{}: not sent: this box does not hold the site's lease",
-                            job.id.as_str()
-                        );
-                        WriteOutcome::NotSent(kyubi_command_contract::write::NotSentReason::Fenced)
-                    } else {
-                        tokio::time::timeout(budget.duration(), driver.write(&operation))
-                            .await
-                            .unwrap_or(WriteOutcome::Uncertain)
+                    let outcome = match generation {
+                        None => {
+                            eprintln!(
+                                "{}: not sent: this box does not hold the site's lease",
+                                job.id.as_str()
+                            );
+                            WriteOutcome::NotSent(
+                                kyubi_command_contract::write::NotSentReason::Fenced,
+                            )
+                        }
+                        Some(generation) => {
+                            let operation = operation.with_fence(FencePair {
+                                generation,
+                                sequence,
+                            });
+                            tokio::time::timeout(budget.duration(), driver.write(&operation))
+                                .await
+                                .unwrap_or(WriteOutcome::Uncertain)
+                        }
                     };
                     // An id longer than the setting cannot be read back: uncertain, never claimed.
                     let outcome = match outcome {

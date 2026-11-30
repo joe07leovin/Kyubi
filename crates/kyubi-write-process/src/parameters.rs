@@ -1,6 +1,6 @@
 //! Bind a parameter-based package operation to the gateway's native write port.
 use kyubi_adapter_contract::adapter_write::{WireNotSent, WireOutcome};
-use kyubi_command_contract::write::{NativeWrite, WriteDriver, WriteOutcome};
+use kyubi_command_contract::write::{Fencing, NativeWrite, WriteDriver, WriteOutcome};
 use kyubi_core::{BoxFuture, SourceChannel};
 use std::time::Duration;
 
@@ -37,5 +37,10 @@ impl<W: ParameterWriter> WriteDriver for Bound<W> {
             };
             crate::from_wire(outcome)
         })
+    }
+    fn fencing(&self) -> Fencing {
+        Fencing::Unfenced {
+            reason: "a business system's record carries no fence form".into(),
+        }
     }
 }

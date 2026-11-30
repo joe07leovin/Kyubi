@@ -4,6 +4,11 @@
 //! profile, the only one off loopback: a signed and encrypted session, the server
 //! certificate checked against the trust store, this box's own certificate, and a login that is
 //! not anonymous.
+//!
+//! Fence (docs/designs/write-ownership.md): with the method-call form the write is one Call of
+//! the method the profile names, its arguments the generation, the sequence, the request (each
+//! UInt64) and the value, so the server's logic sees all four or none and applies the value only
+//! above the pair it keeps; its status answers accepted or refused.
 #![allow(
     clippy::disallowed_types,
     reason = "opt-in write adapter owns its own session; never linked into the read process"
@@ -12,7 +17,7 @@ pub mod package;
 
 use futures_core::Stream;
 use kyubi_command_contract::write::{
-    NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
+    FencePair, Fencing, Keeps, NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
 };
 use kyubi_core::{BoxFuture, SourceChannel};
 use kyubi_opcua_common::secure::{Identity, SecuredMode, WriteSecurity};
@@ -21,8 +26,8 @@ use kyubi_opcua_common::{
 };
 use opcua::client::{ClientBuilder, IdentityToken};
 use opcua::types::{
-    AttributeId, DataValue, MessageSecurityMode, NumericRange, ReadValueId, TimestampsToReturn,
-    VariableId, Variant, WriteValue,
+    AttributeId, CallMethodRequest, DataValue, MessageSecurityMode, NodeId, NumericRange,
+    ReadValueId, TimestampsToReturn, VariableId, Variant, WriteValue,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,6 +38,40 @@ pub struct OpcUaWriteDriver {
     pki: std::path::PathBuf,
     settings: WriteSettings,
     profile: Profile,
+    fence: Option<MethodFence>,
+}
+
+/// The fence form this package offers.
+pub const FORM: &str = "method-call";
+
+/// A point's method-call fence: the object and the method (node addresses, as the point's) the
+/// server's logic exposes; the server keeps its last pair retentively.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MethodFence {
+    /// The object the method is called on.
+    pub object: NodeAddress,
+    /// The method.
+    pub method: NodeAddress,
+}
+
+/// The one Call a fenced write is: the pair, the request and the value as its arguments.
+pub fn fence_call(
+    object: NodeId,
+    method: NodeId,
+    fence: FencePair,
+    request: u64,
+    value: Variant,
+) -> CallMethodRequest {
+    CallMethodRequest {
+        object_id: object,
+        method_id: method,
+        input_arguments: Some(vec![
+            Variant::UInt64(fence.generation),
+            Variant::UInt64(fence.sequence),
+            Variant::UInt64(request),
+            value,
+        ]),
+    }
 }
 /// How the session is opened.
 enum Profile {
@@ -118,6 +157,7 @@ impl OpcUaWriteDriver {
             pki,
             settings,
             profile: Profile::Simulator,
+            fence: None,
         })
     }
     /// The production profile: a secured session to any `opc.tcp` host, with a login that is not
@@ -164,7 +204,14 @@ impl OpcUaWriteDriver {
             pki: security.pki_dir.clone(),
             settings,
             profile: Profile::Production { security, login },
+            fence: None,
         })
+    }
+    /// Fence this point with the method-call form.
+    #[must_use]
+    pub fn with_fence(mut self, fence: MethodFence) -> Self {
+        self.fence = Some(fence);
+        self
     }
     async fn once(&mut self, command: &NativeWrite) -> WriteOutcome {
         if command.target() != &self.target {
@@ -326,7 +373,8 @@ impl OpcUaWriteDriver {
             Ok(a) => a,
             Err(_) => return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget),
         };
-        let node = match Namespaces::new(uris).node_id(&address) {
+        let namespaces = Namespaces::new(uris);
+        let node = match namespaces.node_id(&address) {
             Ok(n) => n,
             Err(_) => return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget),
         };
@@ -334,6 +382,35 @@ impl OpcUaWriteDriver {
         let Some(variant) = variant(command.target().encoding, command.scalar()) else {
             return WriteOutcome::NotSent(NotSentReason::InvalidValue);
         };
+        if let Some(fence) = &self.fence {
+            let (Ok(object), Ok(method)) = (
+                namespaces.node_id(&fence.object),
+                namespaces.node_id(&fence.method),
+            ) else {
+                return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
+            };
+            let call = fence_call(
+                object,
+                method,
+                command.fence(),
+                kyubi_write_process::fence::request_tag(command.id().as_str()),
+                variant,
+            );
+            // Exactly one service call, the fence and the value in it.
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "the single allowed fenced write (a method call) in the isolated gateway adapter"
+            )]
+            let outcome = match guard.session.call_one(call).await {
+                Ok(result) if result.status_code.is_good() => {
+                    WriteOutcome::Accepted(NativeStatus::new(result.status_code.bits()))
+                }
+                Ok(result) => WriteOutcome::Rejected(NativeStatus::new(result.status_code.bits())),
+                Err(_) => WriteOutcome::Uncertain,
+            };
+            finish_disconnect(self.settings, guard.session.disconnect()).await;
+            return outcome;
+        }
         let value = WriteValue {
             node_id: node,
             attribute_id: AttributeId::Value as u32,
@@ -410,6 +487,17 @@ impl WriteDriver for OpcUaWriteDriver {
                 .await
                 .unwrap_or(WriteOutcome::Uncertain)
         })
+    }
+    fn fencing(&self) -> Fencing {
+        match self.fence {
+            Some(_) => Fencing::Fenced {
+                form: FORM.into(),
+                keeps: Keeps::Retentive,
+            },
+            None => Fencing::Unfenced {
+                reason: "the point's settings name no fence method".into(),
+            },
+        }
     }
 }
 

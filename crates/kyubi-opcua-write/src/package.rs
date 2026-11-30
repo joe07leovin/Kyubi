@@ -60,7 +60,6 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         adapter: Some(policy.adapter),
         frame_bytes: policy.frame_bytes,
         open_ms: policy.open_ms,
-        fencing: true,
     });
     Ok(manifest)
 }
@@ -85,6 +84,60 @@ pub fn settings(open: &DriverOpen) -> Result<WriteSettings, String> {
     WriteSettings::from_draft(&requested)
 }
 
+/// The settings document's table naming a point's fence.
+pub const FENCE_TABLE: &str = "opcua_write_fence";
+
+/// The point's fence from the document's `[opcua_write_fence]` (`form` `method-call` or
+/// `none`, `keeps` `retentive`, `object` and `method` node addresses); none without the table.
+///
+/// # Errors
+/// An unknown key or form, a forgetful server (this package names no restart signal), or an
+/// address that is not a node address.
+pub fn fence(document: Option<&str>) -> Result<Option<crate::MethodFence>, String> {
+    let document: toml::Table = toml::from_str(document.unwrap_or_default())
+        .map_err(|_| "settings document is not TOML")?;
+    let Some(table) = document.get(FENCE_TABLE).and_then(toml::Value::as_table) else {
+        return Ok(None);
+    };
+    if let Some(unknown) = table
+        .keys()
+        .find(|k| !["form", "keeps", "object", "method"].contains(&k.as_str()))
+    {
+        return Err(format!("unknown fence setting {unknown}"));
+    }
+    let text = |key: &str| {
+        table
+            .get(key)
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default()
+    };
+    let declared = kyubi_write_process::fence::declare(
+        text("form"),
+        &[crate::FORM],
+        if text("keeps").is_empty() {
+            "retentive"
+        } else {
+            text("keeps")
+        },
+        false,
+    )?;
+    if !matches!(
+        declared,
+        kyubi_command_contract::write::Fencing::Fenced { .. }
+    ) {
+        return Ok(None);
+    }
+    let node = |key: &str| {
+        text(key)
+            .parse::<kyubi_opcua_common::NodeAddress>()
+            .map_err(|_| format!("fence {key} is not a node address"))
+    };
+    Ok(Some(crate::MethodFence {
+        object: node("object")?,
+        method: node("method")?,
+    }))
+}
+
 /// Build the driver for `channel` from the open frame; returns it and the
 /// canonical settings (JSON text) the gateway binds into its policy digest.
 ///
@@ -100,6 +153,11 @@ pub fn open(
     open: &DriverOpen,
 ) -> Result<(OpcUaWriteDriver, String), String> {
     let settings = settings(open)?;
+    let fence = fence(open.document.as_deref())?;
+    let fenced = |driver: OpcUaWriteDriver| match &fence {
+        Some(fence) => driver.with_fence(fence.clone()),
+        None => driver,
+    };
     if !open.acknowledge_insecure {
         let security = kyubi_opcua_common::secure::WriteSecurity::from_document(
             open.document.as_deref().unwrap_or_default(),
@@ -125,7 +183,7 @@ pub fn open(
         let driver =
             OpcUaWriteDriver::production(open.endpoint.clone(), channel, settings, security, login)
                 .map_err(|error| error.to_string())?;
-        return Ok((driver, canonical));
+        return Ok((fenced(driver), canonical));
     }
     let driver = OpcUaWriteDriver::demo_with_settings(
         open.endpoint.clone(),
@@ -136,7 +194,7 @@ pub fn open(
     )
     .map_err(|error| error.to_string())?;
     let canonical = serde_json::to_string(&settings).map_err(|error| error.to_string())?;
-    Ok((driver, canonical))
+    Ok((fenced(driver), canonical))
 }
 
 #[cfg(test)]
@@ -204,5 +262,74 @@ mod tests {
         assert!(
             canonical.contains("\"mode\":\"sign_and_encrypt\"") && !canonical.contains("secret")
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod fence_tests {
+    use super::*;
+    use kyubi_command_contract::write::{FencePair, WriteDriver as _};
+
+    #[test]
+    fn a_method_call_fence_is_named_in_its_table_or_the_point_is_unfenced() {
+        assert_eq!(fence(None).unwrap(), None);
+        assert_eq!(
+            fence(Some("[opcua_write_fence]\nform = 'none'\n")).unwrap(),
+            None
+        );
+        let named = "[opcua_write_fence]\nform = 'method-call'\nobject = 'nsu=urn:plant;s=Fence'\nmethod = 'nsu=urn:plant;s=Fence.Write'\n";
+        let found = fence(Some(named)).unwrap().unwrap();
+        assert_eq!(found.method.to_string(), "nsu=urn:plant;s=Fence.Write");
+        for refused in [
+            "[opcua_write_fence]\nform = 'method-call'\nkeeps = 'reseed'\nobject = 'nsu=urn:plant;s=F'\nmethod = 'nsu=urn:plant;s=F.W'\n",
+            "[opcua_write_fence]\nform = 'register-block'\n",
+            "[opcua_write_fence]\nform = 'method-call'\nobject = 'not a node'\nmethod = 'nsu=urn:plant;s=F.W'\n",
+            "[opcua_write_fence]\nform = 'method-call'\nextra = 1\n",
+        ] {
+            assert!(fence(Some(refused)).is_err(), "{refused}");
+        }
+        // The one Call carries the pair, the request and the value, in that order.
+        let call = crate::fence_call(
+            opcua::types::NodeId::new(2, "Fence"),
+            opcua::types::NodeId::new(2, "Fence.Write"),
+            FencePair {
+                generation: 3,
+                sequence: 9,
+            },
+            77,
+            opcua::types::Variant::Int16(-5),
+        );
+        assert_eq!(
+            call.input_arguments.unwrap(),
+            vec![
+                opcua::types::Variant::UInt64(3),
+                opcua::types::Variant::UInt64(9),
+                opcua::types::Variant::UInt64(77),
+                opcua::types::Variant::Int16(-5),
+            ]
+        );
+        let mut frame = DriverOpen {
+            device: "plc".into(),
+            address: "nsu=urn:plant;s=SP".into(),
+            endpoint: "opc.tcp://127.0.0.1:4840".into(),
+            state: std::env::temp_dir().display().to_string(),
+            acknowledge_insecure: true,
+            document: None,
+            saved: None,
+            encoding: Some("i16be".into()),
+            secrets: Default::default(),
+        };
+        let mut channel = kyubi_command_contract::testing::target();
+        channel.adapter = "opcua".into();
+        channel.address = kyubi_core::ChannelAddress::new("nsu=urn:plant;s=SP").unwrap();
+        let (driver, _) = open(channel.clone(), &frame).unwrap();
+        kyubi_write_process::contract::unfenced(&driver);
+        frame.document = Some(named.into());
+        let (driver, _) = open(channel, &frame).unwrap();
+        assert!(matches!(
+            driver.fencing(),
+            kyubi_command_contract::write::Fencing::Fenced { .. }
+        ));
     }
 }
