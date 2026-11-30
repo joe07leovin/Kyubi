@@ -1049,6 +1049,37 @@ fn the_first_admin_enrols_with_the_recovery_key_and_signs_the_first_version_on_f
     });
 }
 
+/// A key swapped under the same credential id is a change a signer must see: the old key
+/// removed and the new one added, by fingerprint.
+#[test]
+fn a_key_swapped_under_the_same_credential_id_is_shown() {
+    let keys = keys();
+    let head = first_policy(&keys);
+    let mut next = head.clone();
+    next.version = 2;
+    let old = head.people[0].keys[0].clone();
+    let swapped = kyubi_security::approval::policy::Key {
+        credential: old.credential.clone(),
+        public: SoftKey::es256("another-key").key().public,
+    };
+    assert_ne!(swapped.public, old.public);
+    next.people[0].keys = vec![swapped.clone()];
+    let changes = crate::front_door::approvals::policy_changes(Some(&head), &next);
+    assert_eq!(
+        changes,
+        [
+            api::PolicyChange::AddKey {
+                person: "ann".into(),
+                fingerprint: swapped.public.fingerprint().unwrap(),
+            },
+            api::PolicyChange::RemoveKey {
+                person: "ann".into(),
+                fingerprint: old.public.fingerprint().unwrap(),
+            },
+        ]
+    );
+}
+
 #[test]
 fn the_kill_switch_is_cleared_only_by_an_admins_signature_over_the_engage_in_force() {
     let dir = TempDir::new().unwrap();

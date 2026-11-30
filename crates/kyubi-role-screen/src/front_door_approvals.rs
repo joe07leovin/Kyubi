@@ -165,7 +165,8 @@ pub(crate) fn policy_changes(
     for person in &next.people {
         let was = before(&person.name);
         for key in &person.keys {
-            if !was.is_some_and(|w| w.keys.iter().any(|k| k.credential == key.credential)) {
+            // The whole key: the same credential id with another public key is a key swapped.
+            if !was.is_some_and(|w| w.keys.contains(key)) {
                 changes.push(api::PolicyChange::AddKey {
                     person: person.name.clone(),
                     fingerprint: fingerprint(key),
@@ -174,7 +175,7 @@ pub(crate) fn policy_changes(
         }
         if let Some(was) = was {
             for key in &was.keys {
-                if !person.keys.iter().any(|k| k.credential == key.credential) {
+                if !person.keys.contains(key) {
                     changes.push(api::PolicyChange::RemoveKey {
                         person: person.name.clone(),
                         fingerprint: fingerprint(key),
