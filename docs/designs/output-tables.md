@@ -46,7 +46,9 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
 
 - **Readings name their measure by number** (`measure_concept`). Its label, in the output's
   language, is in the labels table (`{table}_labels`): one row per label a meaning and language
-  had, numbered in order (`sequence`) and dated when first written (`since_ms`). The current
+  had, numbered in order (`sequence`) and dated when the label took effect (`since_ms`: the signed
+  decision that worded it, sent with the label; never the output's clock, never before the
+  meaning's last row). The current
   label is the highest number; the label a reading was shown under is the last one dated at or
   before the reading's `observed_time_ms`. A label that comes back is a new row.
 - **No labels table, the label stays with the reading.** An output whose tables are the site's
@@ -57,7 +59,9 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
   `measure_label` (and `measure_label_source`) filled and no `measure_concept`. When the output
   opens, `measure_concept` is added and filled where it resolves: the reading's channel measures
   that meaning now and the reading's label is that meaning's current label. Each fill is said in
-  what arrived and in the program's log (`backfill_measures`, profile.rs). The two label columns
+  what arrived and in the program's log (`backfill_measures`, profile.rs). It runs once per
+  table: when done it is recorded in the migrations table (`{table}_migrations`), and a later
+  open fills nothing again. The two label columns
   are kept, never dropped: older rows keep their text; on an output with a labels table new rows
   leave them empty.
 - **History split, said.** A reading whose stored label is not its channel's current label (the
