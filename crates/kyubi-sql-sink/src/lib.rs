@@ -46,6 +46,31 @@ fn measure_labels(
     Ok(labels)
 }
 
+/// When each channel's measure label took effect (`MEASURE_LABEL_SINCE`), by channel. A label
+/// given without its time is refused, never dated by a guess.
+fn label_since(
+    rows: &[kyubi_adapter_contract::adapter_sink::MappingRow],
+) -> Result<std::collections::BTreeMap<String, i64>, Error> {
+    use kyubi_adapter_contract::adapter_sink::{MEASURE_LABEL, MEASURE_LABEL_SINCE};
+    rows.iter()
+        .filter(|row| row.fields.contains_key(MEASURE_LABEL))
+        .map(|row| {
+            let since = row
+                .fields
+                .get(MEASURE_LABEL_SINCE)
+                .and_then(|ms| ms.trim().parse::<i64>().ok())
+                .filter(|ms| *ms >= 0)
+                .ok_or_else(|| {
+                    Error::Detail(format!(
+                        "measurement label of channel {} has no valid time it took effect",
+                        row.channel
+                    ))
+                })?;
+            Ok((row.channel.clone(), since))
+        })
+        .collect()
+}
+
 /// A reading names its measure by number. With the labels `apart` (a labels table keeps them),
 /// the number only, so a label that changes never changes a stored reading or splits its history;
 /// otherwise the label beside the number, so it is never lost.
@@ -157,13 +182,15 @@ pub trait Database: Send {
     async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
         Ok(())
     }
-    /// Each measured channel's measure with its label, dated `at_ms`; kept
-    /// apart from the readings, by the next [`Database::prepare`], when the output has a labels
-    /// table. Whether it does: otherwise each reading carries its label.
+    /// Each measured channel's measure with its label and when that label took effect (ms, the
+    /// signed decision that worded it); kept apart from the readings, by the next
+    /// [`Database::prepare`], when the output has a labels table. `opened_ms` is when the output
+    /// opened, by this host's clock: it dates a one-time change to rows already there, never a
+    /// label. Whether it does: otherwise each reading carries its label.
     fn labels(
         &mut self,
-        _labels: Vec<(String, kyubi_context_contract::ConceptLabel)>,
-        _at_ms: i64,
+        _labels: Vec<(String, kyubi_context_contract::ConceptLabel, i64)>,
+        _opened_ms: i64,
     ) -> bool {
         false
     }
@@ -709,16 +736,25 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         compatibility
             .check_peer(&self.peers)
             .map_err(|error| Error::Detail(error.to_string()))?;
-        // A new label row is dated by this host's clock when the output opens.
-        let at_ms = std::time::SystemTime::now()
+        // A label row is dated by when the label took effect (its signed decision, given with
+        // it), never by this host's clock: a backlog delivered after a relabel is labelled by
+        // when each reading was observed. The clock dates only a one-time change.
+        let since = label_since(&mappings)?;
+        let opened_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
         let apart = database.labels(
             labels
                 .iter()
-                .map(|(channel, label)| (channel.clone(), label.clone()))
+                .map(|(channel, label)| {
+                    (
+                        channel.clone(),
+                        label.clone(),
+                        since.get(channel).copied().unwrap_or(0),
+                    )
+                })
                 .collect(),
-            at_ms,
+            opened_ms,
         );
         database
             .prepare()
@@ -1421,6 +1457,34 @@ pub mod qualification {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    /// A label's time comes with it from the host; a label without one is refused, never dated
+    /// by this host's clock.
+    #[test]
+    fn a_label_is_dated_by_the_time_given_with_it_and_refused_without_one() {
+        use kyubi_adapter_contract::adapter_sink::{
+            MEASURE_LABEL, MEASURE_LABEL_SINCE, MappingRow,
+        };
+        let row = |since: Option<&str>| MappingRow {
+            channel: "ch-1".into(),
+            fields: [(MEASURE_LABEL, "{}")]
+                .into_iter()
+                .chain(since.map(|ms| (MEASURE_LABEL_SINCE, ms)))
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect(),
+        };
+        assert_eq!(
+            label_since(&[row(Some("5000"))]).unwrap(),
+            std::collections::BTreeMap::from([("ch-1".to_owned(), 5_000)])
+        );
+        for bad in [None, Some("soon"), Some("-1")] {
+            assert!(label_since(&[row(bad)]).is_err(), "{bad:?}");
+        }
+        let unlabelled = MappingRow {
+            channel: "ch-2".into(),
+            fields: std::collections::BTreeMap::new(),
+        };
+        assert!(label_since(&[unlabelled]).unwrap().is_empty());
+    }
     #[derive(Default)]
     struct Transaction {
         events: Vec<&'static str>,

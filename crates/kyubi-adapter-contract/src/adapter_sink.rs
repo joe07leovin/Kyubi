@@ -132,6 +132,11 @@ pub struct MappingRow {
 /// store the number with readings and keep the label apart.
 pub const MEASURE_LABEL: &str = "measure_label";
 
+/// Mapping field holding when the channel's measure label took effect, in milliseconds since the
+/// Unix epoch: the signed time of the site's decision that worded it, 0 when the dictionary's own
+/// label has been in effect from the start. An output dates the label by it, never by its clock.
+pub const MEASURE_LABEL_SINCE: &str = "measure_label_since_ms";
+
 impl MappingRow {
     /// Decode the neutral canonical identity without interpreting a native address.
     ///

@@ -151,6 +151,36 @@ pub struct SiteWords {
     pub dictionary: std::sync::Arc<kyubi_context::dictionary_pack::Dictionary>,
     /// The label policy read with it.
     pub labels: LabelPolicy,
+    /// When each meaning's site wording took effect, by language: the signed time of the last
+    /// decision on it (milliseconds).
+    since: Since,
+}
+
+/// When each meaning's site wording took effect, by language.
+type Since =
+    std::collections::BTreeMap<String, std::collections::BTreeMap<std::num::NonZeroU32, i64>>;
+
+impl SiteWords {
+    /// When the label of `concept` in `language` took effect: the signed time of the site's
+    /// last decision on that meaning in that language (the label a reading was shown under is
+    /// the one in effect at its time, so a backlog delivered after a relabel is labelled by
+    /// when each reading was observed, never by when it was delivered). 0 when no decision
+    /// ever worded it: the dictionary's own label has been in effect from the start.
+    pub fn since(&self, language: Option<&str>, concept: std::num::NonZeroU32) -> i64 {
+        language
+            .and_then(|tag| self.since.get(tag))
+            .and_then(|by_id| by_id.get(&concept))
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+/// When each meaning's wording in `tag` took effect: the signed time of its last decision.
+fn signed_times(
+    tag: &str,
+    contents: &Contents,
+) -> std::collections::BTreeMap<std::num::NonZeroU32, i64> {
+    super::language_words::Decisions::for_language(tag, &contents.decisions).signed_at()
 }
 
 /// A site dictionary built: from which packs (their revision), under which decisions (each
@@ -288,10 +318,16 @@ pub fn site_words(
             }
             std::sync::Arc::new(dictionary)
         };
-        for (tag, now, _) in changed {
+        let mut since = b.words.since.clone();
+        for (tag, now, contents) in changed {
+            since.insert(tag.clone(), signed_times(&tag, &contents));
             b.languages.insert(tag, now);
         }
-        b.words = std::sync::Arc::new(SiteWords { dictionary, labels });
+        b.words = std::sync::Arc::new(SiteWords {
+            dictionary,
+            labels,
+            since,
+        });
         return Ok(b.words.clone());
     }
     let mut read = std::collections::BTreeMap::new();
@@ -309,9 +345,14 @@ pub fn site_words(
     for word in not_taken {
         tracing::warn!("site word not taken: {word}");
     }
+    let since = read
+        .iter()
+        .map(|(tag, (_, contents))| (tag.clone(), signed_times(tag, contents)))
+        .collect();
     let words = std::sync::Arc::new(SiteWords {
         dictionary: std::sync::Arc::new(dictionary),
         labels,
+        since,
     });
     built.retain(|folder, _| folder.exists());
     built.insert(
@@ -742,6 +783,66 @@ order = [\"alias\"]
                 .dictionary
                 .concepts_for_word("de", "Hauspumpe")
                 .is_some()
+        );
+    }
+
+    /// When a label took effect is the signed time of the site's last decision on its meaning in
+    /// its language, built with the words and again when that language changes; a meaning no
+    /// decision worded has had its label from the start (0).
+    #[test]
+    fn a_labels_time_is_its_signed_decisions_time() {
+        use kyubi_context::dictionary_pack::ConceptGroup;
+        let root = tempfile::tempdir().unwrap();
+        let state = root.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let config = root.path().join("channels.toml");
+        let pack = crate::ontology::test_dictionary();
+        let limit = NonZeroUsize::new(65_536).unwrap();
+        let ids: Vec<_> = pack
+            .concept_ids
+            .after(None)
+            .filter(|(_, group, _)| *group == ConceptGroup::EquipmentClass)
+            .map(|(id, _, _)| id)
+            .take(2)
+            .collect();
+        let (worded, untouched) = (ids[0], ids[1]);
+        let sign_at = |at_ms, label: &str| {
+            let base = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+            SiteLanguage::load(&state, &pack.id, "de", base, limit)
+                .unwrap()
+                .append(api::SiteWordingDecision {
+                    language: "de".into(),
+                    refused: false,
+                    signed: api::WordingAcceptance {
+                        by: "operator".into(),
+                        at_ms,
+                    },
+                    rows: vec![api::ResolvedWording {
+                        id: worded,
+                        wording: api::LanguageWording {
+                            group: api::LanguageTermGroup::EquipmentClass,
+                            label: label.into(),
+                            synonyms: vec![],
+                            back: None,
+                            base: false,
+                            provenance: vec![],
+                        },
+                    }],
+                })
+                .unwrap();
+        };
+        sign_at(5_000, "Werkspumpe");
+        let cache = SiteWordsCache::default();
+        let words = site_words(&cache, &pack, &state, &config, limit).unwrap();
+        assert_eq!(words.since(Some("de"), worded), 5_000);
+        assert_eq!(words.since(Some("de"), untouched), 0);
+        assert_eq!(words.since(None, worded), 0);
+        sign_at(9_000, "Hauspumpe");
+        let words = site_words(&cache, &pack, &state, &config, limit).unwrap();
+        assert_eq!(
+            words.since(Some("de"), worded),
+            9_000,
+            "the changed language"
         );
     }
 

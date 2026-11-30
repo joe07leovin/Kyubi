@@ -492,6 +492,15 @@ impl Pinned {
                                     signed.language(),
                                 )
                             }) {
+                                // When the label took effect (its signed decision), so a
+                                // label row is dated by that, never by when the output opens.
+                                row.fields.insert(
+                                    kyubi_adapter_contract::adapter_sink::MEASURE_LABEL_SINCE
+                                        .into(),
+                                    words
+                                        .since(label.language.as_deref(), label.concept)
+                                        .to_string(),
+                                );
                                 row.fields.insert(
                                     kyubi_adapter_contract::adapter_sink::MEASURE_LABEL.into(),
                                     serde_json::to_string(&label)?,
