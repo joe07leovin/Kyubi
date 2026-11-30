@@ -28,7 +28,6 @@ pub enum MappingError {
     /// Malformed/ambiguous JSON or invalid configuration.
     #[error("invalid JSON mapping document")]
     Document,
-    /// Unsupported schema version.
     #[error("unsupported JSON mapping version")]
     Version,
     /// Invalid JSON pointer or conflicting destination paths.
@@ -93,7 +92,6 @@ struct CompiledRule {
 pub struct FieldIssue {
     /// Source JSON pointer, with no field value or credential in diagnostics.
     pub path: String,
-    /// Why this field was not projected.
     pub cause: FieldCause,
 }
 /// Stable, vendor-neutral causes; names and formats come only from package data.

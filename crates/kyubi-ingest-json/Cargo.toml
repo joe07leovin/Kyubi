@@ -31,8 +31,12 @@ tokio-util.workspace = true
 [build-dependencies]
 serde_json.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 [dev-dependencies]
 tempfile.workspace = true

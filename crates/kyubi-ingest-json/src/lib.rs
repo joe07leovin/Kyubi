@@ -81,7 +81,6 @@ pub enum Error {
     /// Invalid pure domain values.
     #[error(transparent)]
     Domain(#[from] business::BusinessError),
-    /// JSON payload syntax is invalid.
     #[error("payload is not valid UTF-8 JSON")]
     PayloadJson,
     /// Claimed digest differs from submitted bytes/operation/encoding.
