@@ -103,7 +103,6 @@ pub enum Error {
     /// Existing core identity validation failure.
     Value(#[from] kyubi_core::ValueError),
     #[error(transparent)]
-    /// Durable log operation failure.
     Store(#[from] LogStoreError),
 }
 /// Hash exact reviewed bytes; table hashes use canonical serialized input.

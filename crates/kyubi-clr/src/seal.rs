@@ -29,11 +29,9 @@ pub enum Typed {
     F32(f32),
     /// Double-precision float, big-endian (non-finite values kept exactly).
     F64(f64),
-    /// UTF-8 text.
     Utf8(String),
     /// JSON text, exactly as given.
     Json(String),
-    /// Opaque bytes.
     Bytes(Vec<u8>),
 }
 

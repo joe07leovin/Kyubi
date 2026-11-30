@@ -20,7 +20,6 @@ pub enum Order {
     Little,
 }
 
-/// One value layout.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Field {
@@ -41,7 +40,6 @@ pub struct Field {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Document {
-    /// Layouts by name.
     pub layout: BTreeMap<String, Field>,
 }
 
@@ -144,7 +142,6 @@ impl Layouts {
         Ok(Self(out))
     }
 
-    /// The layout of this name.
     pub fn get(&self, name: &str) -> Option<&FieldLanguage> {
         self.0.get(name)
     }
@@ -156,7 +153,6 @@ impl Layouts {
 }
 
 impl FieldLanguage {
-    /// The encoding values of this layout are sealed in.
     pub fn encoding(&self) -> PayloadEncoding {
         self.encoding
     }

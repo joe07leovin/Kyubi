@@ -19,7 +19,6 @@ pub enum Capability {
     Read,
     /// Encode the value model to wire.
     Write,
-    /// Support both directions.
     Both,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -74,7 +73,6 @@ pub enum Slot {
     Time,
     /// Source quality; a missing quality reads as `quality_absent`.
     Quality,
-    /// Engineering unit.
     Unit,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]

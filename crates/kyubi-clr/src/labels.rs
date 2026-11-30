@@ -15,7 +15,6 @@ pub struct Rule {
     pub quality: u8,
 }
 
-/// A reviewed label table.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LabelQuality {
