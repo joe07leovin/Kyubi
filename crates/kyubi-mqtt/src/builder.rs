@@ -10,7 +10,6 @@ use crate::transport::MqttKokonoeTransport;
 /// Default consecutive connection failures before moving to the next broker.
 pub const DEFAULT_FAILOVER_AFTER: u32 = crate::DEFAULT_SETTINGS.failover_after as u32;
 
-/// Builds an [`MqttKokonoeTransport`].
 #[derive(Debug, Clone)]
 pub struct MqttKokonoeTransportBuilder {
     pub(crate) settings: crate::MqttSettings,
@@ -25,7 +24,6 @@ pub struct MqttKokonoeTransportBuilder {
 }
 
 impl MqttKokonoeTransportBuilder {
-    /// Starts a builder for the given MQTT client id.
     pub fn new(client_id: impl Into<String>) -> Self {
         Self {
             settings: crate::MqttSettings::default(),

@@ -48,5 +48,9 @@ tempfile.workspace = true
 async-trait.workspace = true
 # The Sparkplug codec's own datatype table, as the composition root injects it (output tests).
 kyubi-sparkplug.workspace = true
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

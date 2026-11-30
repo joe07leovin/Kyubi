@@ -49,13 +49,9 @@ pub struct RuleEntry {
 /// it, the class's entry wins.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EffectiveRules {
-    /// Measures a machine of this class must have.
     pub must_have: Vec<RuleEntry>,
-    /// Measures a machine of this class may have.
     pub can_have: Vec<RuleEntry>,
-    /// Measures a machine of this class must not have.
     pub cannot_have: Vec<RuleEntry>,
-    /// Expected part classes.
     pub parts: Vec<RuleEntry>,
 }
 
@@ -84,14 +80,12 @@ impl Term {
         self
     }
 
-    /// The same term with these synonyms.
     #[must_use]
     pub fn with_synonyms<S: Into<String>>(mut self, synonyms: impl IntoIterator<Item = S>) -> Self {
         self.synonyms = synonyms.into_iter().map(Into::into).collect();
         self
     }
 
-    /// The same term with this classification-code first letter.
     #[must_use]
     pub fn with_isa_letter(mut self, letter: char) -> Self {
         self.isa_letter = Some(letter);
@@ -195,7 +189,6 @@ impl Ontology {
         &self.properties
     }
 
-    /// Whether `class` is a known equipment class.
     pub fn has_class(&self, class: &str) -> bool {
         self.classes.iter().any(|t| t.name == class)
     }
@@ -276,12 +269,10 @@ impl Ontology {
         }
     }
 
-    /// Whether `property` is a known signal property.
     pub fn has_property(&self, property: &str) -> bool {
         self.properties.iter().any(|t| t.name == property)
     }
 
-    /// The units table.
     pub fn units(&self) -> &[Unit] {
         &self.units
     }
@@ -457,7 +448,6 @@ pub(crate) fn camel_split(name: &str) -> Vec<&str> {
     starts.windows(2).map(|w| &name[w[0]..w[1]]).collect()
 }
 
-/// Which ontology column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum OntologyField {
     /// `equipment_class`.
@@ -467,7 +457,6 @@ pub enum OntologyField {
 }
 
 impl OntologyField {
-    /// The column's name.
     pub fn column(self) -> &'static str {
         match self {
             Self::EquipmentClass => col::EQUIPMENT_CLASS,
@@ -482,13 +471,9 @@ impl OntologyField {
 pub struct OntologyWarning {
     /// The row's number in the spreadsheet.
     pub row: usize,
-    /// The row's device.
     pub device: String,
-    /// The row's address.
     pub address: String,
-    /// The column.
     pub field: OntologyField,
-    /// The unknown value.
     pub value: String,
 }
 
@@ -506,7 +491,6 @@ impl fmt::Display for OntologyWarning {
     }
 }
 
-/// What checking the ontology columns found.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OntologyCheck {
     /// One warning per unknown value, in row order.

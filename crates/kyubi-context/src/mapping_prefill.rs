@@ -16,7 +16,6 @@ pub struct RuleMeans {
     pub field: String,
     /// Pack-owned operator label, preserved in interchange.
     pub label: String,
-    /// Proposed value.
     pub text: String,
 }
 impl RuleMeans {
@@ -32,7 +31,6 @@ impl RuleMeans {
     pub fn kind(&self) -> &str {
         &self.label
     }
-    /// Proposed text.
     pub fn value(&self) -> &str {
         &self.text
     }
@@ -93,7 +91,6 @@ pub fn rule_kinds(schema: &MappingSchema) -> Vec<&str> {
 pub struct SiteRule {
     /// Case-insensitive source substring.
     pub contains: String,
-    /// Declared destination and value.
     pub means: RuleMeans,
 }
 /// The levels of a slash-separated address.
@@ -153,7 +150,6 @@ impl Known {
 /// Named guesses; no hierarchy or role fields are compiled into this record.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TagGuess {
-    /// Arbitrary declared cells.
     pub cells: BTreeMap<String, String>,
     /// Unapproved exclusion explanation.
     pub ignore_reason: Option<String>,
@@ -175,7 +171,6 @@ impl TagGuess {
             self.cells.insert(field.into(), value);
         }
     }
-    /// Construct arbitrary named values.
     #[must_use]
     pub fn with_cells<const N: usize>(mut self, cells: [(&str, String); N]) -> Self {
         for (field, value) in cells {
@@ -222,7 +217,6 @@ fn windows(tokens: &[String]) -> Vec<String> {
     out
 }
 impl<'a> Prefill<'a> {
-    /// Bind captured data and reviewed context.
     pub fn new(
         ontology: &'a Ontology,
         rules: &'a [SiteRule],
@@ -779,7 +773,6 @@ impl RawMappingRow {
 /// A naming rule proposed by consistent reviewed corrections.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleProposal {
-    /// The rule to add.
     pub rule: SiteRule,
     /// How many corrected rows follow it.
     pub rows: usize,

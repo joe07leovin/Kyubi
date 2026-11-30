@@ -12,11 +12,9 @@ use std::collections::VecDeque;
 pub struct Sample {
     /// Input values, in the pack's order.
     pub x: Vec<f64>,
-    /// Target value.
     pub y: f64,
     /// The target reading's record.
     pub seq: u64,
-    /// Its time.
     pub at_ms: i64,
 }
 
@@ -48,12 +46,10 @@ impl Window {
         self.samples.push_back(sample);
     }
 
-    /// Samples held.
     pub fn len(&self) -> usize {
         self.samples.len()
     }
 
-    /// No sample yet.
     pub fn is_empty(&self) -> bool {
         self.samples.is_empty()
     }
@@ -72,7 +68,6 @@ pub struct Score {
     pub held_out: u64,
 }
 
-/// One trained model version.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelVersion {
     /// Its identity: a digest of everything below.
@@ -81,11 +76,9 @@ pub struct ModelVersion {
     pub pack: String,
     /// 1 for the pack's first version, then up.
     pub version: u32,
-    /// What it is.
     pub kind: Kind,
     /// Input words, in order.
     pub inputs: Vec<String>,
-    /// The target word.
     pub target: String,
     /// Each input's mean and spread used to standardise it.
     pub scale: Vec<(f64, f64)>,
@@ -97,15 +90,12 @@ pub struct ModelVersion {
     pub biases: Vec<Vec<f64>>,
     /// First and last record of the data it learned from.
     pub from_seq: u64,
-    /// Last record.
     pub to_seq: u64,
     /// First and last time.
     pub from_ms: i64,
-    /// Last time.
     pub to_ms: i64,
     /// Digest of the pack's settings it was trained with.
     pub settings: String,
-    /// Its scores.
     pub score: Score,
 }
 
@@ -114,11 +104,9 @@ pub struct ModelVersion {
 pub struct TrainingRun {
     /// The version it made.
     pub model: String,
-    /// The pack.
     pub pack: String,
     /// Started, by the engine's clock.
     pub started_ms: i64,
-    /// Finished.
     pub finished_ms: i64,
     /// Samples used (training and held back).
     pub samples: u64,
@@ -130,7 +118,6 @@ pub struct TrainingRun {
     pub last_loss: f64,
 }
 
-/// Why a model was not trained.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotTrained {
     /// The pack is not a model pack.

@@ -41,11 +41,8 @@ pub enum Fault {
         /// The file's name, e.g. `ACKED.tmp`.
         file: &'static str,
     },
-    /// The next `set_len` fails.
     TruncateFail,
-    /// The next rename fails.
     RenameFail,
-    /// The next directory sync fails.
     DirSyncFail,
     /// The next write stores its first `written` bytes, then the process
     /// stops (see [`hang`]). For crash tests in a child process only.
@@ -83,31 +80,20 @@ HANG"
 /// An operation seen by [`FaultyStorage`], for asserting what was attempted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
-    /// `create_new`.
     Create,
-    /// `open_rw`.
     Open,
     /// A write of this many bytes.
     Write(usize),
     /// `set_len` to this length.
     SetLen(u64),
-    /// `sync_data`.
     Sync,
-    /// `rename`.
     Rename,
-    /// `remove_file`.
     Remove,
-    /// `sync_dir`.
     SyncDir,
-    /// `open_read`.
     OpenRead,
-    /// `create_dir_all`.
     CreateDir,
-    /// `list_dir`.
     List,
-    /// `lock_exclusive`.
     Lock,
-    /// `filesystem`.
     Filesystem,
 }
 
@@ -152,7 +138,6 @@ impl SyncGate {
         assert!(!timeout.timed_out() && state.paused, "no sync was held");
     }
 
-    /// Lets the held sync proceed.
     pub fn release(&self) {
         let (lock, cvar) = &*self.0;
         lock.lock()
@@ -193,7 +178,6 @@ pub struct FaultyStorage {
 }
 
 impl FaultyStorage {
-    /// A storage with no faults armed.
     pub fn new() -> Self {
         Self::default()
     }
@@ -236,7 +220,6 @@ impl FaultyStorage {
         self.shared.lock().unwrap().filesystem = Some(name.into());
     }
 
-    /// Forgets the operations recorded so far.
     pub fn clear_ops(&self) {
         self.shared.lock().unwrap().ops.clear();
     }
@@ -525,7 +508,6 @@ impl LogImportFixture for WalImportFixture {
     }
 }
 
-/// Releases a [`SyncGate`] when dropped.
 #[derive(Debug)]
 pub struct ReleaseOnDrop(SyncGate);
 

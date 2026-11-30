@@ -17,7 +17,6 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Hold {
-    /// The point.
     pub target: String,
     /// The digest of the sealed hold record at its log position: what a release signs.
     #[serde(serialize_with = "hex")]
@@ -45,7 +44,6 @@ pub struct Released {
     /// The hold it released.
     #[serde(serialize_with = "hex")]
     pub hold: [u8; 32],
-    /// Who signed it.
     pub people: Vec<String>,
     /// The record that completed it.
     pub position: u64,
@@ -57,7 +55,6 @@ pub struct Released {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnfencedWrite {
-    /// The command.
     pub command: String,
     /// The generation it went under.
     pub generation: u64,
@@ -85,7 +82,6 @@ pub enum CommissionResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Commissioning {
-    /// What it showed.
     pub result: CommissionResult,
     /// What happened, in plain words.
     pub words: String,
@@ -153,19 +149,15 @@ impl Ownership {
     pub fn tenure_holder(&self) -> &str {
         &self.tenure_holder
     }
-    /// The hold on a point, when it is held.
     pub fn hold(&self, target: &str) -> Option<&Hold> {
         self.holds.get(target)
     }
-    /// Every point held now.
     pub fn holds(&self) -> impl Iterator<Item = &Hold> {
         self.holds.values()
     }
-    /// The last release of a point.
     pub fn released(&self, target: &str) -> Option<&Released> {
         self.released.get(target)
     }
-    /// The last write to an unfenced point.
     pub fn unfenced(&self, target: &str) -> Option<&UnfencedWrite> {
         self.unfenced.get(target)
     }

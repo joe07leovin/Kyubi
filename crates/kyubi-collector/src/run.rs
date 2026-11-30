@@ -255,9 +255,7 @@ pub struct Setup {
     kokonoe: Option<crate::run_kokonoe::Prepared>,
     /// The owners of record kinds the core does not open, from the program.
     owners: kyubi_core::KindOwners,
-    /// The wall clock, from the program.
     clock: crate::engine_ports::Clock,
-    /// Where the logs are stored, from the program.
     logs: crate::engine_ports::Logs,
 }
 impl Setup {
@@ -270,11 +268,9 @@ impl Setup {
         self.progress = Some(progress);
         self
     }
-    /// The edge this run seals as.
     pub fn edge(&self) -> EdgeId {
         self.edge.clone()
     }
-    /// The configuration policy this run was set up with.
     pub fn settings(&self) -> kyubi_adapter_contract::configuration::ConfigurationPolicy {
         self.settings
     }
@@ -676,11 +672,8 @@ async fn pipeline_inner(
 
 /// Native composition; the worker supervisor receives only protocol-neutral launches.
 pub struct ReadServices {
-    /// Browses sources.
     pub browse: Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
-    /// Opens source sessions.
     pub source: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SourceFactory>,
-    /// Reads source history.
     pub history: Arc<dyn kyubi_adapter_contract::adapter_capabilities::HistoryFactory>,
 }
 #[derive(Clone)]
@@ -1275,7 +1268,6 @@ fn push_boundary(
     }
 }
 
-/// A backfill output as the record to seal.
 fn into_record(output: BackfillOutput) -> anyhow::Result<Record> {
     Ok(match output {
         BackfillOutput::Value(reading) => Record::RawPayload(*reading),
@@ -2296,6 +2288,8 @@ mod disk_tests {
         settings.disk.reserve_bytes = 1_000_000.try_into().unwrap();
         settings.disk.reserve_percent = 1.try_into().unwrap();
         settings.disk.resume_margin_bytes = 1_000.try_into().unwrap();
+        // One channel is counted on its own; values of any further channel go to the overflow gap.
+        settings.disk.set_aside_channels = 1.try_into().unwrap();
         let counters = Arc::new(Counters::with_settings(&settings));
         let volume = Arc::new(Volume(Mutex::new(u64::MAX / 2)));
         let alarms = Arc::new(Alarms::default());
@@ -2383,11 +2377,13 @@ mod disk_tests {
             disconnected.clone(),
             reading("A", 22),
             reading("A", 21),
+            reading("C", 24),
+            reading("C", 23),
         ] {
             tx.send(record).await.unwrap();
         }
         until("the values to be set aside", || {
-            counters.disk.set_aside.load(Ordering::Relaxed) == 3
+            counters.disk.set_aside.load(Ordering::Relaxed) == 5
         })
         .await;
         assert!(matches!(
@@ -2409,7 +2405,7 @@ mod disk_tests {
         while let Some(envelope) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
             records.push(envelope.unwrap().record().clone());
         }
-        assert_eq!(records.len(), 4, "{records:?}");
+        assert_eq!(records.len(), 5, "{records:?}");
         assert_eq!(records[0], reading("A", 10));
         assert_eq!(records[1], disconnected);
         let Record::DataGap(gap) = &records[2] else {
@@ -2428,7 +2424,23 @@ mod disk_tests {
             )
         );
         assert!(gap.last_seen <= gap.detected_at);
-        assert_eq!(records[3], reading("A", 30));
+        // The overflow gap is read back from the log with its count, not only held in memory.
+        let Record::DataGap(overflow) = &records[3] else {
+            panic!("{records:?}")
+        };
+        assert_eq!(
+            (overflow.channel, overflow.cause, overflow.lost),
+            (
+                channel("C").id(),
+                GapCause::Overflow,
+                Some(Lost {
+                    values: 2,
+                    first: TimestampMs::new(23),
+                    last: TimestampMs::new(24),
+                })
+            )
+        );
+        assert_eq!(records[4], reading("A", 30));
     }
 
     #[tokio::test]

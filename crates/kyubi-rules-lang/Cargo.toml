@@ -20,8 +20,12 @@ serde-saphyr = { version = "=2.1.1", default-features = false, features = ["dese
 # The shared hostile-input pass (proof::hostile_bytes).
 kyubi-clr = { path = "../kyubi-clr" }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 [features]
 # Exercise canonical output with the alternate serde_json map implementation.

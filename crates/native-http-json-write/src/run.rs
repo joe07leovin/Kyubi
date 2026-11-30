@@ -13,7 +13,6 @@ use kyubi_http_common::{
 use serde_json::{Map, Value};
 use std::{collections::BTreeMap, time::Duration};
 
-/// Why a command stopped.
 enum Stop {
     NotSent(NotSentReason),
     Rejected(u16),

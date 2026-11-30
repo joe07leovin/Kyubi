@@ -13,7 +13,6 @@ pub struct SetupTuning {
     /// Requested subscription lifetime in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscription_lifetime_s: Option<u64>,
-    /// Session reconnect backoff.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reconnect: Option<SetupReconnect>,
     /// Existing adapter operation budgets.

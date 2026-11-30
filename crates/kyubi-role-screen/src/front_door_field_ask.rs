@@ -146,7 +146,6 @@ async fn draft(
     }
 }
 
-/// The set-up field drafts of this front door.
 pub(crate) struct FieldAskJobs {
     drafts: Drafts,
     ports: Arc<Ports>,

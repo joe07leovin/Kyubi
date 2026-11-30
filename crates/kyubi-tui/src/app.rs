@@ -13,48 +13,35 @@ use kyubi_context_contract::context_audit::MappingApply;
 use kyubi_context_contract::context_audit::{MappingApplyError, MappingChange};
 use kyubi_core::{ActorId, TimestampMs};
 
-/// Which screen is currently displayed.
 #[derive(Debug)]
 pub enum Screen {
     /// The main list of mapping rows.
     List,
-    /// Detail view for a single row.
     Detail {
         /// Index into the session's entries (not the sorted view).
         session_idx: usize,
         /// Which editable field is focused (0-based).
         field: usize,
-        /// Whether the user is currently editing a field.
         editing: bool,
-        /// The edit buffer for the current field.
         edit_buf: String,
     },
-    /// The filter dialog overlay.
     Filter {
-        /// Draft status filter.
         draft_status: Option<MappingStatus>,
-        /// Draft confidence filter.
         draft_confidence: Option<Confidence>,
-        /// Draft equipment class filter.
         draft_equipment: String,
         /// Draft filters keyed by pack-declared field names.
         draft_cells: Vec<(String, String)>,
-        /// Draft text search filter.
         draft_text: String,
         /// Which field is focused (status, confidence, class, declared cells, text).
         field: usize,
     },
     /// A confirm dialog showing the apply diff text.
-    Confirm {
-        /// The rendered diff text.
-        text: String,
-    },
+    Confirm { text: String },
 }
 
 /// Action returned from key handling when a quit is requested.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Action {
-    /// The user requested to quit.
     Quit,
 }
 
@@ -75,9 +62,7 @@ pub struct DraftContext {
     pub draft_path: PathBuf,
     /// Who is reviewing (for the history record).
     pub by: Option<String>,
-    /// The `MappingApply` implementation.
     pub applier: Box<dyn MappingApply>,
-    /// The `DraftSave` implementation.
     pub saver: Box<dyn DraftSave>,
 }
 
@@ -113,13 +98,10 @@ impl DraftSave for NoSave {
 pub struct App {
     /// The review session holding all rows and their answers.
     pub session: ReviewSession,
-    /// The active filter.
     pub filter: ReviewFilter,
-    /// The current screen.
     pub screen: Screen,
     /// Cursor position in the sorted+filtered view.
     pub list_cursor: usize,
-    /// Scroll offset for the list.
     pub scroll_offset: usize,
     /// Visible list capacity, updated during layout.
     pub list_rows: usize,

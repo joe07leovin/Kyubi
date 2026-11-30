@@ -47,10 +47,8 @@ pub struct Request<'a> {
     pub correction: Option<&'a str>,
 }
 
-/// Why a provider gave no usable answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Failure {
-    /// The provider declined.
     #[error("The drafting provider declined this request")]
     Refused,
     /// The answer hit a size or token cap.
@@ -70,15 +68,11 @@ pub enum Failure {
 pub struct Usage {
     /// Input tokens read fresh (not from the cache).
     pub input_tokens: u64,
-    /// Input tokens read from the provider's cache.
     pub cache_read_tokens: u64,
-    /// Input tokens written to the provider's cache.
     pub cache_write_tokens: u64,
-    /// Output tokens.
     pub output_tokens: u64,
     /// When the first text arrived, from the start of the call.
     pub first_text_ms: Option<u64>,
-    /// The whole call.
     pub total_ms: u64,
 }
 
@@ -97,19 +91,16 @@ impl Usage {
     }
 }
 
-/// A provider's answer: its text and what it cost.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Drafted {
     /// The answer as text (the caller's checker reads it).
     pub text: String,
-    /// What the call cost.
     pub usage: Usage,
 }
 
 /// Partial text as an answer streams in: the whole text so far, each time it grows.
 pub type Partial<'a> = &'a (dyn Fn(&str) + Send + Sync);
 
-/// One provider.
 #[async_trait::async_trait]
 pub trait Drafter: Send + Sync {
     /// The provider's name, as the site's Ask settings call it.
@@ -118,12 +109,9 @@ pub trait Drafter: Send + Sync {
     async fn draft(&self, request: &Request<'_>, partial: Partial<'_>) -> Result<Drafted, Failure>;
 }
 
-/// How far one Ask may go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
-    /// The largest request.
     pub request_bytes: usize,
-    /// The largest answer.
     pub response_bytes: usize,
     /// How long one call may take.
     pub timeout_seconds: u64,
@@ -133,24 +121,19 @@ pub struct Limits {
     pub cannot_chars: usize,
 }
 
-/// A checked answer and how it was reached.
 #[derive(Debug)]
 pub struct Asked<T> {
     /// What the caller's checker made of the answer.
     pub value: T,
-    /// The provider that gave it.
     pub provider: String,
     /// Every call made, in order, across providers.
     pub calls: Vec<(String, Usage)>,
 }
 
-/// Why no checked answer came.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AskError {
-    /// No provider is set.
     #[error("Ask has no provider")]
     NoProvider,
-    /// The request is over its byte limit.
     #[error("The Ask request exceeds its configured byte limit")]
     TooLarge,
     /// Every provider failed or was refused by the checker; the last reason.

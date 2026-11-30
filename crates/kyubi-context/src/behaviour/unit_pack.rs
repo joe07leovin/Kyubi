@@ -4,13 +4,10 @@ use crate::naming_pack::Selection;
 use serde::Deserialize;
 use std::{collections::BTreeMap, num::NonZeroUsize};
 
-/// One unit of one measure.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Unit {
-    /// The stored code.
     pub code: String,
-    /// The measure it belongs to.
     pub measures: String,
     /// Multiplier to the measure's base unit.
     pub factor: f64,
@@ -91,7 +88,6 @@ impl Units {
         Ok(Self { units })
     }
 
-    /// The units of one measure.
     pub fn of<'a, 'b>(&'a self, measure: &'b str) -> impl Iterator<Item = &'a Unit> + use<'a, 'b> {
         self.units.iter().filter(move |u| u.measures == measure)
     }

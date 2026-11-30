@@ -11,19 +11,15 @@ pub enum Error {
     /// Registry or copy filesystem failure.
     #[error("Storage failed: {0}")]
     Io(#[from] std::io::Error),
-    /// Durable registry transaction failure.
     #[error("Registry failed: {0}")]
     Registry(#[from] rusqlite::Error),
     /// Bounded registry/protocol encoding failure.
     #[error("Document failed: {0}")]
     Json(#[from] serde_json::Error),
-    /// Existing WAL configuration refusal.
     #[error("Copy settings failed: {0}")]
     Configuration(#[from] kyubi_wal::config::ConfigError),
-    /// Existing WAL safety/recovery refusal.
     #[error("Copy storage failed: {0}")]
     Wal(#[from] kyubi_wal::WalError),
-    /// Existing verified import refusal.
     #[error("Copy verification failed: {0}")]
     Import(#[from] kyubi_core::ImportError),
     /// Sealed bytes were malformed or changed.
@@ -35,7 +31,6 @@ pub enum Error {
     /// CSR proof or certificate issuance failed.
     #[error("Certificate failed: {0}")]
     Certificate(#[from] kyubi_security::Error),
-    /// Invalid public API identity.
     #[error("API identity failed: {0}")]
     Api(#[from] kyubi_engine_api::Error),
     /// Cryptographic entropy unavailable.

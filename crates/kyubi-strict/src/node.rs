@@ -8,7 +8,6 @@ use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle};
 pub enum Value {
     /// A value, as text (a plain YAML value, a quoted one, a TOML string, number or flag).
     Text(String),
-    /// A list.
     List(Vec<Node>),
     /// A table, its keys in the order written.
     Table(Vec<(String, Node)>),
@@ -35,7 +34,6 @@ impl PartialEq for Value {
 /// A value and where it was written.
 #[derive(Debug, Clone)]
 pub struct Node {
-    /// The value.
     pub value: Value,
     /// Where (YAML only; TOML values are not placed).
     pub at: Option<At>,

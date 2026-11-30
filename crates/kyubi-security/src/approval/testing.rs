@@ -28,7 +28,6 @@ pub struct SoftKey {
 /// Flags of a good assertion: present and verified.
 pub const GOOD_FLAGS: u8 = 0x05;
 
-/// The test site.
 pub fn site() -> Site {
     Site {
         hostname: "kyubi.example".into(),
@@ -86,7 +85,6 @@ impl SoftKey {
     pub fn credential(&self) -> String {
         encode(&self.id)
     }
-    /// The public key.
     pub fn public(&self) -> PublicKey {
         match &self.pair {
             Pair::Es256(pair) => {

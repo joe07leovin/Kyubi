@@ -17,5 +17,9 @@ thiserror.workspace = true
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

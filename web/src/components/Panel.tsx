@@ -8,7 +8,6 @@ export interface PanelProps {
   readonly children: ReactNode;
 }
 
-/** One titled plate; its children are the content. */
 export function Panel({ title, sub, actions, children }: PanelProps) {
   return (
     <section className="panel" aria-label={title}>

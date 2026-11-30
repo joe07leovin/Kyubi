@@ -18,7 +18,6 @@ pub struct Writing {
 }
 
 impl Writing {
-    /// The site's definitions log for the configuration `config`.
     pub fn definitions(config: &Path) -> Self {
         Self::at(config, dir(config), LogKind::Definitions)
     }
@@ -32,7 +31,6 @@ impl Writing {
         }
     }
 
-    /// The configuration the log belongs to.
     pub fn config(&self) -> &Path {
         &self.config
     }
@@ -67,7 +65,6 @@ impl Writing {
     }
 }
 
-/// The log's folder.
 pub fn dir(config: &Path) -> PathBuf {
     crate::state::store(config).with_file_name("definitions")
 }

@@ -30,11 +30,9 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
-/// Every read's position.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Position {
-    /// Format version.
     pub v: u32,
     /// By read id.
     pub reads: BTreeMap<String, At>,
@@ -43,7 +41,6 @@ pub struct Position {
 /// One delivered row of the current poll.
 #[derive(Debug, Clone)]
 pub struct Row {
-    /// Its read.
     pub read: String,
     /// Its position once wholly delivered; none for a current-values read.
     pub at: Option<At>,

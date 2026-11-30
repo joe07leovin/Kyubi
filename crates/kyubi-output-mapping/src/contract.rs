@@ -10,7 +10,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Line {
     /// The central part, or `@other.field` to send the same value as another field.
     pub part: String,
-    /// The output field.
     pub field: String,
     /// Who set the line: `proposed`, or the person who changed it.
     pub by: String,
@@ -63,7 +62,6 @@ pub struct Contract {
     /// Model groups the signer accepted losing ("loses"), recorded in the signed contract.
     #[serde(default)]
     pub losses: BTreeSet<String>,
-    /// Its lines.
     pub line: Vec<Line>,
     /// Its tables' names (SQL outputs); none keeps the names the output has always used.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -77,7 +75,6 @@ pub struct Proposal {
     pub contract: Contract,
     /// Lines added or changed against the contract it replaces.
     pub changed: Vec<Line>,
-    /// Lines removed.
     pub removed: Vec<Line>,
     /// Tables whose name is new or changes (a rename keeps the table's rows).
     pub renamed: Vec<TableLine>,
@@ -86,11 +83,9 @@ pub struct Proposal {
 /// An applied change, for the log to seal: who, the digests before and after, the version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Change {
-    /// The output.
     pub output: String,
     /// The version that applied.
     pub version: u32,
-    /// Who applied it.
     pub by: String,
     /// The digest of the contract it replaced; none for the first.
     pub before: Option<String>,

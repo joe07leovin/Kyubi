@@ -24,7 +24,6 @@ fn header() -> usize {
 
 /// A read side whose state can be kept and taken up again.
 pub(crate) trait Resume {
-    /// The state, as bytes.
     fn save(&self) -> Vec<u8>;
     /// Take up saved state; false, with nothing changed, when it does not fit.
     fn resume(&mut self, saved: &[u8]) -> bool;

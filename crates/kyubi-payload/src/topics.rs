@@ -36,11 +36,9 @@ pub fn join(root: &str, levels: &str, leaf: &str) -> String {
 /// message looks like before a site chooses its own layout.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shipped {
-    /// Topic spellings.
     pub topics: Topics,
     /// Logical field slot to emitted JSON key.
     pub keys: BTreeMap<String, String>,
-    /// The quality words.
     pub quality: QualityWords,
 }
 

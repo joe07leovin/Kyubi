@@ -159,7 +159,6 @@ pub struct ContextIndex {
 }
 
 impl ContextIndex {
-    /// The index of one context snapshot.
     pub fn of(snapshot: &Snapshot) -> Self {
         Self {
             things: snapshot
@@ -306,7 +305,6 @@ impl ReadContext {
         Ok(self)
     }
 
-    /// The log this reader reads.
     pub fn log(&self) -> &LogId {
         &self.log
     }
@@ -576,7 +574,6 @@ impl OutputRecord {
     pub fn shape(&self) -> Option<Shape> {
         self.shape
     }
-    /// Position in the log.
     pub fn position(&self) -> u64 {
         self.position
     }
@@ -588,7 +585,6 @@ impl OutputRecord {
     pub fn quality(&self) -> Option<u8> {
         self.quality
     }
-    /// Engineering unit.
     pub fn unit(&self) -> Option<&str> {
         self.unit.as_deref()
     }
@@ -618,17 +614,13 @@ impl OutputRecord {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Part {
-    /// Site identity.
     Site,
     /// Site's signed name.
     SiteName,
     /// Log genesis identity.
     Log,
-    /// Log name.
     LogName,
-    /// Position in the log.
     Position,
-    /// Record hash.
     Hash,
     /// The sealed envelope, under the bytes rule.
     Evidence,
@@ -640,23 +632,18 @@ pub enum Part {
     ObservedTime,
     /// Device clock, else receipt clock.
     Time,
-    /// Device identity.
     Device,
     /// Native point address.
     Point,
     /// Stable channel identity.
     PointId,
-    /// The value.
     Value,
-    /// The value's kind name.
     ValueKind,
     /// Quality class code.
     Quality,
     /// Native status bits.
     NativeStatus,
-    /// Engineering unit.
     Unit,
-    /// A sample document's key.
     SampleKey,
     /// The source's status words, comma separated.
     Status,
@@ -681,9 +668,7 @@ pub enum Part {
     GapDetected,
     /// How many values a gap counts as lost (only a gap that counts them; else no value).
     GapLost,
-    /// Contract name.
     Contract,
-    /// Contract version.
     ContractVersion,
 }
 
@@ -753,7 +738,6 @@ pub enum LargeIntegers {
     Text,
 }
 
-/// How opaque bytes are written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BytesRule {
@@ -767,7 +751,6 @@ pub enum BytesRule {
     Refuse,
 }
 
-/// How a JSON value is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JsonRule {
@@ -787,7 +770,6 @@ pub enum NonFinite {
     NoValue,
 }
 
-/// The value rules of a write profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ValueRules {
@@ -796,11 +778,8 @@ pub struct ValueRules {
     /// With `large_integers = "text"`: integers beyond ±2^bits are written as text (53 for
     /// readers that keep IEEE doubles, as JavaScript does).
     pub safe_integer_bits: u32,
-    /// Opaque bytes.
     pub bytes: BytesRule,
-    /// JSON values.
     pub json: JsonRule,
-    /// Non-finite floats.
     pub non_finite: NonFinite,
     /// Row profiles: text holding NUL (U+0000).
     #[serde(default, skip_serializing_if = "TextNul::is_keep")]
@@ -829,37 +808,25 @@ impl TextNul {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ColumnType {
-    /// Boolean.
     Bool,
-    /// Signed 8-bit.
     I8,
-    /// Signed 16-bit.
     I16,
-    /// Signed 32-bit.
     I32,
-    /// Signed 64-bit.
     I64,
-    /// Unsigned 8-bit.
     U8,
-    /// Unsigned 16-bit.
     U16,
-    /// Unsigned 32-bit.
     U32,
-    /// Unsigned 64-bit.
     U64,
     /// Single-precision float.
     F32,
     /// Double-precision float.
     F64,
-    /// Text.
     Text,
-    /// Bytes.
     Bytes,
     /// Milliseconds since the Unix epoch.
     TimeMs,
 }
 
-/// A field's role in its target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -869,19 +836,16 @@ pub enum Role {
     Field,
     /// The record's time column.
     Time,
-    /// A metric.
     Metric,
     /// A property of the profile's value metric.
     Property,
 }
 
-/// One field a profile writes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldRule {
     /// The output name (a dotted name nests in JSON).
     pub name: String,
-    /// The record part written there.
     pub part: Part,
     /// For `part = "context"`: the path from the context root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -943,7 +907,6 @@ pub struct ContextRules {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RowTables {
-    /// The table of readings.
     pub readings: String,
     /// The table of context sets (a profile with context fields names it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -960,18 +923,15 @@ pub struct RowTables {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteProfile {
-    /// Profile id.
     pub id: String,
     /// Released version.
     pub version: u64,
     /// What the screens show.
     pub label: String,
-    /// The output form.
     pub family: Family,
     /// The content type of an encoded message (family `json`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
-    /// Value rules.
     pub values: ValueRules,
     /// Metric datatypes and quality (family `metrics` only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1126,7 +1086,6 @@ impl Formats {
         self
     }
 
-    /// The limits in force.
     pub fn limits(&self) -> OutputLimits {
         self.limits
     }
@@ -1583,7 +1542,6 @@ impl Compiled {
         })
     }
 
-    /// The profile.
     pub fn profile(&self) -> &WriteProfile {
         &self.profile
     }
@@ -1624,7 +1582,6 @@ impl Compiled {
     }
 }
 
-/// The column type a profile names `name`.
 fn column_type_named(name: &str) -> Option<ColumnType> {
     use serde::de::IntoDeserializer;
     let name: serde::de::value::StrDeserializer<'_, serde::de::value::Error> =
@@ -1879,7 +1836,6 @@ impl Audit {
         &self.log
     }
 
-    /// The record's position in its log.
     pub fn position(&self) -> u64 {
         self.position
     }
@@ -1924,9 +1880,7 @@ pub enum Refused {
 /// for): recorded beside the record so the output reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Loss {
-    /// The output field.
     pub field: String,
-    /// Why.
     pub reason: &'static str,
 }
 
@@ -1935,19 +1889,14 @@ pub struct Loss {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum AddressPart {
-    /// A part of the record.
     Record {
-        /// The record part.
         part: Part,
         /// For `part = "context"`: the path from the profile's context root.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<String>,
     },
     /// One of the transport's settings, by name ([`Addressing::bind`] gives its value).
-    Setting {
-        /// The setting's name.
-        setting: String,
-    },
+    Setting { setting: String },
     /// A setting's value, bound and written under the escape rule (only [`Addressing::bind`]
     /// makes one; never read from data).
     #[serde(skip)]
@@ -1987,9 +1936,7 @@ pub struct Addressing {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Parts {
-    /// The fewest.
     pub min: usize,
-    /// The most.
     pub max: usize,
 }
 
@@ -2179,7 +2126,6 @@ pub struct EncodedMessage {
 }
 
 impl EncodedMessage {
-    /// The encoded record.
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
@@ -2191,7 +2137,6 @@ impl EncodedMessage {
     pub fn topic(&self) -> &[String] {
         &self.topic
     }
-    /// The content type.
     pub fn content_type(&self) -> &str {
         &self.content_type
     }
@@ -2210,21 +2155,13 @@ impl EncodedMessage {
 pub enum Cell {
     /// No value, of a declared type.
     Null(ColumnType),
-    /// Boolean.
     Bool(bool),
-    /// Signed 8-bit.
     I8(i8),
-    /// Signed 16-bit.
     I16(i16),
-    /// Signed 32-bit.
     I32(i32),
-    /// Signed 64-bit.
     I64(i64),
-    /// Unsigned 8-bit.
     U8(u8),
-    /// Unsigned 16-bit.
     U16(u16),
-    /// Unsigned 32-bit.
     U32(u32),
     /// Unsigned 64-bit, exact through u64::MAX.
     U64(u64),
@@ -2232,9 +2169,7 @@ pub enum Cell {
     F32(f32),
     /// Double-precision float.
     F64(f64),
-    /// Text.
     Text(String),
-    /// Bytes.
     Bytes(Vec<u8>),
     /// Milliseconds since the Unix epoch.
     TimeMs(i64),
@@ -2344,7 +2279,6 @@ pub struct RowCell {
 }
 
 impl RowCell {
-    /// The column name.
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -2352,11 +2286,9 @@ impl RowCell {
     pub fn column_type(&self) -> ColumnType {
         self.column_type
     }
-    /// The column's role.
     pub fn role(&self) -> Role {
         self.role
     }
-    /// The value.
     pub fn cell(&self) -> &Cell {
         &self.cell
     }
@@ -2404,15 +2336,12 @@ pub struct Property {
 }
 
 impl Property {
-    /// The property's name.
     pub fn name(&self) -> &str {
         &self.name
     }
-    /// Its datatype name.
     pub fn datatype(&self) -> &str {
         &self.datatype
     }
-    /// Its value.
     pub fn value(&self) -> &Cell {
         &self.value
     }
@@ -2431,7 +2360,6 @@ pub struct Metric {
 }
 
 impl Metric {
-    /// Metric name.
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -2457,7 +2385,6 @@ impl Metric {
     pub fn is_null(&self) -> bool {
         self.is_null
     }
-    /// Properties.
     pub fn properties(&self) -> &[Property] {
         &self.properties
     }
@@ -2472,11 +2399,9 @@ pub struct MetricList {
 }
 
 impl MetricList {
-    /// The metrics.
     pub fn metrics(&self) -> &[Metric] {
         &self.metrics
     }
-    /// The audit set.
     pub fn audit(&self) -> &Audit {
         &self.audit
     }

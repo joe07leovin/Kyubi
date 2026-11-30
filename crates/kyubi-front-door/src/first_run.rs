@@ -26,7 +26,6 @@ use sha2::{Digest as _, Sha256};
 use std::sync::{Arc, Mutex};
 use subtle::ConstantTimeEq as _;
 
-/// Whether `path` is one of these routes.
 pub(crate) fn is_route(path: &str) -> bool {
     path == "/v1/login" || path == "/v1/first-run" || path.starts_with("/v1/first-run/")
 }
@@ -44,7 +43,6 @@ pub struct PluginCard {
     pub id: String,
     /// Its name as people say it, from its card; empty when the card has none.
     pub title: String,
-    /// Its version.
     pub version: String,
     /// `plant`, `business` or `out`: what it connects.
     pub group: String,
@@ -220,7 +218,6 @@ fn json(value: serde_json::Value) -> Response {
         .into_response()
 }
 
-/// Answer one of these routes.
 pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
     let (Some(door), Some(role)) = (shared.first_run.clone(), shared.settings.admin_role.clone())
     else {

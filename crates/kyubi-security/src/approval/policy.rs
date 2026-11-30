@@ -50,13 +50,11 @@ fn one() -> u32 {
     1
 }
 
-/// One person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Person {
     /// The name they sign in with.
     pub name: String,
-    /// Their security keys.
     pub keys: Vec<Key>,
     /// Signs policy versions and clears the kill switch.
     #[serde(default)]
@@ -75,15 +73,12 @@ pub struct Person {
 pub struct Key {
     /// The credential id, base64url.
     pub credential: String,
-    /// Its public key.
     pub public: PublicKey,
 }
 
-/// A class of targets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TargetClass {
-    /// Its name.
     pub name: String,
     /// The point aliases in it.
     pub targets: Vec<String>,
@@ -100,7 +95,6 @@ pub struct TargetClass {
 pub struct PointOwner {
     /// The point's alias.
     pub target: String,
-    /// Who writes it.
     pub owner: Owner,
     /// The controller's own logic on the point: a value moving within these is expected, never
     /// another writer.
@@ -215,7 +209,6 @@ pub struct FrontDoorKey {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignedPolicy {
-    /// The version.
     pub policy: ApprovalPolicy,
     /// Admin key signatures over its digest.
     #[serde(default)]
@@ -248,10 +241,7 @@ pub enum Admission {
     /// Signed by the quorum of the previous version's admins.
     Quorum,
     /// Signed by the recovery key.
-    Recovery {
-        /// The reason given.
-        reason: String,
-    },
+    Recovery { reason: String },
 }
 
 /// Why a policy version was refused, in words.
@@ -277,7 +267,6 @@ pub enum PolicyError {
     Unsigned {
         /// Valid distinct admin signatures.
         found: usize,
-        /// Needed.
         needed: u32,
     },
     /// A signature failed a check.
@@ -312,14 +301,12 @@ impl ApprovalPolicy {
         })
     }
 
-    /// The class a point belongs to.
     pub fn class_of(&self, target: &str) -> Option<&TargetClass> {
         self.classes
             .iter()
             .find(|c| c.targets.iter().any(|t| t == target))
     }
 
-    /// A person by name.
     pub fn person(&self, name: &str) -> Option<&Person> {
         self.people.iter().find(|p| p.name == name)
     }
@@ -509,18 +496,14 @@ impl ApprovalPolicy {
 /// The version in force, as sealed.
 #[derive(Debug, Clone)]
 pub struct Head {
-    /// The policy.
     pub policy: ApprovalPolicy,
-    /// Its digest.
     pub digest: [u8; 32],
 }
 
 /// The outcome of admitting a version: how, and the counters its signatures moved.
 #[derive(Debug, Clone)]
 pub struct Admitted {
-    /// How it was admitted.
     pub admission: Admission,
-    /// Its digest.
     pub digest: [u8; 32],
     /// Each signing key's counter now.
     pub counters: Vec<(String, u32)>,

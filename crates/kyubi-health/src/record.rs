@@ -9,7 +9,6 @@ pub struct HealthEvent {
     pub watch: String,
     /// Its level (`ok`, `attention`, `short`, `not measured: …`), or the action (`paused maths`).
     pub said: String,
-    /// What was measured, when it was.
     pub measured: Option<f64>,
     /// When, wall time, ms.
     pub at_ms: i64,

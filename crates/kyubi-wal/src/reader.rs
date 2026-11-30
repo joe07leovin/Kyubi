@@ -112,7 +112,6 @@ impl WalReader {
         }
     }
 
-    /// The log this reader serves.
     pub fn log(&self) -> &LogId {
         &self.inner.config.log
     }

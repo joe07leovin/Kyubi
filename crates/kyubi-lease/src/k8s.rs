@@ -17,9 +17,7 @@ use kyubi_lease_contract::{Answer, Lease, Pending, Witness, WitnessError};
 pub struct Settings {
     /// The API server, `https://host:port` (plain `http://` only with `plaintext_fixture`).
     pub server: String,
-    /// The namespace of the Lease object.
     pub namespace: String,
-    /// The Lease object's name.
     pub name: String,
     /// The bearer token (the service account's), resolved by the caller, never logged.
     pub token: String,
@@ -35,7 +33,6 @@ pub struct Settings {
     pub plaintext_fixture: bool,
 }
 
-/// The Kubernetes Lease witness.
 pub struct K8sLease {
     settings: Settings,
     client: reqwest::Client,

@@ -393,7 +393,6 @@ pub(crate) struct InstanceView<'a> {
     pub row: Option<(&'a PlanTable, u32)>,
 }
 impl World {
-    /// The read table of a plan for a context version.
     pub fn table(&self, version: &str, plan: &Plan) -> Option<&std::sync::Arc<PlanTable>> {
         self.tables.get(version)?.get(&plan.definition)
     }

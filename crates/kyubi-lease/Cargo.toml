@@ -29,8 +29,12 @@ tempfile.workspace = true
 sha2.workspace = true
 serde_json.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 # Test only: the witness package the package tests start (a program, not a test).
 [[test]]

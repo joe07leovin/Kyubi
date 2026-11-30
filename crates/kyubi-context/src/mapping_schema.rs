@@ -43,10 +43,8 @@ pub enum Sheet {
     Signals,
 }
 
-/// What a column holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnType {
-    /// Free text.
     Text,
     /// A number (a decimal comma is accepted when a CSV file is not comma-separated).
     Number,
@@ -57,7 +55,6 @@ pub enum ColumnType {
 /// Where the allowed values of a column come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AllowedSource {
-    /// No list.
     None,
     /// The equipment classes of ONT-001.
     OntologyClasses,
@@ -105,12 +102,9 @@ impl Group {
     }
 }
 
-/// When a cell must be filled in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Required {
-    /// Never required.
     Never,
-    /// Always required.
     Always,
     /// Required by one of the pack identifiers in this declaration.
     Packs(Vec<String>),
@@ -127,12 +121,10 @@ impl Required {
     }
 }
 
-/// One column of the mapping.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Column {
     /// The header text; matched without regard to case when reading.
     pub name: String,
-    /// The sheet it belongs to.
     pub sheet: Sheet,
     /// Its place among the columns of its sheet, from 0.
     pub position: u16,
@@ -140,19 +132,15 @@ pub struct Column {
     pub view_order: usize,
     /// What it means, for the instructions.
     pub description: String,
-    /// What it holds.
     pub kind: ColumnType,
-    /// Where its allowed values come from.
     pub allowed: AllowedSource,
     /// A width for the column in a workbook, in characters.
     pub width: u16,
-    /// The colour group it sits under.
     pub group: Group,
     /// The plain header an engineer sees in the workbook (the CSV keeps `name`).
     pub header: String,
     /// An example value, shown on the grey example row.
     pub example: String,
-    /// When a cell must be filled in.
     pub required: Required,
     /// Pack identifiers that enable this column.
     pub enabled_for: Vec<String>,
@@ -203,14 +191,12 @@ impl Column {
         self
     }
 
-    /// Makes it a number column.
     #[must_use]
     pub fn number(mut self) -> Self {
         self.kind = ColumnType::Number;
         self
     }
 
-    /// Makes it a column of values from `allowed`.
     #[must_use]
     pub fn from_list(mut self, allowed: AllowedSource) -> Self {
         self.kind = ColumnType::Enum;
@@ -262,7 +248,6 @@ impl fmt::Display for SchemaVersion {
     }
 }
 
-/// Why a file's schema version is not accepted.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SchemaVersionError {
     /// The file is from a schema this build does not know.
@@ -271,7 +256,6 @@ pub enum SchemaVersionError {
          use the Kyubi release that wrote it, or export the mapping again"
     )]
     Unsupported {
-        /// The version in the file.
         found: SchemaVersion,
         /// The major version this build reads.
         supported: u16,
@@ -281,10 +265,8 @@ pub enum SchemaVersionError {
     Unreadable(String),
 }
 
-/// The columns of the mapping and the version they are at.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MappingSchema {
-    /// The version.
     pub version: SchemaVersion,
     columns: Vec<Column>,
     known_fields: std::collections::BTreeSet<String>,
@@ -518,7 +500,6 @@ impl MappingSchema {
             .find(|(_, value)| value.as_str() == slot)
             .map_or(slot, |(name, _)| name)
     }
-    /// Captured schema-pack evidence policy.
     pub fn evidence(&self) -> &crate::mapping_evidence::EvidencePolicy {
         &self.evidence
     }

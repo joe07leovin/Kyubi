@@ -19,5 +19,9 @@ thiserror.workspace = true
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

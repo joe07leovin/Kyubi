@@ -12,7 +12,6 @@ pub struct BundledPackageView {
     /// Its name as people say it, from its card; empty when the card has none.
     #[serde(default)]
     pub title: String,
-    /// Its version.
     pub version: String,
     /// `plant`, `business` or `out`: what it connects.
     pub group: String,
@@ -24,17 +23,14 @@ pub struct BundledPackageView {
     pub tags: Vec<String>,
     /// Suggested for this box's install profile.
     pub suggested: bool,
-    /// Already installed.
     pub installed: bool,
 }
 
-/// What became of one chosen package.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InstallOutcome {
     /// Not reached yet.
     Waiting,
-    /// Installed now.
     Installed,
     /// It was installed before; nothing done.
     AlreadyInstalled,
@@ -48,9 +44,7 @@ pub enum InstallOutcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InstallResultView {
-    /// The package id.
     pub id: String,
-    /// What became of it.
     pub result: InstallOutcome,
     /// Why, for `refused` and `failed`.
     pub reason: Option<String>,
@@ -65,7 +59,6 @@ pub struct PackagesView {
     pub view: Digest,
     /// The packages that came with the program; empty when it has none beside it.
     pub bundled: Vec<BundledPackageView>,
-    /// Whether an install is running.
     pub installing: bool,
     /// Each package of the last install since the engine started, with its result.
     pub last: Vec<InstallResultView>,

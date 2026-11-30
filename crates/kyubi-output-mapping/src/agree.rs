@@ -17,7 +17,6 @@ pub enum Disagreement {
     Missing(String),
     /// A field was written as one central type; the edge schema says it describes as another.
     Type {
-        /// The field.
         field: String,
         /// What the edge schema says it describes as.
         said: String,

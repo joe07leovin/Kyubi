@@ -39,7 +39,6 @@ impl EdgeId {
         }
     }
 
-    /// Returns the id as a string slice.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -77,7 +76,6 @@ impl LogKind {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::Raw),
@@ -122,14 +120,11 @@ impl LogKind {
 /// Identifies one hash chain. Displays and parses as `<edge>/raw` or `<edge>/derived`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LogId {
-    /// The edge the log belongs to.
     pub edge: EdgeId,
-    /// Which of the edge's logs.
     pub kind: LogKind,
 }
 
 impl LogId {
-    /// The raw log of `edge`.
     pub fn raw(edge: EdgeId) -> Self {
         Self {
             edge,
@@ -137,7 +132,6 @@ impl LogId {
         }
     }
 
-    /// The derived log of `edge`.
     pub fn derived(edge: EdgeId) -> Self {
         Self {
             edge,
@@ -161,7 +155,6 @@ impl LogId {
         }
     }
 
-    /// The access log of `edge`.
     pub fn access(edge: EdgeId) -> Self {
         Self {
             edge,
@@ -235,9 +228,7 @@ impl fmt::Display for SiteRecordRef {
 /// Points at one record in one log. Displays as `<log>#<seq>`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RecordRef {
-    /// The log holding the record.
     pub log: LogId,
-    /// The record's id in that log.
     pub seq: SeqId,
 }
 

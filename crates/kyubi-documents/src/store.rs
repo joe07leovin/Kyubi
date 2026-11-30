@@ -12,7 +12,6 @@ const MAGIC: &[u8; 4] = b"KYD1";
 /// Nonce bytes of the cipher.
 const NONCE: usize = 12;
 
-/// Why the store refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StoreError {
     /// No such version is stored.
@@ -21,7 +20,6 @@ pub enum StoreError {
     Damaged(String),
     /// A new version would exceed the configured count or encrypted byte limit.
     Budget,
-    /// The disk refused.
     Disk(String),
 }
 
@@ -90,7 +88,6 @@ impl Store {
         self.dir.join(format!("{version}.kyd"))
     }
 
-    /// Whether this version's bytes are stored.
     pub fn has(&self, version: &str) -> bool {
         valid(version) && self.path(version).is_file()
     }

@@ -33,7 +33,6 @@ use kyubi_base::role::{Behaviour, BoxFuture, Commands, Context, Group, Role, Ser
 use kyubi_credentials::CredentialProvider;
 use tokio_util::sync::CancellationToken;
 
-/// The screen role.
 #[derive(Debug, Default)]
 pub struct Screen;
 

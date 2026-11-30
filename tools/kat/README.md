@@ -49,3 +49,7 @@ Amendment 9 adds a separate Write-log genesis and four command audit envelopes
 (request, approval, second request, refusal). `command_*` output is pinned in
 `crates/kyubi-command-contract/tests/fixtures/command-v1.txt` and checked by
 `crates/kyubi-command-contract/tests/command_known_answer.rs`. Existing output and fixtures 1–10 remain frozen.
+
+Amendment 16 adds the `counted_*` lines: a `DiskLow` gap (record type 2) and an `Overflow` gap
+with its count (record type 66, `DataGapCounted`), on their own chain, checked by
+`crates/kyubi-core/tests/source_known_answer.rs`.

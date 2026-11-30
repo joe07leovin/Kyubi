@@ -96,7 +96,6 @@ pub(crate) struct Shared {
 pub struct Usage {
     /// Fixed configured person slots.
     pub caller_slots: usize,
-    /// Active calls.
     pub calls: usize,
     /// Active connections, including parser/TLS work.
     pub connections: usize,

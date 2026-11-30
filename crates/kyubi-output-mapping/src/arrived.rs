@@ -9,7 +9,6 @@ pub struct Arrived<T> {
     max: usize,
 }
 
-/// One page of what arrived.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page<T> {
     /// Its items, newest first.

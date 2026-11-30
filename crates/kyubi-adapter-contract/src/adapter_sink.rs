@@ -363,7 +363,7 @@ pub struct PreviewItem {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewPiece {
-    /// The text.
+    /// This slice of the package's rendered output; the pieces joined in order give the whole item.
     pub text: String,
     /// The output field (a line's `field`) that produced it; absent for framing text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -707,7 +707,7 @@ pub struct SetAsideSummary {
 pub enum SetAsideError {
     /// The store reached its size limit; the destination must stop.
     Full,
-    /// Storage failed.
+    /// Reading or writing the set-aside store failed (I/O or a damaged record); carries the cause.
     Storage(kyubi_core::AdapterError),
 }
 impl std::fmt::Display for SetAsideError {

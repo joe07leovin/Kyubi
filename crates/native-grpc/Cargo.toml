@@ -30,8 +30,12 @@ tonic-prost = "0.14"
 tonic = { version = "0.14", features = ["tls-native-roots", "tls-ring"] }
 tonic-reflection = { version = "0.14", default-features = false }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 [dev-dependencies]
 kyubi-source-process = { workspace = true, features = ["test-support"] }

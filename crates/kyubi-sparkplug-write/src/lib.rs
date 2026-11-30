@@ -41,9 +41,7 @@ use tokio::time::{Instant, timeout_at};
 /// Where and how to connect; every value is the package's setting.
 #[derive(Clone)]
 pub struct Connection {
-    /// Broker host.
     pub host: String,
-    /// Broker port.
     pub port: u16,
     /// TLS material; `None` is plain text, which the composition root allows
     /// only where a person said so.
@@ -73,7 +71,6 @@ impl std::fmt::Debug for Connection {
     }
 }
 
-/// A refused driver configuration.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConfigError {
     /// Keep-alive is not whole seconds between 1 and 65535, or the packet bound is 0.
@@ -82,7 +79,6 @@ pub enum ConfigError {
     /// The adapter id is empty, or two targets share one address.
     #[error("an empty adapter id, or two targets on one address")]
     Targets,
-    /// TLS material is not usable.
     #[error("the TLS material is not usable")]
     Tls,
 }
@@ -95,11 +91,8 @@ pub const FORM: &str = "session-message";
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FenceMetrics {
-    /// The generation's metric.
     pub generation: String,
-    /// The sequence's metric.
     pub sequence: String,
-    /// The request tag's metric.
     pub request: String,
 }
 
@@ -211,7 +204,6 @@ impl SparkplugWriteDriver {
         Ok(self)
     }
 
-    /// Whether a session is open now.
     pub fn connected(&self) -> bool {
         self.session.is_some()
     }

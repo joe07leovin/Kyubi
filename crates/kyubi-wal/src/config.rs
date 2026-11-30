@@ -13,7 +13,6 @@ use crate::storage::{OsStorage, Storage};
 /// A source of wall-clock time, for alarm timestamps and quarantine names.
 pub type Clock = Arc<dyn Fn() -> TimestampMs + Send + Sync>;
 
-/// The system clock.
 pub fn system_clock() -> Clock {
     Arc::new(|| {
         let ms = SystemTime::now()
@@ -146,12 +145,10 @@ impl WalConfig {
         })
     }
 
-    /// How the log keeps its records at rest.
     pub fn at_rest(&self) -> Option<AtRest> {
         self.at_rest
     }
 
-    /// The WAL directory.
     pub fn dir(&self) -> &Path {
         &self.dir
     }
@@ -161,7 +158,6 @@ impl WalConfig {
         &self.log
     }
 
-    /// How the log is written.
     pub fn mode(&self) -> LogMode {
         self.mode
     }
@@ -172,7 +168,6 @@ impl WalConfig {
     }
 }
 
-/// Builds a [`WalConfig`].
 pub struct WalConfigBuilder(WalConfig);
 
 /// A configuration value out of range.

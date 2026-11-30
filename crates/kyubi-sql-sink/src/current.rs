@@ -44,7 +44,6 @@ pub struct Policy {
     /// The point register's name template over `{table}`; absent: no register, no readings link.
     #[serde(default)]
     pub register: Option<String>,
-    /// Per-kind views, when wanted.
     pub kinds: Option<KindViews>,
     /// The labels table, when readings store meanings by number.
     #[serde(default)]
@@ -374,7 +373,6 @@ pub struct KindViews {
 /// One current table, derived from one entity of the captured schema.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CurrentTable {
-    /// The entity.
     pub entity: String,
     /// Name template over `{table}`.
     pub table: String,
@@ -836,7 +834,6 @@ pub fn views(
         .collect()
 }
 
-/// One value of a current row.
 fn value(table: &CurrentTable, role: &str, log: &str, member: &Projection) -> Param {
     match role {
         "log" => Param::Text(log.to_owned()),

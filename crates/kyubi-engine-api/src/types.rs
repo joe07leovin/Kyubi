@@ -91,7 +91,6 @@ pub enum Reason {
     /// A chosen tag that neither fits the pattern nor has a proposed place.
     #[error("A chosen tag fits neither the pattern nor a place Kyubi proposed for it.")]
     NotPlaced,
-    /// A level every tag needs is empty.
     #[error(
         "A level every tag needs is empty: name a position as it, or give the site's value in set-up."
     )]
@@ -132,7 +131,6 @@ pub enum Reason {
     /// More than the site confirms at once.
     #[error("That is more than this site confirms at once: confirm fewer tags.")]
     TooLarge,
-    /// A set-up value that is not valid.
     #[error(
         "A set-up value is not valid: names use letters, digits, hyphens and dots, and no field may be empty or hold control characters."
     )]
@@ -164,7 +162,6 @@ pub enum Reason {
     /// Text longer than allowed.
     #[error("The text is longer than allowed.")]
     TooLong,
-    /// A rule test case that is not valid.
     #[error(
         "A test case is not valid: each needs its own name, a reason and readings in time order."
     )]
@@ -197,17 +194,14 @@ pub enum Reason {
     /// A step that only a security key's signature can take, sent without one.
     #[error("This step needs your security key: touch it and type its PIN when asked.")]
     SignatureNeeded,
-    /// A signature that does not check against the signed approval policy in force.
     #[error(
         "Your security key's signature did not check: sign again with a key registered to you."
     )]
     SignatureRefused,
-    /// A person with no security key in the signed approval policy.
     #[error(
         "You have no security key registered here yet: register one under Settings, Security keys."
     )]
     NoSecurityKey,
-    /// A new key's answer that is not taken (synced passkey, no PIN, another site).
     #[error(
         "That security key was not taken: use a hardware security key with a PIN, not a passkey kept in a phone or a password manager."
     )]
@@ -215,12 +209,10 @@ pub enum Reason {
     /// A recovery key that does not open this site.
     #[error("That recovery key does not open this site: type the key you were given at set-up.")]
     RecoveryKeyWrong,
-    /// A site with no site name, so keys have nothing to sign for.
     #[error(
         "This site has no site name yet: an admin names it on the Kyubi computer, then open Kyubi by that name."
     )]
     NoSiteName,
-    /// A policy change already signed by someone and waiting for more.
     #[error(
         "A change to who may approve already waits for admins' signatures: sign or discard it first."
     )]
@@ -410,12 +402,10 @@ pub enum LookQuery {
     Sites {
         /// Last returned box identity; absent starts the page.
         after: Option<Name>,
-        /// Maximum sites.
         limit: NonZeroUsize,
     },
     /// Existing operational snapshot, not an inferred healthy state.
     Status {},
-    /// Engine health.
     Health {},
     /// Per-reader/destination lag.
     Lag {},
@@ -423,7 +413,6 @@ pub enum LookQuery {
     Alarms {
         /// Opaque engine-owned continuation.
         after: Option<Name>,
-        /// Maximum alarms.
         limit: NonZeroUsize,
     },
     /// Bounded sealed evidence page.
@@ -460,12 +449,10 @@ pub enum LookQuery {
     SourceContracts {},
     /// What came in from one source: its newest records as received, before any mapping.
     SourceCameIn {
-        /// The source.
         source: String,
     },
     /// What actually landed at one output's target, newest first, bounded and paged.
     OutputArrived {
-        /// The output.
         output: String,
         /// The page token a previous answer gave; absent for the newest page.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -474,7 +461,6 @@ pub enum LookQuery {
     /// "Will send": what one output's delivering code renders for the newest readings under
     /// `lines` (the map as shown, signed or not), nothing sent; and the fit of those lines.
     OutputPreview {
-        /// The output.
         output: String,
         /// The lines, bounded by the output-mapping settings.
         lines: Vec<crate::PreviewLine>,
@@ -488,7 +474,6 @@ pub enum LookQuery {
         source: Option<String>,
         /// Opaque engine-owned continuation.
         after: Option<Name>,
-        /// Maximum points.
         limit: NonZeroUsize,
     },
     /// Children of one plant node; None is the top level.
@@ -497,14 +482,12 @@ pub enum LookQuery {
         parent: Option<Name>,
         /// Opaque engine-owned continuation.
         after: Option<Name>,
-        /// Maximum nodes.
         limit: NonZeroUsize,
     },
     /// Schema-declared owning machines, with no signal leaves.
     Machines {
         /// Engine-owned page continuation.
         after: Option<Name>,
-        /// Maximum owners.
         limit: NonZeroUsize,
     },
     /// Confirmed bindings and latest readings under one selected plant node.
@@ -513,14 +496,12 @@ pub enum LookQuery {
         parent: Name,
         /// Opaque page continuation.
         after: Option<Name>,
-        /// Maximum bound measures.
         limit: NonZeroUsize,
     },
     /// Tags Kyubi is not sure of.
     Unsure {
         /// Opaque engine-owned continuation.
         after: Option<Name>,
-        /// Maximum tags.
         limit: NonZeroUsize,
     },
     /// The site's naming pattern read from its tag names (Site › Tags): each position with its
@@ -529,14 +510,12 @@ pub enum LookQuery {
         /// The pattern as the person has it on screen; absent: as Kyubi read it.
         #[serde(default)]
         pattern: Option<crate::views::NamePattern>,
-        /// Which tags the page lists.
         show: crate::views::TagShow,
         /// Words a listed tag's name or place holds.
         #[serde(default)]
         search: Option<String>,
         /// Opaque engine-owned continuation.
         after: Option<Name>,
-        /// Maximum tags.
         limit: NonZeroUsize,
     },
     /// Every tag still to name, grouped to confirm many at once: Sure, Likely groups, Unknown.
@@ -548,7 +527,6 @@ pub enum LookQuery {
     UnknownWords {
         /// Opaque engine-owned continuation.
         after: Option<Name>,
-        /// Maximum words.
         limit: NonZeroUsize,
     },
     /// The set-up draft of the site being set up.
@@ -560,7 +538,6 @@ pub enum LookQuery {
     /// A schema pack's structure and one sample signal as published; `levels` when the person
     /// has renamed, added or removed levels.
     SchemaPreview {
-        /// The pack.
         pack: String,
         /// The levels as customised, outermost first.
         #[serde(default)]
@@ -585,7 +562,6 @@ pub enum LookQuery {
     Learning {},
     /// One rule as Kyubi reads it.
     Rule {
-        /// The rule's identity.
         id: Name,
     },
     /// The readings kept between two times, for a rule test copied from a real moment.
@@ -599,14 +575,12 @@ pub enum LookQuery {
     LinkProposals {},
     /// The kinds Kyubi proposes for machines from their evidence.
     MachineKindProposals {
-        /// Maximum proposals.
         limit: NonZeroUsize,
     },
     /// Unmatched vocabulary evidence waiting for site review.
     KindProposals {},
     /// A sentence read as a relation between two machines, with the packs' words.
     LinkDraft {
-        /// The sentence.
         sentence: String,
     },
     /// One machine's relationships and its kind's rules.
@@ -642,7 +616,6 @@ pub enum LookQuery {
     EvidenceConflicts {
         /// Opaque engine-owned continuation.
         after: Option<Name>,
-        /// Maximum conflicts.
         limit: NonZeroUsize,
     },
     /// Check a text against the grammar of a place: its parts, what is wrong, what may come
@@ -686,23 +659,18 @@ pub enum LookQuery {
     },
     /// The register map: register proposals with their evidence and state, and kept packs.
     RegisterMap {
-        /// Maximum proposals.
         limit: NonZeroUsize,
     },
-    /// The site's schemas.
     Schemas {},
     /// One schema and a page of its names.
     Schema {
-        /// The schema's id.
         id: Name,
         /// Last name returned; absent starts the page.
         after: Option<String>,
-        /// Maximum names.
         limit: NonZeroUsize,
     },
     /// One signal's name in every schema.
     SignalNames {
-        /// The signal.
         signal: crate::views::SignalRef,
     },
 }
@@ -783,18 +751,15 @@ pub struct Page<T> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HealthState {
-    /// Ready.
     Healthy,
     /// Work continues with a known problem.
     Degraded,
-    /// Engine unavailable.
     Unavailable,
 }
 /// The health response contains no fabricated measurements.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Health {
-    /// Observed engine state.
     pub state: HealthState,
     /// Observation time from the engine's clock.
     pub at_ms: i64,
@@ -828,115 +793,73 @@ impl LogEntry {
 pub enum LookReply {
     /// Plant or central site observations in the same shape.
     Sites(Page<crate::sites::Site>),
-    /// Existing status snapshot.
     Status(Box<Snapshot>),
-    /// Engine health.
     Health(Health),
-    /// Bounded lag observations.
     Lag(Vec<Lag>),
-    /// Bounded alarm page.
     Alarms(Page<Alarm>),
     /// Bounded canonical log evidence.
     Log(Page<LogEntry>),
-    /// Screen numbers.
     Screens(ScreenSettings),
-    /// Every output's mapping contract.
     OutputContracts(crate::OutputContractsView),
     /// Wording and evidence for one exact language and concept.
     LanguageTerm(crate::LanguageTermView),
-    /// Filtered wording review rows.
     LanguageTerms(crate::LanguageTermsPage),
     /// Installed packs with exact wording coverage.
     LanguagePacks(crate::LanguagePacksView),
-    /// Every meaning's label in the site's language.
     Words(crate::WordsView),
-    /// Every source's inbound contract.
     SourceContracts(crate::SourceContractsView),
-    /// What came in from one source.
     SourceCameIn(crate::SourceCameInView),
-    /// What landed at one output.
     OutputArrived(crate::OutputArrivedView),
-    /// What one output will send.
     OutputPreview(crate::OutputPreviewView),
-    /// Sources.
     Sources(SourcesView),
-    /// Latest readings.
     Readings(ReadingsView),
-    /// Plant tree level.
     Plant(PlantView),
-    /// Declared machine inventory.
     Machines(MachinesView),
     /// Confirmed measures for a selected subtree.
     Measures(MeasuresView),
-    /// Unsure tags.
     Unsure(UnsureView),
-    /// Tags to name, grouped.
     NameGroups(NameGroupsView),
-    /// Unknown words.
     UnknownWords(Page<UnknownWord>),
-    /// The set-up draft.
     SetupDraft(SetupDraftView),
-    /// Who is asking.
     Viewer(ViewerView),
-    /// What the set-up form can offer.
     SetupChoices(SetupChoices),
     /// A schema pack's structure and one sample signal as published.
     SchemaPreview(crate::SchemaPreview),
     /// An uploaded schema pack checked.
     SchemaCheck(crate::SchemaCheck),
-    /// Ask's setup.
     AskSetup(crate::AskSetupView),
-    /// The packages that came with the program.
     Packages(crate::PackagesView),
-    /// The site's rules.
     Rules(RulesView),
-    /// What the learning engine learned.
     Learning(crate::views::LearningView),
-    /// One rule.
     Rule(Box<RuleView>),
     /// Readings to copy into a rule test.
     RuleMoment(crate::views::RuleMomentView),
-    /// One machine's relationships.
     Relationships(Box<crate::views::RelationshipsView>),
     /// The site vocabulary inbox.
     KindProposals(crate::views::KindProposalsView),
-    /// The relations waiting for a person.
     LinkProposals(crate::views::LinkProposalsView),
-    /// The kinds proposed for machines.
     MachineKindProposals(crate::views::MachineKindProposalsView),
-    /// A sentence read as a relation.
     LinkDraft(Box<crate::views::LinkDraftView>),
-    /// Downsampled history.
     Trend(crate::views::TrendView),
-    /// The site's schemas.
     Schemas(crate::SchemasView),
-    /// A schema's names.
     Schema(Box<crate::SchemaNamesView>),
-    /// A signal in every schema.
     SignalNames(crate::SignalNamesView),
-    /// Sources' and outputs' flow.
     Flows(crate::views::FlowsView),
-    /// The sealed log's account.
     Kept(crate::views::KeptView),
     /// What the context hub holds about one subject.
     Why(crate::views::WhyView),
     /// The context hub's close calls.
     EvidenceConflicts(crate::views::ConflictsView),
-    /// The health guard.
     Guard(crate::views::GuardView),
     /// The site's naming pattern and its tags.
     TagPattern(crate::views::TagPatternView),
     /// A text checked against its place's grammar.
     Syntax(crate::views::SyntaxView),
-    /// Writes.
     Writes(crate::views::WritesView),
-    /// Documents.
     Documents(crate::views::DocumentsView),
     /// One document as a file a person reads.
     DocumentFile(crate::views::DocumentFileView),
-    /// One document drawn as a diagram.
     DocumentDrawing(crate::views::DocumentDrawingView),
-    /// The register map.
     RegisterMap(crate::views::RegisterMapView),
 }
 impl LookReply {
@@ -1134,30 +1057,19 @@ pub struct Apply {
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RunChange {
     /// Start an existing reviewed profile.
-    Start {
-        /// Engine profile.
-        profile: Name,
-    },
+    Start { profile: Name },
     /// Stop an existing runtime instance.
-    Stop {
-        /// Engine instance.
-        instance: Name,
-    },
+    Stop { instance: Name },
     /// Reload an existing candidate.
-    Reload {
-        /// Candidate data.
-        candidate: Artifact,
-    },
+    Reload { candidate: Artifact },
 }
 /// Setup resource categories; values/configuration remain engine-owned artifacts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SetupResource {
-    /// Connections.
     Connections,
     /// Installed packages.
     Adapters,
-    /// Deployment settings.
     Settings,
     /// Certificate preparation/trust.
     Certificates,
@@ -1168,7 +1080,6 @@ pub enum SetupResource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetupChange {
-    /// Resource category.
     pub resource: SetupResource,
     /// Exact engine-owned candidate: for an edit, the draft view it was made on.
     pub candidate: Artifact,
@@ -1180,18 +1091,14 @@ pub struct SetupChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContextResource {
-    /// Names.
     Names,
-    /// Mapping.
     Mapping,
-    /// Plant model.
     Model,
 }
 /// Context proposal; no vocabulary or schema is embedded in this boundary.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContextChange {
-    /// Category.
     pub resource: ContextResource,
     /// Exact candidate: for an edit, the view it was made on, so a stale view is refused.
     pub candidate: Artifact,
@@ -1239,7 +1146,6 @@ pub enum RelationshipChange {
     },
     /// Approve or turn down a waiting proposal (an addition or a removal).
     DecideRelationship {
-        /// The proposal.
         proposal: Name,
         /// Approve it (else turn it down).
         approve: bool,
@@ -1263,7 +1169,6 @@ pub struct Because {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RegisterEdit {
-    /// The point's name.
     pub name: String,
     /// The point: `table/register/type[/order]`, then `scale n`, `unit u`, `k=meaning`.
     pub point: String,
@@ -1273,18 +1178,13 @@ pub struct RegisterEdit {
 pub enum RegisterDecision {
     /// Confirm, change or decline one proposal (document version, line, action).
     Decide {
-        /// The document version.
         version: String,
-        /// The proposal's line.
         line: u32,
         /// `confirm`, `change` or `decline`.
         action: &'static str,
     },
     /// Keep the confirmed registers as a device-profile pack of this name.
-    KeepPack {
-        /// The pack's name.
-        name: String,
-    },
+    KeepPack { name: String },
 }
 impl ContextChange {
     /// Distinguish a language change from other signed model changes and reject mixed payloads.
@@ -1386,10 +1286,7 @@ pub enum MoveChange {
         destination: Name,
     },
     /// Import already supplied evidence.
-    Import {
-        /// Exact candidate.
-        candidate: Artifact,
-    },
+    Import { candidate: Artifact },
     /// Verify an existing log through an engine-owned job.
     Verify {
         /// Existing log.
@@ -1410,13 +1307,7 @@ pub enum Progress {
     /// Queued by engine.
     Queued,
     /// Units completed; total may not be known.
-    Running {
-        /// Completed units.
-        completed: u64,
-        /// Known total, if any.
-        total: Option<u64>,
-    },
-    /// Engine completed the job.
+    Running { completed: u64, total: Option<u64> },
     Complete {
         /// Optional engine-owned result artifact.
         result: Option<Artifact>,
@@ -1431,11 +1322,8 @@ pub enum Progress {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
-    /// Review proposal.
     Review,
-    /// Apply exact review.
     Apply,
-    /// Read/progress query.
     Read,
     /// Boundary rejected input before a caller could be identified.
     Transport,
@@ -1460,7 +1348,6 @@ pub struct Audit {
     pub caller: Caller,
     /// None if no route/group was established.
     pub group: Option<Group>,
-    /// Read/review/apply/transport phase.
     pub phase: Phase,
     /// Decision without submitted bytes.
     pub decision: AuditDecision,

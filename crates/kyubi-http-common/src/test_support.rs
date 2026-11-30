@@ -9,7 +9,6 @@ use std::sync::{
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// One received request.
 #[derive(Debug, Clone)]
 pub struct Seen {
     pub method: String,
@@ -43,7 +42,6 @@ impl Seen {
     }
 }
 
-/// What the server answers.
 pub enum Reply {
     /// Status, extra headers, body (Content-Length is added).
     Http(u16, Vec<(String, String)>, Vec<u8>),
@@ -69,7 +67,6 @@ impl Reply {
 
 pub type Handler = Arc<dyn Fn(&Seen) -> Reply + Send + Sync>;
 
-/// A running server.
 pub struct TestServer {
     pub port: u16,
     seen: Arc<Mutex<Vec<Seen>>>,

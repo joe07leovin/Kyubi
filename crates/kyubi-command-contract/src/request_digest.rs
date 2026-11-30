@@ -23,7 +23,7 @@ pub struct RequestFacts<'a> {
     pub parameters: &'a [u8],
     /// The point's unit, when it declares one (empty when not).
     pub unit: &'a str,
-    /// Who asked.
+    /// The requester the request claims (`CommandContext::by`), not yet authenticated.
     pub by: &'a str,
     /// When it was asked, UTC ms.
     pub issued_at_ms: i64,

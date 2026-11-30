@@ -78,15 +78,12 @@ struct Outcome {
 pub struct Last {
     /// Flag truth, or not a flag.
     pub truth: ResultTruth,
-    /// Value carried with the result.
     pub value: Value,
     /// Whether known inputs decided it.
     pub complete: bool,
     /// Good or uncertain.
     pub quality: Quality,
-    /// Event time of the sealed result.
     pub event_time: i64,
-    /// Whether the sealed result was final.
     pub final_result: bool,
 }
 impl Last {

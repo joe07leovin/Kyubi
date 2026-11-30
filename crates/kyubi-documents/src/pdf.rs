@@ -12,11 +12,8 @@ use std::io::Read as _;
 /// One run of text and where it starts on its page (PDF points from the lower left).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Run {
-    /// Horizontal position.
     pub x: f64,
-    /// Vertical position.
     pub y: f64,
-    /// The text.
     pub text: String,
 }
 

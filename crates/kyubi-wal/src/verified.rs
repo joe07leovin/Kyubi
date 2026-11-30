@@ -77,7 +77,6 @@ pub(crate) fn start(
     }
 }
 
-/// Remember what an open verified.
 pub(crate) fn keep(config: &WalConfig, prefix: Prefix) {
     let Some((verified, key)) = held(config) else {
         return;

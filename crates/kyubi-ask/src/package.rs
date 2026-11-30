@@ -10,13 +10,10 @@ use std::time::Instant;
 pub struct PackageDrafter {
     /// The provider's name in the site's Ask settings.
     pub name: String,
-    /// How to start it.
     pub spec: kyubi_process::ProcessSpec,
     /// How many may run at once.
     pub admission: kyubi_process::Admission,
-    /// The largest request.
     pub request_bytes: usize,
-    /// The largest reply.
     pub response_bytes: usize,
 }
 

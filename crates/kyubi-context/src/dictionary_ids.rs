@@ -4,11 +4,8 @@ use std::{collections::BTreeMap, num::NonZeroU32};
 /// The dictionary namespace of a legacy term or code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConceptGroup {
-    /// Equipment class name.
     EquipmentClass,
-    /// Signal property name.
     SignalProperty,
-    /// Unit code.
     Unit,
     /// Kind of link between two things (the key the schema packs and sealed links use).
     LinkKind,

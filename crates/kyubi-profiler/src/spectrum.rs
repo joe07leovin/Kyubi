@@ -15,7 +15,7 @@ pub struct Follow {
 }
 
 impl Follow {
-    /// Follow `hz`; no share until a block completes.
+    /// No share until a block completes.
     pub fn new(hz: f64) -> Self {
         Self {
             hz,

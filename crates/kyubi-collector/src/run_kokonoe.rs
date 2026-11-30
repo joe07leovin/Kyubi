@@ -36,7 +36,6 @@ struct Destination {
 /// recovers joins these, never a copy of its own.
 #[derive(Clone)]
 struct Shared {
-    /// The worker budget.
     admission: Arc<kyubi_process::Admission>,
     /// Bytes of unconfirmed batches, all destinations together.
     memory: Arc<kyubi_sink_process::MemoryBudget>,
@@ -194,17 +193,14 @@ impl Pinned {
         self.only = Some(ids);
         self
     }
-    /// Keep delivery positions in this folder.
     pub fn with_positions(mut self, path: PathBuf) -> Self {
         self.positions = Some(path);
         self
     }
-    /// Resolve destination credentials through this provider.
     pub fn with_credentials(mut self, provider: Arc<dyn CredentialProvider>) -> Result<Self> {
         self.credentials = Some(provider);
         Ok(self)
     }
-    /// Publish within these limits.
     pub fn with_policy(
         mut self,
         policy: kyubi_adapter_contract::configuration::PublishingPolicy,
@@ -752,7 +748,6 @@ fn namespace(launch: &kyubi_config::installed_sources::Launch) -> Result<String>
 /// name for readable rows, when one was signed.
 #[derive(Clone, Copy)]
 pub struct Writer<'a> {
-    /// The box's edge id.
     pub edge: &'a EdgeId,
     /// The site's name as its signed set-up gave it ("Porto Plant").
     pub site_name: Option<&'a str>,
@@ -947,7 +942,6 @@ impl KokonoeTasks {
     ) -> Self {
         Self::spawn(prepared, &writer.reader())
     }
-    /// Start delivering from a log reader.
     pub fn spawn(prepared: Prepared, reader: &dyn LogReplaySource) -> Self {
         let stop = CancellationToken::new();
         let tasks = prepared

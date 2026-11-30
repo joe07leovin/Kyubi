@@ -19,7 +19,6 @@ use kyubi_rules_lang::expression::Expression;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 
-/// Where an instance's input comes from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Source {
     /// A source channel's readings (and its sealed gaps).
@@ -31,7 +30,6 @@ pub enum Source {
     Business {
         /// The record's scope, or any.
         scope: Option<String>,
-        /// The record's entity kind.
         entity_kind: String,
         /// JSON pointer to the field.
         field: String,
@@ -39,7 +37,6 @@ pub enum Source {
     /// A source channel whose raw values mean these states, as the site's model says (raw value
     /// as written, `1`, `true`, `RUN`, to a meaning the pack's input names).
     Meanings {
-        /// The channel.
         channel: ChannelId,
         /// Raw value to meaning.
         meanings: BTreeMap<String, String>,
@@ -49,7 +46,6 @@ pub enum Source {
 /// A machine, a line, a site: a name, its inputs and its members. The engine knows no levels.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Instance {
-    /// Its name in results.
     pub name: String,
     /// Input name (a pack's) to where it comes from.
     pub inputs: BTreeMap<String, Source>,
@@ -61,9 +57,7 @@ pub struct Instance {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{instance}: {reason}")]
 pub struct Unbound {
-    /// The instance.
     pub instance: String,
-    /// Why.
     pub reason: String,
 }
 
@@ -102,7 +96,6 @@ pub struct Health {
 /// A formula for one instance as the Look shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Look {
-    /// The formula's title.
     pub title: String,
     /// The latest sealed figure, with its window and revision.
     pub sealed: Option<FormulaResult>,
@@ -142,7 +135,6 @@ struct Sealed {
 
 type Key = (usize, String, i64);
 
-/// The formula engine.
 pub struct Formulas {
     catalogue: Arc<Catalogue>,
     settings: Settings,
@@ -170,7 +162,6 @@ pub struct Formulas {
 }
 
 impl Formulas {
-    /// The engine over a checked catalogue, following one log.
     pub fn new(catalogue: Arc<Catalogue>, settings: Settings, log: LogId) -> Self {
         let mut readers: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         for (i, f) in catalogue.formulas().iter().enumerate() {
@@ -424,7 +415,6 @@ impl Formulas {
         self.position
     }
 
-    /// What it holds at most.
     pub fn budget(&self) -> Budget {
         Budget {
             max_instances: self.settings.max_instances,
@@ -436,7 +426,6 @@ impl Formulas {
         }
     }
 
-    /// Counters of what was not used.
     pub fn health(&self) -> Health {
         self.health
     }
@@ -1131,7 +1120,6 @@ fn written(tree: &Expression) -> String {
     }
 }
 
-/// One instance and one window, as the evaluator asks it.
 struct Window<'a> {
     engine: &'a Formulas,
     instance: &'a str,

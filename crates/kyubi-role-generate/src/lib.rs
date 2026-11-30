@@ -11,7 +11,6 @@ use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 use kyubi_generator::views::{Signal, Site, Views};
 use kyubi_generator::{Limits, Pack};
 
-/// The generate role.
 #[derive(Debug, Default)]
 pub struct Generate;
 

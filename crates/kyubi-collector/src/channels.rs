@@ -50,7 +50,6 @@ pub struct Channels {
 /// The raw log's folder when neither `--log` nor `[edge] log_dir` says.
 pub const DEFAULT_LOG_DIR: &str = "data/raw";
 
-/// The file as written.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ChannelsFile {
@@ -94,7 +93,6 @@ struct EdgeSection {
 }
 
 impl Channels {
-    /// Reads and validates the file.
     pub fn load(path: &Path) -> anyhow::Result<Self> {
         let mut channels = Self::load_file(path)?;
         channels.load_context(path)?;
@@ -257,12 +255,12 @@ impl Channels {
         Ok(())
     }
 
-    /// The site dictionary: these packs with the site's signed words and its label policy, built
-    /// once per workspace revision and shared (docs/designs/thesaurus.md). None without packs.
+    /// The site dictionary, built once per workspace revision and shared
+    /// (docs/designs/thesaurus.md). None without packs.
     ///
     /// # Errors
-    /// The site's decisions or label settings cannot be read, with why: only a reader that
-    /// needs words is refused, never the load.
+    /// The site's decisions or label settings cannot be read: only a reader that needs words is
+    /// refused, never the load.
     pub fn site_words(
         &self,
         config: &Path,
@@ -281,10 +279,7 @@ impl Channels {
         .map(Some)
     }
 
-    /// The site dictionary for a reader that runs once (a command): built for it alone.
-    ///
-    /// # Errors
-    /// As [`Channels::site_words`].
+    /// For a reader that runs once (a command): built for it alone, not cached.
     pub fn site_words_once(
         &self,
         config: &Path,
@@ -292,7 +287,6 @@ impl Channels {
         self.site_words(config, &crate::site_language::SiteWordsCache::default())
     }
 
-    /// Parses a collection file's text.
     pub fn parse(text: &str) -> anyhow::Result<Self> {
         let file: ChannelsFile = kyubi_config::input::parse_toml(text)?;
         if let Some(settings) = file.json_ingress {

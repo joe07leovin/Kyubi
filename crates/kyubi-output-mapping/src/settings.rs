@@ -20,7 +20,6 @@ pub struct Settings {
     pub describe_patience_ms: u64,
     /// Levels of nested objects the agreement check reads into a JSON body (`agree::json`).
     pub json_depth: usize,
-    /// What arrived.
     pub arrived: ArrivedSettings,
     /// Inbound: how a source's names are read and mapped in.
     pub source: SourceSettings,
@@ -58,7 +57,6 @@ pub struct NameSettings {
     pub first: String,
     /// Characters the rest of a name may be.
     pub rest: String,
-    /// The longest name.
     pub max_chars: usize,
     /// Hex characters of the suffix added when two contracts in one database would clash.
     pub suffix_chars: usize,

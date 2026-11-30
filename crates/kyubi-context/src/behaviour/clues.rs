@@ -8,7 +8,6 @@ use super::{
 };
 use std::collections::BTreeMap;
 
-/// Which maker produced a clue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClueKind {
     /// The values of one tag.
@@ -24,13 +23,11 @@ pub enum ClueKind {
 /// One piece of evidence for or against one cell value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clue {
-    /// The maker.
     pub kind: ClueKind,
     /// The pack rule that fired.
     pub rule: String,
     /// Schema column.
     pub field: String,
-    /// The value spoken for or against.
     pub value: String,
     /// Weight for.
     pub yes: f64,
@@ -53,10 +50,8 @@ pub struct Stop {
     pub ask: String,
 }
 
-/// Everything the makers found for one tag.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Findings {
-    /// Evidence for and against values.
     pub clues: Vec<Clue>,
     /// Reasons behaviour cannot answer; the first is shown.
     pub stops: Vec<Stop>,

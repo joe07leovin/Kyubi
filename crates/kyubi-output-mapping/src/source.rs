@@ -27,7 +27,6 @@ pub struct Signed {
     pub contract: Contract,
 }
 
-/// Where one tag goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Placed {
     /// Placed: each central part and its value.
@@ -64,7 +63,6 @@ pub struct Shape {
 /// reproduce: they stay placed exactly as they are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceProposal {
-    /// The source's edge schema.
     pub schema: EdgeSchema,
     /// The proposed contract (version 0 until reviewed).
     pub contract: Contract,
@@ -77,7 +75,6 @@ pub struct SourceProposal {
 /// Tags sorted by a contract: how many it places, and the ones that wait, with why.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sorted {
-    /// Tags placed.
     pub placed: usize,
     /// Tags that wait, with why.
     pub waiting: Vec<(String, String)>,

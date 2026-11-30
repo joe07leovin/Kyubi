@@ -25,7 +25,6 @@ pub type Logs = BTreeMap<LogId, Arc<dyn RowReader>>;
 /// What an engine reads: which logs, and in them which record kinds (by name or by owner).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Subscription {
-    /// The kinds of log it reads.
     pub logs: BTreeSet<LogKind>,
     /// Kind names (as the kinds table or a named kind spells them).
     pub kinds: BTreeSet<String>,
@@ -80,7 +79,6 @@ pub struct Limits {
     pub pools: Vec<Pool>,
 }
 
-/// How an engine is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Health {
     /// Registered, not started.
@@ -89,11 +87,9 @@ pub enum Health {
     Running,
     /// Running, with a reason a person should know.
     Degraded(String),
-    /// Stopped, with the reason.
     Stopped(String),
 }
 
-/// Why the bus or an engine refused.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum EngineError {
     /// Two engines with one name.
@@ -104,23 +100,15 @@ pub enum EngineError {
     Unknown(String),
     /// The engine's own refusal, in words.
     #[error("engine {engine}: {reason}")]
-    Engine {
-        /// The engine.
-        engine: String,
-        /// Its reason.
-        reason: String,
-    },
+    Engine { engine: String, reason: String },
 }
 
-/// The contract every engine implements.
 pub trait Engine: Send {
     /// A stable name (what Look and health name it by).
     fn name(&self) -> &str;
-    /// What it reads.
     fn subscribe(&self) -> Subscription;
     /// The record kinds it seals (by name); the bus's sealing port refuses any other.
     fn results(&self) -> BTreeSet<String>;
-    /// Its declared budget.
     fn limits(&self) -> Limits;
     /// Rebuilds its state from its checkpoint and the logs, before its first step.
     fn start<'a>(
@@ -138,7 +126,6 @@ pub trait Engine: Send {
     ) -> EngineFuture<'a, Result<usize, String>>;
     /// Answers a question about its state (the engine API's Look), or `None`.
     fn look(&self, question: &str) -> Option<serde_json::Value>;
-    /// How it is.
     fn health(&self) -> Health;
     /// The bytes of state it holds now (what may grow), compared with its declared budget.
     fn held_bytes(&self) -> u64;
@@ -224,17 +211,13 @@ struct Registered {
 /// An engine as the governor sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineState {
-    /// Its name.
     pub name: String,
-    /// Its class.
     pub class: Class,
-    /// The bytes it holds, and its declared budget.
     pub held: u64,
     /// Its declared memory budget.
     pub budget: u64,
     /// Records behind its logs, when it knows.
     pub behind: Option<u64>,
-    /// Whether it is paused.
     pub paused: bool,
     /// Stepped once every this many steps.
     pub slow: u32,
@@ -272,14 +255,11 @@ pub struct Bus {
 #[derive(Clone, Debug, Default)]
 pub struct Watch(std::sync::Arc<std::sync::Mutex<Option<Busy>>>);
 
-/// One call in progress.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Busy {
-    /// The engine.
     pub engine: String,
     /// Which call: `start`, `step` or `finish`.
     pub call: &'static str,
-    /// When it began.
     pub since: std::time::Instant,
 }
 
@@ -326,7 +306,6 @@ fn seen(logs: &Logs, subscription: &Subscription) -> Logs {
 }
 
 impl Bus {
-    /// An empty bus.
     pub fn new() -> Self {
         Self::default()
     }

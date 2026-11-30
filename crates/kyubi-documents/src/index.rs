@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BinaryHeap};
 pub trait Embedder: Send + Sync {
     /// Its pack name.
     fn name(&self) -> &str;
-    /// Its vector size.
     fn dims(&self) -> usize;
     /// The vector of `text`, unit length (zero for text with no words).
     fn embed(&self, text: &str) -> Vec<f32>;
@@ -32,7 +31,6 @@ pub fn embedder(settings: &Settings) -> Option<Box<dyn Embedder>> {
 /// The shipped deterministic CPU embedding.
 #[derive(Debug, Clone, Copy)]
 pub struct Hashed {
-    /// Vector size.
     pub dims: usize,
 }
 
@@ -184,14 +182,11 @@ fn split(lines: impl Iterator<Item = (u32, String)>, settings: &Settings) -> Vec
     out
 }
 
-/// One passage found by a search.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hit {
-    /// The document version it is in.
     pub version: String,
     /// Its page (or first line).
     pub page: u32,
-    /// Its text.
     pub text: String,
     /// Cosine similarity to the question.
     pub score: f32,
@@ -224,7 +219,6 @@ impl Ord for Candidate<'_> {
     }
 }
 
-/// The passage index.
 pub struct Index {
     embedder: Box<dyn Embedder>,
     limit: usize,
@@ -263,12 +257,10 @@ impl Index {
         self.embedder.name()
     }
 
-    /// Passages held.
     pub fn len(&self) -> usize {
         self.passages.len()
     }
 
-    /// Whether it holds none.
     pub fn is_empty(&self) -> bool {
         self.passages.is_empty()
     }
@@ -278,7 +270,6 @@ impl Index {
         self.not_kept
     }
 
-    /// Whether a version is indexed.
     pub fn has(&self, version: &str) -> bool {
         self.passages
             .range((version.to_owned(), 0, 0)..)

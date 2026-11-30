@@ -24,12 +24,10 @@ impl TimestampMs {
 pub struct RunId(u64);
 
 impl RunId {
-    /// Wraps a run counter value.
     pub const fn new(run: u64) -> Self {
         Self(run)
     }
 
-    /// Returns the run counter value.
     pub const fn get(self) -> u64 {
         self.0
     }

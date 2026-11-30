@@ -29,7 +29,6 @@ impl Direction {
 pub struct EdgeField {
     /// The field's name on the edge side (`reading.value`, `Equipment.Code`, `payload.time`).
     pub name: String,
-    /// Its central type.
     #[serde(rename = "type")]
     pub kind: String,
     /// The central part a mapping proposes for it; none leaves it for a person to fill.
@@ -64,7 +63,6 @@ pub struct EdgeField {
 }
 
 impl EdgeField {
-    /// Whether the field is used in `direction`.
     #[must_use]
     pub fn faces(&self, direction: Direction) -> bool {
         self.direction.is_none_or(|d| d == direction)
@@ -173,7 +171,6 @@ pub struct EdgeSchema {
     /// How a source's addresses read as levels, for a schema used inbound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<Address>,
-    /// Its fields.
     #[serde(default)]
     pub field: Vec<EdgeField>,
     /// The tables it proposes readable names for (tables style only).
@@ -198,7 +195,6 @@ pub struct EdgeFields {
     /// Native type names and the central type each reads as.
     #[serde(default)]
     pub native: BTreeMap<String, String>,
-    /// The fields.
     #[serde(default)]
     pub field: Vec<EdgeField>,
     /// The objects the fields belong to.
@@ -406,7 +402,6 @@ impl EdgeSchema {
         Ok(())
     }
 
-    /// One field by name.
     #[must_use]
     pub fn field(&self, name: &str) -> Option<&EdgeField> {
         self.field.iter().find(|f| f.name == name)
@@ -489,7 +484,6 @@ impl Library {
         Ok(())
     }
 
-    /// One edge schema by id.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&EdgeSchema> {
         self.schemas.get(id)

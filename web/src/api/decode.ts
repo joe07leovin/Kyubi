@@ -701,7 +701,6 @@ export const runtimeView = object<RuntimeView>({
 const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
 const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text), sources: list(text), last: nullable(readingView), presence: oneOf<Presence>(['measured', 'declared_only', 'undeclared']) });
 export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
-/** A pair's length. */
 const PAIR = 2;
 const pairOfText: Decoder<readonly [string, string]> = (value, path) => {
   if (!Array.isArray(value) || value.length !== PAIR || typeof value[0] !== 'string' || typeof value[1] !== 'string') { throw new ShapeError(path); }
@@ -726,7 +725,7 @@ export const relationshipsView = object<RelationshipsView>({
 });
 export const measuresView = object<MeasuresView>({ machine: nullable(machineView), view: text, node: plantNode, parent: nullable(plantNode), total: count, page: page(measureView) });
 
-// ---- Rules: the shapes the v27 Rules screen needs (not served by the front door yet).
+// Rules: the shapes the v27 Rules screen needs (not served by the front door yet).
 const ruleSummary = object<RuleSummary>({ id: text, name: text, state: oneOf(['firing', 'running', 'paused', 'waiting', 'draft'] as const), since_ms: nullable(count), summary: text, cross_site: flag, waiting: flag, waiting_for: list(text) });
 export const rulesView = object<RulesView>({ view: text, items: list(ruleSummary) });
 const ruleCard = object<RuleCard>({ text, detail: nullable(text), now: nullable(text), state: oneOf(['met', 'not_met', 'done', 'waiting', 'alarm', 'idle'] as const) });
@@ -757,7 +756,6 @@ export const ruleView = object<RuleView>({
   sites: list(siteFit),
 });
 
-// ---- Custom schemas.
 const schemaSummary = object<SchemaSummary>({ id: text, title: text, template: text, signals: nullable(count), outputs: list(text), problem: nullable(text) });
 export const schemasView = object<SchemasView>({ view: text, items: list(schemaSummary) });
 export const schemaNamesView = object<SchemaNamesView>({ schema: schemaSummary, text, page: page(object<SchemaName>({ name: text, signal: signalRef })) });

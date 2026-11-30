@@ -10,10 +10,8 @@ use crate::mapping_ontology::Ontology;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The shipped weights.
 const SHIPPED: &str = include_str!("../../../config/kind-proposals.toml");
 
-/// A kind of evidence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
@@ -45,11 +43,8 @@ impl Source {
 pub struct Policy {
     /// The strongest evidence first.
     pub rank: Vec<Source>,
-    /// Each kind of evidence's weight.
     pub weights: BTreeMap<Source, f64>,
-    /// When a proposal is made.
     pub decide: Decide,
-    /// How long a letter code is.
     pub letter_codes: LetterCodes,
 }
 
@@ -57,9 +52,7 @@ pub struct Policy {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LetterCodes {
-    /// Fewest letters.
     pub min: usize,
-    /// Most letters.
     pub max: usize,
 }
 
@@ -114,7 +107,6 @@ impl Policy {
     }
 }
 
-/// What a document says a machine is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentSays {
     /// The document (its file name).
@@ -137,33 +129,24 @@ pub enum NameMatch {
 /// A site rule a person confirmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SiteKindRule {
-    /// How to match the stored text.
     pub name_match: NameMatch,
     /// What the name holds (`TA`, `FPR`).
     pub contains: String,
-    /// The kind it means here.
     pub kind: String,
     /// Where the rule comes from (who confirmed it, when).
     pub origin: String,
 }
 
-/// One machine's evidence.
 #[derive(Debug, Clone, Default)]
 pub struct MachineEvidence {
-    /// Its name.
     pub label: String,
-    /// Its tags' names.
     pub tags: Vec<String>,
-    /// The measures of its signals.
     pub measures: BTreeSet<String>,
-    /// What documents say it is.
     pub documents: Vec<DocumentSays>,
 }
 
-/// A kind with its score and why.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scored {
-    /// The kind.
     pub kind: String,
     /// Its score, a share in `[0, 1]`.
     pub score: f64,
@@ -171,14 +154,11 @@ pub struct Scored {
     pub reasons: Vec<String>,
 }
 
-/// A machine's proposal.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KindProposal {
     /// The kind proposed; none when nothing decides it.
     pub best: Option<Scored>,
-    /// The next best kind.
     pub runner_up: Option<Scored>,
-    /// The evidence that decided it.
     pub won_by: Option<Source>,
     /// What stronger evidence overruled, in plain words.
     pub overruled: Vec<String>,
@@ -189,7 +169,6 @@ pub struct KindProposal {
 /// What one kind of evidence says about each kind: its support in `[0, 1]` and the words why.
 type Says = BTreeMap<String, (f64, Vec<String>)>;
 
-/// Whether this rule supplies site evidence for the machine name.
 pub fn applies(rule: &SiteKindRule, policy: &Policy, name: &str) -> bool {
     if rule.contains.is_empty() {
         return false;
@@ -213,11 +192,9 @@ pub fn letter_code(policy: &Policy, name: &str) -> Option<String> {
 /// A site rule Kyubi proposes from confirmed kinds: names starting `contains` are `kind` here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleProposal {
-    /// The letter code.
     pub contains: String,
     /// The kind every machine with the code has.
     pub kind: String,
-    /// Those machines.
     pub from: Vec<String>,
 }
 
@@ -264,7 +241,6 @@ fn named(ontology: &Ontology, word: &str) -> Option<String> {
     ontology.suggest_class(None, word)
 }
 
-/// Propose a kind for one machine.
 pub fn propose(
     ontology: &Ontology,
     weights: &EvidenceWeights,
@@ -273,7 +249,6 @@ pub fn propose(
     machine: &MachineEvidence,
 ) -> KindProposal {
     let mut by: BTreeMap<Source, Says> = BTreeMap::new();
-    // Documents: what a drawing, a model or the program calls it.
     for d in &machine.documents {
         if let Some(kind) = named(ontology, &d.says) {
             let says = by
@@ -286,7 +261,6 @@ pub fn propose(
                 .push(format!("{} types it {} ({})", d.document, d.says, d.place));
         }
     }
-    // Site rules a person confirmed, on its name.
     for r in rules {
         if applies(r, policy, &machine.label) && ontology.has_class(&r.kind) {
             let says = by
@@ -301,7 +275,6 @@ pub fn propose(
             ));
         }
     }
-    // Measures: every kind ranked against its rules.
     if !machine.measures.is_empty() {
         let ranked = weights.rank_classes(ontology, &machine.measures, &BTreeSet::new());
         let says = by.entry(Source::Measures).or_default();

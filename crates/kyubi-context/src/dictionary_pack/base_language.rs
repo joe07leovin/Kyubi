@@ -50,9 +50,7 @@ struct UnitLabel {
 /// Attribution accompanying a wording in a selected language file.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct WordingSource {
-    /// Source publication.
     pub source: String,
-    /// Identifier within the source.
     pub source_id: String,
     /// Published source version, if supplied.
     pub version: Option<String>,
@@ -63,9 +61,7 @@ pub struct WordingSource {
 /// One wording in its exact language, before any display fallback.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wording {
-    /// Concept namespace.
     pub group: ConceptGroup,
-    /// Display text.
     pub label: String,
     /// Additional forms from the file.
     pub synonyms: Vec<String>,
@@ -73,7 +69,6 @@ pub struct Wording {
     pub back: Option<String>,
     /// The dictionary declares this language as its base.
     pub base: bool,
-    /// Sources carried with this wording.
     pub provenance: Vec<WordingSource>,
 }
 

@@ -16,7 +16,6 @@ pub enum ResultError {
     /// Invalid/unknown result fields.
     #[error("invalid plugin read result")]
     Document,
-    /// Resource budgets exceeded.
     #[error("plugin read result budget exceeded")]
     Budget,
     /// Path segments or query names are ambiguous/invalid.

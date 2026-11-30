@@ -71,7 +71,6 @@ impl BdSeqFile {
         }
     }
 
-    /// Its path.
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -141,7 +140,6 @@ impl RebirthRequests {
         }
     }
 
-    /// Its path.
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -351,17 +349,14 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         self
     }
 
-    /// The bdSeq of the current connection.
     pub fn current_bd_seq(&self) -> Option<BdSeq> {
         self.current_bd
     }
 
-    /// The face.
     pub fn face(&self) -> &SparkplugFace {
         &self.face
     }
 
-    /// The persisted position.
     pub fn persisted(&self) -> Option<SeqId> {
         self.persisted
     }
@@ -376,12 +371,10 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         self.active
     }
 
-    /// The transport.
     pub fn transport(&self) -> &T {
         &self.transport
     }
 
-    /// The transport, mutably.
     pub fn transport_mut(&mut self) -> &mut T {
         &mut self.transport
     }

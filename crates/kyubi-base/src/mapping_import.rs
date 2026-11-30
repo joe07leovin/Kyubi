@@ -28,7 +28,6 @@ use kyubi_mapping_csv::write_mapping;
 
 use kyubi_collector::channels::Channels;
 
-/// What the command did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// The file was stored; this many tags are mapped now.

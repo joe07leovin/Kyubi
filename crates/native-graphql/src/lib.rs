@@ -1,7 +1,6 @@
 //! GraphQL messages for the shared HTTP and WebSocket transports.
 mod error;
 use error::require;
-/// Protocol-specific result and errors.
 pub use error::{Error, Result};
 use graphql_parser::query::{Definition, OperationDefinition, parse_query};
 use serde::Deserialize;
@@ -80,7 +79,6 @@ pub enum Action {
     Send(Value),
     /// Deliver data through profile mapping.
     Data(Value),
-    /// The operation ended.
     Complete,
     /// No application data.
     Idle,
@@ -120,7 +118,6 @@ impl Subscription {
         ))
     }
 
-    /// Advance the subscription from an incoming JSON frame.
     pub fn receive(&mut self, frame: Value) -> Result<Action> {
         require(self.phase != Phase::Ended, "subscription ended")?;
         match frame.get("type").and_then(Value::as_str) {

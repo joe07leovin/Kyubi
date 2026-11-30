@@ -167,7 +167,6 @@ class _Snapshot:
 
 
 class Cards(_Snapshot):
-    """Read concrete card classes."""
     route = "classes/{}/cards"
     cursor_key = "class"
     entity_prefix = "cmdbuild.card."

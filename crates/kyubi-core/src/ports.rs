@@ -102,7 +102,6 @@ impl<T: Source + ?Sized> Source for Box<T> {
 /// Forwarders and check runners depend only on this, so they work with a
 /// sealing log and an import log alike.
 pub trait LogReplay: Send {
-    /// The log this store holds.
     fn log(&self) -> &LogId;
 
     /// Streams stored envelopes in id order, starting at `from`.
@@ -312,7 +311,6 @@ pub struct WorkspaceStoragePaths {
 pub struct ConnectionPreviewDraft {
     /// Proposed connection identifier.
     pub id: String,
-    /// Source endpoint.
     pub endpoint: String,
     /// Path to the adapter's certificate trust material.
     pub trust_directory: String,

@@ -54,11 +54,8 @@ pub struct ModelBinding {
 pub struct EngineeringKeys {
     /// Optional UDT property for the ontology role.
     pub semantic_role: Option<String>,
-    /// Unit property.
     pub unit: String,
-    /// Low limit property.
     pub low: String,
-    /// High limit property.
     pub high: String,
     /// Meaning property.
     pub documentation: String,
@@ -137,7 +134,6 @@ impl TemplateLayout {
         Ok(())
     }
 
-    /// The shipped layout's section.
     pub fn shipped() -> Self {
         #[expect(
             clippy::expect_used,
@@ -148,7 +144,6 @@ impl TemplateLayout {
             .expect("shipped layout has a sparkplug section")
     }
 
-    /// Whether templates are on.
     pub fn templates(&self) -> bool {
         self.shape == Shape::Templates
     }
@@ -164,45 +159,32 @@ pub enum TemplateError {
         what: &'static str,
         /// The name (cut to 80 characters).
         name: String,
-        /// Why.
         cause: &'static str,
     },
     /// More members on one kind than the layout allows.
     #[error("Sparkplug kind {kind:?} has {members} members; the layout allows {limit}")]
     TooManyMembers {
-        /// The kind.
         kind: String,
-        /// Its member count.
         members: usize,
-        /// The limit.
         limit: u64,
     },
     /// A thing whose points name two kinds.
     #[error("Sparkplug device {device} has things of two kinds, {first:?} and {second:?}")]
     TwoKinds {
-        /// The device.
         device: String,
-        /// One kind.
         first: String,
-        /// The other.
         second: String,
     },
     /// Two points on one thing with one measure.
     #[error("Sparkplug device {device} has two points measuring {member:?}")]
     TwoMembers {
-        /// The device.
         device: String,
         /// The measure.
         member: String,
     },
     /// One measure with two datatypes on one kind.
     #[error("Sparkplug kind {kind:?} member {member:?} has two datatypes")]
-    TypeConflict {
-        /// The kind.
-        kind: String,
-        /// The member.
-        member: String,
-    },
+    TypeConflict { kind: String, member: String },
     /// A birth larger than the broker accepts.
     #[error("Sparkplug {message} for kind {kind:?} is {bytes} bytes; the broker limit is {limit}")]
     BirthTooLarge {
@@ -210,9 +192,7 @@ pub enum TemplateError {
         message: String,
         /// The kind it carries (the largest one for NBIRTH).
         kind: String,
-        /// Its size.
         bytes: usize,
-        /// The limit.
         limit: u64,
     },
 }
@@ -222,7 +202,6 @@ pub enum TemplateError {
 pub struct Engineering {
     /// Semantic role inherited from the active ontology.
     pub role: Option<String>,
-    /// Unit code.
     pub unit: Option<String>,
     /// Unit display name.
     pub unit_name: Option<String>,
@@ -230,7 +209,6 @@ pub struct Engineering {
     pub low: Option<String>,
     /// High limit, as text from the model.
     pub high: Option<String>,
-    /// Meaning.
     pub meaning: Option<String>,
 }
 
@@ -263,7 +241,6 @@ impl Engineering {
     }
 }
 
-/// One member of a Template definition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemberDef {
     /// The datatype every thing of the kind publishes it with.
@@ -272,16 +249,13 @@ pub struct MemberDef {
     pub engineering: Engineering,
 }
 
-/// One Template definition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KindDef {
     /// Digest of the members: a changed kind is a new version.
     pub version: String,
-    /// Members by name.
     pub members: BTreeMap<String, MemberDef>,
 }
 
-/// One member of one instance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstanceMember {
     /// The member name (the measure).
@@ -295,9 +269,7 @@ pub struct InstanceMember {
 pub struct Instance {
     /// The kind (the definition's name).
     pub kind: String,
-    /// The instance metric's name.
     pub name: String,
-    /// The instance metric's alias.
     pub alias: u64,
     /// Its members by channel.
     pub members: BTreeMap<ChannelId, InstanceMember>,
@@ -306,9 +278,7 @@ pub struct Instance {
 /// The template model one birth announces.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Model {
-    /// Definitions by kind.
     pub kinds: BTreeMap<String, KindDef>,
-    /// Instances by device.
     pub instances: BTreeMap<String, Instance>,
     member_of: BTreeMap<ChannelId, String>,
 }

@@ -7,7 +7,6 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-/// Each view and its version.
 pub const VERSIONS: &[(&str, u32)] = &[
     ("site", 1),
     ("outputs", 1),
@@ -26,7 +25,6 @@ pub const VERSIONS: &[(&str, u32)] = &[
     ("devices", 1),
 ];
 
-/// The site.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Site {
     /// Its id (the edge's).
@@ -46,7 +44,6 @@ pub struct Signal {
     pub leaf: String,
     /// Publication path rendered by the selected schema, when resolved.
     pub publication_path: Option<String>,
-    /// The source device.
     pub device: String,
     /// Its address there.
     pub address: String,
@@ -106,10 +103,8 @@ pub struct Machine {
     pub signals: Vec<Signal>,
 }
 
-/// One schema field.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Field {
-    /// Its name.
     pub name: String,
     /// Its logical type, or the type it refers to.
     pub kind: String,
@@ -120,7 +115,6 @@ pub struct Field {
 /// One declared schema type (a thing or a relation).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Schema {
-    /// Its name.
     pub name: String,
     /// Its fields, by name.
     pub fields: Vec<Field>,
@@ -133,7 +127,6 @@ pub struct Relation {
     pub from: String,
     /// To this machine's path.
     pub to: String,
-    /// What the relation is.
     pub kind: String,
     /// Forward wording from the selected context schema.
     pub forward: Option<String>,
@@ -175,7 +168,6 @@ pub struct Views {
     /// Member meanings from the selected site ontology.
     #[serde(skip)]
     pub meanings: BTreeMap<String, String>,
-    /// The site.
     pub site: Site,
     /// Its machines, by path.
     pub machines: Vec<Machine>,

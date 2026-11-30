@@ -31,5 +31,9 @@ kyubi-sql-sink = { path = "../kyubi-sql-sink", features = ["test-support"] }
 kyubi-config.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

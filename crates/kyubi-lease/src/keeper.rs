@@ -82,7 +82,6 @@ pub struct KubernetesSettings {
     pub server: String,
     /// The Lease object's namespace and name.
     pub namespace: String,
-    /// The Lease object's name.
     pub name: String,
     /// A credential reference for the service account's token (`env:NAME`, `file:PATH`).
     pub token: String,
@@ -313,7 +312,6 @@ impl Keeper {
         }
     }
 
-    /// How often it renews.
     pub fn every(&self) -> Duration {
         self.holder
             .lock()

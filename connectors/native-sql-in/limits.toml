@@ -5,7 +5,6 @@ rows_per_poll = 5000
 snapshot_rows = 20000
 # Bytes of a read-only query in a profile.
 query_bytes = 8192
-# Reads in one profile.
 reads = 64
 # Foreign-key steps followed to name a thing's place (machine -> line -> area -> site).
 relation_depth = 6

@@ -1,4 +1,3 @@
-//! From profiles to proposals: gather each tag's numbers, run the clue makers, weigh.
 use crate::Profiler;
 use kyubi_context::behaviour::{
     Subject,
@@ -9,7 +8,6 @@ use kyubi_context::behaviour::{
 };
 use std::collections::BTreeMap;
 
-/// One tag to name.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tag {
     /// Device identity, as sealed.

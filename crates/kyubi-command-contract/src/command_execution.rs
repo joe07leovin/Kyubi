@@ -24,16 +24,16 @@ pub enum ExecutionResult {
 pub enum ExecutionEvent {
     /// A business write's durable intent, before touching a driver (no device reading).
     Sending {
-        /// Command identity.
+        /// The command whose state it sets ([`ExecutionEvent::state_after`]).
         id: CommandId,
         /// Approval being acted on.
         approval: RecordRef,
     },
     /// After a business write: the business reader recorded the created record's id.
     Found {
-        /// Command identity.
+        /// The command whose state it sets ([`ExecutionEvent::state_after`]).
         id: CommandId,
-        /// Its result.
+        /// The write-log record it follows, on the same edge as `record`.
         previous: RecordRef,
         /// The business record that shows it.
         record: RecordRef,
@@ -42,23 +42,24 @@ pub enum ExecutionEvent {
     },
     /// After the read-back: the paired process value came within tolerance of the target.
     Reached {
-        /// Command identity.
+        /// The command whose state it sets ([`ExecutionEvent::state_after`]).
         id: CommandId,
-        /// Its confirmation.
+        /// The write-log confirmation it follows.
         previous: RecordRef,
-        /// The process value's reading.
+        /// The paired process value's reading: Good, from the raw log on the same edge, not
+        /// later than the event.
         observation: CommandObservation,
     },
     /// After the read-back: the paired process value did not come within tolerance in time.
     NotReached {
-        /// Command identity.
+        /// The command whose state it sets ([`ExecutionEvent::state_after`]).
         id: CommandId,
-        /// Its confirmation.
+        /// The write-log confirmation it follows.
         previous: RecordRef,
     },
     /// A request or approval that was never sent, and now never will be.
     Cancelled {
-        /// Command identity.
+        /// The command whose state it sets ([`ExecutionEvent::state_after`]).
         id: CommandId,
         /// Its request or approval record.
         previous: RecordRef,
@@ -74,7 +75,7 @@ pub enum ExecutionEvent {
     },
     /// Durable target claim and execution intent, before touching a driver.
     Attempt {
-        /// Command identity.
+        /// The command whose state it sets ([`ExecutionEvent::state_after`]).
         id: CommandId,
         /// Approval being acted on.
         approval: RecordRef,
@@ -83,7 +84,7 @@ pub enum ExecutionEvent {
     },
     /// One native attempt's outcome, or a later transition to uncertainty.
     Result {
-        /// Command identity.
+        /// The command whose state it sets ([`ExecutionEvent::state_after`]).
         id: CommandId,
         /// Immediately preceding attempt/result event.
         previous: RecordRef,
@@ -94,7 +95,7 @@ pub enum ExecutionEvent {
     },
     /// A new normal-source reading observed the requested value.
     Confirmed {
-        /// Command identity.
+        /// The command whose state it sets ([`ExecutionEvent::state_after`]).
         id: CommandId,
         /// Immediately preceding result/attempt event.
         previous: RecordRef,
@@ -105,7 +106,7 @@ pub enum ExecutionEvent {
     /// tolerance (a device that rounds or scales never reads back exactly; hole 35). The
     /// tolerance is sealed with it, so replay checks the same rule.
     ConfirmedWithin {
-        /// Command identity.
+        /// The command whose state it sets ([`ExecutionEvent::state_after`]).
         id: CommandId,
         /// Immediately preceding result/attempt event.
         previous: RecordRef,
@@ -339,7 +340,7 @@ impl CommandExecutionRecord {
     pub fn at(&self) -> TimestampMs {
         self.at
     }
-    /// Typed event data.
+    /// The event, structurally checked by [`Self::new`]; its lifecycle order is not checked here.
     pub fn event(&self) -> &ExecutionEvent {
         &self.event
     }

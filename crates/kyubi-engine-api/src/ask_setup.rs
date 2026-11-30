@@ -4,7 +4,6 @@
 use crate::{Digest, SecretText};
 use serde::{Deserialize, Serialize};
 
-/// The provider Ask uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AskProvider {
@@ -24,9 +23,7 @@ pub enum AskProvider {
 pub struct AskSetupView {
     /// The site settings this view was read from; a change made on another is refused.
     pub view: Digest,
-    /// The provider chosen.
     pub provider: AskProvider,
-    /// Whether Ask can be asked.
     pub ready: bool,
     /// Why Ask cannot be asked, or what is still the owner's to do.
     pub reason: Option<String>,
@@ -36,7 +33,6 @@ pub struct AskSetupView {
     pub owner_steps: Vec<String>,
     /// The largest upload, in bytes.
     pub upload_bytes: u64,
-    /// The media types an upload may have.
     pub upload_types: Vec<String>,
     /// The most uploads one question may name.
     pub upload_per_question: u64,
@@ -48,7 +44,6 @@ pub struct AskSetupView {
 pub struct AskSetupChange {
     /// The view it was made on.
     pub view: Digest,
-    /// The provider.
     pub provider: AskProvider,
     /// The Claude key; absent keeps the key already stored. Never shown back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -63,7 +58,6 @@ pub struct Upload {
     pub name: String,
     /// Its media type (`text/plain`, `text/csv`, `text/markdown`).
     pub media_type: String,
-    /// Its text.
     pub text: String,
 }
 
@@ -73,9 +67,7 @@ pub struct Upload {
 pub struct UploadView {
     /// SHA-256 of its bytes.
     pub digest: Digest,
-    /// Its name.
     pub name: String,
-    /// Its media type.
     pub media_type: String,
     /// Its size in bytes.
     pub bytes: u64,

@@ -126,7 +126,6 @@ pub struct Profile {
 /// Role policy carried separately from observations and truth.
 #[derive(Clone, Debug)]
 pub struct Assignment {
-    /// Configured role identity.
     pub role: String,
     /// Whether diagnostic gaps may be collected.
     pub gaps: bool,
@@ -236,9 +235,7 @@ pub struct Tag {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 /// One independently labelled cell; absent cells are not scored.
 pub struct Answer {
-    /// Observation identifier.
     pub tag_id: String,
-    /// Configured truth field.
     pub field: String,
     /// World concept ID for vocabulary; exact shown segment for an identity field.
     pub concept: String,

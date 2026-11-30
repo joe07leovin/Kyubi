@@ -3,8 +3,8 @@ use kyubi_core::source_lifecycle::{
     SourceHistory, SourceLifecycle, SourceTransition, source_origin,
 };
 use kyubi_core::{
-    ActorId, Chain, DataGap, DeviceId, Envelope, GapCause, Hash32, LogId, Record, RecordRef, SeqId,
-    TimestampMs,
+    ActorId, Chain, DataGap, DeviceId, Envelope, GapCause, Hash32, LogId, Lost, Record, RecordRef,
+    RecordType, SeqId, TimestampMs,
 };
 #[test]
 fn origin_epoch_history_and_gap_encodings_match_independent_python() {
@@ -85,6 +85,58 @@ fn origin_epoch_history_and_gap_encodings_match_independent_python() {
             get(format!("source_env{}", index + 1))
         );
         let bytes: Vec<_> = get(format!("source_stored{}", index + 1))
+            .as_bytes()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
+            .collect();
+        assert_eq!(envelope.to_bytes(), bytes);
+        assert_eq!(Envelope::decode(&bytes).unwrap(), envelope);
+    }
+}
+
+/// ADR 0002 amendment 16: a DiskLow gap keeps its count in record type 2, an Overflow gap that
+/// counted what it dropped seals it as type 66; both read back with the count.
+#[test]
+fn counted_gaps_match_independent_python() {
+    let fixtures = include_str!("fixtures/kat-v1.txt");
+    let get = |name: String| {
+        fixtures
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{name} ")))
+            .unwrap()
+    };
+    let at = |offset| TimestampMs::new(f::ISSUED + offset);
+    let gap = |cause, values, first, last| DataGap {
+        channel: f::target().id(),
+        cause,
+        last_seen: at(10),
+        detected_at: at(20),
+        lost: Some(Lost {
+            values,
+            first: at(first),
+            last: at(last),
+        }),
+    };
+    let mut chain = Chain::new(LogId::raw(
+        kyubi_core::EdgeId::new("pbg-salts-edge01").unwrap(),
+    ));
+    let gaps = [
+        (gap(GapCause::DiskLow, 3, 11, 19), RecordType::DataGap),
+        (
+            gap(GapCause::Overflow, 5, 12, 18),
+            RecordType::DataGapCounted,
+        ),
+    ];
+    for (number, (gap, kind)) in (1..).zip(gaps) {
+        let envelope = chain.append(Record::DataGap(gap)).unwrap();
+        assert_eq!(envelope.record().kind(), kind);
+        assert_eq!(
+            envelope.hash().to_string(),
+            get(format!("counted_env{number}"))
+        );
+        let bytes: Vec<_> = get(format!("counted_stored{number}"))
             .as_bytes()
             .as_chunks::<2>()
             .0

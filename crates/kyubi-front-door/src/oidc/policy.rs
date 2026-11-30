@@ -73,7 +73,6 @@ pub struct Provider {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
-    /// Captured operating limits.
     pub limits: Limits,
     /// No configured provider means work-account login is unavailable.
     pub providers: Vec<Provider>,

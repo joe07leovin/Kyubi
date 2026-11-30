@@ -10,10 +10,8 @@ pub enum DbError {
     /// The server could not be reached or refused the login.
     #[error("cannot connect: {0}")]
     Connect(String),
-    /// A statement failed.
     #[error("the database refused a statement: {0}")]
     Statement(String),
-    /// The session is not read only.
     #[error("the session is not read only ({0}); reading stops")]
     NotReadOnly(String),
     /// More rows than allowed.
@@ -24,15 +22,11 @@ pub enum DbError {
 /// What a column holds, as far as a reading cares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// true / false.
     Bool,
-    /// A whole number.
     Int,
-    /// A floating number.
     Float,
     /// An exact decimal.
     Number,
-    /// A date or time.
     Time,
     /// Anything else, as text.
     Text,
@@ -60,15 +54,10 @@ pub trait Database: Send {
 
 /// Connection settings from the set-up form; the login comes from the secret store.
 pub struct Target<'a> {
-    /// Host name or address.
     pub host: &'a str,
-    /// Port.
     pub port: u16,
-    /// Database name.
     pub database: &'a str,
-    /// TLS required.
     pub tls: bool,
-    /// Connect deadline.
     pub timeout: std::time::Duration,
 }
 

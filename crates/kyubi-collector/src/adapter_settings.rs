@@ -67,7 +67,6 @@ pub fn write_new(file: &Path, encoded: &str) -> Result<()> {
 
 /// Composition only: owner implementation and existing runtime probe are paired here.
 pub struct RegisteredSettings {
-    /// The component that owns the settings.
     pub owner: Box<dyn kyubi_adapter_contract::connection_setup::ConfigurationSettingsOwner>,
     /// Tests the settings against the running source.
     pub probe: fn(
@@ -75,7 +74,6 @@ pub struct RegisteredSettings {
         &crate::channels::Channels,
         &dyn kyubi_credentials::CredentialProvider,
     ) -> Result<String>,
-    /// The settings file the component keeps, if any.
     pub file: Option<&'static str>,
 }
 /// Configuration owners are separate from ingress setup/package registrations.

@@ -33,7 +33,6 @@ impl PartLimits {
 /// One part of one group confirmation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamesConfirmed {
-    /// Who confirmed.
     pub by: String,
     /// When, in milliseconds since 1970.
     pub at_ms: i64,
@@ -44,7 +43,6 @@ pub struct NamesConfirmed {
     pub mapping: String,
     /// This part, from 1, of `parts`.
     pub part: u32,
-    /// Parts in all.
     pub parts: u32,
     /// The tags of this part: device and address.
     pub tags: Vec<(String, String)>,

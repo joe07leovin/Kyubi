@@ -136,7 +136,6 @@ fn route(hub: &Shared, publish: &Publish, keep_retained: bool) {
     });
 }
 
-/// A running loopback broker.
 pub struct Broker {
     address: SocketAddr,
     hub: Shared,
@@ -179,7 +178,6 @@ impl Broker {
             accept,
         })
     }
-    /// The bound address.
     pub fn address(&self) -> SocketAddr {
         self.address
     }

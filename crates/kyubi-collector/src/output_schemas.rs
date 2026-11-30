@@ -70,7 +70,6 @@ fn settings(config: &Path) -> Result<Option<File>> {
 pub struct Kept {
     /// The latest version.
     pub version: u32,
-    /// The schema.
     pub schema: Schema,
     /// Its text, as it was put.
     pub text: String,

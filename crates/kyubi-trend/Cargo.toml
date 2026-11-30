@@ -18,5 +18,9 @@ kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-fs.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

@@ -5,7 +5,6 @@
 pub struct Row<'a> {
     /// Code in the frame.
     pub code: u8,
-    /// Name of the kind.
     pub name: &'a str,
     /// Crate that encodes and decodes the kind.
     pub owner: &'a str,
