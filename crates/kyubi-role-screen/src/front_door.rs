@@ -52,6 +52,8 @@ pub(crate) struct Screens {
     pub card_values: NonZeroUsize,
     /// How long a new fault's notice stays in the top bar before it folds into the bell.
     pub notice_ms: NonZeroU64,
+    /// Tags placed at once above which the person confirms how many (Site › Tags).
+    pub confirm_tags: NonZeroUsize,
     /// How often the rules Kyubi holds for their tags are checked against the model.
     pub rule_wait_check_ms: NonZeroU64,
     /// Points whose latest reading is kept; more are counted as not tracked.
@@ -2609,6 +2611,7 @@ impl Ports {
                 card_values: self.screens.card_values,
                 calls_at_once: budget.calls,
                 notice_ms: self.screens.notice_ms,
+                confirm_tags: self.screens.confirm_tags,
             })),
             Q::Status {} => {
                 let policy = kyubi_collector::settings::effective(&self.config)

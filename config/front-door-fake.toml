@@ -18,6 +18,8 @@ change_wait_ms = 10000
 card_values = 12
 # How long a new fault's notice stays in the top bar.
 notice_ms = 4000
+# Tags placed at once above which the person confirms how many.
+confirm_tags = 100
 review_ms = 300000
 unsure_tags = 12
 cell_bytes = 256

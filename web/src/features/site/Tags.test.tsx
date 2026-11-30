@@ -100,9 +100,23 @@ describe('Site › Tags', () => {
     await waitFor(() => { expect(fake.calls.filter(c => c.path === '/v1/context/review').at(-1)?.body.edit).toEqual({ edit: 'unplace', tags: [plc('DB10.0')] }); });
   });
 
-  it('asks the person to check the count before placing more than one page of tags at once', async () => {
+  it('asks no count check up to the engine\'s confirm_tags, whatever the page size', async () => {
     window.location.hash = '#/site?tab=tags';
-    // 1,198 fit, the page is 50: one click must not place them all unseen.
+    // 60 fit: more than a page (50), not more than confirm_tags (100).
+    const some = (body: Record<string, unknown>) => { const r = byShow(body); return { ...r, body: { ...r.body, fit: 60 } }; };
+    const { node } = engineFor(engine({ 'look:tag_pattern': some }), <SiteScreen />);
+    render(node);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: t.placeTags(60) }));
+    const dialog = screen.getByRole('dialog');
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'drawing');
+    expect(within(dialog).queryByRole('checkbox', { name: t.countCheck(60) })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: t.placeTags(60) })).toHaveProperty('disabled', false);
+  });
+
+  it('asks the person to check the count before placing more than confirm_tags at once', async () => {
+    window.location.hash = '#/site?tab=tags';
+    // 1,198 fit, confirm_tags is 100: one click must not place them all unseen.
     const many = (body: Record<string, unknown>) => { const r = byShow(body); return { ...r, body: { ...r.body, fit: 1198 } }; };
     const { node, fake } = engineFor(engine({ 'look:tag_pattern': many }), <SiteScreen />);
     render(node);

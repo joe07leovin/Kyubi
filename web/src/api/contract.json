@@ -2183,6 +2183,7 @@
     "calls_at_once": 4,
     "card_values": 12,
     "change_wait_ms": 600000,
+    "confirm_tags": 100,
     "notice_ms": 8000,
     "page_items": 100,
     "refresh_ms": 2000,

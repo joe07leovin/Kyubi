@@ -534,6 +534,7 @@ fn samples() -> serde_json::Value {
             card_values: std::num::NonZeroUsize::new(12).unwrap(),
             calls_at_once: std::num::NonZeroUsize::new(4).unwrap(),
             notice_ms: std::num::NonZeroU64::new(8000).unwrap(),
+            confirm_tags: std::num::NonZeroUsize::new(100).unwrap(),
         },
         "sources": SourcesView {
             overview,

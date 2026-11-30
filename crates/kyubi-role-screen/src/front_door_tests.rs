@@ -293,6 +293,7 @@ fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
                 card_values: screens.card_values,
                 calls_at_once: budget().calls,
                 notice_ms: screens.notice_ms,
+                confirm_tags: screens.confirm_tags,
             }),
         },
         api::conformance::LookCase {

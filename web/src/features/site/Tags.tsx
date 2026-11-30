@@ -210,9 +210,10 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
   const fromMs = new Date(from).getTime();
   const { now, settings } = useEngine();
   const invalidTime = fixing && (!Number.isFinite(fromMs) || fromMs > now());
-  // More than one page at once is checked by the person before it goes (review 2026-11-29: Postel's law).
+  // Placing more tags at once than the engine's confirm_tags is checked by the person before it
+  // goes (review 2026-11-29): a count that matters to the plant, never the page size.
   const [countChecked, setCountChecked] = useState(false);
-  const bulk = editing === null && totalPicked > settings.page_items;
+  const bulk = editing === null && totalPicked > settings.confirm_tags;
   const openPlace = (row: PatternRow | null) => { setEditing(row); setCells({}); setEvidence(''); setCountChecked(false); setChanging(true); };
   const sources = view.sources.join(', ');
   const setPosition = (at: number, change: Partial<NamePattern['positions'][number]>) => {

@@ -32,6 +32,8 @@ export interface ScreenSettings {
   readonly calls_at_once: number;
   /** How long a new fault's notice stays in the top bar before it folds into the bell. */
   readonly notice_ms: number;
+  /** Tags placed at once above which the person confirms how many (Site › Tags). */
+  readonly confirm_tags: number;
 }
 
 export type SourceState = 'up' | 'stale' | 'retrying' | 'stopped' | 'unknown';

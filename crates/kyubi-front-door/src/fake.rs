@@ -46,6 +46,8 @@ pub struct FakeSettings {
     pub card_values: NonZeroUsize,
     /// How long a new fault's notice stays in the top bar.
     pub notice_ms: NonZeroU64,
+    /// Tags placed at once above which the person confirms how many (Site › Tags).
+    pub confirm_tags: NonZeroUsize,
     /// How long a simulated mapping review stays valid.
     pub review_ms: NonZeroU64,
     /// Simulated tags in the mapping, all unsure at start.
@@ -181,6 +183,7 @@ impl FakeEngine {
             change_wait_ms: config.change_wait_ms,
             card_values: config.card_values,
             notice_ms: config.notice_ms,
+            confirm_tags: config.confirm_tags,
             review_ms: config.review_ms,
             unsure_tags: config.unsure_tags,
             jobs: config.jobs,

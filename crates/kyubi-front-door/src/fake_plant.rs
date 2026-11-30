@@ -24,6 +24,8 @@ pub(crate) struct PlantSettings {
     pub card_values: NonZeroUsize,
     /// How long a new fault's notice stays in the top bar.
     pub notice_ms: NonZeroU64,
+    /// Tags placed at once above which the person confirms how many (Site › Tags).
+    pub confirm_tags: NonZeroUsize,
     pub review_ms: NonZeroU64,
     pub unsure_tags: NonZeroUsize,
     pub jobs: NonZeroUsize,
@@ -710,6 +712,7 @@ impl Plant {
                 card_values: self.settings.card_values,
                 calls_at_once: budget.calls,
                 notice_ms: self.settings.notice_ms,
+                confirm_tags: self.settings.confirm_tags,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
                 overview: self.overview(&state),
