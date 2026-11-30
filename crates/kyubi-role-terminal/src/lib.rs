@@ -7,7 +7,6 @@ use std::sync::Arc;
 use anyhow::anyhow;
 use kyubi_base::role::{MappingReview, Role, Terminal, WorkspaceScreens};
 
-/// The terminal role.
 #[derive(Debug, Default)]
 pub struct TerminalScreen;
 
