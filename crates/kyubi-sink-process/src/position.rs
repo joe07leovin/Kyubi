@@ -1,5 +1,6 @@
 use kyubi_adapter_contract::adapter_sink::{
-    PositionStore, SetAsideError, SetAsideRecord, SetAsideStore, SetAsideSummary,
+    KeptInForce, KeptRecord, PositionStore, SetAsideError, SetAsideRecord, SetAsideStore,
+    SetAsideSummary,
 };
 use kyubi_core::{AdapterError, LogId, SeqId};
 use sha2::{Digest, Sha256};
@@ -19,6 +20,8 @@ const SEAL: &[u8] = b"kyubi/set-aside/v1\0";
 const STOPPED: &str = "stopped";
 const NAME: &str = "destination";
 const RECORD: &str = "record";
+const IN_FORCE: &str = "in-force";
+const IN_FORCE_SEAL: &[u8] = b"kyubi/in-force/v1\0";
 impl FilePositions {
     /// Capture the composition-owned progress directory, outside the live log.
     pub fn new(directory: PathBuf) -> Self {
@@ -35,6 +38,78 @@ impl FilePositions {
     fn path(&self, destination: &str, log: &LogId) -> PathBuf {
         self.directory
             .join(format!("{}.position", Self::key(destination, log)))
+    }
+    /// Where the record in force kept with the checkpoint lives, beside it.
+    fn in_force_path(&self, destination: &str, log: &LogId) -> PathBuf {
+        self.path(destination, log).with_extension(IN_FORCE)
+    }
+    /// Sealed bytes: fixed label, the record, the prior and its checkpoint, then SHA-256.
+    fn encode_in_force(kept: &KeptInForce) -> Vec<u8> {
+        fn record(bytes: &mut Vec<u8>, record: Option<&KeptRecord>) {
+            match record {
+                None => bytes.push(0),
+                Some((at, wire)) => {
+                    bytes.push(1);
+                    bytes.extend(at.get().to_be_bytes());
+                    bytes.extend((wire.len() as u64).to_be_bytes());
+                    bytes.extend(wire);
+                }
+            }
+        }
+        let mut bytes = IN_FORCE_SEAL.to_vec();
+        record(&mut bytes, kept.record.as_ref());
+        match &kept.prior {
+            None => bytes.push(0),
+            Some((prior, through)) => {
+                bytes.push(1);
+                record(&mut bytes, prior.as_ref());
+                bytes.extend(through.get().to_be_bytes());
+            }
+        }
+        let seal: [u8; 32] = Sha256::digest(&bytes).into();
+        bytes.extend(seal);
+        bytes
+    }
+    fn decode_in_force(bytes: &[u8]) -> Option<KeptInForce> {
+        fn take<'a>(rest: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
+            let (head, tail) = rest.split_at_checked(n)?;
+            *rest = tail;
+            Some(head)
+        }
+        fn number(rest: &mut &[u8]) -> Option<u64> {
+            Some(u64::from_be_bytes(take(rest, 8)?.try_into().ok()?))
+        }
+        fn flag(rest: &mut &[u8]) -> Option<bool> {
+            match take(rest, 1)? {
+                [0] => Some(false),
+                [1] => Some(true),
+                _ => None,
+            }
+        }
+        fn record(rest: &mut &[u8]) -> Option<Option<KeptRecord>> {
+            if !flag(rest)? {
+                return Some(None);
+            }
+            let at = SeqId::new(number(rest)?).ok()?;
+            let length = usize::try_from(number(rest)?).ok()?;
+            Some(Some((at, take(rest, length)?.to_vec())))
+        }
+        let (body, seal) = bytes.split_at_checked(bytes.len().checked_sub(32)?)?;
+        if Sha256::digest(body).as_slice() != seal {
+            return None;
+        }
+        let mut rest = body.strip_prefix(IN_FORCE_SEAL)?;
+        let kept = record(&mut rest)?;
+        let prior = if flag(&mut rest)? {
+            let prior = record(&mut rest)?;
+            Some((prior, SeqId::new(number(&mut rest)?).ok()?))
+        } else {
+            None
+        };
+        rest.is_empty().then_some(KeptInForce {
+            record: kept,
+            prior,
+        })
     }
     fn aside(&self, destination: &str, log: &LogId) -> PathBuf {
         self.directory
@@ -187,8 +262,23 @@ impl FilePositions {
             .map(|position| Some(position.acked()))
             .map_err(|cause| format!("bookmark {} is not usable: {cause}", path.display()).into())
     }
-    /// A person's choice of where a destination continues; `None` is the beginning.
+    /// A person's choice of where a destination continues; `None` is the beginning. The record
+    /// in force kept with the old checkpoint is dropped first (it says nothing of a position a
+    /// person chose), so the destination reads the log for it once.
     pub fn set(
+        &self,
+        destination: &str,
+        log: &LogId,
+        at: Option<SeqId>,
+    ) -> Result<(), AdapterError> {
+        match std::fs::remove_file(self.in_force_path(destination, log)) {
+            Ok(()) => kyubi_fs::sync_dir(&self.directory)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        self.checkpoint(destination, log, at)
+    }
+    fn checkpoint(
         &self,
         destination: &str,
         log: &LogId,
@@ -246,7 +336,38 @@ impl PositionStore for FilePositions {
         })
     }
     fn save(&self, destination: &str, log: &LogId, through: SeqId) -> Result<(), AdapterError> {
-        self.set(destination, log, Some(through))
+        self.checkpoint(destination, log, Some(through))
+    }
+    fn kept_in_force(
+        &self,
+        destination: &str,
+        log: &LogId,
+    ) -> Result<Option<KeptInForce>, AdapterError> {
+        let path = self.in_force_path(destination, log);
+        match std::fs::read(&path) {
+            Ok(bytes) => Self::decode_in_force(&bytes).map(Some).ok_or_else(|| {
+                format!(
+                    "the record in force kept with bookmark {} is damaged",
+                    path.display()
+                )
+                .into()
+            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{} cannot be read: {e}", path.display()).into()),
+        }
+    }
+    fn keep_in_force(
+        &self,
+        destination: &str,
+        log: &LogId,
+        kept: &KeptInForce,
+    ) -> Result<(), AdapterError> {
+        Self::write(
+            &self.directory,
+            &self.in_force_path(destination, log),
+            &Self::encode_in_force(kept),
+        )?;
+        Ok(())
     }
 }
 impl SetAsideStore for FilePositions {

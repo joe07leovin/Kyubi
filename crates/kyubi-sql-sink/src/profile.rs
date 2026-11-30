@@ -1248,6 +1248,7 @@ impl Profile {
             rating: &self.rating,
             namespace: &self.definition.namespace,
             describes: false,
+            writes_lines: true,
         }
     }
     /// Emit a native manifest inventorying both executable and exact profile bytes.
@@ -1353,7 +1354,9 @@ pub fn declare(
     {
         kyubi_sink_process::package::enable_describe(m)?;
     }
-    kyubi_sink_process::package::enable_mapped(m)?;
+    if profiled || docs.writes_lines {
+        kyubi_sink_process::package::enable_mapped(m)?;
+    }
     kyubi_sink_process::package::enable_preview(m)?;
     if docs
         .sql_plan()?
@@ -1596,6 +1599,7 @@ default="evidence"
             rating: include_str!("../../../connectors/native-postgres/rating.toml"),
             namespace: "sql",
             describes: false,
+            writes_lines: true,
         };
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("profile.toml");

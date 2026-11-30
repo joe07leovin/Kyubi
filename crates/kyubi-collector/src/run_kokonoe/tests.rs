@@ -44,6 +44,16 @@ fn maintenance_released(root: &Path) -> PathBuf {
 /// The fixture package; with `token`, it declares one credential field its connection must
 /// resolve, and the far-side version it speaks.
 fn install_with(root: &Path, version: &str, token: bool) -> InstalledConnection {
+    install_edited(root, version, token, |_| {})
+}
+
+/// [`install_with`], its manifest changed by `edit` before it is installed.
+fn install_edited(
+    root: &Path,
+    version: &str,
+    token: bool,
+    edit: impl FnOnce(&mut kyubi_adapter_contract::adapter::AdapterManifest),
+) -> InstalledConnection {
     let candidate = root.join(format!("candidate-{version}"));
     std::fs::create_dir(&candidate).unwrap();
     let moved = format!("{:?}", far_side_moved(root, version).to_str().unwrap());
@@ -143,6 +153,8 @@ fn install_with(root: &Path, version: &str, token: bool) -> InstalledConnection 
                 .into_iter()
                 .collect(),
             serves: vec![],
+            carries: vec![],
+            upgrades_from: vec![],
         },
     )
     .unwrap();
@@ -153,6 +165,7 @@ fn install_with(root: &Path, version: &str, token: bool) -> InstalledConnection 
         artifact: "fixture.py".into(),
         arguments: vec![],
     };
+    edit(&mut manifest);
     std::fs::write(
         candidate.join("adapter.toml"),
         toml::to_string(&manifest).unwrap(),
@@ -1075,5 +1088,195 @@ fn an_output_named_like_another_connection_is_held_alone() {
                 "plc has the same name as another connection: rename one of them"
             ),
         ]
+    );
+}
+
+/// A text setting of the upgrade fixture's set-up.
+fn text_field(id: &str, default: &str) -> SetupField {
+    SetupField {
+        essential: None,
+        draft: None,
+        id: id.into(),
+        label: id.into(),
+        help: "Disposable fixture setting".into(),
+        required: true,
+        max_bytes: 256.try_into().unwrap(),
+        kind: SetupValueKind::Text,
+        default: Some(default.into()),
+        apply: None,
+    }
+}
+
+/// hole 60: a site saved under 1.0.0 (its format named `payload_shape`) upgrades through the
+/// real collector store along the package's declared path (2.0.0 upgrades 1.0.0 and took the
+/// contract's rename; 3.0.0 upgrades 2.0.0 and renames `endpoint` itself): one revision by
+/// `upgrade`, its parent kept as it was, re-pinned to 3.0.0 with settings 3.0.0 admits, carried
+/// once. A connection whose saved settings do not carry is left as saved, named with why, and
+/// carries nothing else back; pinned to a version that cannot read it, its output is held with
+/// that reason.
+#[test]
+fn an_upgrade_carries_a_saved_store_along_the_declared_path_as_one_revision() {
+    use kyubi_adapter_contract::adapter_versions::{Carry, Compatibility, FORMAT, Served};
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let config = root.join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='upgrade-fixture'\nstate_dir={:?}\n",
+            root.join("state")
+        ),
+    )
+    .unwrap();
+    let executable = PathBuf::from(std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap());
+    let runtime = RuntimeProfile {
+        id: "fixture-python".into(),
+        sha256: kyubi_config::installed_sources::fingerprint(
+            &executable,
+            crate::settings::bootstrap().packages.executable_bytes,
+        )
+        .unwrap(),
+        executable: executable.to_str().unwrap().into(),
+        arguments: vec!["{artifact}".into()],
+    };
+    let serves = vec![Served {
+        level: "1".into(),
+        shape: "shape@1".into(),
+    }];
+    let mut first = install_edited(root, "1.0.0", false, |m| {
+        m.setup.fields.push(text_field("protocol_level", "1"));
+        m.setup.fields.push(text_field("payload_shape", "shape@1"));
+    });
+    first.settings.values.extend([
+        ("protocol_level".into(), "1".into()),
+        ("payload_shape".into(), "shape@1".into()),
+    ]);
+    let mut broken = first.clone();
+    broken.id = "broken".into();
+    broken
+        .settings
+        .values
+        .insert(FORMAT.into(), "shape@1".into());
+    let mut collection = crate::workspace::capture(&config, &crate::state::store(&config)).unwrap();
+    collection.version = 2;
+    collection.replace_package_sources(InstalledSources {
+        runtimes: vec![runtime],
+        connections: vec![first.clone(), broken.clone()],
+        ..Default::default()
+    });
+    let store = crate::state::store(&config);
+    let planned =
+        crate::workspace::connection_change(&config, &store, collection, None, "saved".into())
+            .unwrap();
+    let digest = planned.digest.clone();
+    crate::workspace::commit_connection_change(&config, planned, &digest, Some("fixture")).unwrap();
+    let parent = crate::mapping_bundle::current_name(&store)
+        .unwrap()
+        .unwrap();
+    let saved = crate::mapping_bundle::read_collection(&store)
+        .unwrap()
+        .unwrap();
+    // 2.0.0 took the contract's rename (`format`); 3.0.0 renames `endpoint` itself.
+    install_edited(root, "2.0.0", false, |m| {
+        m.compatibility = Compatibility {
+            serves: serves.clone(),
+            upgrades_from: vec!["1.0.0".into()],
+            ..Default::default()
+        };
+        m.setup = m.compatibility.setup(m.setup.clone());
+    });
+    let third = install_edited(root, "3.0.0", false, |m| {
+        m.compatibility = Compatibility {
+            serves: serves.clone(),
+            upgrades_from: vec!["2.0.0".into()],
+            carries: vec![Carry {
+                setting: "endpoint".into(),
+                to: Some("address".into()),
+                values: Default::default(),
+                why: "the far side is an address".into(),
+            }],
+            ..Default::default()
+        };
+        m.setup.fields[0].id = "address".into();
+        m.setup = m.compatibility.setup(m.setup.clone());
+    });
+    let carried = crate::workspace::carry_settings(&config).unwrap();
+    let revision = carried.revision.unwrap();
+    for said in [
+        "`payload_shape` = `shape@1` is now `format` = `shape@1`",
+        "1.0.0 is now 2.0.0",
+        "2.0.0 is now 3.0.0",
+        "`endpoint` = `fixture://destination` is now `address`",
+    ] {
+        assert!(revision.contains(said), "{said}: {revision}");
+    }
+    assert_eq!(carried.refused.len(), 1, "{:?}", carried.refused);
+    assert_eq!(carried.refused[0].0, "broken");
+    assert!(
+        carried.refused[0].1.contains("which is saved too"),
+        "{:?}",
+        carried.refused
+    );
+    // One revision by `upgrade`; its parent holds the site as it was saved.
+    let now = crate::mapping_bundle::current_name(&store)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        now.parse::<u32>().unwrap(),
+        parent.parse::<u32>().unwrap() + 1
+    );
+    assert_eq!(
+        crate::mapping_bundle::read_collection_at(&store, &parent)
+            .unwrap()
+            .unwrap(),
+        saved
+    );
+    let change = crate::mapping_history::last(&crate::mapping_history::dir_beside(&store))
+        .unwrap()
+        .unwrap();
+    assert_eq!(change.by.as_str(), "upgrade");
+    let loaded = crate::workspace::load(&config).unwrap().installed;
+    let upgraded = &loaded.connections[0];
+    assert_eq!(upgraded.version, "3.0.0");
+    assert_eq!(upgraded.digest, third.digest);
+    assert_eq!(
+        upgraded.settings.values,
+        BTreeMap::from([
+            ("address".into(), "fixture://destination".into()),
+            ("protocol_level".into(), "1".into()),
+            (FORMAT.into(), "shape@1".into()),
+        ])
+    );
+    assert_eq!(loaded.connections[1], broken, "left as saved");
+    // Carried once: a second start finds nothing to carry.
+    let again = crate::workspace::carry_settings(&config).unwrap();
+    assert!(again.revision.is_none() && again.refused.len() == 1);
+    // The upgraded output starts; one pinned to a version that cannot read what it saved is
+    // held alone, with why.
+    let policy = crate::settings::effective(&config).unwrap();
+    let state = crate::state::dir(&config);
+    crate::output_checks::output(&state, &loaded, upgraded, false, &policy).unwrap();
+    let mut unread = broken.clone();
+    unread.id = "unread".into();
+    unread.version = "2.0.0".into();
+    unread.digest = {
+        use kyubi_adapter_contract::adapter::PackageRepository as _;
+        kyubi_config::packages::DirectoryPackages::in_state(&state, policy.packages)
+            .unwrap()
+            .installed()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.manifest.version == "2.0.0")
+            .unwrap()
+            .digest
+    };
+    let Err(held) = crate::output_checks::output(&state, &loaded, &unread, false, &policy) else {
+        panic!("settings that do not carry are held");
+    };
+    assert!(held.reason.contains("cannot take"), "{}", held.reason);
+    assert!(
+        held.details.contains("which is saved too"),
+        "{}",
+        held.details
     );
 }

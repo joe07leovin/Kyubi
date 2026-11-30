@@ -93,7 +93,8 @@ impl BusinessIndex {
         filter: &Filter,
         head: Option<SeqId>,
         policy: kyubi_adapter_contract::configuration::InspectionPolicy,
-        resources: &Resources,
+        // How records are shown: the business resources and the sample sources.
+        (resources, samples): (&Resources, &kyubi_adapter_contract::sample_reading::Sources),
     ) -> Result<Option<Page>, InspectError> {
         let Some(anchor) = self.through.filter(|anchor| after < Some(anchor.id())) else {
             return Ok(None);
@@ -111,7 +112,7 @@ impl BusinessIndex {
                 .ok_or_else(|| {
                     InspectError::ReadFailed(format!("Indexed business record {id} is unavailable"))
                 })?;
-            let evidence = preview_declared(reader.log(), &row, policy, resources);
+            let evidence = preview_declared(reader.log(), &row, policy, resources, samples);
             if filter.matches(&evidence) {
                 records.push(evidence);
             }
@@ -140,6 +141,8 @@ pub(crate) struct Backend {
     readers: HashMap<LogKind, WalReader>,
     business_index: BusinessIndex,
     owners: kyubi_core::KindOwners,
+    /// The sample sources, read once when the inspector is made.
+    samples: kyubi_adapter_contract::sample_reading::Sources,
 }
 impl Backend {
     pub(crate) fn with_capacity(
@@ -174,6 +177,7 @@ impl Backend {
             readers: HashMap::new(),
             business_index: BusinessIndex::default(),
             owners: kyubi_core::KindOwners::default(),
+            samples: kyubi_adapter_contract::sample_reading::Sources::shipped(),
         }
     }
     fn business_log_dir(&self) -> Result<Option<PathBuf>, InspectError> {
@@ -280,13 +284,14 @@ impl EvidenceRead for Backend {
                 &filter,
                 head,
                 policy,
-                &resources,
+                (&resources, &self.samples),
             )? {
                 return Ok(page);
             }
         }
         let extend = indexed && request.after == self.business_index.through.map(|h| h.id());
         let mut through = request.after;
+        let samples = &self.samples;
         let mut records = Vec::new();
         let mut scanned = 0;
         let mut additions = Vec::new();
@@ -306,7 +311,8 @@ impl EvidenceRead for Backend {
                     }
                 }
                 if !indexed || business {
-                    let evidence = preview_declared(reader.log(), &row, policy, &resources);
+                    let evidence =
+                        preview_declared(reader.log(), &row, policy, &resources, samples);
                     if filter.matches(&evidence) {
                         records.push(evidence);
                     }
@@ -413,6 +419,7 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
         log,
         row,
         kyubi_adapter_contract::configuration::InspectionPolicy::default(),
+        &kyubi_adapter_contract::sample_reading::Sources::shipped(),
     )
 }
 type Resources =
@@ -459,8 +466,9 @@ fn preview_declared(
     envelope: &Envelope,
     policy: kyubi_adapter_contract::configuration::InspectionPolicy,
     resources: &Resources,
+    samples: &kyubi_adapter_contract::sample_reading::Sources,
 ) -> Evidence {
-    let mut evidence = preview_with_policy(log, envelope, policy);
+    let mut evidence = preview_with_policy(log, envelope, policy, samples);
     if let Some(Ok(observation)) = envelope.open::<BusinessObservation>()
         && let Some(resource) = resources.get(observation.identity.entity_kind.as_str())
         && let Some(business) = &mut evidence.business
@@ -506,6 +514,7 @@ fn preview_with_policy(
     log: &LogId,
     row: &Envelope,
     policy: kyubi_adapter_contract::configuration::InspectionPolicy,
+    samples: &kyubi_adapter_contract::sample_reading::Sources,
 ) -> Evidence {
     let mut e = Evidence {
         reference: RecordRef {
@@ -547,7 +556,8 @@ fn preview_with_policy(
                 (
                     "Value (declared encoding)",
                     kyubi_collector::log_view::payload_preview_with_policy(
-                        r.channel.encoding,
+                        samples,
+                        &r.channel,
                         r.payload.as_bytes(),
                         policy,
                     ),
@@ -881,7 +891,13 @@ mod tests {
                 fields: std::collections::BTreeMap::from([("State".into(), "/status".into())]),
             },
         )]);
-        let result = preview_declared(&log, &envelope, Default::default(), &resources);
+        let result = preview_declared(
+            &log,
+            &envelope,
+            Default::default(),
+            &resources,
+            &kyubi_adapter_contract::sample_reading::Sources::shipped(),
+        );
         let business = result.business.unwrap();
         assert_eq!(business.resource, "Requests");
         assert_eq!(business.label, "WO-1042");

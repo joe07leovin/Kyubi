@@ -1,0 +1,10 @@
+# How a record is addressed on the webhook: every record is posted to the endpoint itself (the
+# body is the write profile's); the receiver tells records apart by their audit headers and
+# deduplicates by the Idempotency-Key, the sealed record's log and position. A path part, if one
+# is ever named, is one RFC 3986 segment: every byte outside the unreserved set percent-encoded,
+# and an empty, `.` or `..` segment refused.
+[readings]
+escape = { keep = "A-Za-z0-9-_.~", other = "percent", refuse = ["", ".", ".."] }
+
+[context]
+escape = { keep = "A-Za-z0-9-_.~", other = "percent", refuse = ["", ".", ".."] }

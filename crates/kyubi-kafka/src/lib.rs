@@ -5,7 +5,7 @@ use kyubi_adapter_contract::{
     adapter_sink::{DeliveryPolicy, MappingRow},
     connection_setup::{SetupAdapter, SetupDraft},
 };
-use kyubi_core::{Envelope, LogId, Record, SeqId};
+use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::{Error, server::Backend};
 /// A cap well inside librdkafka's accepted range for `queue.buffering.max.messages`; the
@@ -72,9 +72,8 @@ pub fn manifest(
         compatibility()?,
     )?;
     kyubi_sink_context::enable(&mut manifest)?;
-    // It writes a reading from the signed contract's lines the host sends with every batch:
-    // the JSON body its edge schema describes (context/edge/kafka-json.toml).
-    kyubi_sink_process::package::enable_mapped(&mut manifest)?;
+    // Every record goes out as the message its write profile writes (the CLR output layer);
+    // the signed lines say which of its fields the contract maps, they never reshape it.
     kyubi_sink_process::package::enable_window(&mut manifest)?;
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
     // It answers "describe yourself": the topic is there for this login; its records are its
@@ -113,28 +112,18 @@ pub struct Producer {
     policy: DeliveryPolicy,
     /// Unconfirmed messages on the wire: the package's number until the host sends its own.
     window: std::num::NonZeroUsize,
-    context_layout: Option<kyubi_sink_context::publication::Layout>,
-    /// The readings layout (`layout` setting), reshaped by the signed lines into the JSON body
-    /// the edge schema describes (context/edge/kafka-json.toml).
-    reading_layout: Option<kyubi_sql_sink::layout::Layout>,
-    /// The `layout` setting's value: the format a body written with no signed lines is in.
-    layout_name: String,
-    /// The signed contract's lines the next delivery is written from (the host sends them with
-    /// every batch).
+    /// The context stream's topic (`layout.toml`), beside the readings topic.
+    context_stream: String,
+    /// The output's writer: the write profile its `format` setting names, addressed by the
+    /// package's `addressing.toml` bound to its topics; the only place a message is built.
+    writer: Option<kyubi_clr::writer::Writer>,
+    /// The signed contract's lines (the host sends them with every batch), for describe.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
-    /// The readings layout reshaped by `lines`, made once when the lines or the layout change,
-    /// never per message; or why the lines cannot shape it, refused at the next delivery.
-    readings: Option<Result<kyubi_sql_sink::layout::Layout, String>>,
-    /// The edge schema's `id@version`, the `kyubi-format` of a body written from signed lines;
-    /// read once at open.
-    edge_format: String,
     /// The largest message this output sends, counted as Kafka counts it (`connection.toml`); a
     /// bigger one is refused.
     max_message_bytes: usize,
     /// What Kafka adds to a message beyond its key, headers and body (`connection.toml`).
     overhead: Overhead,
-    /// The site's signed name for readable rows (`site`).
-    site_name: Option<String>,
     /// Bound for one topic metadata lookup, fixed at Open.
     metadata_timeout: std::time::Duration,
     /// The broker has the context stream topic; checked once per session, before first use.
@@ -153,15 +142,11 @@ impl Producer {
             log: None,
             window: policy.in_flight,
             policy,
-            context_layout: None,
-            reading_layout: None,
-            layout_name: String::new(),
+            context_stream: String::new(),
+            writer: None,
             lines: Vec::new(),
-            readings: None,
-            edge_format: String::new(),
             max_message_bytes: 0,
             overhead: Overhead::default(),
-            site_name: None,
             metadata_timeout: std::time::Duration::ZERO,
             context_ready: false,
             diagnostics: QuietContext::default(),
@@ -246,35 +231,51 @@ impl Backend for Producer {
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
         limit: std::num::NonZeroUsize,
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
-        // The records the delivery would produce, by its own encoder; nothing is produced.
-        let log = self.log.as_ref().ok_or(Error::Protocol)?.to_string();
-        // Written under the lines asked about, as a delivery under them would write it.
-        let readings = kyubi_sql_sink::mapped::apply(
-            self.reading_layout.as_ref().ok_or(Error::Protocol)?,
-            &lines,
-        )?;
-        let records = self.records(&envelopes, &readings, &self.format_of(&lines))?;
-        let more = records.len().saturating_sub(limit.get());
-        let items = records
-            .iter()
-            .rev()
-            .take(limit.get())
-            .map(|m| {
+        // The records the delivery would produce, by its own writer; nothing is produced and
+        // the writer's reader is left as it was.
+        let (records, not_sent) = self.records(&envelopes)?;
+        let more = (records.len() + not_sent.len()).saturating_sub(limit.get());
+        // A record the format declares not sent is shown as such, with why: never hidden.
+        let declared = not_sent.iter().map(|n| {
+            (
+                n.at,
+                kyubi_sink_process::preview::declared(n.at.get(), &n.kind, &n.why),
+            )
+        });
+        let mut items: Vec<_> = declared
+            .chain(records.iter().map(|(at, m)| {
                 let mut pieces = Vec::new();
-                let head = m
-                    .headers(&log)
-                    .iter()
-                    .fold(format!("key {}\n", m.key), |head, (key, value)| {
-                        format!("{head}header {key}: {value}\n")
-                    });
+                let head = m.audit().headers().iter().fold(
+                    format!("key {}\n", m.key().unwrap_or_default()),
+                    |head, (key, value)| format!("{head}header {key}: {value}\n"),
+                );
                 kyubi_sink_process::preview::push(&mut pieces, head);
                 pieces.extend(kyubi_sink_process::preview::body(
-                    &m.body,
+                    m.bytes(),
                     &lines,
                     self.preview_bytes,
                 ));
-                kyubi_sink_process::preview::item(format!("topic {}", m.topic), pieces)
-            })
+                for loss in m.losses() {
+                    kyubi_sink_process::preview::push(
+                        &mut pieces,
+                        format!("\nno value for {}: {}", loss.field, loss.reason),
+                    );
+                }
+                (
+                    *at,
+                    kyubi_sink_process::preview::item(
+                        format!("topic {}", m.topic().join("")),
+                        pieces,
+                    ),
+                )
+            }))
+            .collect();
+        // Newest first, in log order.
+        items.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        let items = items
+            .into_iter()
+            .take(limit.get())
+            .map(|(_, i)| i)
             .collect();
         Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
     }
@@ -282,10 +283,9 @@ impl Backend for Producer {
         kyubi_sink_context::speaks()
     }
     /// (a) The topic is there, with partitions, and this login may see it (a refusal comes
-    /// back as the topic's own error). (b) Its records are this output's own: it writes from the
-    /// contract's lines, so a mapped field is answered (as unchecked) where the body the next
-    /// delivery writes, the readings layout reshaped by those lines, carries that part under
-    /// that path; lines that cannot shape a body are refused with the reason.
+    /// back as the topic's own error). (b) Its records are this output's own: a mapped field is
+    /// answered (as unchecked) where its write profile writes that field
+    /// (`kyubi_clr::writer::Writer::answered`, the one answer for every output).
     async fn describe(
         &mut self,
         only: Vec<String>,
@@ -294,19 +294,17 @@ impl Backend for Producer {
             format!("topic {topic} does not exist, or this login cannot see it")
         })
         .await?;
-        let readings = match self.readings.as_ref().ok_or(Error::Protocol)? {
-            Ok(readings) => readings,
-            Err(why) => return Err(Error::Detail(why.clone())),
-        };
-        let emitted = kyubi_sql_sink::mapped::emitted(readings)?;
-        Ok(
-            kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
-                .filter(|l| emitted.contains(&(l.part.clone(), l.field.clone())))
-                .map(|l| {
-                    kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
-                })
-                .collect(),
-        )
+        let writer = self.writer.as_ref().ok_or(Error::Protocol)?;
+        Ok(writer
+            .answered(kyubi_adapter_contract::adapter_sink::asked(
+                &self.lines,
+                &only,
+            ))
+            .into_iter()
+            .map(|l| {
+                kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
+            })
+            .collect())
     }
     fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
         self.window = in_flight;
@@ -316,17 +314,20 @@ impl Backend for Producer {
         compatibility().map(|v| v.unannounced()).unwrap_or_default()
     }
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
-        validate_settings(&settings)?;
-        kyubi_sql_sink::layout::Layout::selected(&settings)?;
-        Ok(())
+        validate_settings(&settings)
     }
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
-        // The host sends the lines with every batch: reshape only when they change.
-        if lines == self.lines && self.readings.is_some() {
-            return;
-        }
         self.lines = lines;
-        self.reshape();
+    }
+    fn contract(&mut self, contract: Option<String>) {
+        if let Some(writer) = self.writer.as_mut() {
+            writer.contract(contract.as_deref());
+        }
+    }
+    fn resume(&mut self, in_force: Envelope) {
+        if let Some(writer) = self.writer.as_mut() {
+            writer.resume(&in_force);
+        }
     }
     async fn open(
         &mut self,
@@ -370,14 +371,10 @@ impl Backend for Producer {
             "destination topic is missing".into()
         })
         .await?;
-        self.context_layout = Some(kyubi_sink_context::publication::Layout::load(
-            "layout.toml",
-        )?);
-        self.edge_format = readings_format()?;
-        self.reading_layout = Some(kyubi_sql_sink::layout::Layout::selected(&settings)?);
-        self.layout_name = settings.values.get("layout").cloned().unwrap_or_default();
-        self.reshape();
-        self.site_name = kyubi_sql_sink::site_name();
+        self.context_stream = kyubi_sink_context::publication::Layout::load("layout.toml")?.stream;
+        let mut writer = writer(&settings, &self.context_stream)?;
+        writer.open(log.clone());
+        self.writer = Some(writer);
         self.log = Some(log);
         Ok(())
     }
@@ -390,13 +387,7 @@ impl Backend for Producer {
             })
         {
             // A topic the broker does not have never confirms: fail before sending any record.
-            let stream = self
-                .context_layout
-                .as_ref()
-                .ok_or(Error::Protocol)?
-                .stream
-                .clone();
-            self.require_topic(stream, |stream| {
+            self.require_topic(self.context_stream.clone(), |stream| {
                 format!(
                     "context topic `{stream}` is missing on the broker; create it beside the evidence topic"
                 )
@@ -406,19 +397,14 @@ impl Backend for Producer {
         }
         let producer = self.producer.as_ref().ok_or(Error::Protocol)?;
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
-        let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let log_identity = log.to_string();
+        let batch = self.sized(&envelopes)?;
         // Enqueue in source order, then retire confirmations in that same order.
         // Delivery futures own their native message; awaiting one does not stall
         // the other messages already admitted into this bounded window.
-        let readings = match self.readings.as_ref().ok_or(Error::Protocol)? {
-            Ok(readings) => readings,
-            Err(why) => return Err(Error::Detail(why.clone())),
-        };
-        let records = self.records(&envelopes, readings, &self.format_of(&self.lines))?;
-        deliver_window(records, &self.policy, self.window, |m| {
+        deliver_window(&batch.items, &self.policy, self.window, |(_, m)| {
             let headers =
-                m.headers(&log_identity)
+                m.audit()
+                    .headers()
                     .iter()
                     .fold(OwnedHeaders::new(), |all, (key, value)| {
                         all.insert(Header {
@@ -426,13 +412,13 @@ impl Backend for Producer {
                             value: Some(value.as_str()),
                         })
                     });
+            let topic = m.topic().first().map_or("", String::as_str);
+            let mut record = FutureRecord::to(topic).payload(m.bytes()).headers(headers);
+            if let Some(key) = m.key() {
+                record = record.key(key);
+            }
             producer
-                .send_result(
-                    FutureRecord::to(&m.topic)
-                        .key(&m.key)
-                        .payload(&m.body)
-                        .headers(headers),
-                )
+                .send_result(record)
                 .map(|delivery| async move {
                     delivery
                         .await
@@ -449,7 +435,16 @@ impl Backend for Producer {
                 })
         })
         .await?;
-        Ok(through)
+        let refused = batch.refused.clone();
+        if let Some(writer) = self.writer.as_mut() {
+            writer.commit(&batch);
+        }
+        // Every record before a refused one is confirmed; the refused one is the host's to set
+        // aside, with the writer's reason.
+        match refused {
+            Some((at, reason)) => Err(Error::Refused { at, reason }),
+            None => Ok(through),
+        }
     }
     async fn close(&mut self) -> Result<(), Error> {
         self.producer = None;
@@ -459,72 +454,79 @@ impl Backend for Producer {
     }
 }
 impl Producer {
-    /// The readings layout reshaped by the current lines (once per change), or why it cannot be.
-    fn reshape(&mut self) {
-        self.readings = self.reading_layout.as_ref().map(|layout| {
-            kyubi_sql_sink::mapped::apply(layout, &self.lines)
-                .map_err(|e| format!("the signed mapping cannot shape this output's messages: {e}"))
-        });
-    }
-    /// The `kyubi-format` of a readings body written under `lines`: the edge schema's
-    /// `id@version` when written from signed lines, else the readings layout that wrote it
-    /// (`layout:<name>`), never a format the body is not in.
-    fn format_of(&self, lines: &[kyubi_adapter_contract::adapter_sink::MappedLine]) -> String {
-        if lines.is_empty() {
-            format!("layout:{}", self.layout_name)
-        } else {
-            self.edge_format.clone()
-        }
-    }
-    /// What a delivery of `envelopes` sends, in order, readings written by `readings` in
-    /// `format`. One encoder for delivering and for "Will send".
+    /// What a delivery of `envelopes` sends, in order, and what its format declares not sent:
+    /// one writer for delivering and for "Will send". A record the writer refuses ends the list
+    /// (the host sets it aside).
+    #[allow(clippy::type_complexity)]
     fn records(
         &self,
         envelopes: &[Envelope],
-        readings: &kyubi_sql_sink::layout::Layout,
-        format: &str,
-    ) -> Result<Vec<Message>, Error> {
-        let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let log_identity = log.to_string();
-        let mut records = Vec::new();
-        for envelope in envelopes {
-            if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
-                &envelope.record().kind(),
-            ) {
-                let layout = self.context_layout.as_ref().ok_or(Error::Protocol)?;
-                records.extend(layout.messages(log, envelope)?.into_iter().map(
-                    |(key, _, body)| Message {
-                        topic: layout.stream.clone(),
-                        key,
-                        body,
-                        position: envelope.id().get(),
-                        hash: envelope.hash().to_string(),
-                        format: context_format(),
-                    },
-                ));
-            } else {
-                records.push(reading(
-                    readings,
-                    format,
-                    log,
-                    self.site_name.as_deref(),
-                    &self.topic,
-                    envelope,
-                )?);
-            }
-        }
-        if let Some((m, size)) = records
+    ) -> Result<
+        (
+            Vec<(SeqId, kyubi_clr::output::EncodedMessage)>,
+            Vec<kyubi_clr::writer::NotSent>,
+        ),
+        Error,
+    > {
+        let batch = self
+            .writer
+            .as_ref()
+            .ok_or(Error::Protocol)?
+            .messages(envelopes)
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        self.check_sizes(&batch.items)?;
+        Ok((batch.items, batch.not_sent))
+    }
+    /// What a delivery of `envelopes` sends: the writer's batch, ended at the first message
+    /// larger than Kafka takes, which is refused with why (the host sets it aside; it is never
+    /// sent again and again). The writer reads only as far as that record, as for a record it
+    /// refuses itself.
+    fn sized(
+        &self,
+        envelopes: &[Envelope],
+    ) -> Result<kyubi_clr::writer::Batch<kyubi_clr::output::EncodedMessage>, Error> {
+        let writer = self.writer.as_ref().ok_or(Error::Protocol)?;
+        let batch = writer
+            .messages(envelopes)
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        let Err(Error::Detail(reason)) = self.check_sizes(&batch.items) else {
+            return Ok(batch);
+        };
+        let at = batch
+            .items
             .iter()
-            .map(|m| (m, m.size(&log_identity, self.overhead)))
+            .find(|(_, m)| size(m, self.overhead) > self.max_message_bytes)
+            .map(|(at, _)| *at)
+            .ok_or(Error::Protocol)?;
+        let end = envelopes
+            .iter()
+            .position(|e| e.id() == at)
+            .ok_or(Error::Protocol)?;
+        let mut batch = writer
+            .messages(&envelopes[..=end])
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        batch.items.retain(|(id, _)| *id < at);
+        batch.refused = Some((at, reason));
+        Ok(batch)
+    }
+    /// Every message within the size Kafka takes, counted as Kafka counts it.
+    fn check_sizes(
+        &self,
+        messages: &[(SeqId, kyubi_clr::output::EncodedMessage)],
+    ) -> Result<(), Error> {
+        if let Some((at, size)) = messages
+            .iter()
+            .map(|(at, m)| (at, size(m, self.overhead)))
             .find(|(_, size)| *size > self.max_message_bytes)
         {
             return Err(Error::Detail(format!(
                 "the message for record {} is {size} bytes with its key and headers, more than \
                  this output sends ({} bytes, connection.toml max_message_bytes)",
-                m.position, self.max_message_bytes
+                at.get(),
+                self.max_message_bytes
             )));
         }
-        Ok(records)
+        Ok(())
     }
     /// The broker has `topic` without error; `missing` words the cause when it does not.
     async fn require_topic(
@@ -557,45 +559,41 @@ impl Producer {
     }
 }
 
-/// The format a readings body is written in, sent as the `kyubi-format` header: the edge schema
-/// this output's card names and its version (`kafka-json@2`), read from that schema itself, so a
-/// consumer tells bodies apart and a new version is never mistaken for the old one.
+/// The output's writer: the write profile its `format` setting names among the ones this
+/// package takes (`formats.toml`, data), addressed by its `addressing.toml` bound to its topic
+/// setting and its context stream.
 ///
 /// # Errors
-/// The edge schema does not read.
-pub fn readings_format() -> Result<String, Error> {
-    #[derive(serde::Deserialize)]
-    struct Card {
-        edge_schema: String,
-    }
-    #[derive(serde::Deserialize)]
-    struct Edge {
-        id: String,
-        version: u32,
-    }
-    let card: Card = toml::from_str(include_str!("../../../connectors/native-kafka/card.toml"))
-        .map_err(|e| Error::Detail(format!("package card: {e}")))?;
-    let edge: Edge = toml::from_str(include_str!("../../../context/edge/kafka-json.toml"))
-        .map_err(|e| Error::Detail(format!("edge schema: {e}")))?;
-    if edge.id != card.edge_schema {
-        return Err(Error::Detail(format!(
-            "the card names edge schema {}, the package reads {}",
-            card.edge_schema, edge.id
-        )));
-    }
-    Ok(format!("{}@{}", edge.id, edge.version))
-}
-
-/// The format a context message is written in (`kyubi-format`): the context capability's own
-/// name and version.
-fn context_format() -> String {
-    kyubi_sink_context::speaks()
-        .first()
-        .map(|v| match &v.version {
-            Some(version) => format!("{}@{version}", v.label),
-            None => v.label.clone(),
+/// The format is not one this package takes, or does not load, or the addressing refuses a
+/// topic.
+pub fn writer(
+    settings: &SetupDraft,
+    context_stream: &str,
+) -> Result<kyubi_clr::writer::Writer, Error> {
+    let writer = kyubi_clr::writer::Writer::selected(
+        settings
+            .values
+            .get(kyubi_adapter_contract::adapter_versions::FORMAT)
+            .map(String::as_str),
+        &kyubi_sink_process::data::text(
+            "formats.toml",
+            include_str!("../../../connectors/native-kafka/formats.toml"),
+        )
+        .map_err(Error::Detail)?,
+        &compatibility().map_err(Error::Detail)?.formats(),
+    )
+    .map_err(Error::Detail)?;
+    let addressing = kyubi_sink_process::data::text(
+        "addressing.toml",
+        include_str!("../../../connectors/native-kafka/addressing.toml"),
+    )
+    .map_err(Error::Detail)?;
+    writer
+        .addressed(&addressing, |name| match name {
+            "context_stream" => Some(context_stream.to_owned()),
+            name => settings.values.get(name).cloned(),
         })
-        .unwrap_or_default()
+        .map_err(Error::Detail)
 }
 
 /// The package's own `connection.toml`. Every number is counted against a real message or a
@@ -624,93 +622,30 @@ pub struct Overhead {
     pub header: usize,
 }
 
-/// One message a delivery sends: where, its key, its body, the format it is written in, and the
-/// sealed record it carries (position and hash, sent as headers so a consumer can check it
-/// against the log).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Message {
-    /// The topic.
-    pub topic: String,
-    /// The key: the reading's point (its channel), or the log for a record with no point.
-    pub key: String,
-    /// The body.
-    pub body: Vec<u8>,
-    /// The sealed record's position in the log.
-    pub position: u64,
-    /// The sealed record's hash.
-    pub hash: String,
-    /// The format the body is written in (`kyubi-format` header).
-    pub format: String,
-}
-
-impl Message {
-    /// The headers it is sent with, in order: the log it came from (`log`), the sealed record's
-    /// position and hash, and the body's format. Delivery, "Will send" and the size cap use
-    /// these.
-    #[must_use]
-    pub fn headers(&self, log: &str) -> [(&'static str, String); 4] {
-        [
-            ("kyubi-log", log.to_owned()),
-            ("kyubi-position", self.position.to_string()),
-            ("kyubi-hash", self.hash.clone()),
-            ("kyubi-format", self.format.clone()),
-        ]
-    }
-    /// Its size as Kafka counts it against a message limit: key, header keys and values, body,
-    /// and Kafka's own record and header fields (`overhead`).
-    #[must_use]
-    pub fn size(&self, log: &str, overhead: Overhead) -> usize {
-        self.key.len()
-            + self.body.len()
-            + overhead.record
-            + self
-                .headers(log)
-                .iter()
-                .map(|(key, value)| key.len() + value.len() + overhead.header)
-                .sum::<usize>()
-    }
-}
-
-/// The message a reading (or any non-context record) is sent as: the body the shared readings
-/// encoder writes (`kyubi_sql_sink::layout::Layout::reading_body`, the same call the webhook
-/// posts with) under the signed lines (`readings` is already reshaped by them), the body its
-/// edge schema describes, in `format`.
-///
-/// # Errors
-/// The record is not one a readable row is made from, or the layout refuses it.
-pub fn reading(
-    readings: &kyubi_sql_sink::layout::Layout,
-    format: &str,
-    log: &LogId,
-    site_name: Option<&str>,
-    topic: &str,
-    envelope: &Envelope,
-) -> Result<Message, Error> {
-    let key = match envelope.record() {
-        Record::RawPayload(value) => value.channel.id().to_string(),
-        Record::DataGap(gap) => gap.channel.to_string(),
-        _ => log.to_string(),
-    };
-    Ok(Message {
-        topic: topic.to_owned(),
-        key,
-        body: readings.reading_body(log, site_name, envelope)?,
-        position: envelope.id().get(),
-        hash: envelope.hash().to_string(),
-        format: format.to_owned(),
-    })
+/// A message's size as Kafka counts it against a message limit: key, header keys and values,
+/// body, and Kafka's own record and header fields (`overhead`).
+#[must_use]
+pub fn size(m: &kyubi_clr::output::EncodedMessage, overhead: Overhead) -> usize {
+    m.key().map_or(0, str::len)
+        + m.bytes().len()
+        + overhead.record
+        + m.audit()
+            .headers()
+            .iter()
+            .map(|(key, value)| key.len() + value.len() + overhead.header)
+            .sum::<usize>()
 }
 
 // One window, with admission retried before advancing to the next record. The
 // native callback may wake its delivery future before releasing the queue slot.
-async fn deliver_window<T, F, D>(
-    records: impl IntoIterator<Item = T>,
+async fn deliver_window<'a, T: 'a, F, D>(
+    records: impl IntoIterator<Item = &'a T>,
     policy: &DeliveryPolicy,
     window: std::num::NonZeroUsize,
     mut enqueue: F,
 ) -> Result<(), Error>
 where
-    F: FnMut(&T) -> Result<D, (Error, bool)>,
+    F: FnMut(&'a T) -> Result<D, (Error, bool)>,
     D: std::future::Future<Output = Result<(), Error>>,
 {
     use std::time::Duration;
@@ -721,7 +656,7 @@ where
     let mut pending = FuturesOrdered::new();
     for record in records {
         let delivery = loop {
-            match enqueue(&record) {
+            match enqueue(record) {
                 Ok(delivery) => break delivery,
                 Err((cause, true)) => {
                     if Instant::now() >= deadline {
@@ -772,27 +707,9 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
         return Err(Error::Protocol);
     }
     let layout = kyubi_sink_context::publication::Layout::load("layout.toml")?;
-    let descriptor = declaration().map_err(Error::Detail)?;
-    let limit = descriptor
-        .fields
-        .iter()
-        .find(|f| f.id == "topic")
-        .ok_or(Error::Protocol)?
-        .max_bytes
-        .get();
-    for topic in [value("topic"), layout.stream.as_str()] {
-        if topic.len() > limit {
-            return Err(Error::Protocol);
-        }
-        if topic.is_empty()
-            || !topic
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-            || matches!(topic, "." | "..")
-        {
-            return Err(Error::Protocol);
-        }
-    }
+    // The format is one this output takes, and both topics are Kafka topic names (the
+    // addressing's own rule, bound here as it is at open).
+    writer(settings, &layout.stream)?;
     if layout.stream == value("topic") {
         return Err(Error::Detail(
             "Context stream must be separate from the sealed evidence topic".into(),

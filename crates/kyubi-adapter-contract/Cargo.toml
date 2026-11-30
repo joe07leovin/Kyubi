@@ -13,6 +13,8 @@ kyubi-credentials.workspace = true
 url.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The sample-sources document (sample_reading::Sources).
+toml.workspace = true
 zeroize.workspace = true
 async-trait.workspace = true
 crc32c.workspace = true

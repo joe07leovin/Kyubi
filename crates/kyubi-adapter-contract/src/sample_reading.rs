@@ -10,6 +10,9 @@ use serde::Deserialize;
 /// birth seen yet): the value is kept, its quality at most uncertain.
 pub const BEFORE_DESCRIPTION: &str = "no_birth_seen";
 
+// The shipped `context/formats/sample-sources.toml`, read by the build (build.rs).
+include!(concat!(env!("OUT_DIR"), "/sample_sources.rs"));
+
 /// A sample document's value, typed.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -105,10 +108,86 @@ pub fn read(payload: &[u8]) -> Option<Reading> {
     })
 }
 
+/// The sources that seal sample documents (`context/formats/sample-sources.toml`): the one rule
+/// every read side (outputs, the log view, trends) uses to tell a sample from a JSON value.
+/// Only a JSON payload of a source named here is read as a sample; any other JSON stays a JSON
+/// value, whatever its shape.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sources {
+    adapters: std::collections::BTreeSet<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourcesDocument {
+    adapters: Vec<String>,
+}
+
+impl Sources {
+    /// The sources a `sample-sources.toml` document names.
+    ///
+    /// # Errors
+    /// The document does not read.
+    pub fn from_document(document: &str) -> Result<Self, toml::de::Error> {
+        let d: SourcesDocument = toml::from_str(document)?;
+        Ok(Self {
+            adapters: d.adapters.into_iter().collect(),
+        })
+    }
+
+    /// The shipped document's sources (`context/formats/sample-sources.toml`, the one data
+    /// file). A composition root reads it once and passes the set in (the log view's names and
+    /// inspector, the connection preview, every output's reader through
+    /// `kyubi_clr::output::ReadContext::new`): every read side holds the same set, none has a
+    /// default of its own, and no preview parses it again.
+    pub fn shipped() -> Self {
+        // Read by the build: a broken shipped document fails the build, never reads as none.
+        Self {
+            adapters: SHIPPED_SAMPLE_SOURCES
+                .iter()
+                .map(|a| (*a).to_owned())
+                .collect(),
+        }
+    }
+
+    /// The sample a reading's payload holds, when its source seals samples.
+    pub fn read(&self, channel: &kyubi_core::SourceChannel, payload: &[u8]) -> Option<Reading> {
+        (channel.encoding == kyubi_core::PayloadEncoding::Json
+            && self.adapters.contains(&channel.adapter))
+        .then(|| read(payload))
+        .flatten()
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_named_sources_json_is_read_as_a_sample() {
+        let sources = Sources::from_document(r#"adapters = ["sampler"]"#).unwrap();
+        let doc = br#"{"key":"k","value":1,"topic":"t"}"#;
+        let channel = |adapter: &str, encoding| kyubi_core::SourceChannel {
+            device: kyubi_core::DeviceId::new("d").unwrap(),
+            adapter: adapter.into(),
+            address: kyubi_core::ChannelAddress::new("a").unwrap(),
+            encoding,
+        };
+        let json = kyubi_core::PayloadEncoding::Json;
+        assert!(sources.read(&channel("sampler", json), doc).is_some());
+        assert!(sources.read(&channel("other", json), doc).is_none());
+        let text = kyubi_core::PayloadEncoding::Utf8;
+        assert!(sources.read(&channel("sampler", text), doc).is_none());
+        assert!(Sources::from_document("adapters = 1").is_err());
+        // The shipped set is the shipped document as this module reads it, and not empty.
+        let document = include_str!("../../../context/formats/sample-sources.toml");
+        assert_eq!(
+            Sources::shipped(),
+            Sources::from_document(document).unwrap()
+        );
+        assert_ne!(Sources::shipped(), Sources::default());
+    }
 
     #[test]
     fn a_sample_document_reads_as_a_typed_value_with_its_stamps() {

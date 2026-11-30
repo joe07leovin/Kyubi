@@ -26,18 +26,6 @@ default = "env:KYUBI_HTTP_TOKEN"
 type = "reference"
 
 [[fields]]
-id = "layout"
-essential = true
-label = "What is written"
-help = "Readings and their evidence only, or also the plant model: machines, places and signals as their own collections, with references between them"
-required = true
-max_bytes = 4096
-default = "shipped"
-[fields.kind]
-type = "choice"
-options = [{value="shipped",label="Readings and evidence"},{value="context",label="Readings, evidence and the plant model"}]
-
-[[fields]]
 id = "schema"
 essential = false
 label = "Receiver's schema (optional)"

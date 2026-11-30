@@ -62,6 +62,10 @@ pub trait Backend: Send {
     /// The signed contract's lines the next delivery is written from; empty when none is
     /// signed (the package's layout applies).
     fn lines(&mut self, _lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {}
+    /// The record in force before the next delivery (the newest context set sealed before it),
+    /// handed once after the package opens mid-log; a package that resolves records against
+    /// what came before them starts from it.
+    fn resume(&mut self, _in_force: Envelope) {}
     /// What landed at the target, newest first, at most `limit` (asked only of a package that
     /// declares the arrived capability).
     async fn arrived(
@@ -224,9 +228,16 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     opened: inner,
                     contract,
                     lines,
+                    in_force,
                 } if opened => {
                     backend.contract(contract);
                     backend.lines(lines);
+                    if let Some(bytes) = in_force {
+                        let envelope =
+                            kyubi_adapter_contract::adapter_sink::decode_in_force(&bytes)
+                                .map_err(|_| Error::Protocol)?;
+                        backend.resume(envelope);
+                    }
                     // The host adjusts the batch; the request bytes bound it.
                     let decoded = kyubi_adapter_contract::adapter_sink::decode_delivery(
                         &envelopes,

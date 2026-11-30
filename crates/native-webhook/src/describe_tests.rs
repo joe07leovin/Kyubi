@@ -456,8 +456,8 @@ connection: close
 }
 
 /// With no receiver schema named, each mapped field the body really holds is answered as this
-/// output's own (unchecked): a part the readings layout does not write (unit) is not answered,
-/// and of two lines for one part only the last, where the reshaped body holds it, is answered.
+/// output's own (unchecked): a field its write profile does not write (`readable.tag`) is not
+/// answered, one it writes is.
 #[tokio::test]
 async fn without_a_receiver_schema_only_what_the_body_holds_is_answered() {
     use kyubi_adapter_contract::adapter_sink::DescribedSource;
@@ -510,17 +510,21 @@ async fn without_a_receiver_schema_only_what_the_body_holds_is_answered() {
     ]);
     let got = native.describe(vec!["readable".into()]).await.unwrap();
     let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["readable.value", "readable.tag"], "{got:?}");
+    assert_eq!(names, ["readable.value", "readable.unit"], "{got:?}");
     assert!(got.iter().all(|f| f.source == DescribedSource::SelfMade));
-    // And the body really holds them there, and no unit.
-    let layout =
-        kyubi_sql_sink::mapped::apply(native.layout.as_ref().unwrap(), &native.lines).unwrap();
-    let log = kyubi_core::testing::sample_log();
-    let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
-    let body: serde_json::Value =
-        serde_json::from_slice(&layout.reading_body(&log, Some("Site"), &envelope).unwrap())
-            .unwrap();
+    // And the body really holds them there, and no tag.
+    let mut chain = kyubi_core::Chain::new(kyubi_core::testing::sample_log());
+    let envelope = chain
+        .append(kyubi_context_contract::testing::reading(1500, 21, true))
+        .unwrap();
+    let batch = native
+        .writer
+        .as_ref()
+        .unwrap()
+        .messages(&[envelope])
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(batch.items[0].1.bytes()).unwrap();
     assert!(body["readable"].get("value").is_some(), "{body}");
-    assert!(body["readable"].get("tag").is_some(), "{body}");
-    assert!(body["readable"].get("unit").is_none(), "{body}");
+    assert!(body["readable"].get("unit").is_some(), "{body}");
+    assert!(body["readable"].get("tag").is_none(), "{body}");
 }

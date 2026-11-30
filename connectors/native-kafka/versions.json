@@ -8,7 +8,21 @@
   "serves": [
     {
       "level": "api-negotiated",
-      "shape": "kafka-json@2"
+      "shape": "readable-json@2"
+    }
+  ],
+  "carries": [
+    {
+      "setting": "payload_shape",
+      "to": "format",
+      "values": {
+        "kafka-json@2": "readable-json@2"
+      },
+      "why": "one format setting now names the write profile each message is written in"
+    },
+    {
+      "setting": "layout",
+      "why": "every message is written by the format, context sets included"
     }
   ]
 }

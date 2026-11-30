@@ -497,6 +497,8 @@ pub struct Seen {
 pub struct Preview {
     keep: usize,
     seen: std::sync::Mutex<std::collections::VecDeque<Seen>>,
+    /// The sample sources, read once when the preview is made.
+    samples: kyubi_adapter_contract::sample_reading::Sources,
 }
 
 impl Preview {
@@ -505,6 +507,7 @@ impl Preview {
         Self {
             keep,
             seen: std::sync::Mutex::new(std::collections::VecDeque::with_capacity(keep)),
+            samples: kyubi_adapter_contract::sample_reading::Sources::shipped(),
         }
     }
     fn see(&self, reading: &kyubi_core::RawReading) {
@@ -520,7 +523,8 @@ impl Preview {
         seen.push_back(Seen {
             address: reading.channel.address.to_string(),
             value: kyubi_collector::log_view::payload_preview_with_policy(
-                reading.channel.encoding,
+                &self.samples,
+                &reading.channel,
                 reading.payload.as_bytes(),
                 kyubi_adapter_contract::configuration::InspectionPolicy::default(),
             ),

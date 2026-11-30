@@ -87,5 +87,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         PathBuf::from(env::var("OUT_DIR")?).join("host_defaults.rs"),
         generated,
     )?;
+    sample_sources()
+}
+
+/// The shipped sample sources, read here so a broken document fails the build and never reads as
+/// no sources (`sample_reading::Sources::shipped`).
+fn sample_sources() -> Result<(), Box<dyn std::error::Error>> {
+    let asset = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?)
+        .join("../../context/formats/sample-sources.toml");
+    println!("cargo:rerun-if-changed={}", asset.display());
+    let document: toml::Table = toml::from_str(&fs::read_to_string(asset)?)?;
+    if document.len() != 1 {
+        return Err("sample-sources.toml names only `adapters`".into());
+    }
+    let adapters = document
+        .get("adapters")
+        .and_then(toml::Value::as_array)
+        .ok_or("sample-sources.toml names its `adapters` list")?
+        .iter()
+        .map(|a| a.as_str().ok_or("a sample source is a name"))
+        .collect::<Result<Vec<_>, _>>()?;
+    fs::write(
+        PathBuf::from(env::var("OUT_DIR")?).join("sample_sources.rs"),
+        format!("const SHIPPED_SAMPLE_SOURCES: &[&str] = &{adapters:?};\n"),
+    )?;
     Ok(())
 }

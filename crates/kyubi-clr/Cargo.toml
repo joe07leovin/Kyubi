@@ -5,15 +5,29 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 description = "Bounded declarative translation using serde, csv, the influxdb-line-protocol parser (line-protocol decoder module) and existing Kyubi context and log ports"
+[package.metadata.kyubi.deferred]
+# Hole 60 pieces 3 and 5: the metric family's datatype and quality rules and the transports'
+# topic-escape rules name their protocols here; they move behind the codecs' and transports'
+# injected data with the Sparkplug and MQTT moves.
+"src/output.rs" = "hole 60 pieces 3 and 5"
+
+[features]
+# The value-kind matrix every message output is held to (writer::matrix).
+test-support = []
+
 [dependencies]
 kyubi-adapter-contract.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-core.workspace = true
+# Reading a record's observation to write it out (output.rs): a core-family contract.
+kyubi-observation-contract.workspace = true
 kyubi-context.workspace = true
 kyubi-process.workspace = true
 kyubi-fs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Write profiles are TOML data (output.rs).
+toml.workspace = true
 csv.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
@@ -21,9 +35,18 @@ thiserror.workspace = true
 line-grammar = { package = "influxdb-line-protocol", version = "2.0.0" }
 tokio = { workspace = true, features = ["sync", "rt", "macros"] }
 futures-util.workspace = true
+[build-dependencies]
+# Reads the shipped write profiles into the build (build.rs).
+toml.workspace = true
 [dev-dependencies]
+# Context-set fixtures for the writer tests.
+kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
+# Fold-receipt fixtures for the output record tests.
+kyubi-observation-contract = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 async-trait.workspace = true
+# The Sparkplug codec's own datatype table, as the composition root injects it (output tests).
+kyubi-sparkplug.workspace = true
 [lints]
 workspace = true
