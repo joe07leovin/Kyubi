@@ -52,6 +52,14 @@ pub(crate) enum FirstRunCommand {
         #[arg(long)]
         seconds: u64,
     },
+    /// Give this site its name: the host name security keys sign for. Makes the site's own
+    /// certificate authority (once, offline), the front door's certificate for the name and turns
+    /// the front door to https on it. Run after the browser set-up, then restart Kyubi.
+    #[command(name = "site-name")]
+    SiteName {
+        /// The host name (never an IP address), such as kyubi.plant.example.
+        hostname: String,
+    },
 }
 
 /// The first run of the box this configuration belongs to.
@@ -324,6 +332,11 @@ pub(crate) fn run(context: &kyubi_base::role::Context, command: Command) -> anyh
     }
     if let FirstRunCommand::Wait { seconds } = command {
         return wait(config, seconds);
+    }
+    if let FirstRunCommand::SiteName { hostname } = &command {
+        let made = crate::site_name::name_site(config, hostname)?;
+        print!("{}", crate::site_name::said(&made));
+        return Ok(());
     }
     let bind = prepare(config)?;
     if matches!(command, FirstRunCommand::Prepare) {

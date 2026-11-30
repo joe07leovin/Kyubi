@@ -858,7 +858,7 @@ fn hostile_messages_are_refused_and_counted_never_a_crash() {
     );
     // A file that refuses '/' in names refuses it too.
     let strict = Loaded::load(
-        include_str!("../../../connectors/native-mqtt-in/languages/sparkplug-b.json")
+        include_str!("../../../context/languages/sparkplug-b.json")
             .replace("\"births\"", "\"metric_slash\":\"refuse\",\"births\"")
             .as_bytes(),
         policy().limits,

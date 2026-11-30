@@ -16,6 +16,8 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     versions: include_str!("../../../connectors/native-sqlserver/versions.toml"),
     rating: include_str!("../../../connectors/native-sqlserver/rating.toml"),
     namespace: "sqlserver",
+    describes: false,
+    writes_lines: true,
 };
 /// Exact native inventory.
 pub fn manifest(
@@ -23,7 +25,11 @@ pub fn manifest(
     hash: String,
     bytes: u64,
 ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
-    DOCUMENTS.manifest(path, hash, bytes)
+    let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
+    // The same capabilities as every SQL output on the shared runner: it describes its target
+    // from its catalog, writes from its contract's lines, shows what it will send.
+    kyubi_sql_sink::profile::declare(false, &DOCUMENTS, &mut manifest, false)?;
+    Ok(manifest)
 }
 /// One authenticated TDS connection.
 pub struct Sqlserver {

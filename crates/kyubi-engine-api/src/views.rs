@@ -273,6 +273,57 @@ pub struct WritesView {
     /// Whether the person looking may approve or refuse one.
     #[serde(default)]
     pub you_approve: bool,
+    /// How writes are signed here: the signed approval policy the gateway sealed, its kill
+    /// switch and the change waiting for admins' signatures; none on a box without a gateway.
+    #[serde(default)]
+    pub approvals: Option<crate::ApprovalsView>,
+    /// Points another writer moved while Kyubi owns them: held, every write to them refused
+    /// until an approver releases them (hole 31). Both values, when and where the other value
+    /// was read.
+    #[serde(default)]
+    pub holds: Vec<HeldPoint>,
+}
+
+/// Who writes a point, as the signed approval policy says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PointOwnership {
+    /// Only Kyubi writes it; another writer holds it.
+    Kyubi,
+    /// Another system writes it; Kyubi never does.
+    OtherWriter,
+    /// Kyubi writes it only while the controller's permissive signal says yes.
+    Handshake,
+}
+
+/// A point another writer moved while Kyubi owns it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeldPoint {
+    /// The point.
+    pub point: String,
+    /// The value Kyubi last wrote or was writing, in the point's own value.
+    pub kyubi: Option<Number>,
+    /// The value the other writer left.
+    pub other: Number,
+    /// The unit, when the point declares one.
+    #[serde(default)]
+    pub unit: Option<String>,
+    /// When the other value was read, UTC ms.
+    pub seen_at_ms: i64,
+    /// Where it was read (the reading's place in the source log).
+    pub source: String,
+    /// When the hold was sealed, UTC ms.
+    pub held_at_ms: i64,
+    /// The hold's digest, hex: what a release signs.
+    pub hold: String,
+    /// Approvers who signed its release so far, under the policy in force.
+    pub released_by: Vec<String>,
+    /// Distinct approvers its release needs (the point's class).
+    pub releases_needed: u64,
+    /// Whether the person looking may sign its release.
+    #[serde(default)]
+    pub you_release: bool,
 }
 
 /// One point that may be written, with its limits.
@@ -297,6 +348,38 @@ pub struct WritablePoint {
     /// limits do not apply.
     #[serde(default)]
     pub business: bool,
+    /// The unit its values are in, when the point declares one (part of what is signed).
+    #[serde(default)]
+    pub unit: Option<String>,
+    /// Who writes it, as the signed policy says; none before a policy is sealed.
+    #[serde(default)]
+    pub owner: Option<PointOwnership>,
+    /// The source's deadband: a change smaller than it is never reported (so never another
+    /// writer, never a failed read-back); none when the point has none.
+    #[serde(default)]
+    pub deadband: Option<Number>,
+    /// What commissioning its fence showed (the controller refused a deliberately stale write,
+    /// or did not), as the gateway sealed it; none before it was commissioned.
+    #[serde(default)]
+    pub fence: Option<PointFence>,
+    /// Whether the person looking may commission it (an approver of its class with a key).
+    #[serde(default)]
+    pub you_commission: bool,
+}
+
+/// What commissioning a point's fence showed (write-ownership.md, 11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PointFence {
+    /// The controller refused the deliberately stale write and said so; when not, the point's
+    /// writes are sent as unfenced, assumed.
+    pub proven: bool,
+    /// What happened, in the gateway's words.
+    pub words: String,
+    /// Who commissioned it.
+    pub by: String,
+    /// When, UTC ms.
+    pub at_ms: i64,
 }
 
 /// One field of a business request, as asked.
@@ -332,6 +415,12 @@ pub struct WaitingWrite {
     /// A business request's fields (the record it would create); empty for a device write.
     #[serde(default)]
     pub fields: Vec<WriteField>,
+    /// The people whose approvals are signed so far (a class may need more than one).
+    #[serde(default)]
+    pub signed_by: Vec<String>,
+    /// The unit of the point it would write, when the point declares one.
+    #[serde(default)]
+    pub unit: Option<String>,
 }
 
 /// How a write ended.
@@ -1180,6 +1269,12 @@ pub struct SiteOverview {
     pub capacity_bytes: Option<u64>,
     /// Storage observation time, independent of the status sample.
     pub storage_at_ms: Option<i64>,
+    /// When intake paused because free space fell below the reserve; none while it runs.
+    pub intake_paused_since_ms: Option<i64>,
+    /// The free bytes the reserve keeps (or, while paused, waits for).
+    pub reserve_bytes: Option<u64>,
+    /// Values set aside unstored in the current pause (counted into DiskLow gaps).
+    pub set_aside_values: Option<u64>,
     /// Configured outputs (including disabled ones), bounded by the door page budget.
     pub outputs: Vec<DestinationView>,
     /// Configured outputs outside this bounded response.
@@ -3957,6 +4052,43 @@ pub enum WriteChange {
         /// Its id.
         id: String,
     },
+    /// Register a security key for the person signed in, with the roles they ask for. It
+    /// becomes the next policy version, in force only once admins sign it. The first key on a
+    /// site without a policy enrols its first admin and needs the site's recovery key, from
+    /// which only a public half is kept.
+    RegisterKey {
+        /// May ask for writes.
+        #[serde(default)]
+        requests: bool,
+        /// The classes they ask to approve.
+        #[serde(default)]
+        approves: Vec<String>,
+        /// The site's recovery key, for the first admin only; never kept or logged.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recovery: Option<SecretText>,
+    },
+    /// Sign the policy change waiting (`candidate.digest` is the change's digest).
+    SignPolicy {},
+    /// Drop the policy change waiting (admins only; nothing is in force before it is signed).
+    DiscardPolicy {},
+    /// Sign the clear of the kill switch in force (admins only).
+    ClearKill {},
+    /// Sign the acknowledgement of a recovery (admins only).
+    AcknowledgeRecovery {},
+    /// Sign the release of a point another writer holds (an approver of its class).
+    Release {
+        /// The point.
+        point: String,
+        /// The hold's digest, hex, as the screen showed it: a newer hold is refused.
+        hold: String,
+    },
+    /// Sign the commissioning of a fenced point: the gateway writes the value it holds once
+    /// under this box's pair and once deliberately stale, and the controller must refuse the
+    /// stale one (an approver of its class).
+    Commission {
+        /// The point.
+        point: String,
+    },
 }
 
 /// The only resource the writes change takes.
@@ -3968,7 +4100,9 @@ pub enum WriteResource {
 }
 
 /// A write change, made on the gateway policy the person saw (`candidate.digest`); a changed
-/// policy is refused. `candidate.id` is the point (a request) or the request's id.
+/// policy is refused. `candidate.id` is the point (a request) or the request's id. A key,
+/// policy or kill-switch change names `approvals` and the approval policy's digest seen (the
+/// waiting change's digest when signing it).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteChangeRequest {

@@ -194,6 +194,7 @@ async fn apply(
         api::Apply {
             digest,
             approvals: vec![],
+            signature: None,
         },
     )
     .await?;
@@ -741,6 +742,7 @@ fn latest_readings_show_value_quality_gap_and_the_meaning_once_mapped() {
                     cause: kyubi_core::GapCause::Disconnected,
                     last_seen: TimestampMs::new(AT - 5),
                     detected_at: TimestampMs::new(AT),
+                    lost: None,
                 }),
             ],
         )
@@ -1120,6 +1122,54 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
     assert_eq!(overview.outputs[0].id, "source-a");
     assert!(overview.outputs[0].state.is_none());
     assert!(overview.capacity_bytes.is_none());
+    // A held output (hole 41) reaches the screens as its state and its reason, through the
+    // same status snapshot every output's state travels in.
+    let reason = "source-a was signed on a form this version of Kyubi does not have: sign it again";
+    let snapshot = kyubi_adapter_contract::operations::Snapshot {
+        storage: None,
+        version: 1,
+        instance: kyubi_core::SeqId::FIRST,
+        at: kyubi_core::TimestampMs::new(10),
+        phase: kyubi_adapter_contract::operations::Phase::Running,
+        sealed_values: 0,
+        sealed_payload_bytes: 0,
+        sealed_gaps: 0,
+        values_rate: None,
+        payload_rate: None,
+        append: None,
+        worst_append: None,
+        append_failures: 0,
+        raw_head: None,
+        sources: vec![],
+        decision: None,
+        faces: vec![kyubi_adapter_contract::operations::FaceStatus {
+            peer_versions: vec![],
+            name: "source-a".into(),
+            broker: None,
+            link: None,
+            acknowledged: None,
+            backlog_records: None,
+            puback: None,
+            puback_at: None,
+            diagnostic: Some(reason.into()),
+            state: Some(
+                kyubi_adapter_contract::operations::DestinationState::Held {
+                    cause: reason.into(),
+                    next_check: std::time::Duration::from_secs(60),
+                }
+                .word()
+                .into(),
+            ),
+            next_try: None,
+            sizes: None,
+            unchecked: Vec::new(),
+        }],
+    };
+    let held = ports(&config)
+        .overview(Some(&snapshot), &channels, &profiles, budget())
+        .unwrap();
+    assert_eq!(held.outputs[0].state.as_deref(), Some("held"));
+    assert_eq!(held.outputs[0].cause.as_deref(), Some(reason));
     assert!(
         !serde_json::to_string(&overview)
             .unwrap()
@@ -1896,7 +1946,7 @@ fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
     std::fs::write(
         config.parent().unwrap().join("gateway.toml"),
         format!(
-            "edge = \"edge-test\"\nwrite_dir = {:?}\npassword = \"env:NEVER_SHOWN\"\napprovers = [\"operator-b\"]\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 600000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n",
+            "edge = \"edge-test\"\nwrite_dir = {:?}\npassword = \"env:NEVER_SHOWN\"\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 600000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n",
             write_dir.display().to_string()
         ),
     )
@@ -1957,7 +2007,8 @@ fn writes_are_answered_from_the_gateway_settings_and_its_write_log_read_only() {
             (view.points[0].minimum, view.points[0].maximum),
             (api::Number(-100.0), api::Number(100.0))
         );
-        assert_eq!(view.approvers, 1);
+        // No signed approval policy is sealed in this log: nobody may approve yet.
+        assert_eq!(view.approvers, 0);
         assert_eq!(view.waiting[0].value, api::Number(-5.0));
         assert_eq!(view.waiting[0].by, "consumer-a");
         assert!(
@@ -2826,6 +2877,7 @@ fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_k
             api::Apply {
                 digest: reviewed.digest,
                 approvals: vec![],
+                signature: None,
             },
         )
         .await
@@ -2867,6 +2919,7 @@ fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_k
             api::Apply {
                 digest: reviewed.digest,
                 approvals: vec![],
+                signature: None,
             },
         )
         .await

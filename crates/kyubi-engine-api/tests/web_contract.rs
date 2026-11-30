@@ -45,6 +45,180 @@ fn digest() -> Digest {
     serde_json::from_value(serde_json::json!("ab".repeat(32))).unwrap()
 }
 
+/// The approvals part of the writes view: one admin, a change waiting for signatures.
+fn approvals_view() -> ApprovalsView {
+    ApprovalsView {
+        site: Some("kyubi.plant.example".into()),
+        enrolled: true,
+        version: 2,
+        digest: Some("cd".repeat(32)),
+        people: vec![ApprovalPerson {
+            name: "ann".into(),
+            keys: vec![ApprovalKey {
+                credential: "Y3JlZA".into(),
+                fingerprint: "1a2b 3c4d 5e6f 7081 92a3 b4c5 d6e7 f809".into(),
+            }],
+            admin: true,
+            requests: true,
+            approves: vec!["plant-writes".into()],
+        }],
+        classes: vec![ApprovalClass {
+            name: "plant-writes".into(),
+            points: vec!["speed-sp".into()],
+            approvers: 1,
+        }],
+        stopped: true,
+        clears_signed: 0,
+        clears_needed: 1,
+        recovery_open: false,
+        recovered_key: None,
+        writes_blocked: true,
+        set_aside: 1,
+        last_set_aside: Some("record 7: a signature on a command that is not sealed".into()),
+        broken: None,
+        proposal: Some(ApprovalProposal {
+            version: 3,
+            digest: "ab".repeat(32),
+            changes: vec![
+                PolicyChange::AddKey {
+                    person: "bob".into(),
+                    fingerprint: "0011 2233 4455 6677 8899 aabb ccdd eeff".into(),
+                },
+                PolicyChange::Roles {
+                    person: "bob".into(),
+                    admin: false,
+                    requests: false,
+                    approves: vec!["plant-writes".into()],
+                },
+                PolicyChange::RemoveKey {
+                    person: "ann".into(),
+                    fingerprint: "ffee ddcc bbaa 9988 7766 5544 3322 1100".into(),
+                },
+                PolicyChange::RemovePerson {
+                    person: "cy".into(),
+                },
+                PolicyChange::Class {
+                    name: "valves".into(),
+                    points: vec!["valve-1".into()],
+                    approvers: 2,
+                    weaker_tier: false,
+                },
+                PolicyChange::RemoveClass {
+                    name: "old-writes".into(),
+                },
+                PolicyChange::Setting {
+                    name: "kill_clear_approvals".into(),
+                    value: "2".into(),
+                },
+            ],
+            signed_by: vec![],
+            needed: 1,
+            first: false,
+            handed: false,
+        }),
+        you_admin: true,
+        inbox: true,
+    }
+}
+
+/// A review for each thing a security key signs.
+fn signing_reviews() -> Vec<ReviewResult> {
+    let signing = |what: Signed, register: Option<SigningPerson>| Signing {
+        challenge: "Y2hhbGxlbmdl".into(),
+        site: "kyubi.plant.example".into(),
+        keys: vec!["Y3JlZA".into()],
+        register,
+        what,
+        digest: "cd".repeat(32),
+    };
+    [
+        signing(
+            Signed::Write {
+                action: WriteAction::Approve,
+                id: "w-1".into(),
+                point: "speed-sp".into(),
+                encoding: "f32be".into(),
+                value: Number(-5.5),
+                parameters: None,
+                unit: Some("rpm".into()),
+                by: "consumer-a".into(),
+                issued_at_ms: 1_800_000_000_000,
+                expires_at_ms: 1_800_000_030_000,
+                gateway_policy: "5e".repeat(32),
+                approval_policy: "ab".repeat(32),
+            },
+            None,
+        ),
+        signing(
+            Signed::Write {
+                action: WriteAction::Request,
+                id: "w-2".into(),
+                point: "work-order".into(),
+                encoding: "json".into(),
+                value: Number(0.0),
+                parameters: Some(SealedBytes::Text(r#"{"order":"PO-17","qty":"40"}"#.into())),
+                unit: None,
+                by: "ann".into(),
+                issued_at_ms: 1_800_000_000_000,
+                expires_at_ms: 1_800_000_030_000,
+                gateway_policy: "5e".repeat(32),
+                approval_policy: "ab".repeat(32),
+            },
+            None,
+        ),
+        signing(
+            Signed::Key {
+                person: "bob".into(),
+            },
+            Some(SigningPerson {
+                name: "bob".into(),
+                handle: "aGFuZGxl".into(),
+            }),
+        ),
+        signing(
+            Signed::Policy {
+                version: 3,
+                changes: vec![],
+            },
+            None,
+        ),
+        signing(Signed::ClearKill {}, None),
+        signing(
+            Signed::AcknowledgeRecovery {
+                fingerprint: "1a2b 3c4d 5e6f 7081 92a3 b4c5 d6e7 f809".into(),
+            },
+            None,
+        ),
+        signing(
+            Signed::Release {
+                point: "speed-sp".into(),
+                kyubi: Some(Number(40.0)),
+                other: Number(55.0),
+                unit: Some("rpm".into()),
+                seen_at_ms: 1_799_999_900_000,
+            },
+            None,
+        ),
+        signing(
+            Signed::Commission {
+                point: "speed-sp".into(),
+            },
+            None,
+        ),
+    ]
+    .into_iter()
+    .map(|signing| {
+        ReviewResult::Ready(Review {
+            digest: digest(),
+            expires_at_ms: 5,
+            approval_required: false,
+            command_id: Some("w1-ab".into()),
+            signing: Some(Box::new(signing)),
+        })
+    })
+    .collect()
+}
+
 fn samples() -> serde_json::Value {
     let connection = DraftConnection { replaces: false, certificates: BTreeMap::new(),
         id: "press-1".into(),
@@ -556,11 +730,18 @@ fn samples() -> serde_json::Value {
             KeptView { records: 3, kinds: vec![], head: None, check: ChainCheck::Broken { at: 2, reason: "previous hash mismatch".into() } },
             KeptView { records: 0, kinds: vec![], head: None, check: ChainCheck::Empty },
         ],
-        "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: Number(-100.0), maximum: Number(100.0), max_step: Number(10.0), ttl_ms: 30_000, business: false }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: Number(-5.5), by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into(), fields: vec![] }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000, receipt: None }, LastWrite { id: "w-2".into(), source: None, address: None, value: None, outcome: WriteOutcome::Cancelled, at_ms: 1_799_999_500_000, receipt: None }], not_kept: 0, policy: Some("5eed000000000000000000000000000000000000000000000000000000000001".into()), you_request: true, you_approve: false },
+        "writes": WritesView { points: vec![WritablePoint { alias: "speed-sp".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), minimum: Number(-100.0), maximum: Number(100.0), max_step: Number(10.0), ttl_ms: 30_000, business: false, unit: Some("rpm".into()), owner: Some(PointOwnership::Kyubi), deadband: Some(Number(0.5)), fence: Some(PointFence { proven: true, words: "the controller refused a deliberately stale write (6/18446744073709551615): proven".into(), by: "ann".into(), at_ms: 1_799_999_800_000 }), you_commission: true }], approvers: 1, waiting: vec![WaitingWrite { id: "w-3".into(), source: "pump-1".into(), address: "pump-1/speed_sp".into(), value: Number(-5.5), by: "consumer-a".into(), at_ms: 1_800_000_000_000, expires_ms: 1_800_000_030_000, reason: "slow down".into(), fields: vec![], signed_by: vec!["ann".into()], unit: Some("rpm".into()) }], last: vec![LastWrite { id: "w-1".into(), source: None, address: None, value: None, outcome: WriteOutcome::ManualCheck, at_ms: 1_799_999_000_000, receipt: None }, LastWrite { id: "w-2".into(), source: None, address: None, value: None, outcome: WriteOutcome::Cancelled, at_ms: 1_799_999_500_000, receipt: None }], not_kept: 0, policy: Some("5eed000000000000000000000000000000000000000000000000000000000001".into()), you_request: true, you_approve: false, approvals: Some(approvals_view()), holds: vec![HeldPoint { point: "speed-sp".into(), kyubi: Some(Number(40.0)), other: Number(55.0), unit: Some("rpm".into()), seen_at_ms: 1_799_999_900_000, source: "source log record 12".into(), held_at_ms: 1_799_999_901_000, hold: "ab".repeat(32), released_by: vec![], releases_needed: 1, you_release: true }] },
         "write_changes": [
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("speed-sp"), digest: digest() }, change: WriteChange::Request { point: "speed-sp".into(), value: Number(-5.5), reason: "slow down".into(), replace: false } },
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("w-3"), digest: digest() }, change: WriteChange::Approve { id: "w-3".into() } },
             WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("w-3"), digest: digest() }, change: WriteChange::Refuse { id: "w-3".into() } },
+            WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::RegisterKey { requests: true, approves: vec!["plant-writes".into()], recovery: Some(SecretText("K7QF-2M9X-VR4D-8HTL-PW3C".into())) } },
+            WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::SignPolicy {} },
+            WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::DiscardPolicy {} },
+            WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::ClearKill {} },
+            WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::AcknowledgeRecovery {} },
+            WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::Release { point: "speed-sp".into(), hold: "ab".repeat(32) } },
+            WriteChangeRequest { resource: WriteResource::Write, candidate: Artifact { id: name("approvals"), digest: digest() }, change: WriteChange::Commission { point: "speed-sp".into() } },
         ],
         "document_upload": DocumentUpload { name: "P-101 datasheet.pdf".into(), kind: None, from: Some("machine:P-101".into()), content: "JVBERi0xLjc=".into() },
         "document_uploaded": DocumentUploaded { version: "ab".repeat(32), name: "P-101 datasheet.pdf".into(), kind: "datasheet".into(), known: false },
@@ -679,17 +860,18 @@ fn samples() -> serde_json::Value {
             fit: FitView::Loses { parts: vec!["relationship".into()] },
             proposal: Some(ContractView { cite: "example-db@3".into(), base: "sql-context@2".into(), digest: "cd".repeat(32), losses: vec![], lines: vec![], tables: vec![] }),
             paused: Some("contract broken: `reading.value` is gone".into()),
+            unchecked: vec![UncheckedFieldView { field: "reading.unit".into(), why: UncheckedWhy::Created }],
             parts: vec![MapPart { name: "value".into(), group: "reading".into(), kind: "number".into() }],
             fields: vec![MapField { name: "reading.value".into(), kind: "number".into(), required: true, object: Some("reading".into()), guess: None }, MapField { name: "area.name".into(), kind: "text".into(), required: false, object: Some("area".into()), guess: Some("no table is called area; matched by meaning".into()) }],
             objects: vec![MapObject { name: "reading".into(), title: "Readings".into(), each: Some("reading".into()), note: None }, MapObject { name: "area".into(), title: "Areas".into(), each: Some("area".into()), note: None }, MapObject { name: "work".into(), title: "Work orders".into(), each: None, note: Some("Filled by the write policy.".into()) }],
             schema: Some("PostgreSQL context tables".into()),
             template: None,
         }, OutputContractView {
-            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()),
+            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()),
         }, OutputContractView {
-            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
         }, OutputContractView {
-            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
         }] },
         "source_contracts_query": LookQuery::SourceContracts {},
         "source_contracts": SourceContractsView { sources: vec![SourceContractView {
@@ -755,8 +937,13 @@ fn samples() -> serde_json::Value {
         ],
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
         "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
-        "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false, command_id: None }),
-        "apply": Apply { digest: digest(), approvals: vec![] },
+        "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false, command_id: None, signing: None }),
+        "signing_reviews": signing_reviews(),
+        "apply": Apply { digest: digest(), approvals: vec![], signature: None },
+        "signed_applies": [
+            Apply { digest: digest(), approvals: vec![], signature: Some(KeyAnswer::Signed { credential: "Y3JlZA".into(), authenticator_data: "YQ".into(), client_data: "Yw".into(), signature: "cw".into() }) },
+            Apply { digest: digest(), approvals: vec![], signature: Some(KeyAnswer::Registered { credential: "Y3JlZA".into(), attestation: "YQ".into(), client_data: "Yw".into() }) },
+        ],
         "job": JobHandle { id: name("change-1") },
         "progress": [Progress::Queued, Progress::Running { completed: 1, total: None }, Progress::Complete { result: None }, Progress::Failed { error: Error::Conflict }],
         "ask_sentence": AskSentence { sentence: "For each pump, flag seal temperature above 80 degrees Celsius".into(), attachments: vec![] },

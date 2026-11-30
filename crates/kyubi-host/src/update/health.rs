@@ -58,6 +58,9 @@ impl StatusProbe {
             // The signed program has the same configured environment as its updater,
             // matching the preceding Command launch. No environment value is logged.
             environment: std::env::vars_os().collect(),
+            // Not a package: Kyubi's own program, just installed by the updater after its
+            // signature was checked; package pins do not apply to it.
+            checked: Vec::new(),
         };
         // One owned child is intrinsic to one synchronous probe invocation, not a scheduler.
         let admission = Admission::new(NonZeroUsize::MIN).map_err(|e| e.to_string())?;

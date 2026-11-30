@@ -6,7 +6,7 @@ import { usePoll, useEngine, type Pages } from './engine';
 const nodeStates: Record<SourceState, NodeState> = { up: 'ok', stale: 'warning', retrying: 'stopped', stopped: 'stopped', unknown: 'not_set_up' };
 export const sourceNodeState = (state: SourceState): NodeState => nodeStates[state];
 /** An output's node state, from the one state model (app/liveState.ts). */
-const nodeOf = { flowing: 'ok', stale: 'warning', down: 'stopped', unknown: 'not_set_up', off: 'off' } as const satisfies Record<LiveState, NodeState>;
+const nodeOf = { flowing: 'ok', stale: 'warning', down: 'stopped', held: 'held', unknown: 'not_set_up', off: 'off' } as const satisfies Record<LiveState, NodeState>;
 export function outputNodeState(output: DestinationView, now: number, staleAfter: number): NodeState {
   return nodeOf[outputLive(output, now, staleAfter)];
 }
@@ -15,12 +15,12 @@ export type Connection = 'live' | 'stale' | 'offline';
 /** Kyubi's own box as the screens show it: from whether it answers and how fresh its values are, never assumed. */
 const boxStates = { live: 'ok', stale: 'warning', offline: 'stopped' } as const satisfies Record<Connection, NodeState>;
 export const boxNodeState = (connection: Connection): NodeState => boxStates[connection];
-/** A site as one node: stopped when any source or output is down, late when any is stale or not known, else working. */
+/** A site as one node: stopped when any source or output is down, needing attention when any is stale, held or not known, else working. */
 export function siteNodeState(view: SourcesView, outputs: readonly { readonly state: NodeState }[]): NodeState {
   const sources = view.sources.map((source) => sourceNodeState(source.state));
   const all = [...sources, ...outputs.map((output) => output.state)];
   if (all.includes('stopped')) { return 'stopped'; }
-  return all.some((state) => state === 'warning' || state === 'not_set_up') ? 'warning' : 'ok';
+  return all.some((state) => state === 'warning' || state === 'held' || state === 'not_set_up') ? 'warning' : 'ok';
 }
 export function useSite() { return usePoll((client, signal) => client.sources(signal), 'sources'); }
 export function useReadings(source: string, pages: Pages, enabled = true) {
@@ -34,7 +34,8 @@ export function siteName(view: SourcesView): string { return view.overview.site?
  */
 export interface NexoLink { readonly id: string; readonly name: string; readonly state: NodeState; readonly outputs: readonly DestinationView[] }
 type FlowNodeOf = import('../components/FlowMap').FlowNode;
-const linkOf = (state: NodeState): FlowLink['state'] => state === 'stopped' ? 'broken' : state === 'off' ? 'off' : state === 'warning' ? 'late' : 'ok';
+/** A link drawn from the state of the node it leads to: a held output's link is held, never late. */
+const linkOf = (state: NodeState): FlowLink['state'] => state === 'stopped' ? 'broken' : state === 'off' ? 'off' : state === 'held' ? 'held' : state === 'warning' ? 'late' : 'ok';
 /** Where a Nexo is set up: Settings, until a screen of its own exists. */
 export const NEXO_SETUP_HREF = '#/settings';
 /**

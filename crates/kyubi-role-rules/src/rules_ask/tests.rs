@@ -362,6 +362,7 @@ async fn reviewed_process_uses_the_same_contract() {
                 reply.into(),
             ].into(),
             environment: Default::default(),
+            checked: Vec::new(),
         },
         admission: kyubi_process::Admission::new(std::num::NonZeroUsize::MIN).unwrap(),
         request_bytes: limits.request_bytes,

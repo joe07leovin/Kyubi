@@ -26,11 +26,11 @@ impl Witness for Core {
             Ok(held.0.held(held.1).cloned())
         })
     }
-    fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration) -> Pending<'a, Answer> {
+    fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration, floor: u64) -> Pending<'a, Answer> {
         Box::pin(async move {
             let mut held = self.0.lock().unwrap();
             let now = held.1;
-            Ok(held.0.acquire(holder, ttl, now))
+            Ok(held.0.acquire(holder, ttl, floor, now))
         })
     }
     fn renew<'a>(&'a self, holder: &'a str, generation: u64, ttl: Duration) -> Pending<'a, Answer> {
@@ -110,6 +110,7 @@ async fn a_package_serves_its_witness_request_by_request() {
         &HostFrame::Acquire {
             id: 2,
             ttl_ms: 9_000,
+            floor: 0,
         },
         LIMIT,
     )

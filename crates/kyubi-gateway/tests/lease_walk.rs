@@ -9,11 +9,19 @@
 //! 2. The witness goes down (its process killed): once B's grant runs out, nothing writes.
 //! 3. The witness comes back; box A restarts and a request it took before is sent again with
 //!    its approval: refused (fenced), and A writes nothing.
+//! 4. Hole 63: every approval is a signature by the approver's key over the box's own sealed
+//!    request; the same signature handed to the standby (box B) is refused there.
+//!
+//! 5. Hole 31: a take-over onto a witness that was reset (its counter back at 0) while the other
+//!    box's write log copy holds generations 1 to 3 (and a forged `u64::MAX`): each generation
+//!    the witness gives at or below one the other box wrote under is given up, never written
+//!    with, until one above them; the forged one stops nothing.
 //!
 //! Every phase prints a `TIMING` line. The broker and its witness package are built by this test
 //! (`cargo build -p kyubi-broker`), so the walk always runs the code of this checkout.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use approval::{Class, Keys};
 use kyubi_core::source_lifecycle::{
     SourceHistory, SourceLifecycle, SourceTransition, source_origin,
 };
@@ -23,6 +31,10 @@ use kyubi_core::{
     TimestampMs,
 };
 use kyubi_lease::testing::Link;
+use kyubi_security::approval::digest::Purpose;
+use kyubi_security::approval::policy::{ApprovalPolicy, SignedPolicy};
+use kyubi_security::approval::testing::sign_policy;
+use kyubi_security::approval::trust::{TrustEvent, TrustRecord};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use native_mqtt_in::broker::{Broker, Options};
 use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS};
@@ -34,6 +46,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
+
+#[path = "support/approval.rs"]
+mod approval;
 
 const DEVICE: &str = "pump-1";
 const ADDRESS: &str = "pump-1/speed_sp";
@@ -235,6 +250,8 @@ async fn site(
     witness: &Link,
     witness_package: &Path,
     first: bool,
+    keys: &Keys,
+    policy: &ApprovalPolicy,
 ) -> Site {
     std::fs::create_dir_all(&root).unwrap();
     let edge = format!("walk-{name}");
@@ -280,7 +297,7 @@ async fn site(
             "acknowledge_insecure_simulator": true,
             "gateway_user": "gateway", "username": "env:KYUBI_DISPOSABLE_USERNAME",
             "password": "env:KYUBI_DISPOSABLE_PASSWORD",
-            "requesters": ["requester"], "approvers": ["approver"],
+            "approval_policy": root.join("approval.json"),
             "driver": driver, "intake": intake,
             "points": [{
                 "alias": "speed", "device": DEVICE, "endpoint": endpoint, "address": ADDRESS,
@@ -311,6 +328,8 @@ async fn site(
     )
     .unwrap();
     std::fs::write(root.join("kill"), "off\n").unwrap();
+    // Both boxes take the same signed approval policy; each seals it in its own log.
+    approval::write_first(keys, &root.join("approval.json"), policy);
 
     let edge = EdgeId::new(&edge).unwrap();
     let mut raw = WalWriter::<Sealing>::open(
@@ -515,8 +534,15 @@ fn request(id: &str, value: i64, digest: &Value) -> Value {
         "expires_at_ms": issued + 20_000, "policy_digest": digest,
         "reason": "lease walk", "replace": false})
 }
-fn approval(id: &str, digest: &Value) -> Value {
-    json!({"id": id, "policy_digest": digest})
+/// The approver's signed approval of `request` (its box's own digest inside).
+fn approval(request: &Value, keys: &Keys, policy: &ApprovalPolicy) -> Value {
+    let subject = approval::subject(request, "requester", PayloadEncoding::I16Be, "", policy);
+    approval::signed(
+        json!({"id": request["id"], "policy_digest": request["policy_digest"]}),
+        &keys.approver,
+        Purpose::Approve,
+        &subject,
+    )
 }
 /// Not sent, because the box does not hold the lease.
 fn fenced(gateway: &Process, id: &str) -> bool {
@@ -558,6 +584,17 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
         .await
         .unwrap();
     let port = bus.address().port();
+    // One signed approval policy for the site, taken by both boxes.
+    let keys = Arc::new(Keys::new());
+    let policy = approval::first(
+        &keys,
+        &[Class {
+            name: "pumps",
+            targets: &["speed"],
+            approvers: 1,
+        }],
+        &[("approver", &["pumps"])],
+    );
     let a = site(
         "box-a",
         folder.join("box-a"),
@@ -565,6 +602,8 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
         &links[0],
         &witness_package,
         true,
+        &keys,
+        &policy,
     )
     .await;
     let b = site(
@@ -574,6 +613,8 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
         &links[1],
         &witness_package,
         false,
+        &keys,
+        &policy,
     )
     .await;
     let writes = target(
@@ -591,6 +632,29 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
         gateway_a.text().contains("this box holds the site")
     })
     .await;
+    // Each box starts with its kill switch engaged; the admin's key clears each (sent until the
+    // box's intake has subscribed).
+    for (site, gateway) in BOXES.iter().zip([&gateway_a, &gateway_b]) {
+        let started = Instant::now();
+        while !approval::kill_clear(&gateway.text()) {
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "{site}: the kill switch was not cleared:\n{}",
+                gateway.text()
+            );
+            if let Some(engaged) = approval::engaged(&gateway.text()) {
+                people
+                    .send(
+                        site,
+                        "admin",
+                        "clear-kill",
+                        &approval::clear(&keys, &engaged, &policy),
+                    )
+                    .await;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    }
 
     // The requests: one every 1.2 s (approvals per point per second are a setting), sent to
     // both boxes with each box's policy digest, approved 300 ms later.
@@ -598,25 +662,23 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
     let (stop, mut stopped) = tokio::sync::watch::channel(false);
     let sender = {
         let people = people.clone();
+        let (keys, policy) = (keys.clone(), policy.clone());
         tokio::spawn(async move {
             let mut n = 0_i64;
             loop {
                 n += 1;
                 let id = format!("w-{n}");
-                for (site, digest) in BOXES.iter().zip(&digests) {
-                    people
-                        .send(
-                            site,
-                            "requester",
-                            "request",
-                            &request(&id, n % 2 + 1, digest),
-                        )
-                        .await;
+                let bodies: Vec<Value> = digests
+                    .iter()
+                    .map(|digest| request(&id, n % 2 + 1, digest))
+                    .collect();
+                for (site, body) in BOXES.iter().zip(&bodies) {
+                    people.send(site, "requester", "request", body).await;
                 }
                 tokio::time::sleep(Duration::from_millis(300)).await;
-                for (site, digest) in BOXES.iter().zip(&digests) {
+                for (site, body) in BOXES.iter().zip(&bodies) {
                     people
-                        .send(site, "approver", "approve", &approval(&id, digest))
+                        .send(site, "approver", "approve", &approval(body, &keys, &policy))
                         .await;
                 }
                 tokio::select! {
@@ -624,6 +686,8 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
                     () = tokio::time::sleep(Duration::from_millis(900)) => {}
                 }
             }
+            // The last request sent (with its approval).
+            format!("w-{n}")
         })
     };
     let by = |who: &str| -> Vec<Write> {
@@ -760,7 +824,7 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
                 "box-a",
                 "approver",
                 "approve",
-                &approval("replayed", &a.digest),
+                &approval(&replay, &keys, &policy),
             )
             .await;
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -775,8 +839,66 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
         "TIMING replay: refused {} ms after it was sent again; A wrote nothing since its restart",
         ms(Instant::now().duration_since(replayed) - Duration::from_millis(1_500))
     );
+    // The requests stop, and box B's last one ends, before the standby request is asked: one
+    // request per point waits at a time, so a request still waiting there would leave the
+    // standby request refused as busy, never taken.
     let _ = stop.send(true);
-    sender.await.unwrap();
+    let last = sender.await.unwrap();
+    until("B ending its last request", Duration::from_secs(20), || {
+        gateway_b.states(&last).last().is_some_and(|s| {
+            s["state"].as_str().is_some_and(|state| {
+                [
+                    "Confirmed",
+                    "Failed",
+                    "Refused",
+                    "Cancelled",
+                    "Reached",
+                    "NotReached",
+                ]
+                .iter()
+                .any(|end| state.starts_with(end))
+            })
+        })
+    })
+    .await;
+    // 4. Hole 63: the same request asked of both boxes, approved on box A only. That approval's
+    // signature, handed to the standby under its own policy digest, is refused there: it signs
+    // box A's sealed request, not box B's.
+    let standby = [
+        request("standby", 2, &a.digest),
+        request("standby", 2, &b.digest),
+    ];
+    for (site, body) in BOXES.iter().zip(&standby) {
+        people.send(site, "requester", "request", body).await;
+    }
+    until(
+        "B taking the standby request",
+        Duration::from_secs(20),
+        || {
+            gateway_b
+                .states("standby")
+                .iter()
+                .any(|s| s["state"] == "Pending")
+        },
+    )
+    .await;
+    let mut handed = approval(&standby[0], &keys, &policy);
+    handed["body"]["policy_digest"] = b.digest.clone();
+    people.send("box-b", "approver", "approve", &handed).await;
+    until("B refusing A's approval", Duration::from_secs(20), || {
+        gateway_b.states("standby").iter().any(|s| {
+            s["error"]
+                .as_str()
+                .is_some_and(|e| e.starts_with("approval refused"))
+        })
+    })
+    .await;
+    assert!(
+        !gateway_b
+            .states("standby")
+            .iter()
+            .any(|s| s["state"] == "Approved")
+    );
     gateway_a.alive();
     gateway_b.alive();
     witness.alive();
@@ -800,5 +922,195 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
         order.len() - switch,
         ms(walk.elapsed())
     );
+    bus.stop().await;
+}
+
+/// The other box's write log, as the link copies it: the site's first policy, then `tenures`.
+async fn peer_log(dir: &Path, edge: &str, signed: SignedPolicy, tenures: &[u64]) {
+    let mut writer = WalWriter::<Sealing>::open(
+        WalConfig::builder(
+            dir,
+            LogId::write(EdgeId::new(edge).unwrap()),
+            LogMode::Sealing,
+            Arc::new(Quiet),
+        )
+        .plaintext("test fixture")
+        .build()
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    let admission = kyubi_security::approval::testing::trust_state()
+        .admit_next(&signed, 1)
+        .unwrap()
+        .admission;
+    let mut events = vec![TrustEvent::Policy {
+        signed,
+        admission,
+        at_ms: 1,
+    }];
+    events.extend(tenures.iter().map(|&generation| TrustEvent::Tenure {
+        generation,
+        holder: "box-b".into(),
+        at_ms: 2,
+    }));
+    for event in events {
+        writer
+            .append(vec![Record::of(&TrustRecord(event)).unwrap()])
+            .await
+            .unwrap();
+    }
+    writer.close().await.unwrap();
+}
+
+/// The highest generation the gateway's last ownership line names.
+fn highest_generation(gateway: &Process) -> Option<u64> {
+    gateway
+        .text()
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find_map(|line| line["ownership"]["highestGeneration"].as_u64())
+}
+
+/// Hole 31, item 3: the witness was reset (a fresh broker: its counter is 0) while box B's write
+/// log, copied to box A, holds generations 1 to 3 and a forged `u64::MAX`. Box A takes the site:
+/// the witness gives 1, which box B wrote under, so A gives the tenure up and asks again (a
+/// person's take); 2 and 3 the same; 4 is above them and A writes under it. The forged generation
+/// is above anything the witness confirmed, so it is never believed and the site writes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_take_over_onto_a_reset_witness_gives_up_each_generation_the_other_box_wrote_under() {
+    let (broker_binary, witness_package) = broker_binaries();
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    let witness_folder = folder.join("witness");
+    std::fs::create_dir_all(&witness_folder).unwrap();
+    let (mut witness, listen) = start_broker(&broker_binary, &witness_folder, "127.0.0.1:0");
+    let link = Link::on(network_address(), &format!("http://{listen}")).await;
+    let bus = Broker::start("127.0.0.1:0".parse().unwrap(), Options::new(64 * 1024, 256))
+        .await
+        .unwrap();
+    let port = bus.address().port();
+    let keys = Keys::new();
+    let policy = approval::first(
+        &keys,
+        &[Class {
+            name: "pumps",
+            targets: &["speed"],
+            approvers: 1,
+        }],
+        &[("approver", &["pumps"])],
+    );
+    let a = site(
+        "box-a",
+        folder.join("box-a"),
+        port,
+        &link,
+        &witness_package,
+        true,
+        &keys,
+        &policy,
+    )
+    .await;
+    // Box B's write log copy, as box A's link keeps it.
+    let copy = folder.join("box-b-copy");
+    peer_log(
+        &copy,
+        "walk-box-b",
+        sign_policy(policy.clone(), &[&keys.admin]),
+        &[1, 2, 3, u64::MAX],
+    )
+    .await;
+    let mut config: toml::Table =
+        toml::from_str(&std::fs::read_to_string(&a.config).unwrap()).unwrap();
+    config.insert(
+        "peer_write_log".into(),
+        toml::Value::try_from(json!({"path": copy, "edge": "walk-box-b"})).unwrap(),
+    );
+    std::fs::write(&a.config, toml::to_string(&config).unwrap()).unwrap();
+    // The configuration is part of the gateway's policy digest: what requests now name.
+    let described = Command::new(env!("CARGO_BIN_EXE_kyubi-gateway"))
+        .arg("--config")
+        .arg(&a.config)
+        .arg("--describe")
+        .output()
+        .unwrap();
+    assert!(
+        described.status.success(),
+        "{}",
+        String::from_utf8_lossy(&described.stderr)
+    );
+    let digest =
+        serde_json::from_slice::<Value>(&described.stdout).unwrap()["policyDigest"].clone();
+    // A person hands the site to box A for as long as it takes (each take asks the witness again).
+    std::fs::write(a.root.join("take"), "take over\n").unwrap();
+    let writes = target(
+        port,
+        [(a.name.to_owned(), (a.raw.clone(), a.channel.clone(), a.run))]
+            .into_iter()
+            .collect(),
+    )
+    .await;
+    let people = People::connect(port).await;
+    let mut gateway = a.start("gateway.log");
+    let started = Instant::now();
+    while !approval::kill_clear(&gateway.text()) {
+        gateway.alive();
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the kill switch was not cleared:\n{}",
+            gateway.text()
+        );
+        if let Some(engaged) = approval::engaged(&gateway.text()) {
+            people
+                .send(
+                    "box-a",
+                    "admin",
+                    "clear-kill",
+                    &approval::clear(&keys, &engaged, &policy),
+                )
+                .await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    // Requests, one every 1.2 s, until one reaches the target.
+    let mut n = 0;
+    while writes.lock().unwrap().is_empty() {
+        gateway.alive();
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "box A never wrote:\n{}",
+            gateway.text()
+        );
+        n += 1;
+        let body = request(&format!("r-{n}"), n % 2 + 1, &digest);
+        people.send("box-a", "requester", "request", &body).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        people
+            .send(
+                "box-a",
+                "approver",
+                "approve",
+                &approval(&body, &keys, &policy),
+            )
+            .await;
+        tokio::time::sleep(Duration::from_millis(900)).await;
+    }
+    let text = gateway.text();
+    for generation in 1..=3 {
+        assert!(
+            text.contains(&format!(
+                "lease generation {generation} is not above {generation}, already written under: nothing is written with it; the tenure is given up"
+            )),
+            "generation {generation} was not given up:\n{text}"
+        );
+    }
+    assert!(
+        text.contains("this box holds the site (fencing number 4)"),
+        "{text}"
+    );
+    assert_eq!(highest_generation(&gateway), Some(4), "{text}");
+    gateway.alive();
+    witness.alive();
     bus.stop().await;
 }

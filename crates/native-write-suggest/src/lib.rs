@@ -38,6 +38,8 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     versions: include_str!("../../../connectors/native-write-suggest/versions.toml"),
     rating: include_str!("../../../connectors/native-write-suggest/rating.toml"),
     namespace: "write-suggest",
+    describes: false,
+    writes_lines: true,
 };
 
 /// Package bounds (policy.toml).
@@ -241,6 +243,8 @@ impl Native {
             actor,
             action: "request".into(),
             body,
+            // A rule asks; it never signs, so it can never approve (hole 63).
+            assertion: None,
         };
         let bytes = serde_json::to_vec(&command).map_err(|_| Error::Protocol)?;
         let at = u64::try_from(now).unwrap_or(0);

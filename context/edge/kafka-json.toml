@@ -1,60 +1,9 @@
 id = "kafka-json"
-version = 1
+version = 4
 title = "JSON records on Kafka (topic plus key)"
 directions = ["out"]
 style = "topic"
 template = "{site}.{area}"
-
-[native]
-"string" = "text"
-"number" = "number"
-"integer" = "integer"
-"boolean" = "flag"
-
-[[field]]
-name = "point"
-object = "body"
-type = "text"
-from = "signal"
-[[field]]
-name = "machine"
-object = "body"
-type = "text"
-from = "machine"
-[[field]]
-name = "value"
-object = "body"
-type = "number"
-from = "value"
-[[field]]
-name = "unit"
-object = "body"
-type = "text"
-from = "unit"
-[[field]]
-name = "quality"
-object = "body"
-type = "integer"
-from = "quality"
-[[field]]
-name = "time"
-object = "body"
-type = "time"
-from = "time"
-required = true
-[[field]]
-name = "kind"
-object = "body"
-type = "text"
-from = "kind"
-[[field]]
-name = "parent"
-object = "body"
-type = "ref"
-from = "parent"
-
-# The target's own objects, in the order the map shows them (title, and what one is made for).
-[[object]]
-name = "body"
-title = "Message body"
-each = "reading"
+# Version 4: the readable JSON body's fields from its one shared file (gaps included); Kafka keeps
+# only its own addressing here. A contract signed on version 3 is signed again.
+fields_from = "readable-json"

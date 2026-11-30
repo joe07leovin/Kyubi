@@ -43,6 +43,25 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 pub use supervise::{Finished, Supervisor};
 use tokio::io::AsyncWriteExt;
 
+/// Why an output is held: plain words for the screens, and the details (ids, files, settings
+/// names) for the program's log only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// What a person reads on the screens: no ids, files or settings names.
+    pub reason: String,
+    /// What the program's log says, with every id and name.
+    pub details: String,
+}
+impl Held {
+    /// A held output with its plain reason and its details.
+    pub fn new(reason: impl Into<String>, details: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            details: details.into(),
+        }
+    }
+}
+
 /// Diagnostics retain causes; private settings and credentials are never formatted.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -86,6 +105,16 @@ pub enum Error {
     /// Stopped after refusals or a full set-aside store; waits for a person.
     #[error("stopped, waiting for a person: {0}")]
     Stopped(String),
+    /// The output could not be prepared: its contract, schema, credential or settings do not
+    /// resolve. Only this output is held; its supervisor checks again without spending its
+    /// restart budget, and it starts once the cause is fixed.
+    #[error("{}", .0.reason)]
+    Held(Held),
+    /// The output is not this host's: its package resolved without what this host delivers
+    /// (a rules log's output whose package declares no rules capability). It leaves this host
+    /// with the reason said once, and is not checked again here.
+    #[error("{0}")]
+    NotHere(String),
     /// The output's mapping contract no longer matches its target ("contract broken: ..."),
     /// or the target could not be checked: this output holds its deliveries, in order, until
     /// the target or the contract is fixed. Its bookmark does not move; others keep going.
@@ -192,6 +221,9 @@ pub trait Delivery: Send {
     ) -> Result<Option<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>>, Error> {
         Ok(None)
     }
+    /// The record in force before the next delivery ([`kyubi_adapter_contract::adapter_sink::in_force_wire`]
+    /// bytes), handed once after the session opens: sent with the next batch only.
+    fn resume(&mut self, _in_force: Vec<u8>) {}
     /// The contract (`output@version`) the next deliveries are made under, and its lines.
     fn cite(
         &mut self,
@@ -212,6 +244,13 @@ pub trait DeliveryFactory: Send + Sync {
 
     /// Open a session for exactly this sealed log.
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error>;
+
+    /// Whether a record of `kind` stays in force until the next of its kind for this
+    /// destination (its owner says; the host names no kind), so a session that opens mid-log is
+    /// handed the newest one before where it resumes.
+    fn in_force(&self, _kind: &kyubi_core::Kind) -> bool {
+        false
+    }
 }
 
 /// Reviewed child factory shared across sessions; mutable resources remain session-owned.
@@ -276,6 +315,14 @@ impl Gates {
             .and_then(|owner| owner.gate())
             .filter(|gate| !self.declared.contains(gate.capability))
     }
+    /// Whether a record of `kind` stays in force until the next of its kind (its owner says;
+    /// the host names no kind), and this package is handed such records at all.
+    fn in_force(&self, kind: &kyubi_core::Kind) -> bool {
+        self.owners
+            .iter()
+            .any(|owner| owner.owns(kind) && owner.in_force())
+            && self.undeclared(kind).is_none()
+    }
     /// The capability opening `log` needs that this package does not declare, if any.
     fn refused_log(&self, log: &LogId) -> Option<&'static str> {
         self.logs
@@ -309,6 +356,8 @@ fn evidence_support(
                 .cloned()
                 .collect(),
             serves: vec![],
+            carries: vec![],
+            upgrades_from: vec![],
         };
         if compatibility.speaks.is_empty()
             || compatibility
@@ -401,7 +450,7 @@ impl Host {
     }
     /// Validate using the same reviewed artifact without delivering or altering progress.
     pub async fn validate(&self) -> Result<(), Error> {
-        let mut session = self.spawn(None)?;
+        let mut session = self.spawn(None).await?;
         if !matches!(
             session
                 .exchange(
@@ -430,7 +479,7 @@ impl Host {
         if let Some(capability) = self.gates.refused_log(log) {
             return Err(undeclared_capability(capability));
         }
-        let mut session = self.spawn(Some(log))?;
+        let mut session = self.spawn(Some(log)).await?;
         if let Err(error) = self.open_session(&mut session, log).await {
             return Err(session.explained(error).await);
         }
@@ -473,7 +522,7 @@ impl Host {
         if let Some(capability) = self.gates.refused_log(log) {
             return Err(undeclared_capability(capability));
         }
-        let mut session = self.spawn(Some(log))?;
+        let mut session = self.spawn(Some(log)).await?;
         if let Err(error) = self.open_session(&mut session, log).await {
             return Err(session.explained(error).await);
         }
@@ -529,7 +578,7 @@ impl Host {
                 record: e.record().to_bytes(),
             })
             .collect();
-        let mut session = self.spawn(Some(log))?;
+        let mut session = self.spawn(Some(log)).await?;
         if let Err(error) = self.open_session(&mut session, log).await {
             return Err(session.explained(error).await);
         }
@@ -553,7 +602,7 @@ impl Host {
         Delivery::close(&mut session).await?;
         answer
     }
-    fn spawn(&self, log: Option<&LogId>) -> Result<Session, Error> {
+    async fn spawn(&self, log: Option<&LogId>) -> Result<Session, Error> {
         let mut specification = self.configuration.process.clone();
         if let Some(log) = log
             && let Some(root) = specification.environment.get(std::ffi::OsStr::new(
@@ -576,9 +625,12 @@ impl Host {
             .acquire()
             .map_err(|error| Error::io(&specification.executable, error))?;
         let (mut child, tail) = match self.kept {
-            Some(kept) => ManagedChild::spawn_keeping(&specification, permit, kept)
+            Some(kept) => ManagedChild::start_keeping(&specification, permit, kept)
+                .await
                 .map(|(child, tail)| (child, Some(tail))),
-            None => ManagedChild::spawn(&specification, permit).map(|child| (child, None)),
+            None => ManagedChild::start(&specification, permit)
+                .await
+                .map(|child| (child, None)),
         }
         .map_err(|error| Error::io(&specification.executable, error))?;
         let stdin = child
@@ -618,6 +670,7 @@ impl Host {
                 }),
             contract: None,
             lines: Vec::new(),
+            in_force: None,
             maps: self
                 .configuration
                 .package
@@ -669,11 +722,15 @@ impl DeliveryFactory for Host {
         Some(kyubi_fs::hex::encode(&hash.finalize()))
     }
 
+    fn in_force(&self, kind: &kyubi_core::Kind) -> bool {
+        self.gates.in_force(kind)
+    }
+
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
         if let Some(capability) = self.gates.refused_log(log) {
             return Err(undeclared_capability(capability));
         }
-        let mut session = self.spawn(Some(log))?;
+        let mut session = self.spawn(Some(log)).await?;
         match self.open_session(&mut session, log).await {
             Ok(()) => Ok(Box::new(session)),
             Err(error) => Err(session.explained(error).await),
@@ -724,6 +781,8 @@ struct Session {
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
     /// Whether the package writes from the contract's lines.
     maps: bool,
+    /// The record in force to send with the next batch only (see [`Delivery::resume`]).
+    in_force: Option<Vec<u8>>,
     gates: Gates,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
@@ -779,6 +838,7 @@ impl Session {
         let first = expected + 1 - run.len() as u64;
         let (envelopes, old_layouts) = kyubi_adapter_contract::adapter_sink::to_delivery(&run);
         let opened = kyubi_adapter_contract::adapter_sink::opened_of(&run);
+        let in_force = self.in_force.take();
         match self
             .exchange(
                 Operation::Deliver {
@@ -796,6 +856,7 @@ impl Session {
                     } else {
                         Vec::new()
                     },
+                    in_force,
                 },
                 None,
             )
@@ -921,6 +982,9 @@ impl Delivery for Session {
         self.contract = contract;
         self.lines = lines;
     }
+    fn resume(&mut self, in_force: Vec<u8>) {
+        self.in_force = Some(in_force);
+    }
     async fn close(&mut self) -> Result<(), Error> {
         match self.close_once().await {
             Ok(()) => Ok(()),
@@ -1001,6 +1065,10 @@ pub trait ContractCheck: Send + Sync {
     fn cite(&self) -> String;
     /// How long the target's own description is trusted before it is read again.
     fn describe_every(&self) -> Duration;
+    /// How long a target that does not answer "describe yourself" is retried like any
+    /// delivery failure before this output pauses with the reason (a short blip needs no
+    /// person; a target that stays silent is said).
+    fn describe_patience(&self) -> Duration;
     /// The containers (tables, classes) the contract maps: all the target is asked about.
     fn containers(&self) -> Vec<String>;
     /// The contract's lines, sent with each batch so the package writes from them.
@@ -1053,10 +1121,19 @@ pub struct ProcessSink {
     paced_until: tokio::time::Instant,
     /// A bookmark save running on the blocking pool. A cancelled turn leaves it here and
     /// the next disk step finishes it first, so saves land in order, never backwards.
-    saving: Option<(
-        SeqId,
-        tokio::task::JoinHandle<Result<(), kyubi_core::AdapterError>>,
-    )>,
+    saving: Option<Saving>,
+    /// Since when the target has not answered "describe yourself"; cleared by an answer.
+    describe_failing: Option<tokio::time::Instant>,
+    /// Whether unchecked fields were reported for a contract: cleared once it is gone.
+    unchecked_said: bool,
+    /// The newest record in force at or before a position (the position, and the record):
+    /// kept as batches confirm, and with the checkpoint (`kept`), so a destination that
+    /// resumes reads the log for it only when nothing is kept.
+    in_force: Option<(Option<SeqId>, Option<kyubi_core::Envelope>)>,
+    /// The record in force kept with the checkpoint now; `None`: not known.
+    kept: Option<Option<kyubi_adapter_contract::adapter_sink::KeptRecord>>,
+    /// A session opened and has not yet been handed the record in force where it resumes.
+    resume_pending: bool,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -1085,6 +1162,11 @@ impl ProcessSink {
             delivering: false,
             paced_until: tokio::time::Instant::now(),
             saving: None,
+            describe_failing: None,
+            unchecked_said: false,
+            in_force: None,
+            kept: None,
+            resume_pending: true,
             contract: None,
             updates: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
@@ -1126,6 +1208,14 @@ impl ProcessSink {
         self.memory = memory;
         Ok(self)
     }
+    /// The host settings this destination runs on.
+    pub fn host_policy(&self) -> &kyubi_adapter_contract::adapter_sink::HostPolicy {
+        &self.host
+    }
+    /// Whether this destination shares `memory` (the same budget, not an equal one).
+    pub fn shares(&self, memory: &Arc<MemoryBudget>) -> bool {
+        Arc::ptr_eq(&self.memory, memory)
+    }
     /// Keep records the destination never accepts beside the position, within `policy`.
     /// Without a store, the first refusal stops the destination (nothing is skipped).
     pub fn setting_aside(
@@ -1155,23 +1245,82 @@ impl ProcessSink {
     async fn checked(&mut self, session: &mut dyn Delivery) -> Result<(), Error> {
         if let Some(updates) = &self.updates {
             let current = self.contract.as_ref().map(|(check, _)| check.cite());
-            if let Some(next) = updates(current.as_deref()).map_err(Error::Paused)? {
-                self.contract = Some((next, None));
+            match updates(current.as_deref()) {
+                Ok(Some(next)) => self.contract = Some((next, None)),
+                Ok(None) => {}
+                // The signed contract is gone or unreadable: delivery holds, and nothing said
+                // unchecked under it holds any more.
+                Err(why) => {
+                    if self.unchecked_said {
+                        if let Some(observer) = &self.observer {
+                            observer.unchecked(&[]);
+                        }
+                        self.unchecked_said = false;
+                    }
+                    return Err(Error::Paused(why));
+                }
             }
         }
         let Some((check, matched)) = &mut self.contract else {
+            // No contract any more: what was said unchecked under the old one no longer holds.
+            if self.unchecked_said {
+                if let Some(observer) = &self.observer {
+                    observer.unchecked(&[]);
+                }
+                self.unchecked_said = false;
+            }
             return Ok(());
         };
         let stale = matched.is_none_or(|at| at.elapsed() >= check.describe_every());
         if stale {
             // The package is told the map first, so it answers for what it really writes.
             session.cite(Some(check.cite()), check.lines());
-            let Some(fields) = session.describe(check.containers()).await? else {
+            // A target that does not answer is retried like a failed delivery; once it has
+            // stayed silent for the patience window this output pauses, saying why. A question
+            // that hangs is bounded by the delivery deadline, so it counts towards the window
+            // (the turn's own outer bound would end it uncounted, and it would never pause).
+            let asked = tokio::time::timeout(
+                Duration::from_millis(self.policy.ack_timeout_ms.get()),
+                session.describe(check.containers()),
+            )
+            .await
+            .unwrap_or(Err(Error::Timeout));
+            let described = match asked {
+                Ok(described) => {
+                    self.describe_failing = None;
+                    described
+                }
+                Err(error) => {
+                    let since = *self
+                        .describe_failing
+                        .get_or_insert_with(tokio::time::Instant::now);
+                    if since.elapsed() >= check.describe_patience() {
+                        return Err(Error::Paused(format!(
+                            "contract cannot be checked: the target has not described itself for {} s: {error}",
+                            since.elapsed().as_secs()
+                        )));
+                    }
+                    return Err(error);
+                }
+            };
+            let Some(fields) = described else {
                 return Err(Error::Paused(
                     "contract cannot be checked: this output's package does not describe its target"
                         .into(),
                 ));
             };
+            if let Some(observer) = &self.observer {
+                let unchecked: Vec<_> = fields
+                    .iter()
+                    .filter(|f| !f.source.is_target())
+                    .map(|f| kyubi_adapter_contract::operations::UncheckedField {
+                        name: f.name.clone(),
+                        source: f.source,
+                    })
+                    .collect();
+                observer.unchecked(&unchecked);
+                self.unchecked_said = !unchecked.is_empty();
+            }
             match check.check(&fields) {
                 Ok(()) => *matched = Some(tokio::time::Instant::now()),
                 Err(why) => {
@@ -1214,7 +1363,7 @@ impl ProcessSink {
             observer.failure(&reason);
         }
         if self.failures < self.host.down_after.get() {
-            eprintln!("{}: {reason}", self.destination);
+            kyubi_fs::say!("{}: {reason}", self.destination);
         }
     }
     /// Count a failure and choose the wait before the next try through the shared retry
@@ -1227,9 +1376,10 @@ impl ProcessSink {
         let cause = error.to_string();
         let down = self.failures >= self.host.down_after.get();
         if self.failures == self.host.down_after.get() {
-            eprintln!(
+            kyubi_fs::say!(
                 "{}: outage: down after {} failures in a row: {cause}",
-                self.destination, self.failures
+                self.destination,
+                self.failures
             );
             if let Some(observer) = &self.observer {
                 observer.outage(&cause);
@@ -1257,9 +1407,10 @@ impl ProcessSink {
             return;
         }
         if self.failures >= self.host.down_after.get() {
-            eprintln!(
+            kyubi_fs::say!(
                 "{}: recovered after {} failures",
-                self.destination, self.failures
+                self.destination,
+                self.failures
             );
             if let Some(observer) = &self.observer {
                 observer.recovered();
@@ -1340,6 +1491,15 @@ impl ProcessSink {
             Some(id) => id.next().map_err(|_| Error::Protocol)?,
             None => SeqId::FIRST,
         };
+        // A session that opened mid-log is handed the record in force before `from`, once.
+        let in_force = if self.resume_pending {
+            self.in_force_before(log, from)
+                .await?
+                .map(|e| kyubi_adapter_contract::adapter_sink::in_force_wire(&e))
+        } else {
+            None
+        };
+        let mut in_batch = Vec::new();
         let mut replay = log.replay(from);
         let mut batch = Vec::new();
         let mut old_hints = 0;
@@ -1362,6 +1522,8 @@ impl ProcessSink {
                     .as_ref()
                     .map(|(check, _)| check.lines())
                     .unwrap_or_default(),
+                // Room for the record in force, sent with this batch only.
+                in_force: in_force.clone(),
             },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
@@ -1428,6 +1590,7 @@ impl ProcessSink {
                 // No package can ever take a record larger than its whole request budget.
                 Err(_) if batch.is_empty() => {
                     drop(replay);
+                    self.in_force_through(from, id, &[], false);
                     return self
                         .refused(
                             log,
@@ -1449,6 +1612,9 @@ impl ProcessSink {
             used += comma + encoded.len() + hint;
             old_hints += usize::from(hint > 0);
             last = encoded.len() + 1;
+            if self.factory.in_force(&envelope.kind()) {
+                in_batch.push(envelope.clone());
+            }
             batch.push(kyubi_adapter_contract::adapter_sink::host_wire(&envelope));
             through = Some(id);
         }
@@ -1471,6 +1637,9 @@ impl ProcessSink {
         let held = memory.take(used).await.ok_or(Error::Protocol)?;
         self.windowed = std::num::NonZeroUsize::new(self.sizes.window())
             .is_some_and(|window| session.window(window));
+        if let Some(in_force) = in_force {
+            session.resume(in_force);
+        }
         let started = tokio::time::Instant::now();
         let deadline = Duration::from_millis(self.policy.ack_timeout_ms.get());
         let answer = tokio::time::timeout(deadline, session.deliver(batch)).await;
@@ -1479,6 +1648,10 @@ impl ProcessSink {
         let ack = match answer {
             Ok(Err(Error::Refused { at, reason })) if from <= at && at <= through => {
                 self.cut(count);
+                // The package took the record in force; the set-aside record is not in force,
+                // so what is in force through it is what the batch took before it.
+                self.resume_pending = false;
+                self.in_force_through(from, at, &in_batch, false);
                 return self.refused(log, from, at, reason).await;
             }
             Err(_) | Ok(Err(Error::Timeout)) => {
@@ -1493,6 +1666,8 @@ impl ProcessSink {
         if ack != through {
             return Err(Error::Protocol);
         }
+        self.resume_pending = false;
+        self.in_force_through(from, ack, &in_batch, true);
         self.answered();
         self.slow = 0;
         if self.windowed {
@@ -1514,7 +1689,100 @@ impl ProcessSink {
         Ok(true)
     }
 }
+/// A bookmark save in flight: its position, the record in force kept with it, and the work.
+type Saving = (
+    SeqId,
+    Option<kyubi_adapter_contract::adapter_sink::KeptInForce>,
+    tokio::task::JoinHandle<Result<(), kyubi_core::AdapterError>>,
+);
+/// The position before `from`; `None` before the first.
+fn previous(from: SeqId) -> Option<SeqId> {
+    from.get()
+        .checked_sub(1)
+        .and_then(|position| SeqId::new(position).ok())
+}
 impl ProcessSink {
+    /// A new session opened: its first batch is preceded by the record in force where it
+    /// resumes (the run loop calls this on every open).
+    pub fn reopened(&mut self) {
+        self.resume_pending = true;
+    }
+    /// The newest record in force sealed before `from`: kept from the batches this destination
+    /// confirmed, else kept with its checkpoint, else (nothing kept: a destination from before
+    /// records in force were kept, or one a person moved) read from the log once and kept, so
+    /// resuming never costs a read of the log again.
+    async fn in_force_before(
+        &mut self,
+        log: &mut dyn LogReplay,
+        from: SeqId,
+    ) -> Result<Option<kyubi_core::Envelope>, Error> {
+        let before = previous(from);
+        if before.is_none() {
+            self.in_force = Some((None, None));
+            return Ok(None);
+        }
+        if let Some((at, record)) = &self.in_force
+            && *at == before
+        {
+            return Ok(record.clone());
+        }
+        let (positions, name, id) = (
+            self.positions.clone(),
+            self.destination.clone(),
+            log.log().clone(),
+        );
+        let kept = refusal::on_disk(move || positions.kept_in_force(&name, &id))
+            .await?
+            .map_err(|error| Error::Detail(error.to_string()))?;
+        if let Some(kept) = kept
+            && let Some(found) = kept.before(from)
+        {
+            let record = found
+                .map(|(_, bytes)| kyubi_adapter_contract::adapter_sink::decode_in_force(bytes))
+                .transpose()
+                .map_err(|cause| {
+                    Error::Detail(format!(
+                        "the record in force kept with the bookmark does not read: {cause}"
+                    ))
+                })?;
+            self.kept = Some(kept.record);
+            self.in_force = Some((before, record.clone()));
+            return Ok(record);
+        }
+        let mut newest = None;
+        let mut replay = log.replay(SeqId::FIRST);
+        while let Some(next) = replay.next().await {
+            let envelope = next.map_err(|error| Error::Detail(error.to_string()))?;
+            if envelope.id() >= from {
+                break;
+            }
+            if self.factory.in_force(&envelope.kind()) {
+                newest = Some(envelope);
+            }
+        }
+        drop(replay);
+        let kept = kyubi_adapter_contract::adapter_sink::KeptInForce {
+            record: newest.as_ref().map(|r| {
+                (
+                    r.id(),
+                    kyubi_adapter_contract::adapter_sink::in_force_wire(r),
+                )
+            }),
+            prior: None,
+        };
+        let (positions, name, id, keep) = (
+            self.positions.clone(),
+            self.destination.clone(),
+            log.log().clone(),
+            kept.clone(),
+        );
+        refusal::on_disk(move || positions.keep_in_force(&name, &id, &keep))
+            .await?
+            .map_err(|error| Error::Detail(error.to_string()))?;
+        self.kept = Some(kept.record);
+        self.in_force = Some((before, newest.clone()));
+        Ok(newest)
+    }
     /// Read the bookmark once. Only a missing bookmark is a new destination, which starts
     /// where the settings say. Damaged, unreadable, another log's, or ahead of the log:
     /// stop with the cause and wait for a person. A head that cannot be read is retried.
@@ -1673,32 +1941,97 @@ impl ProcessSink {
         self.save(log.log(), at).await?;
         Ok(true)
     }
-    /// Save the bookmark on the blocking pool, after any earlier save has landed.
+    /// Save the bookmark on the blocking pool, after any earlier save has landed. A newer
+    /// record in force through `through` is kept with the checkpoint first, so the checkpoint
+    /// never moves past a record in force it does not keep.
     async fn save(&mut self, log: &LogId, through: SeqId) -> Result<(), Error> {
         self.saved().await?;
-        let (positions, name, id) = (
+        let keep = self.to_keep(through);
+        let (positions, name, id, kept) = (
             self.positions.clone(),
             self.destination.clone(),
             log.clone(),
+            keep.clone(),
         );
         self.saving = Some((
             through,
-            tokio::task::spawn_blocking(move || positions.save(&name, &id, through)),
+            keep,
+            tokio::task::spawn_blocking(move || {
+                if let Some(kept) = &kept {
+                    positions.keep_in_force(&name, &id, kept)?;
+                }
+                positions.save(&name, &id, through)
+            }),
         ));
         self.saved().await
+    }
+    /// What to keep with a checkpoint at `through`: the record in force through it, when it
+    /// is known there and is not the one kept already (with the one kept, in force through
+    /// the checkpoint now, as its prior).
+    fn to_keep(&self, through: SeqId) -> Option<kyubi_adapter_contract::adapter_sink::KeptInForce> {
+        let (Some(at), record) = self.in_force.as_ref()? else {
+            return None;
+        };
+        if *at < through || record.as_ref().is_some_and(|r| r.id() > through) {
+            return None;
+        }
+        let record = record.as_ref().map(|r| {
+            (
+                r.id(),
+                kyubi_adapter_contract::adapter_sink::in_force_wire(r),
+            )
+        });
+        if self
+            .kept
+            .as_ref()
+            .is_some_and(|kept| kept.as_ref().map(|k| k.0) == record.as_ref().map(|r| r.0))
+        {
+            return None;
+        }
+        Some(kyubi_adapter_contract::adapter_sink::KeptInForce {
+            record,
+            prior: self.kept.clone().zip(self.position),
+        })
+    }
+    /// What is in force through `through` once a batch from `from` stopped there: the newest
+    /// record in force the batch took (through `through` when `taken`, else before it: a
+    /// record set aside is never in force), else the one in force before the batch when known.
+    fn in_force_through(
+        &mut self,
+        from: SeqId,
+        through: SeqId,
+        in_batch: &[kyubi_core::Envelope],
+        taken: bool,
+    ) {
+        let before = previous(from);
+        let carried = self
+            .in_force
+            .take()
+            .and_then(|(at, record)| (at == before).then_some(record));
+        let taken = in_batch
+            .iter()
+            .rev()
+            .find(|e| e.id() < through || (taken && e.id() == through))
+            .cloned();
+        if let Some(record) = taken.map(Some).or(carried) {
+            self.in_force = Some((Some(through), record));
+        }
     }
     /// Finish a save in flight, then move the position. Cancel-safe: an unfinished save
     /// stays in `saving` for the next call.
     async fn saved(&mut self) -> Result<(), Error> {
-        let Some((through, handle)) = &mut self.saving else {
+        let Some((through, _, handle)) = &mut self.saving else {
             return Ok(());
         };
         let through = *through;
         let result = handle.await;
-        self.saving = None;
+        let kept = self.saving.take().and_then(|(_, kept, _)| kept);
         result
             .map_err(|error| Error::Detail(format!("bookmark save ended: {error}")))?
             .map_err(|error| Error::Detail(error.to_string()))?;
+        if let Some(kept) = kept {
+            self.kept = Some(kept.record);
+        }
         self.position = Some(through);
         if let Some(observer) = &self.observer {
             observer.delivered(Some(through));
@@ -1778,6 +2111,7 @@ impl Sink for ProcessSink {
                 last = Some(error.to_string());
             }
             if let Ok(mut session) = opened {
+                self.reopened();
                 if let Some(observer) = &self.observer {
                     observer.versions(session.peer_versions());
                     observer.link(kyubi_adapter_contract::operations::LinkState::Up);
@@ -1837,7 +2171,7 @@ impl Sink for ProcessSink {
                                     },
                                 );
                             }
-                            eprintln!("{}: paused: {cause}", self.destination);
+                            kyubi_fs::say!("{}: paused: {cause}", self.destination);
                             tokio::select! {_=&mut shutdown=>{return self.finish(log,&mut *session).await;},_=crate::wait(tokio::time::sleep(next_try))=>{}}
                         }
                         Ok(Err(error)) => {
@@ -2039,6 +2373,7 @@ mod gate_tests {
             cause: kyubi_core::GapCause::Silence,
             last_seen: kyubi_core::TimestampMs::new(0),
             detected_at: kyubi_core::TimestampMs::new(1),
+            lost: None,
         })
         .kind();
 

@@ -26,14 +26,9 @@ default = "env:KYUBI_HTTP_TOKEN"
 type = "reference"
 
 [[fields]]
-id = "layout"
-essential = true
-label = "What is written"
-help = "Readings and their evidence only, or also the plant model: machines, places and signals as their own collections, with references between them"
-required = true
+id = "schema"
+essential = false
+label = "Receiver's schema (optional)"
+help = "The receiver's OpenAPI document on the same host, with its body schema after #, for example https://host/openapi.json#/components/schemas/Reading. Empty: the receiver cannot describe itself, and the map's fields are shown unchecked."
+required = false
 max_bytes = 4096
-default = "shipped"
-[fields.kind]
-type = "choice"
-options = [{value="shipped",label="Readings and evidence"},{value="context",label="Readings, evidence and the plant model"}]
-

@@ -1357,6 +1357,119 @@ mod tests {
     }
 
     #[test]
+    fn a_resolved_package_and_its_runtime_are_checked_again_at_the_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        let source = candidate(dir.path(), "recheck-fixture");
+        let mut store = DirectoryPackages::in_state(&state, limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        let package = store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let runtime = dir.path().join("runtime");
+        fs::write(&runtime, b"reviewed runtime").unwrap();
+        let budget = limits().executable_bytes;
+        let instance = kyubi_adapter_contract::adapter_capabilities::PackageInstance {
+            id: "recheck".into(),
+            adapter: package.manifest.id.clone(),
+            version: package.manifest.version.clone(),
+            digest: package.digest.clone(),
+            runtime_profile: Some(kyubi_adapter_contract::installed_sources::RuntimeProfile {
+                id: "java".into(),
+                executable: runtime.to_str().unwrap().into(),
+                sha256: crate::installed_sources::fingerprint(&runtime, budget).unwrap(),
+                arguments: vec!["{artifact}".into()],
+            }),
+            policy: crate::input::parse_toml(crate::installed_sources::DEFAULTS).unwrap(),
+            security: crate::bootstrap_policy().unwrap().security,
+        };
+        let launch =
+            crate::installed_sources::resolve_instance(&state, &instance, limits(), budget)
+                .unwrap();
+        // Every package file and the runtime that runs it; the runtime is what starts.
+        assert_eq!(launch.checked.len(), package.manifest.files.len() + 1);
+        assert_eq!(
+            launch.checked.last().unwrap().path.canonicalize().unwrap(),
+            runtime.canonicalize().unwrap()
+        );
+        for pin in &launch.checked {
+            pin.open().unwrap();
+        }
+        // Swapped after resolution and before the start: the start's check refuses it.
+        let artifact = &launch.checked[0];
+        assert!(artifact.path.ends_with("bridge.jar"));
+        let swapped = dir.path().join("swapped");
+        fs::write(&swapped, b"other bytes").unwrap();
+        fs::rename(&swapped, &artifact.path).unwrap();
+        assert!(artifact.open().is_err());
+        let beside = dir.path().join("runtime-replacement");
+        fs::write(&beside, b"replaced runtime").unwrap();
+        fs::rename(&beside, &runtime).unwrap();
+        assert!(launch.checked.last().unwrap().open().is_err());
+    }
+
+    /// A runtime reviewed through a link (`/usr/bin/java`, a package manager's folder) is
+    /// pinned by the file it names, so every start's check passes and still refuses a link.
+    #[test]
+    fn a_runtime_reached_through_a_link_resolves_and_its_start_check_passes() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        let source = candidate(dir.path(), "linked-runtime");
+        let mut store = DirectoryPackages::in_state(&state, limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        let package = store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let real = dir.path().join("real-runtime");
+        fs::write(&real, b"reviewed runtime").unwrap();
+        let link = dir.path().join("runtime");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        #[cfg(windows)]
+        if std::os::windows::fs::symlink_file(&real, &link).is_err() {
+            // This account cannot make links; a copy stands in and the pin is still checked.
+            fs::copy(&real, &link).unwrap();
+        }
+        let budget = limits().executable_bytes;
+        let instance = kyubi_adapter_contract::adapter_capabilities::PackageInstance {
+            id: "linked".into(),
+            adapter: package.manifest.id.clone(),
+            version: package.manifest.version.clone(),
+            digest: package.digest.clone(),
+            runtime_profile: Some(kyubi_adapter_contract::installed_sources::RuntimeProfile {
+                id: "java".into(),
+                executable: link.to_str().unwrap().into(),
+                sha256: crate::installed_sources::fingerprint(&link, budget).unwrap(),
+                arguments: vec!["{artifact}".into()],
+            }),
+            policy: crate::input::parse_toml(crate::installed_sources::DEFAULTS).unwrap(),
+            security: crate::bootstrap_policy().unwrap().security,
+        };
+        let launch =
+            crate::installed_sources::resolve_instance(&state, &instance, limits(), budget)
+                .unwrap();
+        // The start names the runtime as reviewed; the check reads the file it names.
+        assert_eq!(launch.executable, link);
+        let pin = launch.checked.last().unwrap();
+        let named = if fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+        {
+            &real
+        } else {
+            &link
+        };
+        assert_eq!(
+            pin.path.canonicalize().unwrap(),
+            named.canonicalize().unwrap()
+        );
+        for pin in &launch.checked {
+            pin.open().unwrap();
+        }
+    }
+
+    #[test]
     fn native_package_protects_its_entry_without_making_auxiliary_files_executable() {
         let dir = tempfile::tempdir().unwrap();
         let source = candidate(dir.path(), "native-permissions-fixture");

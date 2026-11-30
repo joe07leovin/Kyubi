@@ -42,3 +42,69 @@ type = "unsigned"
 min = 50
 max = 30000
 unit = "ms"
+
+[[fields]]
+id = "fence_form"
+essential = false
+label = "Fence"
+help = "How a write proves it comes from the box holding the lease: none, or a register block (generation, sequence, request and value in one write that the PLC program checks)"
+required = false
+max_bytes = 16
+default = "none"
+[fields.kind]
+type = "choice"
+options = [{ value = "none", label = "None (unfenced)" }, { value = "register-block", label = "Register block" }]
+
+[[fields]]
+id = "fence_block"
+essential = false
+label = "Fence block"
+help = "First holding register of the block the PLC program reads: generation (4 registers), sequence (4), request (4), then the value"
+required = false
+max_bytes = 32
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "fence_status"
+essential = false
+label = "Fence status"
+help = "First of the 12 holding registers where the PLC program keeps the last accepted generation, sequence and request"
+required = false
+max_bytes = 32
+[fields.kind]
+type = "text"
+
+[[fields]]
+id = "fence_keeps"
+essential = false
+label = "Fence kept"
+help = "Whether the PLC keeps its fence status through a restart (retentive) or forgets it and must be re-seeded by the box holding the lease"
+required = false
+max_bytes = 16
+default = "retentive"
+[fields.kind]
+type = "choice"
+options = [{ value = "retentive", label = "Retentive" }, { value = "reseed", label = "Re-seeded after a restart" }]
+
+[[fields]]
+id = "fence_conditional"
+essential = false
+label = "Conditional write"
+help = "Whether the PLC program also checks the value: the block then carries the value Kyubi expects the point to hold and its tolerance (4 registers) before the new value, the program applies it only while the point holds the expected one, and a 13th status register says why it refused (1 the pair, 2 the value moved)"
+required = false
+max_bytes = 3
+default = "no"
+[fields.kind]
+type = "choice"
+options = [{ value = "no", label = "No" }, { value = "yes", label = "Yes" }]
+
+[[fields]]
+id = "restart_signal"
+essential = false
+label = "Restart signal"
+help = "A register the PLC changes on every start (a boot counter): needed when the fence status is not retentive"
+required = false
+max_bytes = 32
+[fields.kind]
+type = "text"

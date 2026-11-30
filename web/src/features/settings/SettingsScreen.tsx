@@ -10,6 +10,7 @@ import { usePreferences } from '../../components/Preferences';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { en } from '../../strings/en';
 import { AskSetupSection } from './AskSetup';
+import { SecurityKeysSection } from './SecurityKeys';
 
 const t = en.settings;
 
@@ -60,6 +61,7 @@ export function SettingsScreen() {
           </div>
         </div>
       </Panel>
+      <Show state={viewer}>{(v) => <SecurityKeysSection person={v.person} />}</Show>
       {evidence}
       <AskSetupSection />
       <Panel title={t.session}>

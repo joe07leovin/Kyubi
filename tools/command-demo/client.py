@@ -34,8 +34,9 @@ if __name__ == "__main__":
             p.error("id must contain 1..64 letters, digits, underscores or hyphens")
         digest=json.loads(subprocess.check_output([str(a.gateway),"--config",str(demo/"gateway.toml"),"--describe"],text=True))["policyDigest"]
         if a.action=="request":
-            if a.actor not in config["requesters"] or a.value is None:
-                p.error("request requires a requester and --value")
+            # The programs the signed approval policy lets ask without a key (prepare.py).
+            if a.actor not in ("consumer-a","consumer-c") or a.value is None:
+                p.error("request requires consumer-a or consumer-c and --value")
             now=time.time_ns()//1_000_000
             body=dict(id=identity,target=a.target,value=a.value,issued_at_ms=now,expires_at_ms=now+30000,policy_digest=digest,reason=a.reason)
             requests=demo/"requests";requests.mkdir(exist_ok=True)
@@ -49,8 +50,11 @@ if __name__ == "__main__":
                 with path.open("x") as f:
                     json.dump(body,f)
         else:
-            if a.actor not in config["approvers"] or a.id is None:
-                p.error("approve requires an independent approver and --id")
+            # An approval is a security key's signature, made in the browser and carried by the
+            # screens' inbox; a broker message can only ask. Sent anyway, the gateway refuses it.
+            print("Note: approvals need a security key through the screens (Site, Writes); over MQTT the gateway refuses this approval.")
+            if a.id is None:
+                p.error("approve needs --id")
             body=dict(id=identity,policy_digest=digest)
         subprocess.run([tool("mosquitto_pub"),*connection,"-q","1","-t",f"kyubi-command/{config['edge']}/{a.actor}/{a.action}","-m",json.dumps(body)],check=True)
         print(f"Sent {a.action} {identity}; check the application receipt in watch (MQTT PUBACK is not durable acceptance).")

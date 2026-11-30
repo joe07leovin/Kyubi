@@ -437,6 +437,11 @@ reason = "Generated brand assets."
 checks = ["brand"]
 
 [[inputs]]
+paths = ["tools/command-demo/*"]
+reason = "The write gateway's operator demo: it prepares, drives and rehearses a gateway run."
+crates = ["kyubi-gateway"]
+
+[[inputs]]
 paths = ["tools/first-slice/*", "tools/screens/*"]
 reason = "Browser design checks and capture tools."
 web = true
@@ -462,15 +467,30 @@ reason = "Idle Cargo cache cap, process admission, native leases and preserved c
 checks = ["target-cache"]
 
 [[inputs]]
+paths = ["connectors/java-plc4x/tests/*.rs"]
+reason = "The package driver host test is a test target of the connectors crate (named in its manifest)."
+crates = ["kyubi-connectors"]
+
+[[inputs]]
 paths = ["connectors/*/card.toml"]
 reason = "Connector cards describe installed packages, screen presentation and the groups accepted by mapping."
 crates = ["kyubi-role-screen", "kyubi-output-mapping"]
 checks = ["package", "package-adapters"]
 
 [[inputs]]
-paths = ["context/edge/*"]
+paths = ["context/edge/*", "context/edge/fields/*"]
 reason = "The mapping library loads edge profiles for collector contracts and front-door previews."
 crates = ["kyubi-output-mapping", "kyubi-front-door", "kyubi-collector"]
+
+[[inputs]]
+paths = ["context/formats/*", "connectors/*/addressing.toml"]
+reason = "Write profiles: kyubi-clr's build embeds them and every output writer loads them; the sample sources are read by the adapter contract's build; each transport's addressing is its own escape rule, read by its writer."
+crates = ["kyubi-clr", "kyubi-adapter-contract"]
+
+[[inputs]]
+paths = ["context/languages/*"]
+reason = "Shared wire languages: the MQTT output writes and the MQTT source reads Sparkplug B from the same file."
+crates = ["kyubi-mqtt", "native-mqtt-in"]
 
 [[inputs]]
 paths = ["tools/tests/test_smoke_reporting.py"]

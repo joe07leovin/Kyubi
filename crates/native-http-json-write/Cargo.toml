@@ -24,6 +24,7 @@ toml.workspace = true
 [dev-dependencies]
 kyubi-http-common = { path = "../kyubi-http-common", features = ["test-support"] }
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
+kyubi-write-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 url.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "macros", "rt-multi-thread", "time"] }

@@ -18,6 +18,10 @@ pub struct WritePoint {
     pub endpoint: String,
     /// The point's address at the device.
     pub address: String,
+    /// The unit the point's values are in, when it declares one; shown with the value and part
+    /// of what an approver signs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
     /// What the point holds: a payload encoding's name (`i16be`, `u32be`, `f32be`, `bool`…);
     /// `i16be` when not given. Its values, limits and read-back follow it.
     #[serde(default = "default_datatype")]
@@ -55,6 +59,19 @@ pub struct WritePoint {
     /// Raise an alarm when the process value did not follow.
     #[serde(default)]
     pub alarm_not_reached: bool,
+    /// The smallest step the device keeps, in the point's value (a device that rounds or scales
+    /// what it is sent); none: what the datatype itself resolves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<f64>,
+    /// The source's deadband, in the point's value: a change smaller than it is never reported,
+    /// so it is neither another writer nor a failed read-back. Shown beside the point.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub deadband: f64,
+    /// Tightens the point's one tolerance (compare before write, another writer, read-back);
+    /// never below what the datatype and the device resolve, never above what they and the
+    /// deadband give.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readback_tolerance: Option<f64>,
     /// A business point (`datatype = "json"`): where the business reader records the records it
     /// creates, so the id the system gave is read back. With `settle_ms`, a created record not
     /// read back in that time is not reached.
@@ -79,6 +96,10 @@ fn default_datatype() -> String {
 fn default_writes_per_s() -> u32 {
     4
 }
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+fn zero(value: &f64) -> bool {
+    *value == 0.0
+}
 
 /// What a screen reads of a gateway's settings: its points and where it seals its writes.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -89,16 +110,18 @@ pub struct Declared {
     pub write_dir: PathBuf,
     /// The points it may write.
     pub points: Vec<WritePoint>,
-    /// Who may approve a write.
+    /// The signed approval policy file the gateway takes its next version from. Who may ask
+    /// and approve is that policy's to say, never this file's; a screen writes a version there
+    /// only once the admins' signatures make it valid, and the gateway checks it again.
     #[serde(default)]
-    pub approvers: Vec<String>,
-    /// Who may ask for a write.
-    #[serde(default)]
-    pub requesters: Vec<String>,
+    pub approval_policy: Option<PathBuf>,
 }
 
 /// The file, in the gateway's policy archive (`<write_dir>.policies`), naming the policy in force.
 pub const CURRENT_POLICY: &str = "current";
+
+/// The file, beside [`CURRENT_POLICY`], naming the signed approval policy in force (hex digest).
+pub const CURRENT_APPROVAL: &str = "current-approval";
 
 /// The digest of the policy the gateway runs now, as it wrote it at its last start.
 pub fn current_policy(write_dir: &Path) -> Option<String> {
@@ -144,7 +167,7 @@ mod tests {
         std::fs::write(
             &path,
             format!(
-                "edge = \"edge-a\"\nwrite_dir = \"{write_dir}\"\nusername = \"env:USER\"\npassword = \"env:SECRET\"\napprovers = [\"operator-b\"]\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 30000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n"
+                "edge = \"edge-a\"\nwrite_dir = \"{write_dir}\"\nusername = \"env:USER\"\npassword = \"env:SECRET\"\napproval_policy = \"{write_dir}.json\"\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 30000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n"
             ),
         )
         .unwrap();
@@ -154,7 +177,10 @@ mod tests {
             (read.points[0].minimum, read.points[0].maximum),
             (-100.0, 100.0)
         );
-        assert_eq!(read.approvers, vec!["operator-b".to_owned()]);
+        assert_eq!(
+            read.approval_policy,
+            Some(PathBuf::from(format!("{write_dir}.json")))
+        );
         assert!(!format!("{read:?}").contains("SECRET"));
         std::fs::write(
             &path,

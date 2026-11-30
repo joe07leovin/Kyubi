@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-command-mqtt"
-description = "MQTT command intake package for the write gateway (intake-v1): requests in, results out, separate from Kokonoe. Built on rumqttc and kyubi-write-process."
+description = "MQTT command intake package for the write gateway (intake-v2): requests in, results out, separate from Kokonoe; it carries no signature, so a broker principal can only ask, never approve. Built on rumqttc and kyubi-write-process."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

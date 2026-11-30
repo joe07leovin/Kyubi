@@ -26,6 +26,7 @@ export function sideSummary(ends: readonly FlowEnd[]): string {
   if (allWorking(c)) { return en.site.allWell; }
   return en.list([
     ...(c.down > 0 ? [en.site.failing(c.down)] : []),
+    ...(c.held > 0 ? [en.site.held(c.held)] : []),
     ...(c.stale > 0 ? [en.site.stale(c.stale)] : []),
     ...(c.unknown > 0 ? [en.site.notKnown(c.unknown)] : []),
     ...(c.off > 0 ? [en.site.off(c.off)] : []),
@@ -33,4 +34,4 @@ export function sideSummary(ends: readonly FlowEnd[]): string {
 }
 
 /** The badge tone for a box's state. */
-export const tone = (state: EndState) => (state === 'flowing' ? 'ok' : state === 'stale' ? 'warn' : state === 'down' ? 'fault' : 'none');
+export const tone = (state: EndState) => (state === 'flowing' ? 'ok' : state === 'stale' || state === 'held' ? 'warn' : state === 'down' ? 'fault' : 'none');

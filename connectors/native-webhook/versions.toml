@@ -3,7 +3,16 @@ label = "Webhook receiver"
 accepted = ["idempotent-post-v1"]
 [[serves]]
 level = "idempotent-post-v1"
-shape = "readable-evidence-v2"
-[[serves]]
-level = "idempotent-post-v1"
-shape = "sealed-json-v1"
+shape = "readable-json@2"
+
+# Settings an earlier version saved: carried once into this version as a recorded upgrade.
+[[carries]]
+setting = "payload_shape"
+to = "format"
+# Both earlier forms (readable evidence, and sealed JSON) are written as readable JSON now; the
+# sealed record's hash still travels with every post, in its audit headers.
+values = { "readable-evidence-v2" = "readable-json@2", "sealed-json-v1" = "readable-json@2" }
+why = "one format setting now names the write profile each post is written in"
+[[carries]]
+setting = "layout"
+why = "every post is written by the format, context sets included"

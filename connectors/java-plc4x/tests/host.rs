@@ -61,6 +61,7 @@ async fn actual_plc4x_modbus_driver_through_rust_host_matches_independent_regist
                 "32".into(),
             ],
             environment: BTreeMap::new(),
+            checked: Vec::new(),
         },
         receipt,
         Limits {

@@ -371,6 +371,7 @@ mod tests {
             &Apply {
                 digest: review.digest,
                 approvals: vec![],
+                signature: None,
             },
         )?;
         Ok(())
@@ -550,6 +551,7 @@ mod source_contract_walk {
                 &Apply {
                     digest: review.digest,
                     approvals: vec![],
+                    signature: None,
                 },
             )
             .unwrap();

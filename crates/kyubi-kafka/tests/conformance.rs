@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use kyubi_core::{LogId, SeqId};
 use kyubi_credentials::CredentialValues;
 use kyubi_kafka::Producer;
+use kyubi_kafka::testing::Loopback;
 use kyubi_sink_process::{
     Delivery, DeliveryFactory, Error,
     conformance::{self, BackendSession, Fixture},
@@ -11,71 +12,11 @@ use kyubi_sink_process::{
 };
 use std::{
     path::Path,
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, Mutex},
 };
-enum Control {
-    Available(bool, mpsc::Sender<()>),
-    Stop,
-}
-struct Cluster {
-    control: mpsc::Sender<Control>,
-    thread: Option<std::thread::JoinHandle<()>>,
-    brokers: String,
-}
-impl Cluster {
-    fn new() -> Self {
-        let (control, commands) = mpsc::channel();
-        let (ready, endpoint) = mpsc::channel();
-        let thread = std::thread::spawn(move || {
-            let cluster = rdkafka::mocking::MockCluster::new(1).unwrap();
-            cluster.create_topic("evidence", 1, 1).unwrap();
-            cluster
-                .create_topic(
-                    &kyubi_sink_context::publication::Layout::load("layout.toml")
-                        .unwrap()
-                        .stream,
-                    1,
-                    1,
-                )
-                .unwrap();
-            ready.send(cluster.bootstrap_servers()).unwrap();
-            while let Ok(command) = commands.recv() {
-                match command {
-                    Control::Available(up, done) => {
-                        if up {
-                            cluster.broker_up(1).unwrap();
-                        } else {
-                            cluster.broker_down(1).unwrap();
-                        }
-                        done.send(()).unwrap();
-                    }
-                    Control::Stop => break,
-                }
-            }
-        });
-        Self {
-            control,
-            thread: Some(thread),
-            brokers: endpoint.recv().unwrap(),
-        }
-    }
-    fn available(&self, up: bool) {
-        let (done, finished) = mpsc::channel();
-        self.control.send(Control::Available(up, done)).unwrap();
-        finished.recv().unwrap();
-    }
-}
-impl Drop for Cluster {
-    fn drop(&mut self) {
-        let _ = self.control.send(Control::Stop);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
 struct Installed {
     installation: conformance::InstalledFixture,
-    cluster: Cluster,
+    cluster: Loopback,
     directory: tempfile::TempDir,
     confirmed: Arc<Mutex<Vec<SeqId>>>,
     batch: usize,
@@ -91,7 +32,12 @@ impl Installed {
         .unwrap();
         Arc::new(Self {
             installation,
-            cluster: Cluster::new(),
+            cluster: Loopback::new(&[
+                "evidence",
+                &kyubi_sink_context::publication::Layout::load("layout.toml")
+                    .unwrap()
+                    .stream,
+            ]),
             directory,
             confirmed: Arc::default(),
             batch: 2,
@@ -112,7 +58,7 @@ impl DeliveryFactory for Installed {
         };
         settings
             .values
-            .insert("brokers".into(), self.cluster.brokers.clone());
+            .insert("brokers".into(), self.cluster.brokers().to_owned());
         settings.values.insert("topic".into(), "evidence".into());
         settings
             .values
@@ -153,45 +99,18 @@ impl Fixture for Installed {
         self.directory.path()
     }
     fn received(&self) -> Option<Vec<conformance::Received>> {
-        use rdkafka::{
-            ClientConfig, Message, Offset, TopicPartitionList,
-            consumer::{BaseConsumer, Consumer},
-            error::KafkaError,
-        };
         // An independent reader of the topic, from its first offset to its end.
-        let consumer: BaseConsumer = ClientConfig::new()
-            .set("bootstrap.servers", &self.cluster.brokers)
-            .set("group.id", "order-readback")
-            .set("enable.auto.commit", "false")
-            .set("enable.partition.eof", "true")
-            .create()
-            .unwrap();
-        let mut partitions = TopicPartitionList::new();
-        partitions
-            .add_partition_offset("evidence", 0, Offset::Beginning)
-            .unwrap();
-        consumer.assign(&partitions).unwrap();
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        let mut received = vec![];
-        loop {
-            assert!(
-                std::time::Instant::now() < until,
-                "Kafka readback did not reach the end"
-            );
-            match consumer.poll(std::time::Duration::from_millis(50)) {
-                Some(Err(KafkaError::PartitionEOF(_))) => return Some(received),
-                Some(message) => {
-                    let message = message.unwrap();
-                    let payload = message.payload().unwrap();
-                    received.push(conformance::Received {
-                        key: String::from_utf8_lossy(message.key().unwrap_or_default()).into(),
-                        sequence: kyubi_core::Envelope::decode(payload).unwrap().id().get(),
-                        evidence: payload.to_vec(),
-                    });
-                }
-                None => {}
-            }
-        }
+        Some(
+            self.cluster
+                .read("evidence", std::time::Duration::from_secs(10))
+                .into_iter()
+                .map(|landed| conformance::Received {
+                    key: String::from_utf8_lossy(&landed.key).into(),
+                    sequence: landed.headers["kyubi-position"].parse().unwrap(),
+                    evidence: landed.body,
+                })
+                .collect(),
+        )
     }
     fn shipped(&self) -> Option<Arc<Self>> {
         let mut installed = Arc::into_inner(Self::new()).unwrap();
@@ -214,7 +133,7 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
     };
     let layout = kyubi_sink_context::publication::Layout::load("layout.toml").unwrap();
     let consumer: BaseConsumer = ClientConfig::new()
-        .set("bootstrap.servers", &installed.cluster.brokers)
+        .set("bootstrap.servers", installed.cluster.brokers())
         .set("group.id", "context-readback")
         .set("enable.auto.commit", "false")
         .create()
@@ -227,48 +146,73 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
         .add_partition_offset("evidence", 0, Offset::Beginning)
         .unwrap();
     consumer.assign(&partitions).unwrap();
-    let mut contexts = std::collections::BTreeSet::new();
+    // Each context set is one message on the context stream, keyed by its log; each reading
+    // one message on the readings topic. Delivered twice (a replay), so each arrives twice,
+    // identical.
+    let mut contexts = std::collections::BTreeMap::new();
     let mut readings = std::collections::BTreeSet::new();
     let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while contexts.len() < 4 || readings.len() < 3 {
+    while contexts.len() < 2 || readings.len() < 3 {
         assert!(
             std::time::Instant::now() < until,
-            "independent Kafka readback did not see context and sealed readings"
+            "independent Kafka readback did not see context sets and readings"
         );
         if let Some(message) = consumer.poll(std::time::Duration::from_millis(50)) {
             let message = message.unwrap();
+            let body: serde_json::Value =
+                serde_json::from_slice(message.payload().unwrap()).unwrap();
+            let at = position(&message);
+            // The body names the record its audit headers name.
+            assert_eq!(body["position"], at, "{body}");
+            assert_eq!(header(&message, "kyubi-format"), "readable-json@2");
             if message.topic() == layout.stream {
-                let value: serde_json::Value =
-                    serde_json::from_slice(message.payload().unwrap()).unwrap();
-                let key = std::str::from_utf8(message.key().unwrap()).unwrap();
-                assert!(
-                    key.ends_with(
-                        value[&layout.keys["asset"]][&layout.keys["id"]]
-                            .as_str()
-                            .unwrap()
-                    )
-                );
-                contexts.insert((
-                    key.to_owned(),
-                    value[&layout.keys["version"]].as_str().unwrap().to_owned(),
-                ));
+                let key = std::str::from_utf8(message.key().unwrap())
+                    .unwrap()
+                    .to_owned();
+                assert_eq!(key, header(&message, "kyubi-log"));
+                let version = body["context"]["version"].as_str().unwrap().to_owned();
+                assert!(body["context"]["set"].is_object(), "{body}");
+                if let Some(seen) = contexts.insert(at, version.clone()) {
+                    assert_eq!(seen, version, "a replay changed the context set");
+                }
             } else {
-                let envelope = kyubi_core::Envelope::decode(message.payload().unwrap()).unwrap();
-                assert!(matches!(
-                    envelope.record(),
-                    kyubi_core::Record::RawPayload(_)
-                ));
-                readings.insert(envelope.id().get());
+                assert_eq!(body["readable"]["value_kind"], "i64", "{body}");
+                readings.insert(at);
             }
         }
     }
     assert_eq!(
-        contexts
-            .iter()
-            .map(|(key, _)| key)
-            .collect::<std::collections::BTreeSet<_>>()
-            .len(),
-        2
+        contexts.values().map(String::as_str).collect::<Vec<_>>(),
+        ["approved-a", "approved-b"]
     );
     assert_eq!(readings, [2, 3, 5].into_iter().collect());
+}
+
+/// One header's value as text.
+#[allow(clippy::expect_used, reason = "a test reads what it sent")]
+fn header<M: rdkafka::message::Message>(message: &M, key: &str) -> String {
+    use rdkafka::message::Headers;
+    let headers = message.headers().expect("a message carries headers");
+    let found = headers
+        .iter()
+        .find(|h| h.key == key)
+        .and_then(|h| h.value)
+        .expect("the header is there");
+    String::from_utf8(found.to_vec()).expect("a text header")
+}
+
+/// The sealed record's position a message carries (header `kyubi-position`).
+#[allow(clippy::expect_used, reason = "a test reads what it sent")]
+fn position<M: rdkafka::message::Message>(message: &M) -> u64 {
+    use rdkafka::message::Headers;
+    let headers = message
+        .headers()
+        .expect("a message carries its sealed record in headers");
+    headers
+        .iter()
+        .find(|h| h.key == "kyubi-position")
+        .and_then(|h| h.value)
+        .and_then(|v| std::str::from_utf8(v).ok())
+        .and_then(|v| v.parse().ok())
+        .expect("a kyubi-position header")
 }

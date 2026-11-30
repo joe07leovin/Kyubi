@@ -359,7 +359,10 @@ fn parse_collection_document(
     channels.load_context(config)?;
     if let Some(installed) = &collection.installed {
         let policy = crate::settings::effective(config)?;
-        installed
+        // Reading as a whole; each output alone, by its host (an output that cannot start is
+        // held there and never stops loading the revision). Admitting a change checks the
+        // outputs it changes (`admit_packages`).
+        crate::output_checks::reading(installed)
             .validate(policy.admission)
             .map_err(anyhow::Error::msg)?;
         channels.installed = installed.clone();
@@ -378,7 +381,9 @@ fn parse_collection_document(
                         .installed_channels
                         .push(channel.source_channel(&device)?);
                 }
-            } else if source.enabled {
+            } else if source.enabled
+                && source.resource != kyubi_adapter_contract::adapter::ResourceKind::Sink
+            {
                 channels.installed_channels.extend(
                     source
                         .validate(policy.admission)
@@ -678,6 +683,151 @@ pub fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection> {
     })
 }
 
+/// What carrying a site's saved settings at start did ([`carry_settings`]).
+#[derive(Debug, Default)]
+pub struct Carried {
+    /// The recorded upgrade revision's description; `None` when nothing needed carrying.
+    pub revision: Option<String>,
+    /// Each connection whose saved settings did not carry, with why: it is left as saved, the
+    /// rest carry without it, and its output is held with this reason
+    /// (`output_checks::output`).
+    pub refused: Vec<(String, String)>,
+}
+
+/// One connection carried along its package's declared upgrade path: first by the package it
+/// is pinned to (same version, other bytes), then by each installed later version that names
+/// the version it is at in `upgrades_from`, one step at a time (the latest such version each
+/// step), re-pinned to the last. What changed, in words; `None` when nothing did.
+fn carry_one(
+    connection: &mut kyubi_adapter_contract::installed_sources::InstalledConnection,
+    packages: &[kyubi_adapter_contract::adapter::InstalledAdapter],
+) -> Result<Option<String>, String> {
+    use kyubi_adapter_contract::{adapter::EntryPoint, adapter_versions::compare_versions};
+    let mut settings = connection.settings.clone();
+    let mut said = Vec::new();
+    let pinned = packages
+        .iter()
+        .filter(|p| p.manifest.id == connection.adapter && p.manifest.version == connection.version)
+        .min_by_key(|p| p.digest != connection.digest);
+    if let Some(pinned) = pinned
+        && let Some((carried, words)) = pinned
+            .manifest
+            .compatibility
+            .carry(&pinned.manifest.setup, &settings)?
+    {
+        settings = carried;
+        said.extend(words);
+    }
+    let mut at = connection.version.clone();
+    let mut moved = None;
+    let mut walked = std::collections::BTreeSet::from([at.clone()]);
+    loop {
+        let next = packages
+            .iter()
+            .filter(|p| {
+                p.manifest.id == connection.adapter
+                    && !walked.contains(&p.manifest.version)
+                    && p.manifest.compatibility.upgrades_from.contains(&at)
+            })
+            .max_by(|a, b| {
+                compare_versions(&a.manifest.version, &b.manifest.version)
+                    .unwrap_or_else(|| a.manifest.version.cmp(&b.manifest.version))
+                    .then_with(|| a.digest.cmp(&b.digest))
+            });
+        let Some(next) = next else { break };
+        if let Some((carried, words)) = next
+            .manifest
+            .compatibility
+            .carry(&next.manifest.setup, &settings)?
+        {
+            settings = carried;
+            said.extend(words);
+        }
+        said.push(format!(
+            "{} {at} is now {}",
+            connection.adapter, next.manifest.version
+        ));
+        at.clone_from(&next.manifest.version);
+        walked.insert(at.clone());
+        moved = Some(next);
+    }
+    if let Some(next) = moved {
+        let runtime = match &next.manifest.entry {
+            EntryPoint::Runtime { runtime, .. } => Some(runtime),
+            EntryPoint::Native { .. } => None,
+        };
+        if runtime != connection.runtime.as_ref() {
+            return Err(format!(
+                "{} {} runs on {}, which this connection does not name",
+                connection.adapter,
+                next.manifest.version,
+                runtime.map_or("its own program", String::as_str)
+            ));
+        }
+        connection.version.clone_from(&next.manifest.version);
+        connection.digest.clone_from(&next.digest);
+    }
+    if said.is_empty() {
+        return Ok(None);
+    }
+    connection.settings = settings;
+    Ok(Some(said.join("; ")))
+}
+
+/// An upgrade keeps a site's saved settings: a connection whose package now names a saved
+/// setting otherwise (the contract's renames, and the package's own `carries`), or whose
+/// package's later installed version declares it upgrades the pinned one (`upgrades_from`), is
+/// rewritten once, re-pinned along that path, as one recorded revision by `upgrade` whose
+/// parent is the one it replaces and whose description names each old setting and value and
+/// each version step. The reader never takes an old name. A connection that does not carry (a
+/// saved value its package does not carry, named) is left as saved and listed in
+/// [`Carried::refused`]; the others carry without it.
+///
+/// # Errors
+/// The collection, settings or installed packages do not read, or the revision cannot be
+/// committed.
+pub fn carry_settings(config: &Path) -> anyhow::Result<Carried> {
+    use kyubi_adapter_contract::adapter::PackageRepository as _;
+    let store = crate::state::store(config);
+    let mut out = Carried::default();
+    if mapping_bundle::read_collection(&store)?.is_none() {
+        return Ok(out);
+    }
+    let mut collection = capture(config, &store)?;
+    let Some(installed) = collection.installed.as_mut() else {
+        return Ok(out);
+    };
+    let policy = crate::settings::effective(config)?;
+    let packages = kyubi_config::packages::DirectoryPackages::in_state(
+        &crate::state::dir(config),
+        policy.packages,
+    )
+    .map_err(anyhow::Error::msg)?
+    .installed()
+    .map_err(anyhow::Error::msg)?;
+    let mut said = Vec::new();
+    for connection in &mut installed.connections {
+        match carry_one(connection, &packages) {
+            Ok(None) => {}
+            Ok(Some(words)) => said.push(format!("{}: {words}", connection.id)),
+            Err(why) => out.refused.push((connection.id.clone(), why)),
+        }
+    }
+    if said.is_empty() {
+        return Ok(out);
+    }
+    let description = format!("upgrade carried saved settings: {}", said.join("; "));
+    let candidate = connection_change(config, &store, collection, None, description)?;
+    let digest = candidate.digest.clone();
+    out.revision = Some(commit_connection_change(
+        config,
+        candidate,
+        &digest,
+        Some("upgrade"),
+    )?);
+    Ok(out)
+}
+
 /// Shared admission for file and workspace package settings proposals; no execution.
 pub fn admit_packages(
     config: &Path,
@@ -688,8 +838,10 @@ pub fn admit_packages(
         use kyubi_adapter_contract::adapter::PackageRepository as _;
         let policy = crate::settings::effective(config)?;
         let state = crate::state::dir(config);
-        active
-            .installed
+        // Reading and the outputs this change touches; an unchanged output that cannot start
+        // is held by its host and never refuses this change.
+        let checked = crate::output_checks::admitting(config, None)(&active.installed);
+        checked
             .validate_readiness(policy.runtime.handover_timeout_ms)
             .map_err(anyhow::Error::msg)?;
         let repository =
@@ -698,12 +850,12 @@ pub fn admit_packages(
         let packages = repository.installed().map_err(anyhow::Error::msg)?;
         policy
             .fault_controls
-            .validate_sources(&active.installed)
+            .validate_sources(&checked)
             .map_err(anyhow::Error::msg)?;
-        kyubi_integration::sources::validate(&active.installed, &packages, policy.admission)
+        kyubi_integration::sources::validate(&checked, &packages, policy.admission)
             .map_err(anyhow::Error::msg)?;
         let catalog = collection.package_catalog(policy.admission.max_capacity)?;
-        for source in &active.installed.connections {
+        for source in &checked.connections {
             let package = packages
                 .iter()
                 .find(|package| {
@@ -719,7 +871,7 @@ pub fn admit_packages(
         // launches does not execute them or imply successful runtime activation.
         kyubi_config::installed_sources::resolve_all(
             &state,
-            &active.installed,
+            &checked,
             policy.packages,
             policy.packages.executable_bytes,
         )

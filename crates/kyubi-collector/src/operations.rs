@@ -136,10 +136,27 @@ pub fn encode(s: &Snapshot) -> Value {
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
     "sources":s.sources.iter().map(|d|json!({"diagnostic": d.diagnostic.as_deref().map(status_text),"next_try_ms":d.next_try.map(TimestampMs::get),"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
-    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic.as_deref().map(status_text),"state":f.state,"next_try_ms":f.next_try.map(TimestampMs::get),"sizes":f.sizes.map(sizes_json)})).collect::<Vec<_>>()})
+    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic.as_deref().map(status_text),"state":f.state,"next_try_ms":f.next_try.map(TimestampMs::get),"sizes":f.sizes.map(sizes_json),"unchecked":f.unchecked.iter().map(|u|json!({"name":u.name,"source":u.source})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
 }
 fn sizes_json(s: kyubi_adapter_contract::operations::DeliverySizes) -> Value {
     json!({"batch_records":s.batch_records,"in_flight":s.in_flight,"latency_us":micros(s.latency),"records_per_second":s.records_per_second})
+}
+/// The fields a contract check could not check against the target; absent in an older cache.
+fn unchecked(v: &Value) -> Result<Vec<kyubi_adapter_contract::operations::UncheckedField>> {
+    if v.is_null() {
+        return Ok(Vec::new());
+    }
+    v.as_array()
+        .ok_or_else(|| anyhow!("invalid unchecked fields"))?
+        .iter()
+        .map(|u| {
+            Ok(kyubi_adapter_contract::operations::UncheckedField {
+                name: text(u, "name")?.to_owned(),
+                source: serde_json::from_value(u["source"].clone())
+                    .map_err(|_| anyhow!("invalid unchecked field source"))?,
+            })
+        })
+        .collect()
 }
 fn sizes(v: &Value) -> Result<Option<kyubi_adapter_contract::operations::DeliverySizes>> {
     if v.is_null() {
@@ -341,6 +358,7 @@ pub fn decode(v: &Value) -> Result<Snapshot> {
                     },
                     next_try: opt_time(f, "next_try_ms")?,
                     sizes: sizes(&f["sizes"])?,
+                    unchecked: unchecked(&f["unchecked"])?,
                 })
             })
             .collect::<Result<_>>()?,
@@ -419,6 +437,7 @@ impl Inputs {
                     state: sample.state.map(str::to_owned),
                     next_try: sample.next_try,
                     sizes: sample.sizes,
+                    unchecked: sample.unchecked,
                 }
             })
             .collect();
@@ -567,6 +586,16 @@ impl Monitor {
                 loop {
                     let mut snapshot = inputs.capture(phase);
                     snapshot.storage = storage.as_mut().and_then(storage::Worker::sample);
+                    // The reserve's state is the sealing loop's, not the probe's (hole 57).
+                    if let Some(storage) = &mut snapshot.storage {
+                        let disk = &inputs.counters.disk;
+                        let since = disk.paused_since_ms.load(Ordering::Acquire);
+                        storage.intake_paused_since_ms = (since != 0).then_some(since);
+                        let reserve = disk.threshold_bytes.load(Ordering::Relaxed);
+                        storage.reserve_bytes = (reserve != 0).then_some(reserve);
+                        storage.set_aside_values =
+                            (since != 0).then(|| disk.set_aside.load(Ordering::Relaxed));
+                    }
                     let now = Instant::now();
                     if let Some((then, values, bytes)) = previous {
                         let window = now.duration_since(then);
@@ -577,7 +606,9 @@ impl Monitor {
                     }
                     previous = Some((now, snapshot.sealed_values, snapshot.sealed_payload_bytes));
                     // Cache is expendable: atomic rename, no fsync on each heartbeat.
-                    match sink(&inputs.state, &snapshot) {
+                    match sink(&inputs.state, &snapshot).map_err(|e| {
+                        crate::run_disk::owned(e, "status cache", "screens show the last status")
+                    }) {
                         Ok(()) => warned = false,
                         Err(e) => {
                             if !warned {
@@ -808,6 +839,7 @@ mod tests {
                 latency: std::time::Duration::from_micros(1500),
                 records_per_second: 4000,
             }),
+            unchecked: Vec::new(),
         };
         let snapshot = Snapshot {
             storage: None,
@@ -883,6 +915,9 @@ mod tests {
             free_bytes: Some(60),
             available_bytes: Some(50),
             unavailable: None,
+            intake_paused_since_ms: None,
+            reserve_bytes: None,
+            set_aside_values: None,
         });
         assert_eq!(decode(&encode(&snapshot)).unwrap(), snapshot);
         let mut invalid = encode(&snapshot);

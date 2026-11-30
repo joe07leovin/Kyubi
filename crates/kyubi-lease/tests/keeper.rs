@@ -70,3 +70,16 @@ fn the_margin_rule_and_the_witness_place_are_checked_before_any_write() {
         .unwrap();
     assert!(missing.contains("EXAMPLE_TOKEN"), "{missing}");
 }
+
+#[tokio::test]
+async fn a_box_the_witness_does_not_confirm_cannot_re_seed() {
+    // The witness cannot be reached: no confirmation, so no re-seed and no write.
+    let unreachable = settings("https://witness.invalid:6443");
+    let witness = unreachable.witness(&token).unwrap();
+    let keeper = unreachable
+        .keeper(witness, Duration::from_millis(100))
+        .unwrap();
+    keeper.set_floor(9);
+    assert_eq!(keeper.confirm().await, None);
+    assert_eq!(keeper.may_write(), None);
+}

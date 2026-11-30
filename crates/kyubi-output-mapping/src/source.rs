@@ -173,7 +173,7 @@ pub(crate) fn check_in(
     }
     if contract.base != schema.cite() {
         return Err(Refused::new(format!(
-            "contract for {who}: made for {}, not {}",
+            "contract for {who}: made for {}, not {}; the edge schema changed, re-sign the contract",
             contract.base,
             schema.cite()
         )));
@@ -686,6 +686,7 @@ pub fn propose_source(
         field,
         table: Vec::new(),
         object: Vec::new(),
+        fields_from: None,
     };
     if let Some(prev) = previous {
         schema.version = if prev.address == schema.address && prev.field == schema.field {

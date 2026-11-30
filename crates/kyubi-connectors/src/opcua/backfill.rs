@@ -722,6 +722,7 @@ mod tests {
                 cause,
                 last_seen: secs(500),
                 detected_at: secs(600),
+                lost: None,
             },
         }
     }

@@ -12,7 +12,8 @@ edge_schema = "webhook-json"
 
 # What it can carry: the central groups it accepts (docs/designs/output-mapping.md).
 [target]
-accepts = ["tree", "reading", "kind", "has_part"]
+# The write profile carries no parent: a machine's place goes out in its context sets.
+accepts = ["tree", "reading", "kind"]
 style = "path"
 
 # How the release packages it (tools/package_adapters.py): one package per entry.

@@ -71,7 +71,6 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         adapter: None,
         frame_bytes: policy.frame_bytes,
         open_ms: policy.open_ms,
-        fencing: false,
     });
     Ok(manifest)
 }
@@ -168,6 +167,7 @@ impl Transport {
                             action: command.action,
                             retained: false,
                             payload: command.body.to_string().into_bytes(),
+                            assertion: command.assertion,
                         },
                     );
                 }
@@ -262,6 +262,7 @@ mod tests {
             actor: actor.into(),
             action: action.into(),
             body: serde_json::json!({"id": id}),
+            assertion: None,
         };
         std::fs::write(
             folder.join(InboxCommand::file_name(at, id)),

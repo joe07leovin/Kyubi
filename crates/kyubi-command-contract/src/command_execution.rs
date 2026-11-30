@@ -101,6 +101,19 @@ pub enum ExecutionEvent {
         /// Normal-source evidence.
         observation: CommandObservation,
     },
+    /// A new normal-source reading observed the requested value within the point's one
+    /// tolerance (a device that rounds or scales never reads back exactly; hole 35). The
+    /// tolerance is sealed with it, so replay checks the same rule.
+    ConfirmedWithin {
+        /// Command identity.
+        id: CommandId,
+        /// Immediately preceding result/attempt event.
+        previous: RecordRef,
+        /// Normal-source evidence.
+        observation: CommandObservation,
+        /// The tolerance it was judged within, in the point's own value (an `f64`'s bits).
+        tolerance: u64,
+    },
     /// Input which cannot become a valid command, without fabricating a request.
     IngressRefused {
         /// Correlation identity if it could be parsed.
@@ -110,6 +123,70 @@ pub enum ExecutionEvent {
         /// Bounded fixed diagnostic.
         reason: String,
     },
+}
+/// Historical request/review state, never permission to execute after replay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandState {
+    /// Request is durable and awaits independent review.
+    Pending,
+    /// Approval was sealed; no execution is implied.
+    Approved,
+    /// Execution intent and target claim are durable.
+    Executing,
+    /// Server accepted; normal-source confirmation is pending.
+    AwaitingReadback,
+    /// Outcome is uncertain; the claim may be released only by durable manual-check evidence.
+    Uncertain,
+    /// Normal-source read-back confirmed the requested value.
+    Confirmed,
+    /// The native operation was definitely not applied.
+    Failed,
+    /// Review refused the request.
+    Refused(CommandRefusal),
+    /// Requested or approved, never sent, and now never will be.
+    Cancelled(CancelReason),
+    /// Read back, and the paired process value came within tolerance.
+    Reached,
+    /// Read back, but the paired process value did not come within tolerance in time.
+    NotReached,
+}
+impl CommandState {
+    /// Whether a command in this state is still open: waiting for its review, or approved and
+    /// waiting for its send. The one rule for every reader of the write log (the gateway's
+    /// ledger and the screens' copy of the approval trust).
+    #[must_use]
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Pending | Self::Approved)
+    }
+}
+impl ExecutionEvent {
+    /// The command this event names and the state it leaves it in, once the reader has checked
+    /// the transition holds: the one rule the gateway's ledger and the screens both apply
+    /// (`None`: the event names no command).
+    #[must_use]
+    pub fn state_after(&self) -> Option<(&CommandId, CommandState)> {
+        Some(match self {
+            Self::Attempt { id, .. } | Self::Sending { id, .. } => (id, CommandState::Executing),
+            Self::Cancelled { id, reason, .. } => (id, CommandState::Cancelled(*reason)),
+            Self::Result { id, outcome, .. } => (
+                id,
+                match outcome {
+                    ExecutionResult::Accepted(_) => CommandState::AwaitingReadback,
+                    ExecutionResult::Uncertain => CommandState::Uncertain,
+                    ExecutionResult::Rejected(_) | ExecutionResult::NotSent => CommandState::Failed,
+                    // A business system created the record and named it: written.
+                    ExecutionResult::Created(_) => CommandState::Confirmed,
+                },
+            ),
+            Self::ManualCheckRequired { id, .. } => (id, CommandState::Uncertain),
+            Self::Confirmed { id, .. } | Self::ConfirmedWithin { id, .. } => {
+                (id, CommandState::Confirmed)
+            }
+            Self::Found { id, .. } | Self::Reached { id, .. } => (id, CommandState::Reached),
+            Self::NotReached { id, .. } => (id, CommandState::NotReached),
+            Self::IngressRefused { .. } => return None,
+        })
+    }
 }
 /// Why a request or an approved command was cancelled before it was sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -220,6 +297,20 @@ impl CommandExecutionRecord {
                     && observation_valid(observation)
                     && previous.log.edge == observation.record.log.edge
                     && observation.at <= at
+            }
+            ExecutionEvent::ConfirmedWithin {
+                previous,
+                observation,
+                tolerance,
+                ..
+            } => {
+                let tolerance = f64::from_bits(*tolerance);
+                previous.log.kind == LogKind::Write
+                    && observation_valid(observation)
+                    && previous.log.edge == observation.record.log.edge
+                    && observation.at <= at
+                    && tolerance.is_finite()
+                    && tolerance >= 0.0
             }
             ExecutionEvent::IngressRefused { reason, .. } => text_valid(reason),
             ExecutionEvent::Sending { approval, .. } => approval.log.kind == LogKind::Write,
@@ -342,6 +433,17 @@ impl CommandExecutionRecord {
                 previous.encode(e);
                 encode_observation(observation, e);
             }
+            ExecutionEvent::ConfirmedWithin {
+                id,
+                previous,
+                observation,
+                tolerance,
+            } => {
+                e.u8(11).text(id.as_str());
+                previous.encode(e);
+                encode_observation(observation, e);
+                e.u64(*tolerance);
+            }
             ExecutionEvent::IngressRefused { id, digest, reason } => {
                 e.u8(4).option_tag(id.is_some());
                 if let Some(id) = id {
@@ -425,6 +527,12 @@ impl CommandExecutionRecord {
                 id: CommandId::new(d.text()?)?,
                 previous: RecordRef::decode(d)?,
                 observation: decode_observation(d)?,
+            },
+            11 => ExecutionEvent::ConfirmedWithin {
+                id: CommandId::new(d.text()?)?,
+                previous: RecordRef::decode(d)?,
+                observation: decode_observation(d)?,
+                tolerance: d.u64()?,
             },
             4 => ExecutionEvent::IngressRefused {
                 id: if d.option_tag()? {

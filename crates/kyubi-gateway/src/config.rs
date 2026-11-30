@@ -20,15 +20,19 @@ pub(crate) struct Config {
     pub packages: PathBuf,
     /// Package-private state, one folder per target alias.
     pub driver_dir: PathBuf,
+    /// The file that engages the kill switch: `on`, or a missing or unreadable file, seals an
+    /// engage; `off` asks for nothing. Clearing takes admins' signed approvals (hole 63).
     pub kill_switch: PathBuf,
+    /// The signed approval policy (JSON): who holds which security key and who may ask and
+    /// approve for which targets. Valid only with the admins' signatures, and only exactly the
+    /// next version after the one this gateway sealed last.
+    pub approval_policy: PathBuf,
     pub acknowledge_insecure_simulator: bool,
     pub gateway_user: String,
     #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     pub username: String,
     #[serde(deserialize_with = "kyubi_credentials::deserialize_reference")]
     pub password: String,
-    pub requesters: Vec<String>,
-    pub approvers: Vec<String>,
     /// The installed write-driver package every device target is written through.
     pub driver: DriverPin,
     /// The installed business write package every business point (`datatype = "json"`) is
@@ -51,10 +55,25 @@ pub(crate) struct Config {
     /// it holds the lease. Replaces `fence_file`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<kyubi_lease::keeper::LeaseSettings>,
+    /// A copy of the other box's write log (kept current by the link, as the health log's copy
+    /// is): at start and at every new tenure this box reads it, every record checked against
+    /// its own signatures, and carries over its holds and its highest generation, so a hold
+    /// survives a take-over and a generation is never reused (write-ownership.md, 2 and 10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer_write_log: Option<PeerWriteLog>,
     #[serde(skip)]
     pub resolved_operating: Option<ResolvedOperating>,
     #[serde(skip)]
     pub launches: Option<Launches>,
+}
+/// The other box's write log copy and whose log it must be.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PeerWriteLog {
+    /// The copy's folder (absolute, not this box's write log).
+    pub path: PathBuf,
+    /// The paired box's edge id: the copy is believed only when it is that box's write log.
+    pub edge: String,
 }
 /// Bounds of business writes (settings, rules.md 13).
 #[derive(Deserialize, Serialize, Clone, Copy)]
@@ -135,6 +154,12 @@ pub(crate) struct DriverDocument {
 /// A point the gateway may write: the shape is shared with the screens (kyubi-config); the
 /// rules about it stay here.
 pub(crate) use kyubi_config::gateway::WritePoint as Point;
+/// Who may ask for and approve writes to one point, from the signed approval policy in force.
+#[derive(Clone, Default)]
+pub(crate) struct Roles {
+    pub requesters: Vec<ActorId>,
+    pub approvers: Vec<ActorId>,
+}
 /// The gateway's rules on a declared point.
 pub(crate) trait PointRules {
     /// Whether the point creates business records rather than writing a device value.
@@ -149,7 +174,12 @@ pub(crate) trait PointRules {
                 .pv_target(adapter)
                 .is_some_and(|t| t.is_ok_and(|t| t.id() == *channel))
     }
-    fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy>;
+    /// The point's command policy: its limits under `digest`, and who may ask and approve, as
+    /// the signed approval policy in force says (`roles`).
+    fn policy(&self, config: &Config, digest: Hash32, roles: &Roles) -> Result<CommandPolicy>;
+    /// The point's one tolerance around the sealed value `raw` (hole 35): compare before write,
+    /// the other-writer check and the read-back all use it.
+    fn tolerance(&self, raw: i64) -> f64;
     /// The open frame for this target's driver process.
     fn open(
         &self,
@@ -180,7 +210,7 @@ impl PointRules for Point {
             })
         })())
     }
-    fn policy(&self, config: &Config, digest: Hash32) -> Result<CommandPolicy> {
+    fn policy(&self, config: &Config, digest: Hash32, roles: &Roles) -> Result<CommandPolicy> {
         Ok(CommandPolicy::new(
             self.target(config.adapter_of(self))?,
             CommandLimits {
@@ -191,17 +221,21 @@ impl PointRules for Point {
                 max_observation_age_ms: self.observation_age_ms,
             },
             digest,
-            config
-                .requesters
-                .iter()
-                .map(ActorId::new)
-                .collect::<Result<Vec<_>, _>>()?,
-            config
-                .approvers
-                .iter()
-                .map(ActorId::new)
-                .collect::<Result<Vec<_>, _>>()?,
+            roles.requesters.clone(),
+            roles.approvers.clone(),
         )?)
+    }
+    fn tolerance(&self, raw: i64) -> f64 {
+        let Some(encoding) = PayloadEncoding::from_name(&self.datatype) else {
+            return 0.0;
+        };
+        kyubi_command_contract::command::value::tolerance(
+            encoding,
+            self.resolution.unwrap_or(0.0),
+            self.deadband,
+            kyubi_command_contract::command::value::number(encoding, raw).unwrap_or(0.0),
+            self.readback_tolerance,
+        )
     }
     fn open(
         &self,
@@ -265,6 +299,7 @@ fn launch(
             executable: resolved.executable,
             arguments: resolved.arguments,
             environment: resolved.data_environment,
+            checked: resolved.checked,
         },
         declaration,
     })
@@ -325,35 +360,15 @@ impl Config {
             "explicit simulator consent required"
         );
         ensure!((1..=64).contains(&c.points.len()), "expected 1..64 targets");
-        ensure!(
-            !c.requesters.is_empty()
-                && !c.approvers.is_empty()
-                && c.requesters.len() <= 32
-                && c.approvers.len() <= 32,
-            "invalid identity lists"
-        );
-        for ids in [&mut c.requesters, &mut c.approvers] {
-            ids.sort();
-            ids.dedup();
-        }
-        ensure!(
-            c.requesters
-                .iter()
-                .chain(&c.approvers)
-                .all(|s| topic_name(s) && s != &c.gateway_user),
-            "invalid actor"
-        );
-        ensure!(
-            c.requesters.iter().all(|s| !c.approvers.contains(s)),
-            "separate requester and approver roles required"
-        );
+        // Who may ask and approve is the signed approval policy's to say, never this file's.
         ensure!(
             [
                 &c.write_dir,
                 &c.raw_dir,
                 &c.packages,
                 &c.driver_dir,
-                &c.kill_switch
+                &c.kill_switch,
+                &c.approval_policy
             ]
             .iter()
             .all(|p| p.is_absolute())
@@ -370,6 +385,18 @@ impl Config {
         ensure!(
             c.lease.is_none() || c.fence_file.is_none(),
             "[lease] and fence_file name two fencing numbers: keep [lease] only"
+        );
+        ensure!(
+            c.peer_write_log
+                .as_ref()
+                .is_none_or(|p| p.path.is_absolute() && p.path != c.write_dir),
+            "peer_write_log is the other box's copy: an absolute folder that is not this box's write log"
+        );
+        ensure!(
+            c.peer_write_log
+                .as_ref()
+                .is_none_or(|p| p.edge != c.edge && kyubi_core::EdgeId::new(&p.edge).is_ok()),
+            "peer_write_log names the paired box's edge id: a valid edge id that is not this box's"
         );
         c.launches = Some(Launches {
             driver: launch(
@@ -436,13 +463,23 @@ impl Config {
                 );
             }
             ensure!(
+                [
+                    p.resolution.unwrap_or(0.0),
+                    p.deadband,
+                    p.readback_tolerance.unwrap_or(0.0)
+                ]
+                .iter()
+                .all(|v| v.is_finite() && *v >= 0.0),
+                "a point's resolution, deadband and read-back tolerance are numbers of 0 or more"
+            );
+            ensure!(
                 (1..=30_000).contains(&p.ttl_ms)
                     && (1..=30_000).contains(&p.write_timeout_ms)
                     && (1..=30_000).contains(&p.confirmation_timeout_ms)
                     && (1..=60_000).contains(&p.observation_age_ms),
                 "invalid deadline"
             );
-            p.policy(&c, c.digest()?)?;
+            p.policy(&c, c.digest()?, &Roles::default())?;
         }
         Ok(c)
     }
@@ -538,7 +575,6 @@ impl Config {
                 .insert(reference.clone(), value.expose().to_owned());
         }
         let launch = self.launches()?.driver.clone();
-        let fence = self.fence()?;
         let business = self.launches()?.business.clone();
         // A business point's settings are the business package's own document.
         let business_document = match self
@@ -578,8 +614,6 @@ impl Config {
             )
             .await
             .map_err(|error| anyhow!("target {}: {error}", point.alias))?;
-            let mut driver = driver;
-            driver.set_fence(fence);
             let value: serde_json::Value = serde_json::from_str(&canonical)
                 .map_err(|_| anyhow!("target {}: driver settings are not JSON", point.alias))?;
             settings.insert(point.alias.clone(), value);
@@ -684,12 +718,24 @@ impl Config {
         kyubi_fs::sync_dir(&directory)?;
         Ok(())
     }
-    pub fn kill(&self) -> Option<bool> {
-        match std::fs::read_to_string(&self.kill_switch).ok()?.trim() {
-            "off" => Some(false),
-            "on" => Some(true),
-            _ => None,
-        }
+    /// Whether the kill-switch file asks to engage: anything but a readable `off` does (`on`, a
+    /// missing, unreadable or unknown file). The file can only engage; clearing is signed.
+    pub fn kill_file_engages(&self) -> bool {
+        std::fs::read_to_string(&self.kill_switch).map_or(true, |text| text.trim() != "off")
+    }
+    /// The signed approval policy file, bounded by `limit` bytes; strict JSON.
+    pub fn approval(
+        &self,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<kyubi_security::approval::policy::SignedPolicy> {
+        let bytes = kyubi_config::input::read_bounded(&self.approval_policy, limit)
+            .map_err(|e| anyhow!("approval policy {}: {e}", self.approval_policy.display()))?;
+        serde_json::from_slice(&bytes).map_err(|e| {
+            anyhow!(
+                "approval policy {} is not a signed approval policy: {e}",
+                self.approval_policy.display()
+            )
+        })
     }
 }
 
@@ -707,12 +753,11 @@ mod tests {
             packages: root.path().join("packages"),
             driver_dir: root.path().join("drivers"),
             kill_switch: root.path().join("kill"),
+            approval_policy: root.path().join("approval.json"),
             acknowledge_insecure_simulator: true,
             gateway_user: "gateway".into(),
             username: "env:TEST_USERNAME_REF".into(),
             password: "env:TEST_PASSWORD_REF".into(),
-            requesters: vec!["requester".into()],
-            approvers: vec!["approver".into()],
             business_driver: None,
             business_limits: None,
             driver: DriverPin {
@@ -731,6 +776,7 @@ mod tests {
             points: vec![],
             fence_file: None,
             lease: None,
+            peer_write_log: None,
             resolved_operating: None,
             launches: None,
         };

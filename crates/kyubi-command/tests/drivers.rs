@@ -19,6 +19,11 @@ impl WriteDriver for FakeDriver {
             self.outcome.clone()
         })
     }
+    fn fencing(&self) -> Fencing {
+        Fencing::Unfenced {
+            reason: "a test double".into(),
+        }
+    }
 }
 #[tokio::test]
 async fn interchangeable_drivers_have_independent_failures_and_receive_no_coordinator() {

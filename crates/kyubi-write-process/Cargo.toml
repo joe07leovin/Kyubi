@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-write-process"
-description = "Gateway package pipe: write drivers and command intake as installed packages. Host side (a WriteDriver and an intake over a child process) and package side (serve). Built on kyubi-process and the write-v1 / intake-v1 frames in kyubi-core; knows no protocol."
+description = "Gateway package pipe: write drivers and command intake as installed packages. Host side (a WriteDriver and an intake over a child process) and package side (serve). Built on kyubi-process and the write-v2 / intake-v2 frames in kyubi-core; knows no protocol."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,10 +12,16 @@ kyubi-command-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-fs.workspace = true
 kyubi-process.workspace = true
+# The request tag's HMAC and its random session key (hole 31 review).
+ring = "0.17"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "io-std", "process", "rt", "sync", "time", "macros"] }
+
+[features]
+# The shared fence contract suite (contract.rs) every write-capable package runs.
+test-support = []
 
 [dev-dependencies]
 kyubi-command-contract = { workspace = true, features = ["test-support"] }

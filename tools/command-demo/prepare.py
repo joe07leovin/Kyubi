@@ -58,6 +58,10 @@ def prepare(out, broker_port=18840, plc_port=50000):
     for role, crate in (("driver", "kyubi-opcua-write"), ("intake", "kyubi-command-mqtt")):
         manifest, digest = demo["install"](out / "channels.toml", ROOT / "target/debug" / (crate + suffix), f"{role}-package")
         pins[role] = dict(adapter=manifest["id"], version=manifest["version"], digest=digest)
+    # Who may ask is the signed approval policy's: the two consumers ask without a key; nothing
+    # here can approve (approvals are security-key signatures through the screens' inbox).
+    subprocess.run([str(ROOT / "target/debug/examples" / ("demo_policy" + suffix)), str(out / "approval-policy.json"),
+                    "localhost", "setpoint", "consumer-a,consumer-c"], check=True, capture_output=True)
     (out / "gateway.toml").write_text(f'''edge = "return-demo"
 write_dir = {q(str(out/'state/write'))}
 raw_dir = {q(str(out/'state/raw'))}
@@ -68,8 +72,7 @@ acknowledge_insecure_simulator = true
 gateway_user = "gateway"
 username = "env:KYUBI_GATEWAY_MQTT_USERNAME"
 password = "env:KYUBI_GATEWAY_MQTT_PASSWORD"
-requesters = ["consumer-a", "consumer-c"]
-approvers = ["operator-b"]
+approval_policy = {q(str(out/'approval-policy.json'))}
 [driver]
 adapter = {q(pins['driver']['adapter'])}
 version = {q(pins['driver']['version'])}

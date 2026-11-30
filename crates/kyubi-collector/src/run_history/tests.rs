@@ -240,6 +240,7 @@ async fn a_full_live_queue_pauses_history_even_with_a_hundred_percent_threshold(
         cause: kyubi_core::GapCause::Disconnected,
         last_seen: span.start,
         detected_at: span.end,
+        lost: None,
     }))
     .await
     .unwrap();

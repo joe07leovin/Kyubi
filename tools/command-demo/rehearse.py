@@ -1,6 +1,7 @@
 """Audit-first return-path rehearsal. Uses an existing OPC PLC on localhost:50000.
 Creates its own broker/collector/gateway; never stops other services.
-The simulator value is restored through a second audited, approved command.
+Requests only: an approval is a person's security-key signature carried by the screens' inbox, which this
+broker-only rehearsal cannot make; it shows an unsigned MQTT approval refused and nothing written.
 """
 import argparse
 import json
@@ -97,29 +98,16 @@ def run(out, binary, gateway):
         competing = value+1 if value < 32767 else value-1
         first = request("roundtrip-1","consumer-a",value)
         request("competing-2","consumer-c",competing)
-        approvals = "\n".join(json.dumps(dict(id=i,policy_digest=digest)) for i in ("roundtrip-1","competing-2"))+"\n"
-        subprocess.run([tool("mosquitto_pub"), *connection("operator-b"), "-q", "1", "-t", "kyubi-command/return-demo/operator-b/approve", "-l"], input=approvals, text=True, capture_output=True, check=True, timeout=5)
-        # Consume interleaved receipts without depending on scheduler ordering.
-        got_busy, got_confirmed, got_kokonoe = False,False,False
-        deadline = time.monotonic()+20
-        while not (got_busy and got_confirmed and got_kokonoe):
-            data = receive(lambda t,d: True, "confirmation and Busy", timeout=max(.1,deadline-time.monotonic()))
-            got_busy |= data.get("id")=="competing-2" and data.get("state")=="Refused(TargetBusy)"
-            got_confirmed |= data.get("id")=="roundtrip-1" and data.get("state")=="Confirmed"
-            got_kokonoe |= str(data.get("value"))==str(value) and data.get("quality")=="good"
-            if time.monotonic()>deadline:
-                raise TimeoutError(f"roundtrip states {(got_busy,got_confirmed,got_kokonoe)}")
-        changed = True
+        # An approval over MQTT carries no security-key signature: the gateway refuses it, and
+        # nothing is written. Approving is the screens' (a person's key through the inbox).
+        publish("operator-b","approve",dict(id="roundtrip-1",policy_digest=digest))
+        receive(lambda t,d:d.get("id")=="roundtrip-1" and "error" in d, "unsigned MQTT approval refused")
         publish("consumer-a","request",first)
         duplicate=receive(lambda t,d:d.get("id")=="roundtrip-1" and d.get("duplicate")==True, "idempotent duplicate")
-        assert duplicate["state"]=="Confirmed", duplicate
+        assert duplicate["state"]=="Pending", duplicate
         # Exercise retained protection even when published to a live subscription.
         publish("consumer-a","request",dict(first,id="retained-3"),retained=True)
         receive(lambda t,d: d.get("error")=="retained, oversized or rate-limited input", "retained refusal")
-        request("restore-4","consumer-a",original)
-        publish("operator-b","approve",dict(id="restore-4",policy_digest=digest))
-        receive(lambda t,d:d.get("id")=="restore-4" and d.get("state")=="Confirmed", "audited restoration")
-        restored=True
         # Stop only processes owned by this script; collector writes its normal gaps.
         for p in reversed(processes):
             if p.poll() is None:
@@ -127,14 +115,15 @@ def run(out, binary, gateway):
                 p.wait(timeout=15)
         write_read = subprocess.run([str(binary),"--config",str(out/"channels.toml"),"read","--log",str(out/"state/write"),"--last","100"],check=True,capture_output=True,text=True,timeout=10).stdout
         (out/"audit.txt").write_text(write_read)
-        assert write_read.count("Attempt {")==2, write_read
-        assert "TargetBusy" in write_read and "Confirmed" in write_read and "IngressRefused" in write_read, write_read
+        assert write_read.count("Attempt {")==0, write_read
+        assert "IngressRefused" in write_read, write_read
         for kind in ("raw","write"):
             check=subprocess.run([str(binary),"--config",str(out/"channels.toml"),"verify","--log",str(out/f"state/{kind}")],capture_output=True,text=True,timeout=10)
             (out/f"verify-{kind}.txt").write_text(check.stdout+check.stderr)
             check.check_returncode()
         (out/"messages.json").write_text(json.dumps(seen,indent=2))
-        print(f"PASS: MQTT -> audited approval -> OPC UA -> raw WAL -> Kokonoe -> MQTT confirmation; competing user Busy; duplicate no rewrite; live retained refused; restored {original}; both logs verify. Evidence: {out}")
+        print(f"PASS (requests only): MQTT requests sealed Pending; an unsigned MQTT approval refused and nothing written; duplicate no rewrite; live retained refused; both logs verify. Evidence: {out}")
+        print("NOTE: approving needs a person's security key through the screens (Site, Writes) and the gateway's inbox; MQTT can ask, never approve.")
     finally:
         for p in reversed(processes):
             if p.poll() is None:

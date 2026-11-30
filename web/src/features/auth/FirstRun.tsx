@@ -148,7 +148,7 @@ function SignInStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefine
 const SIGN_IN_FIELDS = ['name', 'password'] as const;
 
 /** Name and password, the admin's sign-in; also the sign-in page once set-up is over. */
-export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined; readonly onSigned: (signed: Signed) => void }) {
+export function PasswordForm({ fetcher, onSigned, onRefused }: { readonly fetcher?: Fetch | undefined; readonly onSigned: (signed: Signed) => void; readonly onRefused?: (() => void) | undefined }) {
   // Filled as the page shows it, autofill included: never from React state alone.
   const { ref: form, filled } = useFilled(SIGN_IN_FIELDS);
   const [busy, setBusy] = useState(false);
@@ -162,7 +162,12 @@ export function PasswordForm({ fetcher, onSigned }: { readonly fetcher?: Fetch |
     setProblem(null);
     signIn(name, password, fetcher)
       .then(onSigned)
-      .catch((error: unknown) => { setProblem(said(error)); setBusy(false); });
+      .catch((error: unknown) => {
+        setProblem(said(error));
+        setBusy(false);
+        // Refused: the box may have been reset; whoever shows this form asks it again.
+        if (error instanceof FirstRunRefused) { onRefused?.(); }
+      });
   };
   return (
     <form ref={form} onSubmit={submit}>

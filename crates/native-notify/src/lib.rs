@@ -29,6 +29,8 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     versions: include_str!("../../../connectors/native-notify/versions.toml"),
     rating: include_str!("../../../connectors/native-notify/rating.toml"),
     namespace: "notify",
+    describes: false,
+    writes_lines: true,
 };
 
 /// Package bounds (policy.toml, replaceable by package data).

@@ -2519,12 +2519,15 @@ name = "kyubi-bin"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "arrow-schema",
  "async-trait",
+ "bytes",
  "clap",
  "crc32c",
  "kyubi-adapter-contract",
  "kyubi-base",
  "kyubi-business",
+ "kyubi-clr",
  "kyubi-collector",
  "kyubi-command-contract",
  "kyubi-config",
@@ -2538,8 +2541,10 @@ dependencies = [
  "kyubi-health",
  "kyubi-history-contract",
  "kyubi-host",
+ "kyubi-kafka",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-mqtt",
  "kyubi-observation-contract",
  "kyubi-output-mapping",
  "kyubi-role-central",
@@ -2553,10 +2558,15 @@ dependencies = [
  "kyubi-rules-contract",
  "kyubi-sandbox",
  "kyubi-security",
+ "kyubi-sink-context",
  "kyubi-sink-process",
  "kyubi-sql-sink",
  "kyubi-wal",
+ "native-influxdb",
+ "native-parquet",
  "native-postgres",
+ "native-webhook",
+ "parquet",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
@@ -2613,13 +2623,16 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-observation-contract",
  "kyubi-process",
+ "kyubi-sparkplug",
  "serde",
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -2668,7 +2681,6 @@ dependencies = [
  "tokio-util",
  "toml",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -2694,6 +2706,7 @@ dependencies = [
  "kyubi-command-contract",
  "kyubi-core",
  "serde_json",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
 ]
 
@@ -2776,6 +2789,7 @@ dependencies = [
  "rand 0.8.8",
  "serde",
  "serde_json",
+ "syn 2.0.119",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3116,6 +3130,7 @@ dependencies = [
  "kyubi-wal",
  "kyubi-write-process",
  "native-http-json-write",
+ "native-modbus-write",
  "native-mqtt-in",
  "proptest",
  "rumqttc",
@@ -3328,9 +3343,11 @@ dependencies = [
  "async-trait",
  "futures-util",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
+ "kyubi-kafka",
  "kyubi-package",
  "kyubi-sink-context",
  "kyubi-sink-process",
@@ -3436,6 +3453,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
@@ -3889,6 +3907,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "clap",
+ "getrandom 0.4.3",
  "kyubi-adapter-contract",
  "kyubi-ask",
  "kyubi-base",
@@ -3921,6 +3940,7 @@ dependencies = [
  "kyubi-syntax",
  "kyubi-trend",
  "kyubi-wal",
+ "ring",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -3929,6 +3949,7 @@ dependencies = [
  "tokio-util",
  "toml",
  "tracing",
+ "x509-cert 0.3.0",
 ]
 
 [[package]]
@@ -4039,6 +4060,7 @@ dependencies = [
 name = "kyubi-security"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "getrandom 0.4.3",
  "kyubi-adapter-contract",
  "kyubi-core",
@@ -4127,7 +4149,6 @@ dependencies = [
 name = "kyubi-sparkplug"
 version = "0.1.0"
 dependencies = [
- "kyubi-clr",
  "kyubi-core",
  "prost",
  "thiserror 2.0.21",
@@ -4290,6 +4311,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-fs",
  "kyubi-process",
+ "ring",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -4887,10 +4909,12 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-command-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-package",
  "kyubi-write-process",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "toml",
 ]
@@ -5200,7 +5224,9 @@ dependencies = [
  "axum",
  "futures-util",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-config",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-fs",

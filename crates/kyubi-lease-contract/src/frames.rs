@@ -4,7 +4,7 @@
 //! ```text
 //! host    -> package: {"frame":"open","holder":..,"settings":{..},"secret":..}
 //! package -> host:    {"frame":"ready","place":"witness.example:8883"} | {"frame":"refused","reason":..}
-//! host    -> package: {"frame":"read","id":1} | {"frame":"acquire","id":2,"ttl_ms":..}
+//! host    -> package: {"frame":"read","id":1} | {"frame":"acquire","id":2,"ttl_ms":..,"floor":..}
 //!                   | {"frame":"renew","id":3,"generation":..,"ttl_ms":..}
 //! package -> host:    {"frame":"answer","id":..,"answer":"granted"|"held"|"none","holder":..,"generation":..}
 //!                   | {"frame":"failed","id":..,"kind":"unreachable"|"refused"|"contract","words":..}
@@ -44,6 +44,8 @@ pub enum HostFrame {
         id: u64,
         /// For how long, ms.
         ttl_ms: u64,
+        /// The highest generation the asker's write log sealed: a new tenure is above it.
+        floor: u64,
     },
     /// Renew a tenure.
     Renew {
@@ -252,10 +254,10 @@ where
                     ),
                 }),
             ),
-            HostFrame::Acquire { id, ttl_ms } => (
+            HostFrame::Acquire { id, ttl_ms, floor } => (
                 id,
                 witness
-                    .acquire(&holder, std::time::Duration::from_millis(ttl_ms))
+                    .acquire(&holder, std::time::Duration::from_millis(ttl_ms), floor)
                     .await
                     .map(said),
             ),

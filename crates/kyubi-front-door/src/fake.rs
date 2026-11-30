@@ -427,12 +427,15 @@ impl Look for FakeEngine {
             | LookQuery::Flows {}
             | LookQuery::Kept {}
             | LookQuery::Guard {}
-            | LookQuery::Writes {}
             | LookQuery::Documents { .. }
             | LookQuery::DocumentFile { .. }
             | LookQuery::DocumentDrawing { .. }
             | LookQuery::MachineKindProposals { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
+            // What the person looking may do is the simulated policy's.
+            LookQuery::Writes {} => self
+                .plant
+                .writes_for(caller.person.as_ref().map(Name::as_str)),
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             LookQuery::Packages {} => self.packages.view().map(LookReply::Packages),
             // The door answers who is asking; an engine never does.

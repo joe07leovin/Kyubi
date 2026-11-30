@@ -51,6 +51,10 @@ pub enum VersionError {
 }
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+/// The setting that names the format a package writes (`id@version`, one of its served shapes):
+/// one setting per connection (hole 60).
+pub const FORMAT: &str = "format";
 
 /// Exact accepted tokens or inclusive dotted-numeric bounds, supplied by a package.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,12 +98,63 @@ pub struct Compatibility {
     /// Supported protocol-level/payload-shape combinations.
     #[serde(default)]
     pub serves: Vec<Served>,
+    /// Settings an earlier version of this package saved that this version names otherwise:
+    /// how each carries over. A site's saved settings are rewritten once, as a recorded upgrade
+    /// revision ([`Self::carry`]); no reader ever takes the old name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carries: Vec<Carry>,
+    /// The earlier versions of this package whose connections move onto this one (its declared
+    /// upgrade path): at start each such connection is carried ([`Self::carry`]) and re-pinned
+    /// here, as a recorded upgrade revision; a chain of versions is walked one step at a time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upgrades_from: Vec<String>,
+}
+
+/// The settings the adapter contract itself renamed (`config/setting-carries.toml`): every
+/// package whose set-up took a rename carries it ([`Compatibility::carry`]), with no code of its
+/// own.
+///
+/// # Errors
+/// The shipped document does not read.
+pub fn contract_carries() -> Result<Vec<Carry>, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Document {
+        carries: Vec<Carry>,
+    }
+    // Read on each use (a few lines), never held as process-wide state.
+    toml::from_str::<Document>(include_str!("../../../config/setting-carries.toml"))
+        .map(|document| document.carries)
+        .map_err(|e| format!("the contract's setting renames do not read: {e}"))
+}
+
+/// One setting an earlier version saved, and what this version makes of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Carry {
+    /// The setting as it was saved.
+    pub setting: String,
+    /// The setting it is now; none: it is no longer a setting (its meaning moved elsewhere,
+    /// said in `why`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Each saved value and the value it is now; empty: the value carries unchanged. A saved
+    /// value not listed does not carry, and is named.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, String>,
+    /// Why, in words, for the revision's record.
+    pub why: String,
 }
 fn token(value: &str) -> bool {
     !value.trim().is_empty() && !value.chars().any(char::is_control)
 }
 fn numeric(value: &str) -> Option<Vec<u64>> {
     value.split('.').map(|part| part.parse().ok()).collect()
+}
+/// Two dotted-numeric versions in order; `None` when either is not one.
+#[must_use]
+pub fn compare_versions(a: &str, b: &str) -> Option<std::cmp::Ordering> {
+    compare(a, b)
 }
 fn compare(a: &str, b: &str) -> Option<std::cmp::Ordering> {
     let mut a = numeric(a)?;
@@ -138,9 +193,71 @@ impl VersionRule {
     }
 }
 impl Compatibility {
+    /// `draft` as this version names its settings (`setup`, the package's set-up), with what
+    /// changed in words for the upgrade revision; `None` when it holds no setting an earlier
+    /// version saved otherwise. The package's own `carries` apply, and every rename the contract
+    /// made ([`contract_carries`]) that this set-up took.
+    ///
+    /// # Errors
+    /// A saved value this version does not carry (named with its setting), a setting carried
+    /// onto one the draft already holds, or the contract's renames do not read.
+    pub fn carry(
+        &self,
+        setup: &crate::connection_setup::SetupAdapter,
+        draft: &crate::connection_setup::SetupDraft,
+    ) -> Result<Option<(crate::connection_setup::SetupDraft, Vec<String>)>, String> {
+        let names = |id: &str| setup.fields.iter().any(|field| field.id == id);
+        // The contract's own renames apply to every package whose set-up took them (names the
+        // new setting, no longer the old); the package's own carry of a setting decides it.
+        let renamed = contract_carries()?;
+        let shared = renamed.iter().filter(|carry| {
+            !self.carries.iter().any(|own| own.setting == carry.setting)
+                && !names(&carry.setting)
+                && carry.to.as_deref().is_none_or(names)
+        });
+        let mut out = draft.clone();
+        let mut said = Vec::new();
+        for carry in self.carries.iter().chain(shared) {
+            let Some(old) = out.values.remove(&carry.setting) else {
+                continue;
+            };
+            let new = if carry.values.is_empty() {
+                old.clone()
+            } else {
+                carry.values.get(&old).cloned().ok_or_else(|| {
+                    format!(
+                        "saved setting `{}` = `{old}` does not carry into this version",
+                        carry.setting
+                    )
+                })?
+            };
+            match &carry.to {
+                Some(to) => {
+                    if out.values.insert(to.clone(), new.clone()).is_some() {
+                        return Err(format!(
+                            "saved setting `{}` carries onto `{to}`, which is saved too",
+                            carry.setting
+                        ));
+                    }
+                    said.push(format!(
+                        "`{}` = `{old}` is now `{to}` = `{new}` ({})",
+                        carry.setting, carry.why
+                    ));
+                }
+                None => said.push(format!(
+                    "`{}` = `{old}` is no longer a setting ({})",
+                    carry.setting, carry.why
+                )),
+            }
+        }
+        Ok((!said.is_empty()).then_some((out, said)))
+    }
     /// Preserve legacy manifest bytes when no version metadata was declared.
     pub fn is_empty(&self) -> bool {
-        self.speaks.is_empty() && self.serves.is_empty()
+        self.speaks.is_empty()
+            && self.serves.is_empty()
+            && self.carries.is_empty()
+            && self.upgrades_from.is_empty()
     }
     /// Validate declarations without interpreting any label or driver name.
     ///
@@ -172,6 +289,9 @@ impl Compatibility {
             {
                 return Err(VersionError::Representation);
             }
+        }
+        if self.upgrades_from.iter().any(|version| !token(version)) {
+            return Err(VersionError::Declaration);
         }
         Ok(())
     }
@@ -235,7 +355,17 @@ impl Compatibility {
     /// The new declaration drops a previously served representation.
     pub fn preserves(&self, previous: &Self) -> Result<(), VersionError> {
         for served in &previous.serves {
-            if !self.serves.contains(served) {
+            // A shape this version carries saved connections off, onto one it serves at the
+            // same level, is kept: those connections still load.
+            let carried = self.carries.iter().any(|carry| {
+                carry.to.as_deref() == Some(FORMAT)
+                    && carry.values.get(&served.shape).is_some_and(|shape| {
+                        self.serves
+                            .iter()
+                            .any(|now| now.level == served.level && &now.shape == shape)
+                    })
+            });
+            if !self.serves.contains(served) && !carried {
                 return Err(VersionError::DroppedRepresentation {
                     level: served.level.clone(),
                     shape: served.shape.clone(),
@@ -243,6 +373,17 @@ impl Compatibility {
             }
         }
         Ok(())
+    }
+    /// The formats this package serves (`id@version`), in the order its setup offers them.
+    #[must_use]
+    pub fn formats(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for served in &self.serves {
+            if !out.contains(&served.shape) {
+                out.push(served.shape.clone());
+            }
+        }
+        out
     }
     /// Admit the exact combination selected by the operator, defaulting only to
     /// the declaration's first combination for an existing unselected setup.
@@ -260,10 +401,7 @@ impl Compatibility {
             .values
             .get("protocol_level")
             .unwrap_or(&default.level);
-        let shape = settings
-            .values
-            .get("payload_shape")
-            .unwrap_or(&default.shape);
+        let shape = settings.values.get(FORMAT).unwrap_or(&default.shape);
         if !self
             .serves
             .iter()
@@ -289,8 +427,8 @@ impl Compatibility {
                 self.serves.iter().map(|v| &v.level).collect::<Vec<_>>(),
             ),
             (
-                "payload_shape",
-                "Payload shape",
+                FORMAT,
+                "Format",
                 self.serves.iter().map(|v| &v.shape).collect(),
             ),
         ] {
@@ -349,6 +487,8 @@ mod tests {
                 level: "first".into(),
                 shape: "original".into(),
             }],
+            carries: vec![],
+            upgrades_from: vec![],
         }
     }
     #[test]
@@ -405,7 +545,7 @@ mod tests {
         );
         let settings = crate::connection_setup::SetupDraft {
             adapter: "fixture".into(),
-            values: [("payload_shape".into(), "undeclared".into())].into(),
+            values: [(FORMAT.into(), "undeclared".into())].into(),
         };
         assert!(
             next.check_selection(&settings)
@@ -413,5 +553,142 @@ mod tests {
                 .to_string()
                 .contains("undeclared")
         );
+    }
+
+    /// A saved setting an earlier version named otherwise carries once: renamed with its value
+    /// mapped, or dropped, each said; a value the package does not carry is refused and named;
+    /// a draft with nothing to carry is left alone.
+    #[test]
+    fn saved_settings_carry_by_the_package_data_or_are_refused_by_name() {
+        let declared = Compatibility {
+            carries: vec![
+                Carry {
+                    setting: "payload_shape".into(),
+                    to: Some(FORMAT.into()),
+                    values: [("old@2".into(), "new@2".into())].into(),
+                    why: "one format".into(),
+                },
+                Carry {
+                    setting: "layout".into(),
+                    to: None,
+                    values: BTreeMap::new(),
+                    why: "the format says".into(),
+                },
+            ],
+            ..declared()
+        };
+        let draft = |values: &[(&str, &str)]| crate::connection_setup::SetupDraft {
+            adapter: "fixture".into(),
+            values: values
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+        };
+        let saved = draft(&[
+            ("payload_shape", "old@2"),
+            ("layout", "shipped"),
+            ("topic", "t"),
+        ]);
+        let setup = declared.setup(blank());
+        let (carried, said) = declared.carry(&setup, &saved).unwrap().unwrap();
+        assert_eq!(carried, draft(&[(FORMAT, "new@2"), ("topic", "t")]));
+        assert_eq!(said.len(), 2);
+        assert!(said[0].contains("`payload_shape` = `old@2` is now `format` = `new@2`"));
+        assert!(said[1].contains("`layout` = `shipped` is no longer a setting"));
+        assert_eq!(
+            declared.carry(&setup, &carried).unwrap(),
+            None,
+            "carried once"
+        );
+        let unknown = declared
+            .carry(&setup, &draft(&[("payload_shape", "sealed@1")]))
+            .unwrap_err();
+        assert!(
+            unknown.contains("`payload_shape` = `sealed@1`"),
+            "{unknown}"
+        );
+        let both = declared
+            .carry(
+                &setup,
+                &draft(&[("payload_shape", "old@2"), (FORMAT, "new@2")]),
+            )
+            .unwrap_err();
+        assert!(both.contains("which is saved too"), "{both}");
+    }
+
+    fn blank() -> crate::connection_setup::SetupAdapter {
+        crate::connection_setup::SetupAdapter {
+            device_identity: vec![],
+            id: "fixture".into(),
+            label: "Fixture".into(),
+            description: "Fixture".into(),
+            fields: vec![],
+            actions: vec![],
+        }
+    }
+
+    /// The contract's own rename (`payload_shape` to `format`) carries on a package that
+    /// declares no carry of its own, from the contract's data, value unchanged; a set-up that
+    /// still names the old setting is left alone.
+    #[test]
+    fn the_contracts_renames_carry_on_every_package_whose_setup_took_them() {
+        let renamed = contract_carries().unwrap();
+        assert!(
+            renamed
+                .iter()
+                .any(|c| c.setting == "payload_shape" && c.to.as_deref() == Some(FORMAT)),
+            "{renamed:?}"
+        );
+        let declared = declared();
+        assert!(declared.carries.is_empty());
+        let saved = crate::connection_setup::SetupDraft {
+            adapter: "fixture".into(),
+            values: [
+                ("protocol_level".into(), "first".into()),
+                ("payload_shape".into(), "original".into()),
+            ]
+            .into(),
+        };
+        let setup = declared.setup(blank());
+        let (carried, said) = declared.carry(&setup, &saved).unwrap().unwrap();
+        assert_eq!(carried.values[FORMAT], "original");
+        assert!(!carried.values.contains_key("payload_shape"));
+        assert!(said[0].contains("`payload_shape` = `original` is now `format`"));
+        setup.validate_draft_details(&carried).unwrap();
+        declared.check_selection(&carried).unwrap();
+        // A set-up that still names the old setting did not take the rename.
+        let mut old = blank();
+        old.fields = setup.fields.clone();
+        for field in &mut old.fields {
+            if field.id == FORMAT {
+                field.id = "payload_shape".into();
+            }
+        }
+        assert_eq!(declared.carry(&old, &saved).unwrap(), None);
+    }
+
+    /// A shape an upgrade stops serving is kept when the upgrade carries saved connections off
+    /// it onto a shape it serves at the same level; otherwise the upgrade is refused.
+    #[test]
+    fn a_dropped_shape_the_upgrade_carries_is_preserved() {
+        let previous = declared();
+        let mut next = Compatibility {
+            serves: vec![Served {
+                level: "first".into(),
+                shape: "renamed@1".into(),
+            }],
+            ..declared()
+        };
+        assert!(next.preserves(&previous).is_err());
+        next.carries.push(Carry {
+            setting: "payload_shape".into(),
+            to: Some(FORMAT.into()),
+            values: [("original".into(), "renamed@1".into())].into(),
+            why: "renamed".into(),
+        });
+        next.preserves(&previous).unwrap();
+        // Carried onto a shape served at another level only: not kept.
+        next.serves[0].level = "second".into();
+        assert!(next.preserves(&previous).is_err());
     }
 }

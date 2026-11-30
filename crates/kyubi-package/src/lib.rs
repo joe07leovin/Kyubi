@@ -78,7 +78,10 @@ where
 fn say(stop: Stop, error: &str) {
     let line = stop_line(stop, error);
     if !line.is_empty() {
-        eprintln!("{line}");
+        {
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
     }
 }
 

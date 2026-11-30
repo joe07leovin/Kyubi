@@ -61,6 +61,7 @@ async fn apply(
         api::Apply {
             digest: review.digest,
             approvals: vec![],
+            signature: None,
         },
     )
     .await?;

@@ -1,0 +1,7 @@
+# Bounds on write profiles and on one encoded record (kyubi_clr::output::Formats).
+[limits]
+max_fields = 256
+max_depth = 8
+max_profile_bytes = 262144
+max_record_bytes = 1048576
+max_language_bytes = 65536

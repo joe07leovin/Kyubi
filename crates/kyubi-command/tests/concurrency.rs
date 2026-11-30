@@ -1,10 +1,11 @@
 //! Concurrent callers against one coordinator. This covers durable admission and
 //! review, not MQTT authentication or physical execution/target leases.
 #![allow(clippy::unwrap_used)]
-use kyubi_command::{CommandCoordinator, CommandState, CoordinatorError, LedgerLimits, Receipt};
+use kyubi_command::{CommandCoordinator, CoordinatorError, LedgerLimits, Receipt};
 use kyubi_command_contract::command::{
     CommandContext, CommandId, CommandLimits, CommandPolicy, CommandRequest,
 };
+use kyubi_command_contract::command_execution::CommandState;
 use kyubi_command_contract::testing as f;
 use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{

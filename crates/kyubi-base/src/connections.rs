@@ -66,41 +66,49 @@ fn review(
     String,
 )> {
     let (candidate, text) = read(config, file)?;
-    review_candidate(config, candidate, text, credentials)
+    review_candidate(config, candidate, text, credentials, None)
 }
 
-/// Review a candidate already in hand: the same checks as `connections review`.
+/// Review a candidate already in hand: the same checks as `connections review`. Reading and
+/// the outputs the candidate adds or changes are checked as a whole, and `also` (the
+/// connection a person tests); an unchanged output that cannot start is held by its host and
+/// never refuses the candidate. The launches are those of the checked connections.
 pub fn review_candidate(
     config: &Path,
     candidate: SourceCandidate,
     text: String,
     credentials: &dyn kyubi_credentials::CredentialProvider,
+    also: Option<&str>,
 ) -> Result<(
     kyubi_integration::sources::Review,
     Vec<kyubi_config::installed_sources::Launch>,
     String,
 )> {
     let policy = kyubi_collector::settings::effective(config)?;
-    let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &kyubi_collector::state::dir(config),
-        policy.packages,
-    )
-    .map_err(anyhow::Error::msg)?;
+    let state = kyubi_collector::state::dir(config);
+    let repository = kyubi_config::packages::DirectoryPackages::in_state(&state, policy.packages)
+        .map_err(anyhow::Error::msg)?;
     let packages = repository.installed().map_err(anyhow::Error::msg)?;
     let head = kyubi_collector::workspace::collection_head(
         config,
         &kyubi_collector::state::store(config),
     )?;
-    let review =
-        kyubi_integration::sources::review(&candidate, &text, &head, &packages, policy.admission)
-            .map_err(anyhow::Error::msg)?;
-    review
-        .desired
-        .validate_readiness(policy.runtime.handover_timeout_ms)
+    let checked = kyubi_collector::output_checks::admitting(config, also);
+    let review = kyubi_integration::sources::review(
+        &candidate,
+        &text,
+        &head,
+        &packages,
+        policy.admission,
+        &checked,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let part = checked(&review.desired);
+    part.validate_readiness(policy.runtime.handover_timeout_ms)
         .map_err(anyhow::Error::msg)?;
     let launches = kyubi_config::installed_sources::resolve_all(
-        &kyubi_collector::state::dir(config),
-        &review.desired,
+        &state,
+        &part,
         policy.packages,
         policy.packages.executable_bytes,
     )
@@ -364,7 +372,7 @@ pub fn apply_candidate(
         kyubi_collector::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
     }
     let (approved, launches, text) =
-        review_candidate(config, candidate.clone(), text, credentials)?;
+        review_candidate(config, candidate.clone(), text, credentials, None)?;
     if let Some(confirm) = confirm {
         ensure!(
             &approved.digest == confirm,
@@ -388,7 +396,7 @@ pub fn apply_candidate(
             build,
         ))?;
     let (final_review, _, final_text) =
-        review_candidate(config, candidate, text.clone(), credentials)?;
+        review_candidate(config, candidate, text.clone(), credentials, None)?;
     ensure!(
         final_review.digest == approved.digest && final_text == text,
         "Candidate, package or runtime changed during testing; review again"
@@ -489,6 +497,8 @@ pub struct Seen {
 pub struct Preview {
     keep: usize,
     seen: std::sync::Mutex<std::collections::VecDeque<Seen>>,
+    /// The sample sources, read once when the preview is made.
+    samples: kyubi_adapter_contract::sample_reading::Sources,
 }
 
 impl Preview {
@@ -497,6 +507,7 @@ impl Preview {
         Self {
             keep,
             seen: std::sync::Mutex::new(std::collections::VecDeque::with_capacity(keep)),
+            samples: kyubi_adapter_contract::sample_reading::Sources::shipped(),
         }
     }
     fn see(&self, reading: &kyubi_core::RawReading) {
@@ -512,7 +523,8 @@ impl Preview {
         seen.push_back(Seen {
             address: reading.channel.address.to_string(),
             value: kyubi_collector::log_view::payload_preview_with_policy(
-                reading.channel.encoding,
+                &self.samples,
+                &reading.channel,
                 reading.payload.as_bytes(),
                 kyubi_adapter_contract::configuration::InspectionPolicy::default(),
             ),

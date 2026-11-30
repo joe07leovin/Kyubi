@@ -381,6 +381,7 @@ async fn every_hostile_request_is_refused_and_audited_without_submitted_secrets(
     let never = Apply {
         digest: Digest(kyubi_core::Hash32::from_bytes([0; 32])),
         approvals: vec![],
+        signature: None,
     };
     assert_eq!(
         request(

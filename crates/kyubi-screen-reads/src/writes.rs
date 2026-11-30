@@ -4,7 +4,7 @@
 //! capped (`WriteSettings`), the rest counted.
 use kyubi_command_contract::command::{CommandAudit, CommandObservation};
 use kyubi_command_contract::command_execution::{
-    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
+    CommandExecutionRecord, CommandState, ExecutionEvent, ExecutionResult,
 };
 use kyubi_core::{Envelope, PayloadEncoding, SeqId};
 use kyubi_profiler::read::Feed;
@@ -43,6 +43,9 @@ pub struct Waiting {
     pub reason: String,
     /// A business request's fields, name and value as text; empty for a device write.
     pub fields: Vec<(String, String)>,
+    /// The request exactly as sealed: what an approver's signature is over (its digest is
+    /// computed from these facts, never from what a screen shows).
+    pub sealed: Box<kyubi_command_contract::command::CommandRequest>,
 }
 
 /// A business request's fields as name and text, in the order sealed.
@@ -134,6 +137,14 @@ struct Known {
 pub struct Writes {
     settings: WriteSettings,
     waiting: BTreeMap<String, Waiting>,
+    /// Commands still open by the command contract's one rule, with their sealed expiry (as
+    /// many as are kept waiting).
+    open: HashMap<String, (CommandState, i64)>,
+    /// The latest sealed time read from a command record: a command past its expiry is not open.
+    clock_ms: i64,
+    /// The latest expiry of an open command not kept for the cap: until then an unknown command
+    /// counts as open, never as closed.
+    unkept_until_ms: Option<i64>,
     known: HashMap<String, Known>,
     known_order: VecDeque<String>,
     last: VecDeque<LastWrite>,
@@ -146,6 +157,9 @@ impl Writes {
         Self {
             settings,
             waiting: BTreeMap::new(),
+            open: HashMap::new(),
+            clock_ms: i64::MIN,
+            unkept_until_ms: None,
             known: HashMap::new(),
             known_order: VecDeque::new(),
             last: VecDeque::new(),
@@ -177,6 +191,52 @@ impl Writes {
                 write
             })
             .collect()
+    }
+
+    /// Whether the request with this id is kept as waiting for its review (expired or not).
+    pub fn is_waiting(&self, id: &str) -> bool {
+        self.waiting.contains_key(id)
+    }
+
+    /// Whether the command with this id is still open, by the command contract's rule
+    /// ([`CommandState::is_open`]), the same the gateway's ledger keeps: waiting for its
+    /// review, or approved and waiting for its send, and not past its sealed expiry (the
+    /// gateway sends nothing past it). While an open command is not kept for the cap, a command
+    /// not kept counts as open: the cap never makes an open command look closed.
+    pub fn is_open(&self, id: &str) -> bool {
+        match self.open.get(id) {
+            Some((state, expires_ms)) => state.is_open() && *expires_ms > self.clock_ms,
+            None => self.unkept_until_ms.is_some_and(|u| u > self.clock_ms),
+        }
+    }
+
+    /// The command with this id moved to `state`; kept only while it is open.
+    fn moved(&mut self, id: &str, state: CommandState) {
+        if state.is_open() {
+            if let Some((kept, _)) = self.open.get_mut(id) {
+                *kept = state;
+            }
+        } else {
+            self.open.remove(id);
+        }
+    }
+
+    /// A command was requested, open until `expires_ms`. At the cap, the expired ones go first;
+    /// when none has expired it is not kept and is counted open until its expiry.
+    fn opened(&mut self, id: &str, expires_ms: i64) {
+        if !self.open.contains_key(id) && self.open.len() >= self.settings.max_waiting {
+            let clock = self.clock_ms;
+            self.open.retain(|_, (_, expires)| *expires > clock);
+        }
+        if self.open.contains_key(id) || self.open.len() < self.settings.max_waiting {
+            self.open
+                .insert(id.to_owned(), (CommandState::Pending, expires_ms));
+        } else {
+            self.unkept_until_ms = Some(
+                self.unkept_until_ms
+                    .map_or(expires_ms, |u| u.max(expires_ms)),
+            );
+        }
     }
 
     /// Waiting requests beyond the cap, not kept.
@@ -220,6 +280,7 @@ impl Feed for Writes {
         if let Some(Ok(audit)) = envelope.open::<CommandAudit>() {
             {
                 let id = audit.id().as_str().to_owned();
+                self.clock_ms = self.clock_ms.max(audit.at().get());
                 if let Some(request) = audit.request() {
                     let target = (
                         request.target().device.to_string(),
@@ -237,6 +298,7 @@ impl Feed for Writes {
                             envelope.id(),
                         ));
                     }
+                    self.opened(&id, context.expires_at.get());
                     if self.waiting.len() >= self.settings.max_waiting {
                         self.not_kept += 1;
                         return;
@@ -253,6 +315,7 @@ impl Feed for Writes {
                             expires_ms: context.expires_at.get(),
                             reason: context.reason.clone(),
                             fields: fields(request.parameters()),
+                            sealed: Box::new(request.clone()),
                         },
                     );
                 } else if audit.is_approved() {
@@ -260,15 +323,23 @@ impl Feed for Writes {
                         known.receipt.approved =
                             Some((audit.at().get(), audit.actor().to_string(), envelope.id()));
                     }
+                    self.moved(&id, CommandState::Approved);
                     self.ended(&id, Outcome::Approved, audit.at().get(), envelope.id());
                 } else {
+                    if let Some(refusal) = audit.refusal() {
+                        self.moved(&id, CommandState::Refused(refusal));
+                    }
                     self.ended(&id, Outcome::Rejected, audit.at().get(), envelope.id());
                 }
             }
         } else if let Some(Ok(execution)) = envelope.open::<CommandExecutionRecord>() {
             {
                 let at = execution.at().get();
+                self.clock_ms = self.clock_ms.max(at);
                 let sequence = envelope.id();
+                if let Some((id, state)) = execution.event().state_after() {
+                    self.moved(id.as_str(), state);
+                }
                 match execution.event() {
                     ExecutionEvent::Result { id, outcome, .. } => {
                         let outcome = match outcome {
@@ -281,6 +352,9 @@ impl Feed for Writes {
                         self.ended(id.as_str(), outcome, at, sequence);
                     }
                     ExecutionEvent::Confirmed {
+                        id, observation, ..
+                    }
+                    | ExecutionEvent::ConfirmedWithin {
                         id, observation, ..
                     } => {
                         if let Some(known) = self.remember(id.as_str()) {

@@ -1,4 +1,4 @@
-//! The write-v1 and intake-v1 pipes end to end: this file is the host and,
+//! The write-v2 and intake-v2 pipes end to end: this file is the host and,
 //! started again with `FAKE_PACKAGE` set, the package. Covers a good attempt,
 //! a refused open, a far side that hangs, answers rubbish or dies, hostile
 //! text, a full gateway queue (backpressure, nothing lost) and results out.
@@ -9,7 +9,8 @@ use kyubi_adapter_contract::adapter_write::{
 };
 use kyubi_command_contract::command::{CommandId, CommandRequest};
 use kyubi_command_contract::write::{
-    NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome, WriteTimeout,
+    FencePair, Fencing, Keeps, NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
+    WriteTimeout,
 };
 use kyubi_core::BoxFuture;
 use kyubi_process::ProcessSpec;
@@ -24,7 +25,9 @@ const ADAPTER: &str = "fake";
 const MODE: &str = "FAKE_PACKAGE";
 const FRAMES: usize = 16 * 1024;
 
-struct Fake(String);
+/// The fake package: its endpoint, and whether it declares the point unfenced (a file
+/// `unfenced` in its state folder says so when it opens).
+struct Fake(String, bool);
 impl WriteDriver for Fake {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
         Box::pin(async move {
@@ -45,6 +48,20 @@ impl WriteDriver for Fake {
                 )),
             }
         })
+    }
+    fn fencing(&self) -> Fencing {
+        if self.1 {
+            return Fencing::Unfenced {
+                reason: "declared so".into(),
+            };
+        }
+        Fencing::Fenced {
+            form: "fake-block".into(),
+            keeps: Keeps::Reseed,
+        }
+    }
+    fn reseed(&mut self, _: FencePair, _: WriteTimeout) -> BoxFuture<'_, WriteOutcome> {
+        Box::pin(async { WriteOutcome::Accepted(NativeStatus::new(0)) })
     }
 }
 
@@ -73,6 +90,7 @@ impl IntakeTransport for Transport {
                         action: "results".into(),
                         retained: false,
                         payload: seen.into_bytes(),
+                        assertion: None,
                     });
                 }
                 tokio::time::sleep(Duration::from_millis(20)).await;
@@ -87,6 +105,7 @@ impl IntakeTransport for Transport {
                 action: "request".into(),
                 retained: false,
                 payload: format!("{{\"n\":{}}}'; DROP TABLE x;--", self.sent).into_bytes(),
+                assertion: None,
             })
         })
     }
@@ -132,7 +151,10 @@ fn package(mode: &str) {
                             return Err("endpoint not allowed".to_owned());
                         }
                         Ok((
-                            Fake(open.endpoint.clone()),
+                            Fake(
+                                open.endpoint.clone(),
+                                std::path::Path::new(&open.state).join("unfenced").exists(),
+                            ),
                             format!("{{\"endpoint\":{:?}}}", open.endpoint),
                         ))
                     },
@@ -148,6 +170,7 @@ fn spec(mode: &str) -> ProcessSpec {
         executable: std::env::current_exe().unwrap(),
         arguments: Vec::new(),
         environment: BTreeMap::from([(MODE.into(), mode.into())]),
+        checked: Vec::new(),
     }
 }
 
@@ -156,8 +179,22 @@ fn declaration(adapter: Option<&str>) -> Declaration {
         adapter: adapter.map(str::to_owned),
         frame_bytes: NonZeroUsize::new(FRAMES).unwrap(),
         open_ms: NonZeroU64::new(5_000).unwrap(),
-        fencing: true,
     }
+}
+
+/// A fresh state folder: the package keeps its fence there.
+fn folder() -> std::path::PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("kyubi-pipe-{}-{n}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+/// The next sequence of this box: every request takes the next one.
+fn next() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 fn open(endpoint: &str) -> DriverOpen {
@@ -166,7 +203,7 @@ fn open(endpoint: &str) -> DriverOpen {
         device: target.device.to_string(),
         address: target.address.to_string(),
         endpoint: endpoint.into(),
-        state: "/nonexistent".into(),
+        state: folder().display().to_string(),
         acknowledge_insecure: true,
         document: None,
         saved: None,
@@ -186,7 +223,19 @@ fn command(id: &str, value: i16, adapter: &str) -> NativeWrite {
         fixture.context().clone(),
     )
     .unwrap();
-    NativeWrite::from_request(&request, WriteTimeout::from_millis(500).unwrap())
+    NativeWrite::from_request(&request, WriteTimeout::from_millis(500).unwrap()).with_fence(
+        FencePair {
+            generation: 0,
+            sequence: next(),
+        },
+    )
+}
+
+fn at(command: NativeWrite, generation: u64, sequence: u64) -> NativeWrite {
+    command.with_fence(FencePair {
+        generation,
+        sequence,
+    })
 }
 
 async fn driver_cases() {
@@ -251,6 +300,28 @@ async fn driver_cases() {
         );
     }
 
+    // Commissioning's stale write goes past the package's own fence only below the last pair it
+    // sent (so it can never be a pair a real request still gets), and is never kept.
+    assert_eq!(
+        driver
+            .stale(&at(command("s-above", 3, ADAPTER), 0, 1_000_000))
+            .await,
+        WriteOutcome::NotSent(NotSentReason::UnsupportedTarget),
+        "a pair above the last one sent is no stale write"
+    );
+    assert_eq!(
+        driver
+            .stale(&at(command("s-below", 3, ADAPTER), 0, 1))
+            .await,
+        WriteOutcome::Accepted(NativeStatus::new(3)),
+        "a stale pair reaches the far side"
+    );
+    assert_eq!(
+        driver.write(&command("after-stale", 2, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(2)),
+        "the package's own fence is as it was"
+    );
+
     // A refused open is shown, plain, and the driver does not start.
     let refused = PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), open("refuse"))
         .await
@@ -284,61 +355,87 @@ async fn driver_cases() {
     ));
 }
 
-/// Warm standby: a package takes writes only from the highest fencing number it has seen, kept
-/// across restarts; a package without the rule is sent nothing once the box is numbered.
+/// The package's own pair gate (docs/designs/write-ownership.md): kept in its state folder, it
+/// never sends a pair below one it sent or one pair for two requests, answers a repeat of the
+/// last request as before without sending it again, and keeps all of it across restarts. The
+/// declared fence form reaches the host, and a re-seed is admitted only above the last pair.
 async fn fencing_cases() {
-    let state = std::env::temp_dir().join(format!("kyubi-fence-{}", std::process::id()));
-    std::fs::create_dir_all(&state).unwrap();
+    let state = folder();
     let mut kept = open("sim");
     kept.state = state.display().to_string();
     let (mut new_primary, _) =
         PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone())
             .await
             .unwrap();
-    new_primary.set_fence(2);
     assert_eq!(
-        new_primary.write(&command("f1", 5, ADAPTER)).await,
+        new_primary.fencing(),
+        Fencing::Fenced {
+            form: "fake-block".into(),
+            keeps: Keeps::Reseed
+        },
+        "the declaration crosses the pipe"
+    );
+    assert_eq!(
+        new_primary
+            .write(&at(command("f1", 5, ADAPTER), 2, 1))
+            .await,
         WriteOutcome::Accepted(NativeStatus::new(5))
     );
-    // The old primary, still alive, with its lower number: refused, also after a restart.
+    // A repeat of the same request: the kept answer, nothing sent (value 9 would kill it).
+    assert_eq!(
+        new_primary
+            .write(&at(command("f1", 9, ADAPTER), 2, 1))
+            .await,
+        WriteOutcome::Accepted(NativeStatus::new(5))
+    );
+    // One pair, another request: refused.
+    assert_eq!(
+        new_primary
+            .write(&at(command("f1b", 5, ADAPTER), 2, 1))
+            .await,
+        WriteOutcome::NotSent(NotSentReason::Fenced)
+    );
+    // The old primary, still alive, with its lower generation: refused, also after a restart.
     for _ in 0..2 {
         let (mut old_primary, _) =
             PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone())
                 .await
                 .unwrap();
-        old_primary.set_fence(1);
         assert_eq!(
-            old_primary.write(&command("f2", 5, ADAPTER)).await,
+            old_primary
+                .write(&at(command("f2", 5, ADAPTER), 1, 900))
+                .await,
             WriteOutcome::NotSent(NotSentReason::Fenced)
         );
     }
-    assert_eq!(std::fs::read_to_string(state.join("fence")).unwrap(), "2");
-    // A package that does not keep the rule: nothing is sent once the box holds a number.
-    let mut old_package = declaration(Some(ADAPTER));
-    old_package.fencing = false;
-    let (mut unfenced, _) = PackageDriver::open(spec("driver"), old_package, open("sim"))
-        .await
-        .unwrap();
+    // A re-seed: only above the last pair.
+    let budget = WriteTimeout::from_millis(500).unwrap();
+    let pair = |generation, sequence| FencePair {
+        generation,
+        sequence,
+    };
     assert_eq!(
-        unfenced.write(&command("f3", 5, ADAPTER)).await,
-        WriteOutcome::Accepted(NativeStatus::new(5))
-    );
-    unfenced.set_fence(3);
-    assert_eq!(
-        unfenced.write(&command("f4", 5, ADAPTER)).await,
+        new_primary.reseed(pair(2, 1), budget).await,
         WriteOutcome::NotSent(NotSentReason::Fenced)
     );
-    // A number the package cannot keep (no state folder) refuses rather than writes.
+    assert_eq!(
+        new_primary.reseed(pair(2, 2), budget).await,
+        WriteOutcome::Accepted(NativeStatus::new(0))
+    );
+    // A pair the package cannot keep (its state folder is gone) refuses rather than writes.
+    let gone = folder();
+    let mut homeless = open("sim");
+    homeless.state = gone.display().to_string();
     let (mut homeless, _) =
-        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), open("sim"))
+        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), homeless)
             .await
             .unwrap();
-    homeless.set_fence(4);
+    std::fs::remove_dir_all(&gone).unwrap();
     assert_eq!(
-        homeless.write(&command("f5", 5, ADAPTER)).await,
+        homeless.write(&at(command("f5", 5, ADAPTER), 4, 1)).await,
         WriteOutcome::NotSent(NotSentReason::Fenced)
     );
-    // Audit N01: kept authority that cannot be read is never taken as none. A damaged number
+    // Audit N01: kept authority that cannot be read is never taken as none. A damaged fence
     // refuses the driver and is left as found; so does one that cannot be read at all.
     let fence = state.join("fence");
     std::fs::write(&fence, "damaged").unwrap();
@@ -360,32 +457,96 @@ async fn fencing_cases() {
         "{refused:?}"
     );
     std::fs::remove_dir(&fence).unwrap();
-    // Repaired: the old primary is refused again after a restart; nothing older came back.
-    std::fs::write(&fence, "2").unwrap();
-    let (mut old_primary, _) =
-        PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), kept.clone())
-            .await
-            .unwrap();
-    old_primary.set_fence(1);
-    assert_eq!(
-        old_primary.write(&command("f6", 5, ADAPTER)).await,
-        WriteOutcome::NotSent(NotSentReason::Fenced)
-    );
-    // A new installation (a state folder with no number kept yet) starts from none.
-    let fresh = state.join("fresh");
-    std::fs::create_dir_all(&fresh).unwrap();
+    // A new installation (a state folder with nothing kept yet) starts from none.
+    let fresh = folder();
     let mut new_box = open("sim");
     new_box.state = fresh.display().to_string();
     let (mut first, _) = PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), new_box)
         .await
         .unwrap();
-    first.set_fence(1);
     assert_eq!(
-        first.write(&command("f7", 5, ADAPTER)).await,
+        first.write(&at(command("f7", 5, ADAPTER), 1, 1)).await,
         WriteOutcome::Accepted(NativeStatus::new(5))
     );
-    assert_eq!(std::fs::read_to_string(fresh.join("fence")).unwrap(), "1");
+    assert!(fresh.join("fence").exists());
+    // A package that, started again, declares the point otherwise than when it was opened is
+    // refused: the policy was approved against the first declaration.
+    std::fs::write(fresh.join("unfenced"), "").unwrap();
+    assert_eq!(
+        first.write(&at(command("f8", 9, ADAPTER), 1, 2)).await,
+        WriteOutcome::Uncertain,
+        "the package dies mid-write"
+    );
+    assert_eq!(
+        first.write(&at(command("f9", 5, ADAPTER), 1, 3)).await,
+        WriteOutcome::NotSent(NotSentReason::UnsupportedTarget)
+    );
     std::fs::remove_dir_all(&state).unwrap();
+    std::fs::remove_dir_all(&fresh).unwrap();
+}
+
+/// A package file swapped while the driver runs: the restart after the package dies checks the
+/// reviewed bytes again and refuses to start; nothing is sent until the reviewed bytes are back.
+async fn restart_cases() {
+    let folder = std::env::temp_dir().join(format!("kyubi-restart-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let data = folder.join("package-data");
+    std::fs::write(&data, b"reviewed package data").unwrap();
+    let mut checked = spec("driver");
+    // The program (this test binary) and a package file, as a package's pins are.
+    let program = std::env::current_exe().unwrap();
+    let size = usize::try_from(std::fs::metadata(&program).unwrap().len()).unwrap();
+    checked.checked = vec![
+        kyubi_fs::PinnedFile::reviewed(
+            program,
+            NonZeroUsize::new(size).unwrap(),
+            NonZeroUsize::new(FRAMES).unwrap(),
+        )
+        .unwrap(),
+        kyubi_fs::PinnedFile::reviewed(
+            data.clone(),
+            NonZeroUsize::new(64).unwrap(),
+            NonZeroUsize::new(FRAMES).unwrap(),
+        )
+        .unwrap(),
+    ];
+    let (mut driver, _) =
+        PackageDriver::open(checked.clone(), declaration(Some(ADAPTER)), open("sim"))
+            .await
+            .unwrap();
+    assert_eq!(
+        driver.write(&command("s1", 5, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(5))
+    );
+    swap(&data, b"swapped package data!");
+    // The running package is not stopped by the swap; once it dies, it is not started again.
+    assert_eq!(
+        driver.write(&command("s2", 9, ADAPTER)).await,
+        WriteOutcome::Uncertain
+    );
+    assert_eq!(
+        driver.write(&command("s3", 4, ADAPTER)).await,
+        WriteOutcome::NotSent(NotSentReason::NotConnected)
+    );
+    assert!(matches!(
+        PackageDriver::open(checked, declaration(Some(ADAPTER)), open("sim")).await,
+        Err(OpenError::Start(reason)) if reason.contains("changed since review")
+    ));
+    // Each restart checks again: with the reviewed bytes back it starts.
+    swap(&data, b"reviewed package data");
+    assert_eq!(
+        driver.write(&command("s4", 4, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(4))
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Put bytes at path by rename, as a package file is replaced (on Windows a checked file
+/// refuses a writer into it).
+fn swap(path: &std::path::Path, bytes: &[u8]) {
+    let beside = path.with_extension("swap");
+    std::fs::write(&beside, bytes).unwrap();
+    std::fs::rename(&beside, path).unwrap();
 }
 
 fn intake_open(settings: &str) -> IntakeOpen {
@@ -486,9 +647,10 @@ fn main() {
     runtime.block_on(async {
         driver_cases().await;
         fencing_cases().await;
+        restart_cases().await;
         intake_cases().await;
     });
-    println!("write-v1 and intake-v1 pipes (and fencing): all cases pass");
+    println!("write-v2 and intake-v2 pipes (and fencing): all cases pass");
 }
 
 #[test]

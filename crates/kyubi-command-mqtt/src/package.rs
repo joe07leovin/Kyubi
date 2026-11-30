@@ -66,7 +66,6 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         adapter: None,
         frame_bytes: policy.frame_bytes,
         open_ms: policy.open_ms,
-        fencing: false,
     });
     Ok(manifest)
 }
@@ -163,6 +162,9 @@ impl IntakeTransport for Transport {
                                 action: action.to_owned(),
                                 retained: delivery.retained,
                                 payload: delivery.payload,
+                                // A broker principal never approves: this intake carries no
+                                // signature, so it can only ask (hole 63).
+                                assertion: None,
                             }),
                             None => IntakeReply::Foreign,
                         };

@@ -1,0 +1,42 @@
+# Sparkplug B metric values, a `metrics` profile (the session protocol, births, aliases and
+# sequence numbers stay in the Sparkplug code). Datatypes are the specification's names; the
+# session maps each to its code (the codec's one table, injected where the output is composed).
+# The quality property and its codes are the language's own table
+# (context/languages/sparkplug-b.json), read and written alike.
+id = "sparkplug-b"
+version = 1
+label = "Sparkplug B"
+family = "metrics"
+
+[values]
+large_integers = "number"
+safe_integer_bits = 53
+bytes = "raw"
+json = "text"
+non_finite = "keep"
+
+[metrics]
+int32 = "Int32"
+quality_language = "sparkplug-b"
+
+[metrics.datatypes]
+i8 = "Int8"
+i16 = "Int16"
+i32 = "Int32"
+i64 = "Int64"
+u8 = "UInt8"
+u16 = "UInt16"
+u32 = "UInt32"
+u64 = "UInt64"
+f32 = "Float"
+f64 = "Double"
+bool = "Boolean"
+text = "String"
+json = "String"
+bytes = "Bytes"
+time = "DateTime"
+
+[[field]]
+name = "value"
+part = "value"
+role = "metric"

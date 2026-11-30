@@ -61,6 +61,7 @@ impl Ports {
         Ok(match reviewed {
             api::ReviewResult::Ready(review) => api::ReviewResult::Ready(api::Review {
                 approval_required,
+                signing: None,
                 ..review
             }),
             other => other,

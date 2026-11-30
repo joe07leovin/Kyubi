@@ -1207,7 +1207,13 @@
           "tables": []
         },
         "schema": "PostgreSQL context tables",
-        "template": null
+        "template": null,
+        "unchecked": [
+          {
+            "field": "reading.unit",
+            "why": "created"
+          }
+        ]
       },
       {
         "contract": null,
@@ -1221,7 +1227,8 @@
         "paused": null,
         "proposal": null,
         "schema": null,
-        "template": "{site}/{area}/{machine}/{signal}"
+        "template": "{site}/{area}/{machine}/{signal}",
+        "unchecked": []
       },
       {
         "contract": null,
@@ -1236,7 +1243,8 @@
         "paused": null,
         "proposal": null,
         "schema": null,
-        "template": null
+        "template": null,
+        "unchecked": []
       },
       {
         "contract": null,
@@ -1250,7 +1258,8 @@
         "paused": null,
         "proposal": null,
         "schema": null,
-        "template": null
+        "template": null,
+        "unchecked": []
       }
     ]
   },
@@ -1556,7 +1565,14 @@
     "rule_names_unknown",
     "span_invalid",
     "no_data_keys",
-    "kind_unknown"
+    "kind_unknown",
+    "signature_needed",
+    "signature_refused",
+    "no_security_key",
+    "key_not_taken",
+    "recovery_key_wrong",
+    "no_site_name",
+    "policy_change_waiting"
   ],
   "refusal": {
     "code": "required_level_empty",
@@ -2632,6 +2648,232 @@
       "source": "plc-1"
     }
   },
+  "signed_applies": [
+    {
+      "approvals": [],
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "signature": {
+        "authenticator_data": "YQ",
+        "client_data": "Yw",
+        "credential": "Y3JlZA",
+        "kind": "signed",
+        "signature": "cw"
+      }
+    },
+    {
+      "approvals": [],
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "signature": {
+        "attestation": "YQ",
+        "client_data": "Yw",
+        "credential": "Y3JlZA",
+        "kind": "registered"
+      }
+    }
+  ],
+  "signing_reviews": [
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "action": "approve",
+            "approval_policy": "abababababababababababababababababababababababababababababababab",
+            "by": "consumer-a",
+            "encoding": "f32be",
+            "expires_at_ms": 1800000030000,
+            "gateway_policy": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+            "id": "w-1",
+            "issued_at_ms": 1800000000000,
+            "kind": "write",
+            "parameters": null,
+            "point": "speed-sp",
+            "unit": "rpm",
+            "value": -5.5
+          }
+        }
+      }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "action": "request",
+            "approval_policy": "abababababababababababababababababababababababababababababababab",
+            "by": "ann",
+            "encoding": "json",
+            "expires_at_ms": 1800000030000,
+            "gateway_policy": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+            "id": "w-2",
+            "issued_at_ms": 1800000000000,
+            "kind": "write",
+            "parameters": {
+              "form": "text",
+              "shown": "{\"order\":\"PO-17\",\"qty\":\"40\"}"
+            },
+            "point": "work-order",
+            "unit": null,
+            "value": 0.0
+          }
+        }
+      }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "register": {
+            "handle": "aGFuZGxl",
+            "name": "bob"
+          },
+          "site": "kyubi.plant.example",
+          "what": {
+            "kind": "key",
+            "person": "bob"
+          }
+        }
+      }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "changes": [],
+            "kind": "policy",
+            "version": 3
+          }
+        }
+      }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "kind": "clear_kill"
+          }
+        }
+      }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "fingerprint": "1a2b 3c4d 5e6f 7081 92a3 b4c5 d6e7 f809",
+            "kind": "acknowledge_recovery"
+          }
+        }
+      }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "kind": "release",
+            "kyubi": 40.0,
+            "other": 55.0,
+            "point": "speed-sp",
+            "seen_at_ms": 1799999900000,
+            "unit": "rpm"
+          }
+        }
+      }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "kind": "commission",
+            "point": "speed-sp"
+          }
+        }
+      }
+    }
+  ],
   "source_came_in": {
     "items": [
       {
@@ -2770,6 +3012,7 @@
       "capacity_bytes": null,
       "collector": "edge",
       "command_help": {},
+      "intake_paused_since_ms": null,
       "log_bytes": null,
       "missing": 1,
       "named": 1,
@@ -2801,7 +3044,9 @@
         }
       ],
       "outputs_not_shown": 0,
+      "reserve_bytes": null,
       "runtimes": 1,
+      "set_aside_values": null,
       "site": {
         "id": "plant",
         "label": "Plant",
@@ -3371,10 +3616,196 @@
         "id": "w-3"
       },
       "resource": "write"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "approvals"
+      },
+      "change": {
+        "approves": [
+          "plant-writes"
+        ],
+        "change": "register_key",
+        "recovery": "",
+        "requests": true
+      },
+      "resource": "write"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "approvals"
+      },
+      "change": {
+        "change": "sign_policy"
+      },
+      "resource": "write"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "approvals"
+      },
+      "change": {
+        "change": "discard_policy"
+      },
+      "resource": "write"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "approvals"
+      },
+      "change": {
+        "change": "clear_kill"
+      },
+      "resource": "write"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "approvals"
+      },
+      "change": {
+        "change": "acknowledge_recovery"
+      },
+      "resource": "write"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "approvals"
+      },
+      "change": {
+        "change": "release",
+        "hold": "abababababababababababababababababababababababababababababababab",
+        "point": "speed-sp"
+      },
+      "resource": "write"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "approvals"
+      },
+      "change": {
+        "change": "commission",
+        "point": "speed-sp"
+      },
+      "resource": "write"
     }
   ],
   "writes": {
+    "approvals": {
+      "broken": null,
+      "classes": [
+        {
+          "approvers": 1,
+          "name": "plant-writes",
+          "points": [
+            "speed-sp"
+          ]
+        }
+      ],
+      "clears_needed": 1,
+      "clears_signed": 0,
+      "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+      "enrolled": true,
+      "inbox": true,
+      "last_set_aside": "record 7: a signature on a command that is not sealed",
+      "people": [
+        {
+          "admin": true,
+          "approves": [
+            "plant-writes"
+          ],
+          "keys": [
+            {
+              "credential": "Y3JlZA",
+              "fingerprint": "1a2b 3c4d 5e6f 7081 92a3 b4c5 d6e7 f809"
+            }
+          ],
+          "name": "ann",
+          "requests": true
+        }
+      ],
+      "proposal": {
+        "changes": [
+          {
+            "change": "add_key",
+            "fingerprint": "0011 2233 4455 6677 8899 aabb ccdd eeff",
+            "person": "bob"
+          },
+          {
+            "admin": false,
+            "approves": [
+              "plant-writes"
+            ],
+            "change": "roles",
+            "person": "bob",
+            "requests": false
+          },
+          {
+            "change": "remove_key",
+            "fingerprint": "ffee ddcc bbaa 9988 7766 5544 3322 1100",
+            "person": "ann"
+          },
+          {
+            "change": "remove_person",
+            "person": "cy"
+          },
+          {
+            "approvers": 2,
+            "change": "class",
+            "name": "valves",
+            "points": [
+              "valve-1"
+            ],
+            "weaker_tier": false
+          },
+          {
+            "change": "remove_class",
+            "name": "old-writes"
+          },
+          {
+            "change": "setting",
+            "name": "kill_clear_approvals",
+            "value": "2"
+          }
+        ],
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "first": false,
+        "handed": false,
+        "needed": 1,
+        "signed_by": [],
+        "version": 3
+      },
+      "recovered_key": null,
+      "recovery_open": false,
+      "set_aside": 1,
+      "site": "kyubi.plant.example",
+      "stopped": true,
+      "version": 2,
+      "writes_blocked": true,
+      "you_admin": true
+    },
     "approvers": 1,
+    "holds": [
+      {
+        "held_at_ms": 1799999901000,
+        "hold": "abababababababababababababababababababababababababababababababab",
+        "kyubi": 40.0,
+        "other": 55.0,
+        "point": "speed-sp",
+        "released_by": [],
+        "releases_needed": 1,
+        "seen_at_ms": 1799999900000,
+        "source": "source log record 12",
+        "unit": "rpm",
+        "you_release": true
+      }
+    ],
     "last": [
       {
         "address": null,
@@ -3399,11 +3830,21 @@
         "address": "pump-1/speed_sp",
         "alias": "speed-sp",
         "business": false,
+        "deadband": 0.5,
+        "fence": {
+          "at_ms": 1799999800000,
+          "by": "ann",
+          "proven": true,
+          "words": "the controller refused a deliberately stale write (6/18446744073709551615): proven"
+        },
         "max_step": 10.0,
         "maximum": 100.0,
         "minimum": -100.0,
+        "owner": "kyubi",
         "source": "pump-1",
-        "ttl_ms": 30000
+        "ttl_ms": 30000,
+        "unit": "rpm",
+        "you_commission": true
       }
     ],
     "policy": "5eed000000000000000000000000000000000000000000000000000000000001",
@@ -3416,7 +3857,11 @@
         "fields": [],
         "id": "w-3",
         "reason": "slow down",
+        "signed_by": [
+          "ann"
+        ],
         "source": "pump-1",
+        "unit": "rpm",
         "value": -5.5
       }
     ],

@@ -21,7 +21,7 @@ async def handle(reader, writer, store, version, limit):
             for key in path.strip('/').split('/'):row=row[key]
             return row
         def clock(row):
-            result=value(row,q.get('time_path',['/readable/source_time_ms'])[0])
+            result=value(row,q.get('time_path',['/readable/time'])[0])
             if isinstance(result,str):
                 from datetime import datetime,timezone
                 return int(datetime.fromisoformat(result).replace(tzinfo=timezone.utc).timestamp()*1000)
@@ -35,9 +35,10 @@ async def handle(reader, writer, store, version, limit):
     value = json.loads(body)
     key = headers.get('idempotency-key', '')
     log, position = key.split(':')
-    if int(position) != value['sequence']:
+    # The body is the write profile's; the sealed record travels in the audit headers.
+    if int(position) != value['position'] or headers.get('kyubi-position') != position:
         raise ValueError('key mismatch')
-    await store.commit({(log, int(position)): value['evidence']})
+    await store.commit({(log, int(position)): headers.get('kyubi-hash', '')})
     fresh=(log,int(position)) not in store.readings
     prior=store.readings.setdefault((log,int(position)), value)
     if fresh:

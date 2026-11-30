@@ -51,6 +51,95 @@ pub(crate) fn column_in<'a>(
     Ok(column(layout, &parts()?, line))
 }
 
+/// The line field naming a point's own timestamp, outside any tag or field
+/// (`context/edge/influx-series.toml`).
+pub const INFLUX_TIME: &str = "time";
+
+/// [`emitted`] for line protocol: each central part `layout` really writes, with the line field
+/// that names where a point holds it (`tag.<key>` for a tag, `field.<key>` for a field, the key
+/// the line protocol writes: [`Layout::influx_lines`]), and the part a point's own timestamp is
+/// written from ([`INFLUX_TIME`]: the layout's `influx.time`), wherever its columns went.
+///
+/// # Errors
+/// The central fields do not read.
+pub fn influx_emitted(
+    layout: &Layout,
+) -> Result<std::collections::BTreeSet<(String, String)>, Error> {
+    let parts = parts()?;
+    let mut out = std::collections::BTreeSet::new();
+    for (part, fields) in &parts {
+        for c in layout.column.iter().filter(|c| fields.contains(&c.field)) {
+            out.insert((part.clone(), influx_path(c)));
+        }
+        if fields.contains(&layout.influx.time) {
+            out.insert((part.clone(), INFLUX_TIME.to_owned()));
+        }
+    }
+    Ok(out)
+}
+
+/// The line field naming where line protocol holds column `c`: `tag.<key>` or `field.<key>`.
+fn influx_path(c: &crate::layout::Column) -> String {
+    let container = if c.tag { "tag" } else { "field" };
+    format!("{container}.{}", c.influx_name.as_ref().unwrap_or(&c.name))
+}
+
+/// Where one mapped line lands in line protocol: a tag or a field, under which key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfluxKey {
+    /// The line's output field (`field.value`, `tag.site`).
+    pub field: String,
+    /// Written as a tag (always a string), else as a field.
+    pub tag: bool,
+    /// The key it is written under.
+    pub key: String,
+    /// The type it is written as: what the bucket must hold for this key.
+    pub written: crate::layout::Type,
+}
+
+/// Where each of `lines` lands when `layout` is written under them ([`apply`]): the same
+/// columns the delivery writes, so a describe answers for exactly what is sent. A line is
+/// answered only where the written body holds its part under that line's own field (the
+/// pairs [`influx_emitted`] names): of two lines for one part, the one the reshape overwrote
+/// is not.
+///
+/// # Errors
+/// As [`apply`], or the central fields do not read.
+pub fn influx_keys(layout: &Layout, lines: &[MappedLine]) -> Result<Vec<InfluxKey>, Error> {
+    let applied = apply(layout, lines)?;
+    // What the body holds is [`influx_emitted`]'s answer, never this function's own.
+    let held = influx_emitted(&applied)?;
+    let parts = parts()?;
+    let mut out = Vec::new();
+    for line in lines {
+        if !held.contains(&(line.part.clone(), line.field.clone())) {
+            continue;
+        }
+        let Some(fields) = parts.get(&line.part) else {
+            continue;
+        };
+        // The column every reading writes this part to, under this line's own field; a part
+        // written only for some points (a point's own projection) is answered by that column,
+        // rather than left as gone.
+        let carrying = |general: bool| {
+            applied.column.iter().find(|c| {
+                c.point.is_none() == general
+                    && fields.contains(&c.field)
+                    && influx_path(c) == line.field
+            })
+        };
+        if let Some(c) = carrying(true).or_else(|| carrying(false)) {
+            out.push(InfluxKey {
+                field: line.field.clone(),
+                tag: c.tag,
+                key: c.influx_name.clone().unwrap_or_else(|| c.name.clone()),
+                written: c.data_type,
+            });
+        }
+    }
+    Ok(out)
+}
+
 /// What happens to a column carrying a central part that no line maps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unmapped {
@@ -465,6 +554,28 @@ mod tests {
             !pieces
                 .iter()
                 .any(|p| p.field.as_deref() == Some("area.name"))
+        );
+    }
+
+    #[test]
+    fn influx_emitted_names_the_points_own_time_from_the_part_the_writer_stamps_it_with() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        // Whatever the lines do to the columns, each point is stamped from `influx.time`.
+        let held = influx_emitted(&apply(&layout, &lines("reading.tag")).unwrap()).unwrap();
+        assert!(held.contains(&("time".to_owned(), INFLUX_TIME.to_owned())));
+        // No other part is written as the point's time.
+        assert_eq!(
+            held.iter().filter(|(_, path)| path == INFLUX_TIME).count(),
+            1
+        );
+        // A layout stamping points from a field no central part carries writes no part there.
+        let mut own = layout.clone();
+        own.influx.time = own.influx.fallback_time;
+        assert!(
+            !influx_emitted(&own)
+                .unwrap()
+                .iter()
+                .any(|(_, path)| path == INFLUX_TIME)
         );
     }
 

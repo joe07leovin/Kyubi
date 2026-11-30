@@ -16,6 +16,14 @@ pub const DESTINATION_ID_ENV: &str = "KYUBI_DESTINATION_ID";
 /// The site's name as its signed set-up gave it ("Porto Plant"), for readable rows; absent when
 /// no name was signed. Never an identity: records stay sealed under the box's site id.
 pub const SITE_NAME_ENV: &str = "KYUBI_SITE_NAME";
+/// The site's signed name the host gives an output (`SITE_NAME_ENV`); `None` when not named.
+#[must_use]
+pub fn site_name() -> Option<String> {
+    std::env::var(SITE_NAME_ENV)
+        .ok()
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+}
 
 /// Mandatory small capability set for the sealed delivery contract.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -195,6 +203,12 @@ pub enum Operation {
         /// signed (the layout applies).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         lines: Vec<MappedLine>,
+        /// Sent with the first batch after the package opens: the newest record sealed before
+        /// the batch whose kind stays in force until the next of its kind (a context set), as
+        /// the host passes envelopes ([`in_force_wire`]), so a package that resumes mid-log
+        /// reads the batch as it would have in one pass. Absent when none is sealed before it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        in_force: Option<Vec<u8>>,
     },
     /// Describe the opened target the way it describes itself (sent only to a package that
     /// declares [`Capability::Describe`]); nothing is delivered.
@@ -354,8 +368,86 @@ pub struct PreviewPiece {
 pub struct DescribedField {
     /// The field, named the way the edge schema names it (`table.column`, `Class.attribute`).
     pub name: String,
-    /// The target's own type name (`double precision`, `reference`).
+    /// The target's own type name (`double precision`, `reference`); empty when the target
+    /// has none to give (see `source`).
     pub native: String,
+    /// Where this answer comes from: the target itself, Kyubi's own writer when the target
+    /// cannot describe itself, or "created by the first write" on a target that keeps no
+    /// schema before data arrives (docs/designs/output-map-gate.md, describe).
+    #[serde(default, skip_serializing_if = "DescribedSource::is_target")]
+    pub source: DescribedSource,
+}
+
+impl DescribedField {
+    /// A field the target itself describes, with its own type name.
+    #[must_use]
+    pub fn target(name: impl Into<String>, native: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            native: native.into(),
+            source: DescribedSource::Target,
+        }
+    }
+
+    /// A field this output's own writer makes, on a target that cannot describe itself.
+    #[must_use]
+    pub fn self_made(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            native: String::new(),
+            source: DescribedSource::SelfMade,
+        }
+    }
+
+    /// A field a schema-on-write target does not hold yet: the first write creates it.
+    #[must_use]
+    pub fn created(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            native: String::new(),
+            source: DescribedSource::Created,
+        }
+    }
+}
+
+/// The lines a package answers "describe yourself" for: each mapped field of the asked
+/// containers (`only`), and each outside any container (`time`, `point`): the host asks the
+/// target only about containers, yet checks every line, so a package answers those itself,
+/// where its writer really writes them. Table-name lines (`table:`, `renamed:`) are no fields.
+pub fn asked<'a>(
+    lines: &'a [MappedLine],
+    only: &'a [String],
+) -> impl Iterator<Item = &'a MappedLine> + 'a {
+    lines
+        .iter()
+        .filter(|l| !l.part.starts_with("table:") && !l.part.starts_with("renamed:"))
+        .filter(move |l| match l.field.split_once('.') {
+            None => true,
+            Some((container, _)) => only.iter().any(|o| o == container),
+        })
+}
+
+/// Where a described field's answer comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DescribedSource {
+    /// The target described it: checked against the contract, type included.
+    #[default]
+    Target,
+    /// Kyubi's own writer makes it and the target cannot describe itself: it passes the
+    /// check and is shown as unchecked, never as "takes everything".
+    SelfMade,
+    /// The target keeps no schema before data arrives (schema on write): the field does not
+    /// exist yet and the first write creates it, so it is not "gone".
+    Created,
+}
+
+impl DescribedSource {
+    /// Whether the target itself gave this answer.
+    #[must_use]
+    pub fn is_target(&self) -> bool {
+        matches!(self, Self::Target)
+    }
 }
 /// Correlated package reply.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -443,6 +535,20 @@ fn from_host_wire(bytes: &[u8]) -> Result<Envelope, &'static str> {
     let sealed = Envelope::from_wire(bytes.get(end..).ok_or(INVALID)?).map_err(|_| INVALID)?;
     kyubi_observation_contract::validate(&record).map_err(|_| "invalid observation evidence")?;
     Ok(sealed.opened(record))
+}
+
+/// A record in force as [`Operation::Deliver`]'s `in_force` carries it: the bytes the host
+/// passes any envelope as (its inner record too, when the host opened it at rest).
+pub fn in_force_wire(envelope: &Envelope) -> Vec<u8> {
+    host_wire(envelope)
+}
+
+/// The record in force a delivery carries ([`in_force_wire`]).
+///
+/// # Errors
+/// The bytes are not a sealed envelope, or an opened record in them does not read.
+pub fn decode_in_force(bytes: &[u8]) -> Result<Envelope, &'static str> {
+    from_host_wire(bytes)
 }
 
 /// The opened records of a batch, for [`Operation::Deliver`]'s `opened`.
@@ -748,8 +854,69 @@ impl HostPolicy {
         Ok(())
     }
 }
+/// A record in force kept with a checkpoint: its position, and its [`in_force_wire`] bytes.
+pub type KeptRecord = (SeqId, Vec<u8>);
+
+/// The record in force a destination confirmed, kept with its checkpoint
+/// ([`PositionStore::keep_in_force`]) so a destination that resumes mid-log is handed it without
+/// reading the log: kept again, before the checkpoint moves past it, each time a newer one is
+/// confirmed. A person who moves the checkpoint drops it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeptInForce {
+    /// The newest record in force confirmed; none: none confirmed.
+    pub record: Option<KeptRecord>,
+    /// The one it replaced and the checkpoint it stayed in force through: what a destination
+    /// resumes with when the checkpoint was not saved after this was kept.
+    pub prior: Option<(Option<KeptRecord>, SeqId)>,
+}
+impl KeptInForce {
+    /// The record in force before `from`; `None` when this does not say (the log is read).
+    #[must_use]
+    pub fn before(&self, from: SeqId) -> Option<Option<&KeptRecord>> {
+        let Some(before) = from.get().checked_sub(1).filter(|before| *before > 0) else {
+            return Some(None);
+        };
+        match &self.record {
+            None => Some(None),
+            Some(record) if record.0.get() <= before => Some(Some(record)),
+            Some(_) => match &self.prior {
+                Some((prior, through))
+                    if before <= through.get()
+                        && prior.as_ref().is_none_or(|p| p.0.get() <= before) =>
+                {
+                    Some(prior.as_ref())
+                }
+                _ => None,
+            },
+        }
+    }
+}
+
 /// Independent durable progress, injected by composition and advanced after confirmation only.
 pub trait PositionStore: Send + Sync {
+    /// The record in force kept with this destination's checkpoint; `None` when none is kept.
+    ///
+    /// # Errors
+    /// The kept record cannot be read.
+    fn kept_in_force(
+        &self,
+        _destination: &str,
+        _log: &LogId,
+    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError> {
+        Ok(None)
+    }
+    /// Keep `kept` with the checkpoint, durably, before a checkpoint past its record is saved.
+    ///
+    /// # Errors
+    /// It cannot be kept.
+    fn keep_in_force(
+        &self,
+        _destination: &str,
+        _log: &LogId,
+        _kept: &KeptInForce,
+    ) -> Result<(), kyubi_core::AdapterError> {
+        Ok(())
+    }
     /// Select a reviewed delivery layout revision. Changed revisions replay the same sealed path.
     ///
     /// # Errors

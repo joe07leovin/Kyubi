@@ -19,6 +19,7 @@ fn gap(adapter: &str, end: i64) -> DataGap {
         cause: GapCause::Disconnected,
         last_seen: TimestampMs::new(0),
         detected_at: TimestampMs::new(end),
+        lost: None,
     }
 }
 #[test]

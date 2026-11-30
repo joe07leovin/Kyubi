@@ -175,7 +175,8 @@ async fn supervised_timeout_is_sealed_and_retains_ownership_after_wal_reopen() {
     use kyubi_adapter_contract::submission::*;
     use kyubi_business::business::*;
     use kyubi_business::business_action::*;
-    use kyubi_command::{BusinessCoordinator, CommandState, LedgerLimits};
+    use kyubi_command::{BusinessCoordinator, LedgerLimits};
+    use kyubi_command_contract::command_execution::CommandState;
     use kyubi_command_contract::testing as f;
     use kyubi_core::testing::RecordingAlarms;
     use kyubi_core::{Hash32, LogReplay};

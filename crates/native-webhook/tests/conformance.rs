@@ -11,13 +11,29 @@ fn fixture(version: Option<&str>) -> Arc<Installed> {
         version,
     )
 }
+/// `n` readings of one point of the sample log: the records its write profile writes.
+fn readings(n: i64) -> Vec<kyubi_core::Envelope> {
+    let mut chain = kyubi_core::Chain::new(kyubi_core::testing::sample_log());
+    (1..=n)
+        .map(|i| {
+            chain
+                .append(kyubi_context_contract::testing::reading(1000 + i, i, true))
+                .unwrap()
+        })
+        .collect()
+}
 #[tokio::test]
 async fn installed_sink_shared_contract() {
     kyubi_sink_process::conformance::contract(fixture(None), fixture(None), fixture(None)).await;
 }
 #[tokio::test]
 async fn replay_and_lost_confirmation_keep_exact_remote_rows() {
-    kyubi_sql_sink::qualification::replay(fixture(None)).await;
+    // Readings, the records its write profile writes; each receipt is the sealed record's hash
+    // its audit headers carry.
+    kyubi_sql_sink::qualification::replay_with(fixture(None), &readings(4), |e| {
+        e.hash().to_string()
+    })
+    .await;
 }
 #[tokio::test]
 async fn undeclared_shape_is_refused_before_connect() {
@@ -26,21 +42,53 @@ async fn undeclared_shape_is_refused_before_connect() {
         .unwrap()
         .initial_draft()
         .unwrap();
-    settings
-        .values
-        .insert("payload_shape".into(), "undeclared".into());
+    settings.values.insert("format".into(), "undeclared".into());
     assert!(native_webhook::DOCUMENTS.validate(&settings).is_err());
+}
+/// A webhook saved before hole 60, in either form it served (readable evidence, or sealed
+/// JSON), carries into this version's one format setting, by the package's data; as saved it
+/// does not load. The new package keeps the shapes it carries (its upgrade is admitted).
+#[test]
+fn a_saved_webhook_of_either_earlier_form_carries_into_the_format() {
+    use kyubi_adapter_contract::adapter_versions::{Compatibility, FORMAT};
+    let declaration = native_webhook::DOCUMENTS.declaration().unwrap();
+    let compatibility = native_webhook::DOCUMENTS.compatibility().unwrap();
+    for old in ["readable-evidence-v2", "sealed-json-v1"] {
+        let mut saved = declaration.initial_draft().unwrap();
+        saved.values.remove(FORMAT).unwrap();
+        saved.values.insert("payload_shape".into(), old.into());
+        saved.values.insert("layout".into(), "shipped".into());
+        assert!(declaration.validate_draft_details(&saved).is_err());
+        let (carried, said) = compatibility.carry(&declaration, &saved).unwrap().unwrap();
+        native_webhook::DOCUMENTS.validate(&carried).unwrap();
+        assert_eq!(carried.values[FORMAT], "readable-json@2", "{said:?}");
+    }
+    let earlier: Compatibility = toml::from_str(
+        r#"
+[[speaks]]
+label = "Webhook receiver"
+accepted = ["idempotent-post-v1"]
+[[serves]]
+level = "idempotent-post-v1"
+shape = "readable-evidence-v2"
+[[serves]]
+level = "idempotent-post-v1"
+shape = "sealed-json-v1"
+"#,
+    )
+    .unwrap();
+    compatibility.preserves(&earlier).unwrap();
 }
 #[tokio::test]
 async fn missing_confirmation_never_advances_remote_rows() {
-    kyubi_sql_sink::qualification::blocked(fixture(None)).await;
+    kyubi_sql_sink::qualification::blocked_with(fixture(None), &readings(4)).await;
 }
 #[tokio::test]
 async fn http_failure_and_redirect_never_confirm() {
     use kyubi_sink_process::DeliveryFactory;
     let f = fixture(None);
     let log = kyubi_core::testing::sample_log();
-    let bytes = kyubi_core::testing::sealed_chain(&log, 1)
+    let bytes = readings(1)
         .iter()
         .map(kyubi_core::Envelope::to_wire)
         .collect::<Vec<_>>();
@@ -89,7 +137,40 @@ async fn confirmed_context_remap_replay_and_join_share_the_installed_contract() 
         &native_webhook::DOCUMENTS,
         native_webhook::manifest,
     );
-    kyubi_sql_sink::qualification::context(fixture).await;
+    use kyubi_sink_process::conformance::Fixture;
+    kyubi_sink_process::conformance::context_contract(fixture.as_ref(), &fixture.policy()).await;
+    // What the receiver kept: each context set as one message of its write profile, and each
+    // reading resolved against the context in force at its position (the fixture's second
+    // reading names a point no context holds: its context fields are no value).
+    let documents: Vec<serde_json::Value> =
+        std::fs::read_to_string(fixture.directory().join("receipts.documents.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+    let sets: Vec<&serde_json::Value> = documents
+        .iter()
+        .filter(|d| d["context"].get("set").is_some())
+        .collect();
+    assert_eq!(
+        sets.iter()
+            .map(|d| d["context"]["version"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["approved-a", "approved-b"]
+    );
+    let machines: Vec<&serde_json::Value> = documents
+        .iter()
+        .filter(|d| d.get("readable").is_some())
+        .map(|d| &d["context"]["machine"])
+        .collect();
+    assert_eq!(
+        machines,
+        [
+            &serde_json::json!("tank"),
+            &serde_json::Value::Null,
+            &serde_json::json!("tank")
+        ]
+    );
 }
 
 #[test]
@@ -120,11 +201,11 @@ fn cli_inventory_matches_the_context_capable_backend_and_library_inventory() {
 #[tokio::test]
 async fn encrypted_wal_keeps_readable_webhook_fields() {
     let f = fixture(None);
-    kyubi_sql_sink::qualification::encrypted(&f).await;
+    kyubi_sql_sink::qualification::encrypted_with(&f, |e| e.hash().to_string()).await;
     let body = std::fs::read_to_string(f.receipts().with_extension("documents.jsonl")).unwrap();
     let row: serde_json::Value = serde_json::from_str(body.trim()).unwrap();
+    // The opened record is written by the write profile: the device clock as the reading's time.
     assert_eq!(row["readable"]["point"], "temperature");
-    assert_eq!(row["readable"]["value_i64"], 42);
-    assert_eq!(row["readable"]["source_time_ms"], 1_700_000_000_000_i64);
-    assert_eq!(row["readable"]["observed_time_ms"], 1_700_000_000_001_i64);
+    assert_eq!(row["readable"]["value"], 42);
+    assert_eq!(row["readable"]["time"], 1_700_000_000_000_i64);
 }

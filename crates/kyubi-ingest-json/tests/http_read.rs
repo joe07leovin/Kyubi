@@ -480,6 +480,7 @@ async fn native_http_and_rust_hosted_vendor_plugin_match_the_legacy_submission()
             executable: std::path::PathBuf::from(python),
             arguments: vec!["-P".into(), "-m".into(), "kyubi_openmaint.host".into()],
             environment,
+            checked: Vec::new(),
         },
         ProcessLimits {
             timeout_ms: NonZeroU64::new(5000).unwrap(),

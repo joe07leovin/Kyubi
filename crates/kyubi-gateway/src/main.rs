@@ -1,7 +1,10 @@
 //! Opt-in local simulator command gateway. The read process remains read-only.
 mod config;
 mod observation;
+mod ownership;
+mod peer;
 mod runtime;
+mod trust;
 mod wire;
 use clap::Parser;
 use kyubi_core::{Alarm, AlarmSink, TimestampMs};
@@ -26,7 +29,7 @@ struct Args {
 struct Alarms;
 impl AlarmSink for Alarms {
     fn raise(&self, alarm: Alarm) {
-        eprintln!("audit alarm: {alarm:?}");
+        kyubi_fs::say!("audit alarm: {alarm:?}");
     }
 }
 fn now() -> TimestampMs {
@@ -59,6 +62,7 @@ async fn main() -> anyhow::Result<()> {
             .chain(kyubi_command_contract::owners())
             .chain(kyubi_context_contract::owners())
             .chain(kyubi_adapter_contract::owners())
+            .chain(kyubi_security::owners())
             .collect(),
     );
     let document = match (
@@ -84,6 +88,18 @@ async fn main() -> anyhow::Result<()> {
     if args.describe {
         let mut description = serde_json::json!({"policyDigest": config.digest()?.to_string(),
             "targets": config.points.iter().map(|p| &p.alias).collect::<Vec<_>>()});
+        // The signed approval policy file's digest (what a signature names); checked at the start.
+        if let Ok(Ok(digest)) = config
+            .approval(
+                policy
+                    .runtime
+                    .runtime_input_max_bytes
+                    .min(std::num::NonZeroUsize::from(std::num::NonZeroU16::MAX)),
+            )
+            .map(|signed| signed.policy.digest())
+        {
+            description["approvalPolicy"] = kyubi_fs::hex::encode(&digest).into();
+        }
         if let Some(resolved) = &config.resolved_operating {
             description["operatingPolicy"] = serde_json::to_value(resolved)?;
         }

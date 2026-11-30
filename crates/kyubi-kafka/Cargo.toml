@@ -9,6 +9,10 @@ publish.workspace = true
 [package.metadata.kyubi]
 package = true
 
+[features]
+# The loopback broker and topic readback for tests (src/testing.rs); never in a package.
+test-support = []
+
 [[bin]]
 name = "kyubi-kafka-adapter"
 path = "src/main.rs"
@@ -21,6 +25,8 @@ kyubi-context-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-sink-context.workspace = true
 kyubi-sink-process.workspace = true
+# The CLR output layer: the one writer every record goes out through (hole 60).
+kyubi-clr = { path = "../kyubi-clr" }
 async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -30,11 +36,14 @@ futures-util.workspace = true
 tokio = { workspace = true, features = ["io-std", "time", "rt", "macros"] }
 
 [dev-dependencies]
+# The value-kind matrix every message output is held to.
+kyubi-clr = { path = "../kyubi-clr", features = ["test-support"] }
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
 serde_json.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
+kyubi-kafka = { path = ".", features = ["test-support"] }
 
 [lints]
 workspace = true

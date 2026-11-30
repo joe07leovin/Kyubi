@@ -537,6 +537,7 @@ textarea { min-height: var(--control); border: var(--rule) solid var(--border-st
 .wire-break path { stroke-dasharray: none; stroke-width: var(--focus); }
 .wire-late path { stroke: var(--status-warning); }
 .wire-off path { stroke-dasharray: var(--link-dash); }
+.wire-held path { stroke: var(--status-warning); stroke-dasharray: var(--link-dash); }
 .sr-only { position: absolute; width: var(--sr-size); height: var(--sr-size); padding: 0; margin: 0; overflow: hidden; clip-path: inset(100%); white-space: nowrap; }
 .table-compact { font: var(--type-body-sm); }
 .table-compact th, .table-compact td { padding: var(--space-2); }
@@ -652,7 +653,7 @@ caption { padding: var(--space-2) 0; }
 .stats-card .facts dd { white-space: nowrap; }
 .arrow path { fill: var(--border-strong); }
 .arrow-broken path { fill: var(--status-error); }
-.arrow-late path { fill: var(--status-warning); }
+.arrow-late path, .arrow-held path { fill: var(--status-warning); }
 
 /* Set up a site (v27 setup.html): the step list at the left, one thin rule, the current step at
    the right; Back at the left of its foot and the way on at the right. */
@@ -826,12 +827,12 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .flow-end-note { font: var(--type-body-sm); color: var(--text-secondary); font-family: var(--font-data); text-align: end; overflow-wrap: anywhere; }
 .flow-add { align-self: start; font: var(--type-body-sm); font-weight: var(--weight-strong); }
 .end-wire path { fill: none; stroke: var(--line-read); stroke-width: var(--rule); }
-.end-wire-stale path { stroke: var(--gilt); stroke-dasharray: var(--link-dash); }
+.end-wire-stale path, .end-wire-held path { stroke: var(--gilt); stroke-dasharray: var(--link-dash); }
 .end-wire-down path, .end-wire-down .end-cross { stroke: var(--signal); stroke-dasharray: var(--link-dash); }
 .end-wire-down .end-cross { stroke-dasharray: none; }
 .end-wire-off path, .end-wire-unknown path { stroke-dasharray: var(--link-dash); }
 .end-arrow path { fill: none; stroke: var(--line-read); stroke-width: var(--rule); }
-.end-arrow-stale path { stroke: var(--gilt); }
+.end-arrow-stale path, .end-arrow-held path { stroke: var(--gilt); }
 .end-arrow-down path { stroke: var(--signal); }
 .hub-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-1); }
 .hub-head strong { font-family: var(--font-heading); font-size: var(--size-h3); }

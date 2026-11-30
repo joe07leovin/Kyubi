@@ -530,6 +530,8 @@ impl kyubi_core::RecordKind for Snapshot {
         undeclared: kyubi_core::Undeclared::Withhold,
         revisioned: true,
     });
+    /// The newest snapshot is the context in force for every reading after it, until the next.
+    const IN_FORCE: bool = true;
     fn encode_body(&self, enc: &mut Encoder) {
         self.encode(enc);
     }

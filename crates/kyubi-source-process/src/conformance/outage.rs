@@ -47,6 +47,9 @@ pub(super) async fn exercise(
         ];
         arguments.extend(host.spec.arguments.clone());
         host.spec.executable = program.clone();
+        // The fault proxy is a test program, not a package: it starts the package itself, so the
+        // package's pins do not name the program this host starts.
+        host.spec.checked.clear();
         host.spec.arguments = arguments;
         Ok(host)
     });

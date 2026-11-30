@@ -1,5 +1,5 @@
 //! The installed intake package through the gateway's own path: reviewed
-//! install, the pinned resolver and the intake-v1 pipe.
+//! install, the pinned resolver and the intake-v2 pipe.
 #![allow(clippy::unwrap_used)]
 use kyubi_adapter_contract::adapter_write::IntakeOpen;
 use kyubi_write_process::host::{IntakeEvent, OpenError, PackageIntake};
@@ -38,6 +38,7 @@ async fn the_installed_intake_reports_a_down_broker_and_refuses_bad_settings() {
         executable: launch.executable,
         arguments: launch.arguments,
         environment: launch.data_environment,
+        checked: launch.checked,
     };
     let declaration = manifest.command.clone().unwrap();
     let closed = {

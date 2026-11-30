@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-opcua-write"
-description = "Opt-in OPC UA write-driver package for the gateway (write-v1): one attempt per command, no approval or WAL logic. Built on async-opcua and kyubi-write-process."
+description = "Opt-in OPC UA write-driver package for the gateway (write-v2): one attempt per command, no approval or WAL logic. Built on async-opcua and kyubi-write-process."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -23,6 +23,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
+kyubi-write-process = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-config = { workspace = true, features = ["test-support"] }
 kyubi-process.workspace = true

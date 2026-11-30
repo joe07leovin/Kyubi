@@ -18,6 +18,15 @@ describe('one honest state model (UX-01)', () => {
     expect(outputLive(output({ cause: 'refused' }), NOW, STALE)).toBe('down');
     expect(outputLive(output({ profile: { ...output({}).profile, enabled: false } }), NOW, STALE)).toBe('off');
   });
+  it('a held output is held, with its own words, never failing nor working', () => {
+    const held = output({ state: 'held', cause: 'signed on sql-context@3; this version has sql-context@2: re-sign', at_ms: null, backlog: null });
+    expect(outputLive(held, NOW, STALE)).toBe('held');
+    const end = outputEnd(held, NOW, STALE);
+    expect(end.state).toBe('held');
+    expect(sideSummary([end, outputEnd(output({}), NOW, STALE)])).toBe(en.site.held(1));
+    expect(en.site.states.held).toBe('held until fixed');
+    expect(allWorking(counts(['flowing', 'held']))).toBe(false);
+  });
   it('a side is "all working" only when every one flows: one not known says so', () => {
     const working = outputEnd(output({}), NOW, STALE);
     const unknown = outputEnd(output({ at_ms: null }), NOW, STALE);

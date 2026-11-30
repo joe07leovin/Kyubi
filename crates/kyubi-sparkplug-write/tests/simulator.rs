@@ -69,7 +69,14 @@ fn command(id: &str, address: &str, adapter: &str, value: i16, ms: u32) -> Nativ
         fixture.context().clone(),
     )
     .unwrap();
-    NativeWrite::from_request(&request, WriteTimeout::from_millis(ms).unwrap())
+    // Each request takes this box's next sequence, as the gateway's sealed claims do.
+    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NativeWrite::from_request(&request, WriteTimeout::from_millis(ms).unwrap()).with_fence(
+        kyubi_command_contract::write::FencePair {
+            generation: 0,
+            sequence: SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        },
+    )
 }
 
 async fn broker() -> Broker {
@@ -283,12 +290,14 @@ fn bad_configuration_is_refused() {
 }
 
 /// The installed package through the gateway's own path: reviewed install,
-/// the gateway's pinned resolver, the write-v1 pipe, the loopback broker.
+/// the gateway's pinned resolver, the write-v2 pipe, the loopback broker.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_installed_package_writes_through_the_gateway_pipe() {
     use kyubi_adapter_contract::adapter_write::DriverOpen;
     use kyubi_write_process::host::{OpenError, PackageDriver};
     let root = tempfile::tempdir().unwrap();
+    // The point's state folder, as the gateway makes it: the package keeps its fence there.
+    std::fs::create_dir_all(root.path().join("driver")).unwrap();
     let installed = kyubi_config::packages::qualification::install_native(
         root.path(),
         std::path::Path::new(env!("CARGO_BIN_EXE_kyubi-sparkplug-write")),
@@ -308,6 +317,7 @@ async fn the_installed_package_writes_through_the_gateway_pipe() {
         executable: launch.executable,
         arguments: launch.arguments,
         environment: launch.data_environment,
+        checked: launch.checked,
     };
     let declaration = manifest.command.clone().unwrap();
     let adapter = declaration.adapter.clone().unwrap();

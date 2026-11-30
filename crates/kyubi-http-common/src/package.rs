@@ -306,7 +306,6 @@ fn write_manifest<W: Writer>(
         adapter: Some(p.namespace),
         frame_bytes: p.frame_bytes,
         open_ms: p.timeout_ms,
-        fencing: true,
     });
     Ok(manifest)
 }

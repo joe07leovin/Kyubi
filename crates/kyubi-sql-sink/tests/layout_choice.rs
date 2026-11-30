@@ -16,7 +16,6 @@ fn every_offered_layout_loads_and_context_brings_the_plant_model() {
         "native-mysql",
         "native-sqlserver",
         "native-influxdb",
-        "native-webhook",
     ] {
         let text = std::fs::read_to_string(connectors.join(package).join("setup.toml")).unwrap();
         let setup: toml::Table = toml::from_str(&text).unwrap();
@@ -55,5 +54,5 @@ fn every_offered_layout_loads_and_context_brings_the_plant_model() {
         }
         packages += 1;
     }
-    assert_eq!(packages, 5);
+    assert_eq!(packages, 4);
 }

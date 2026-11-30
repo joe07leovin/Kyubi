@@ -74,6 +74,21 @@ pub fn prepare_setup(
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
     }
+    // Saved settings an upgrade renamed are carried first, as their own recorded revision. One
+    // that does not carry holds only its own output (with why, `output_checks::output`); a
+    // revision that cannot be stored stops nothing either: the outputs it would have carried are
+    // held the same way, and reading starts.
+    match crate::workspace::carry_settings(config) {
+        Ok(carried) => {
+            if let Some(revision) = carried.revision {
+                kyubi_fs::say!("{revision}");
+            }
+            for (id, why) in carried.refused {
+                kyubi_fs::say!("{id} is held: its saved settings do not carry: {why}");
+            }
+        }
+        Err(why) => kyubi_fs::say!("saved settings could not be carried: {why:#}"),
+    }
     let _revision_lock = crate::files::lock_destination(&store)?;
     crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
     let channels = crate::workspace::load(config)?;
@@ -163,15 +178,19 @@ pub fn prepare_setup(
         .fault_controls
         .validate_sources(&channels.installed)
         .map_err(anyhow::Error::msg)?;
+    // Reading is checked here; every output is checked alone by its own host
+    // (`output_checks::output`: name, admission, runtime, package, credentials, declaration),
+    // where one that cannot start is held alone and never stops reading.
+    let reading = crate::output_checks::reading(&channels.installed);
     let installed = kyubi_config::installed_sources::resolve_all(
         &crate::state::dir(config),
-        &channels.installed,
+        &reading,
         settings.packages,
         settings.packages.executable_bytes,
     )
     .map_err(anyhow::Error::msg)?;
     kyubi_integration::sources::validate(
-        &channels.installed,
+        &reading,
         &installed
             .iter()
             .map(|l| l.package.clone())
@@ -280,6 +299,15 @@ pub(crate) struct Counters {
     /// The slowest `append` so far, in milliseconds.
     pub worst_append_ms: AtomicU64,
     pub worst_append_us: AtomicU64,
+    /// Kyubi's own output: how often a repeating line is said.
+    logging: kyubi_adapter_contract::configuration::LoggingPolicy,
+    /// What the status snapshot shows of the free-space reserve.
+    pub(crate) disk: Arc<crate::run_disk::DiskStatus>,
+    /// The disk refused an append for lack of room (the reactive path): the sealing loop
+    /// pauses intake at once once that append is through.
+    pub(crate) disk_refused: std::sync::atomic::AtomicBool,
+    /// Where the sealing path says what happened to its appends.
+    pub(crate) notes: crate::engine_ports::Notes,
 }
 impl Counters {
     fn progressing(&self) {
@@ -303,6 +331,7 @@ impl Counters {
         Self {
             policy: std::sync::OnceLock::from(settings.runtime),
             collector: settings.collector,
+            logging: settings.logging,
             ..Self::default()
         }
     }
@@ -319,11 +348,10 @@ struct RunStats {
 
 impl RunStats {
     fn report(&self, phase: &'static str) {
-        tracing::info!(
-            phase,
-            worst_append_ms = self.counters.worst_append_ms.load(Ordering::Relaxed),
-            "run statistics"
-        );
+        self.counters
+            .notes
+            .0
+            .run_statistics(phase, self.counters.worst_append_ms.load(Ordering::Relaxed));
     }
 }
 
@@ -408,6 +436,7 @@ async fn pipeline_inner(
         .build()
         .map_err(|e| anyhow!("{e}"))?;
     let policy = BatchPolicy::from(&config);
+    crate::run_disk::check_reserve(&setup.settings.disk, setup.installed_channels.len(), policy)?;
     let began = std::time::Instant::now();
     report.line("Opening the log...");
     let wal = setup
@@ -499,6 +528,15 @@ async fn pipeline_inner(
             business_index,
             clock: setup.clock.clone(),
             reporting: Some(crate::reporting::Folder::new(setup.reporting)),
+            disk: crate::run_disk::Pressure::new(
+                setup.settings.disk,
+                policy,
+                setup.logs.free_space(),
+                setup.log_dir.clone(),
+                raw_log.clone(),
+                Some(sink.clone()),
+                counters.disk.clone(),
+            ),
         },
         recent.clone(),
         counters.clone(),
@@ -937,6 +975,8 @@ struct SealInputs {
     business_index: kyubi_business::business::DurableIndex,
     clock: crate::engine_ports::Clock,
     reporting: Option<crate::reporting::Folder>,
+    /// The free-space reserve around the one append path (hole 57).
+    disk: crate::run_disk::Pressure,
 }
 async fn seal(
     mut wal: WalWriter<Sealing>,
@@ -954,6 +994,7 @@ async fn seal(
         mut business_index,
         clock,
         mut reporting,
+        mut disk,
     } = inputs;
     if let Some(folder) = &reporting {
         append(
@@ -973,6 +1014,19 @@ async fn seal(
         tokio::time::interval(Duration::from_millis(runtime_policy.ack_interval_ms.get()));
     let mut backfill_open = true;
     let mut recovered: Vec<BackfillOutput> = Vec::new();
+    let mut disk_tick = tokio::time::interval(disk.interval());
+    // Measured before the first batch, so a disk already low pauses first; the stop is served.
+    let resumed = disk.settle(clock.now(), &stop).await;
+    append_gaps(
+        &mut wal,
+        resumed,
+        &mut reporting,
+        policy,
+        &recent,
+        &counters,
+        &stop,
+    )
+    .await?;
     counters.ready();
     loop {
         counters.progressing();
@@ -980,7 +1034,9 @@ async fn seal(
         // nothing ready, and in order of arrival, so a link follows its values.
         let batch = tokio::select! {
             biased;
-            request = runtime_requests.recv(), if runtime_open => {
+            // Below the reserve, sources acknowledged after sealing wait here (they lose
+            // nothing); the stop is always served.
+            request = runtime_requests.recv(), if runtime_open && (!disk.paused() || stop.is_cancelled()) => {
                 if let Some(request)=request {
                     let pending=batcher.take();
                     if !pending.is_empty() && let Err(e)=append_reported(&mut wal,pending,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
@@ -989,6 +1045,7 @@ async fn seal(
                     let live=from_sources.len();
                     for _ in 0..live {
                         let Ok(record)=from_sources.try_recv() else{break};
+                        let Some(record)=disk.set_aside(record) else{continue};
                         if let Some(batch)=push_boundary(&mut batcher,record,clock.now())? && let Err(e)=append_reported(&mut wal,batch,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let history=from_backfill.len();
@@ -996,7 +1053,7 @@ async fn seal(
                         let Ok(output)=from_backfill.try_recv() else{break};
                         if let Some(batch)=push_boundary(&mut batcher,into_record(output)?,clock.now())? && let Err(e)=append_reported(&mut wal,batch,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
-                    let pending=batcher.take();
+                    let pending=disk.admit(batcher.take());
                     if !pending.is_empty() && let Err(e)=append_reported(&mut wal,pending,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     if let Err(e)=crate::run_reload::validate_batch(&request.events) {stop.cancel();return Err(e);}
                     if request.events.len()>policy.max_records || request.events.iter().map(kyubi_wal::batcher::framed_len).try_fold(0usize,|sum,n|sum.checked_add(n)).is_none_or(|n|n>policy.max_bytes) {stop.cancel();return Err(anyhow!("Atomic source batch exceeds configured WAL batch budget; no position acknowledged"));}
@@ -1033,6 +1090,14 @@ async fn seal(
                     }
                 },
             },
+            _ = disk_tick.tick() => {
+                let resumed = disk.check(clock.now()).await;
+                if let Err(e) = append_gaps(&mut wal, resumed, &mut reporting, policy, &recent, &counters, &stop).await {
+                    stop.cancel();
+                    return Err(e);
+                }
+                continue;
+            }
             _ = tick.tick() => {
                 match wal.tick_checked().await {
                     Ok(_) if wal.is_poisoned() => counters.blocked(),
@@ -1042,13 +1107,14 @@ async fn seal(
                 }
                 continue;
             }
-            request=business_requests.recv(),if business_open=>{
+            request=business_requests.recv(),if business_open && (!disk.paused() || stop.is_cancelled())=>{
                 if let Some(request)=request {
                     if let Err(e)=crate::run_business::seal(&mut wal,&mut business_index,request,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                 } else {business_open=false;}
                 continue;
             },
-            n = from_backfill.recv_many(&mut recovered, runtime_policy.backfill_batch.get()), if backfill_open => {
+            // Recovered history waits below the reserve: the source still holds it.
+            n = from_backfill.recv_many(&mut recovered, runtime_policy.backfill_batch.get()), if backfill_open && !disk.paused() => {
                 if n == 0 {
                     backfill_open = false;
                     continue;
@@ -1062,6 +1128,27 @@ async fn seal(
                 }
             }
         };
+        // Free space is checked before each batch (never waiting: the measurement runs off this
+        // loop and is polled); below the reserve the values are set aside and counted.
+        let resumed = disk.check(clock.now()).await;
+        if let Err(e) = append_gaps(
+            &mut wal,
+            resumed,
+            &mut reporting,
+            policy,
+            &recent,
+            &counters,
+            &stop,
+        )
+        .await
+        {
+            stop.cancel();
+            return Err(e);
+        }
+        let batch = disk.admit(batch);
+        if batch.is_empty() {
+            continue;
+        }
         if let Err(e) = append_reported(
             &mut wal,
             batch,
@@ -1076,6 +1163,25 @@ async fn seal(
             stop.cancel();
             return Err(e);
         }
+        if counters.disk_refused.swap(false, Ordering::AcqRel) {
+            disk.full(clock.now());
+        }
+    }
+    // Stopped while paused: what was set aside is said before the stop, in the reserve; a stop
+    // that cannot seal it says exactly how many values that was.
+    let aside = disk.gaps(clock.now());
+    if let Err(e) = append_gaps(
+        &mut wal,
+        aside.clone(),
+        &mut reporting,
+        policy,
+        &recent,
+        &counters,
+        &stop,
+    )
+    .await
+    {
+        return Err(crate::run_disk::unstored_at_stop(e, &aside));
     }
     // Live is done: what the backfill already handed over is sealed too, in order. A job cut off
     // here has no link yet, so its gap is still pending and the next run does it again (dedupe).
@@ -1109,6 +1215,24 @@ async fn seal(
         .await?;
     }
     Ok(wal)
+}
+
+/// Seal `gaps` (from the reserve) in batches the log accepts.
+async fn append_gaps(
+    wal: &mut WalWriter<Sealing>,
+    gaps: Vec<Record>,
+    folder: &mut Option<crate::reporting::Folder>,
+    budget: BatchPolicy,
+    recent: &Recent,
+    counters: &Counters,
+    stop: &CancellationToken,
+) -> anyhow::Result<()> {
+    let mut gaps = gaps.into_iter().peekable();
+    while gaps.peek().is_some() {
+        let chunk: Vec<Record> = gaps.by_ref().take(budget.max_records.max(1)).collect();
+        append_reported(wal, chunk, folder, budget, recent, counters, stop).await?;
+    }
+    Ok(())
 }
 
 async fn append_reported(
@@ -1170,10 +1294,14 @@ pub(crate) async fn append(
             .ok_or_else(|| anyhow!("received message count overflow"))
     })?;
     let mut failures = 0;
+    let mut said: Option<std::time::Instant> = None;
     loop {
         let began = std::time::Instant::now();
         match wal.append(batch.clone()).await {
             Ok(_) => {
+                if failures > 0 {
+                    counters.notes.0.stored_after(failures);
+                }
                 if wal.is_poisoned() {
                     counters.blocked();
                 } else if wal
@@ -1225,6 +1353,10 @@ pub(crate) async fn append(
                 counters.blocked();
                 counters.append_failures.fetch_add(1, Ordering::Relaxed);
                 failures += 1;
+                let full = crate::run_disk::is_full(&e);
+                if full {
+                    counters.disk_refused.store(true, Ordering::Release);
+                }
                 let error = anyhow::Error::new(e);
                 if wal.is_poisoned() {
                     return Err(error.context("the log can no longer be written; stopping"));
@@ -1235,10 +1367,19 @@ pub(crate) async fn append(
                         batch.len()
                     )));
                 }
-                tracing::error!(
-                    "cannot store {} records: {error:#}; trying again",
-                    batch.len()
-                );
+                // Said once, then once per repeat interval with the count: a full disk retried
+                // every second must not fill the output (or the disk) with the same line.
+                let now = std::time::Instant::now();
+                if said.is_none_or(|at: std::time::Instant| {
+                    now.duration_since(at)
+                        >= Duration::from_millis(counters.logging.repeat_ms.get())
+                }) {
+                    said = Some(now);
+                    counters
+                        .notes
+                        .0
+                        .cannot_store(batch.len(), failures, full, &error);
+                }
                 tokio::time::sleep(Duration::from_millis(policy.append_retry_ms.get())).await;
             }
         }
@@ -1260,6 +1401,7 @@ fn loss_gap(record: &Record, detected_at: TimestampMs) -> Option<DataGap> {
         cause: GapCause::Overflow,
         last_seen,
         detected_at,
+        lost: None,
     })
 }
 
@@ -1500,6 +1642,7 @@ mod tests {
                 reporting: None,
                 business_index: kyubi_business::business::DurableIndex::new(0),
                 clock: crate::engine_ports::system_clock(),
+                disk: crate::run_disk::Pressure::roomy(),
             },
             Arc::new(Recent::default()),
             counters,
@@ -1525,45 +1668,28 @@ mod tests {
 
     #[test]
     fn engine_statistics_survive_error_scope_exit() {
-        use std::io::Write;
-        use std::sync::Mutex;
-        #[derive(Clone)]
-        struct Capture(Arc<Mutex<Vec<u8>>>);
-        impl Write for Capture {
-            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let bytes = Arc::new(Mutex::new(Vec::new()));
-        let capture = Capture(bytes.clone());
-        let subscriber = tracing_subscriber::fmt()
-            .without_time()
-            .with_ansi(false)
-            .with_writer(move || capture.clone())
-            .finish();
-        tracing::subscriber::with_default(subscriber, || {
-            let stats = RunStats {
-                counters: Arc::default(),
-            };
-            stats.counters.worst_append_ms.store(42, Ordering::Relaxed);
-            stats.report("before source close");
-            stats.report("periodic");
-            // The guard runs on Result errors as well as a clean stop.
-            let failure = || -> anyhow::Result<()> {
-                let _guard = stats;
-                Err(anyhow!("test failure"))
-            };
-            assert!(failure().is_err());
-        });
-        let text = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
-        assert!(text.contains("before source close"));
-        assert!(text.contains("periodic"));
-        assert!(text.contains("run statistics scope ended"));
-        for line in text.lines() {
+        let said = crate::engine_ports::Said::default();
+        let stats = RunStats {
+            counters: Arc::new(Counters {
+                notes: said.notes(),
+                ..Counters::default()
+            }),
+        };
+        stats.counters.worst_append_ms.store(42, Ordering::Relaxed);
+        stats.report("before source close");
+        stats.report("periodic");
+        // The guard runs on Result errors as well as a clean stop.
+        let failure = || -> anyhow::Result<()> {
+            let _guard = stats;
+            Err(anyhow!("test failure"))
+        };
+        assert!(failure().is_err());
+        let lines = said.lines();
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert!(lines[0].contains("before source close"));
+        assert!(lines[1].contains("periodic"));
+        assert!(lines[2].contains("run statistics scope ended"));
+        for line in &lines {
             assert!(line.contains("worst_append_ms=42"), "{line}");
         }
     }
@@ -1615,6 +1741,7 @@ mod tests {
                 cause,
                 last_seen: TimestampMs::new(1),
                 detected_at: TimestampMs::new(2),
+                lost: None,
             })
         };
         state.observe(&gap(GapCause::Downtime));
@@ -1684,6 +1811,7 @@ mod tests {
                 reporting: None,
                 business_index: kyubi_business::business::DurableIndex::new(100),
                 clock: crate::engine_ports::system_clock(),
+                disk: crate::run_disk::Pressure::roomy(),
             },
             Arc::new(Recent::default()),
             counters.clone(),
@@ -1759,6 +1887,7 @@ mod tests {
                 cause: GapCause::Disconnected,
                 last_seen: TimestampMs::new(last_seen),
                 detected_at: TimestampMs::new(detected_at),
+                lost: None,
             })
         };
         let at = |seq: u64| RecordRef {
@@ -2001,6 +2130,7 @@ mod tests {
             cause: GapCause::Disconnected,
             last_seen: TimestampMs::new(1),
             detected_at: TimestampMs::new(2),
+            lost: None,
         };
         let state = Arc::new(DeviceState::new(
             device,
@@ -2090,3 +2220,581 @@ mod tests {
 #[cfg(test)]
 #[path = "../tests/support/source_handover.rs"]
 mod source_handover;
+
+#[cfg(test)]
+mod disk_tests {
+    #![allow(clippy::unwrap_used)]
+    //! Hole 57 end to end through the sealing loop: a write the disk refuses (WAL fault
+    //! injection, `StorageFull`) is retried without poisoning, then free space below the
+    //! reserve pauses intake, alarms, keeps other records, and seals the exact gap on resume.
+    use super::*;
+    use kyubi_core::{
+        ChannelAddress, Lost, MonoNs, Payload, PayloadEncoding, RawReading,
+        testing::RecordingAlarms,
+    };
+    use kyubi_wal::testing::{Fault, FaultyStorage};
+    use std::sync::Mutex;
+
+    struct Volume(Mutex<u64>);
+    impl kyubi_fs::free_space::FreeSpace for Volume {
+        fn measure(&self, _: &Path) -> std::io::Result<kyubi_fs::VolumeBytes> {
+            let available = *self.0.lock().unwrap();
+            Ok(kyubi_fs::VolumeBytes {
+                total: 10_000_000,
+                free: available,
+                available,
+            })
+        }
+        fn probe(&self, _: &Path, _: u64) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct Alarms(Mutex<Vec<Alarm>>);
+    impl AlarmSink for Alarms {
+        fn raise(&self, alarm: Alarm) {
+            self.0.lock().unwrap().push(alarm);
+        }
+    }
+
+    async fn until(what: &str, mut done: impl FnMut() -> bool) {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !done() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
+    }
+
+    #[tokio::test]
+    async fn a_full_disk_is_ridden_out_then_the_reserve_pauses_alarms_and_seals_the_exact_gap() {
+        let dir = tempfile::tempdir().unwrap();
+        let faults = FaultyStorage::new();
+        let log = LogId::raw(EdgeId::new("e").unwrap());
+        let config = WalConfig::builder(
+            dir.path(),
+            log.clone(),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()),
+        )
+        .plaintext("test fixture")
+        .storage(Arc::new(faults.clone()))
+        .build()
+        .unwrap();
+        let policy = BatchPolicy::from(&config);
+        let wal = WalWriter::<Sealing>::open(config).await.unwrap();
+
+        let mut settings = crate::settings::bootstrap();
+        settings.runtime.append_retry_ms = 1.try_into().unwrap();
+        settings.disk.check_ms = 1.try_into().unwrap();
+        settings.disk.reserve_bytes = 1_000_000.try_into().unwrap();
+        settings.disk.reserve_percent = 1.try_into().unwrap();
+        settings.disk.resume_margin_bytes = 1_000.try_into().unwrap();
+        let counters = Arc::new(Counters::with_settings(&settings));
+        let volume = Arc::new(Volume(Mutex::new(u64::MAX / 2)));
+        let alarms = Arc::new(Alarms::default());
+        let disk = crate::run_disk::Pressure::new(
+            settings.disk,
+            policy,
+            volume.clone(),
+            dir.path().to_owned(),
+            log.clone(),
+            Some(alarms.clone()),
+            counters.disk.clone(),
+        );
+        let channel = |address: &str| SourceChannel {
+            device: DeviceId::new("plc").unwrap(),
+            adapter: "fixture".into(),
+            address: ChannelAddress::new(address).unwrap(),
+            encoding: PayloadEncoding::U32Be,
+        };
+        let reading = |address: &str, t: i64| {
+            Record::RawPayload(RawReading {
+                channel: channel(address),
+                payload: Payload::from(vec![0u8; 4]),
+                run: RunId::new(1),
+                t_wall: TimestampMs::new(t),
+                t_mono: MonoNs::new(u64::try_from(t).unwrap()),
+                t_origin: None,
+                source_id: None,
+                source_quality: None,
+                late: None,
+            })
+        };
+        let (tx, rx) = mpsc::channel(64);
+        let (_backfill, no_backfill) = mpsc::channel(1);
+        let (_audit, runtime_requests) = mpsc::channel(1);
+        let (_business, business_requests) = mpsc::channel(1);
+        let stop = CancellationToken::new();
+        let task = tokio::spawn(seal(
+            wal,
+            policy,
+            SealInputs {
+                from_sources: rx,
+                from_backfill: no_backfill,
+                runtime_requests,
+                business_requests,
+                reporting: None,
+                business_index: kyubi_business::business::DurableIndex::new(0),
+                clock: crate::engine_ports::system_clock(),
+                disk,
+            },
+            Arc::new(Recent::default()),
+            counters.clone(),
+            stop.clone(),
+        ));
+
+        // The disk refuses the first write: retried, not poisoned, nothing lost.
+        faults.inject(Fault::DiskFull { written: 0 });
+        tx.send(reading("A", 10)).await.unwrap();
+        until("the refused value to be stored", || {
+            counters.values.load(Ordering::Relaxed) == 1
+        })
+        .await;
+        assert!(counters.append_failures.load(Ordering::Relaxed) >= 1);
+        // The refusal paused intake at once (reactive path); the next measurement has room.
+        until("the reactive pause and its resume", || {
+            alarms.0.lock().unwrap().len() == 1
+                && counters.disk.paused_since_ms.load(Ordering::Acquire) == 0
+        })
+        .await;
+
+        // Below the reserve: paused, alarmed, values counted, other records still sealed.
+        *volume.0.lock().unwrap() = 999_999;
+        until("the pause", || {
+            counters.disk.paused_since_ms.load(Ordering::Acquire) != 0
+        })
+        .await;
+        let disconnected = Record::DataGap(DataGap {
+            channel: channel("B").id(),
+            cause: GapCause::Disconnected,
+            last_seen: TimestampMs::new(5),
+            detected_at: TimestampMs::new(21),
+            lost: None,
+        });
+        for record in [
+            reading("A", 20),
+            disconnected.clone(),
+            reading("A", 22),
+            reading("A", 21),
+        ] {
+            tx.send(record).await.unwrap();
+        }
+        until("the values to be set aside", || {
+            counters.disk.set_aside.load(Ordering::Relaxed) == 3
+        })
+        .await;
+        assert!(matches!(
+            alarms.0.lock().unwrap().as_slice(),
+            [Alarm { kind: AlarmKind::DiskLow { .. }, .. }, Alarm { kind: AlarmKind::DiskLow { available_bytes: 999_999, .. }, location: AlarmSite::Log(l), .. }] if *l == log
+        ));
+
+        // Room again past the margin: resumed, the gap sealed, intake as before.
+        *volume.0.lock().unwrap() = 1_001_000;
+        until("the resume", || {
+            counters.disk.paused_since_ms.load(Ordering::Acquire) == 0
+        })
+        .await;
+        tx.send(reading("A", 30)).await.unwrap();
+        drop(tx);
+        let wal = task.await.unwrap().unwrap();
+        let mut records = Vec::new();
+        let mut replay = wal.replay(SeqId::new(1).unwrap());
+        while let Some(envelope) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
+            records.push(envelope.unwrap().record().clone());
+        }
+        assert_eq!(records.len(), 4, "{records:?}");
+        assert_eq!(records[0], reading("A", 10));
+        assert_eq!(records[1], disconnected);
+        let Record::DataGap(gap) = &records[2] else {
+            panic!("{records:?}")
+        };
+        assert_eq!(
+            (gap.channel, gap.cause, gap.lost),
+            (
+                channel("A").id(),
+                GapCause::DiskLow,
+                Some(Lost {
+                    values: 3,
+                    first: TimestampMs::new(20),
+                    last: TimestampMs::new(22),
+                })
+            )
+        );
+        assert!(gap.last_seen <= gap.detected_at);
+        assert_eq!(records[3], reading("A", 30));
+    }
+
+    #[tokio::test]
+    async fn a_refused_append_is_said_once_per_repeat_interval_with_its_count() {
+        let said = crate::engine_ports::Said::default();
+        let dir = tempfile::tempdir().unwrap();
+        let faults = FaultyStorage::new();
+        let config = WalConfig::builder(
+            dir.path(),
+            LogId::raw(EdgeId::new("e").unwrap()),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()),
+        )
+        .plaintext("test fixture")
+        .storage(Arc::new(faults.clone()))
+        .build()
+        .unwrap();
+        let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
+        let mut settings = crate::settings::bootstrap();
+        settings.runtime.append_retry_ms = 1.try_into().unwrap();
+        settings.logging.repeat_ms = 3_600_000.try_into().unwrap();
+        let counters = Counters {
+            notes: said.notes(),
+            ..Counters::with_settings(&settings)
+        };
+        for _ in 0..5 {
+            faults.inject(Fault::DiskFull { written: 0 });
+        }
+        let gap = Record::DataGap(DataGap {
+            channel: SourceChannel {
+                device: DeviceId::new("plc").unwrap(),
+                adapter: "fixture".into(),
+                address: ChannelAddress::new("A").unwrap(),
+                encoding: PayloadEncoding::U32Be,
+            }
+            .id(),
+            cause: GapCause::Disconnected,
+            last_seen: TimestampMs::new(1),
+            detected_at: TimestampMs::new(2),
+            lost: None,
+        });
+        append(
+            &mut wal,
+            vec![gap],
+            &Recent::default(),
+            &counters,
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(counters.append_failures.load(Ordering::Relaxed), 5);
+        assert!(counters.disk_refused.load(Ordering::Acquire));
+        // Five refusals inside one repeat interval: said once, then the count once stored.
+        let lines = said.lines();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].starts_with("cannot store 1 records"), "{lines:?}");
+        assert!(lines[0].contains("attempts=1 disk_full=true"), "{lines:?}");
+        assert_eq!(lines[1], "stored after 5 failed attempts");
+    }
+}
+
+/// Through the real start path: a site whose every output is held starts, reads and goes on
+/// reading; the outputs show why they are held, and stopping is clean.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod held_outputs {
+    use super::*;
+    use kyubi_adapter_contract::adapter_capabilities as caps;
+    use sha2::Digest as _;
+    use std::task::{Context, Poll};
+
+    /// A source that yields one reading every few milliseconds until it is asked to stop,
+    /// counting what it yielded.
+    struct Ticking {
+        channel: SourceChannel,
+        run: kyubi_core::RunId,
+        yielded: Arc<AtomicU64>,
+    }
+    struct Ticks<'a> {
+        source: &'a Ticking,
+        tick: tokio::time::Interval,
+        shutdown: kyubi_core::BoxFuture<'static, ()>,
+    }
+    impl futures_core::Stream for Ticks<'_> {
+        type Item = Result<SourceEvent, kyubi_core::SourceError>;
+        fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+            if self.shutdown.as_mut().poll(cx).is_ready() {
+                return Poll::Ready(None);
+            }
+            if self.tick.poll_tick(cx).is_pending() {
+                return Poll::Pending;
+            }
+            let n = self.source.yielded.fetch_add(1, Ordering::SeqCst) + 1;
+            Poll::Ready(Some(Ok(SourceEvent::Reading(kyubi_core::RawReading {
+                channel: self.source.channel.clone(),
+                payload: kyubi_core::Payload::from((n as f64).to_be_bytes().to_vec()),
+                run: self.source.run,
+                t_wall: crate::log_view::now(),
+                t_mono: kyubi_core::MonoNs::new(n),
+                t_origin: None,
+                source_id: None,
+                source_quality: None,
+                late: None,
+            }))))
+        }
+    }
+    #[async_trait::async_trait]
+    impl Source for Ticking {
+        async fn connect(&mut self) -> Result<(), kyubi_core::SourceError> {
+            Ok(())
+        }
+        fn run(
+            &mut self,
+            shutdown: kyubi_core::BoxFuture<'static, ()>,
+        ) -> kyubi_core::BoxStream<'_, Result<SourceEvent, kyubi_core::SourceError>> {
+            Box::pin(Ticks {
+                source: self,
+                tick: tokio::time::interval(Duration::from_millis(5)),
+                shutdown,
+            })
+        }
+    }
+    struct Services(Arc<AtomicU64>);
+    impl caps::SourceFactory for Services {
+        fn source(
+            &self,
+            definition: &caps::SourceDefinition,
+            context: caps::SourceContext,
+        ) -> Result<Box<dyn Source>, kyubi_core::SourceError> {
+            let device = DeviceId::new(&definition.connection.id).unwrap();
+            Ok(Box::new(Ticking {
+                channel: definition.connection.channels[0]
+                    .source_channel(&device)
+                    .unwrap(),
+                run: context.run,
+                yielded: self.0.clone(),
+            }))
+        }
+    }
+    #[async_trait::async_trait]
+    impl caps::BrowseFactory for Services {
+        async fn browse(
+            &self,
+            _definition: &caps::SourceDefinition,
+        ) -> Result<Box<dyn caps::Browse>, kyubi_core::SourceError> {
+            Err(kyubi_core::SourceError::Unsupported)
+        }
+    }
+    #[async_trait::async_trait]
+    impl caps::HistoryFactory for Services {
+        async fn history(
+            &self,
+            _definition: &caps::SourceDefinition,
+        ) -> Result<Box<dyn caps::History>, kyubi_core::SourceError> {
+            Err(kyubi_core::SourceError::Unsupported)
+        }
+    }
+
+    /// A site with one source (an inert installed package; the readings come from the
+    /// injected factory, as the program injects its own) and an output whose package is not
+    /// installed, called `output`; `exchange_ms`, when given, is that output's wait for an answer.
+    fn site(dir: &Path, output: &str, exchange_ms: Option<u64>) -> PathBuf {
+        use kyubi_adapter_contract::adapter::PackageRepository as _;
+        use kyubi_adapter_contract::installed_sources::{InstalledConnection, SourcePolicy};
+        let config = dir.join("channels.toml");
+        let state = dir.join("state");
+        std::fs::create_dir(&state).unwrap();
+        let package = dir.join("package");
+        std::fs::create_dir(&package).unwrap();
+        let artifact = b"Inert held-output fixture; never executed";
+        std::fs::write(package.join("fixture.bin"), artifact).unwrap();
+        let sha256 = kyubi_core::Hash32::from_bytes(sha2::Sha256::digest(artifact).into());
+        let manifest = serde_json::json!({
+            "format_version": 1, "id": "held-fixture", "version": "1.0.0",
+            "publisher": "Disposable held-output fixture", "contract": "source-v3",
+            "protocols": ["fixture"],
+            "platforms": [format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)],
+            "resources": "signals", "capabilities": ["read"],
+            "performance": serde_json::from_str::<serde_json::Value>(
+                include_str!("../../../testdata/source-rating.json")
+            ).unwrap(),
+            "setup": {
+                "device_identity": [{"field": "endpoint", "kind": "network_host"}],
+                "id": "held-fixture", "label": "Inert fixture",
+                "description": "The injected factory reads",
+                "fields": [{"id": "endpoint", "label": "Endpoint", "help": "Inert target",
+                    "required": true, "max_bytes": 128, "kind": {"type": "text"}}],
+                "actions": []
+            },
+            "entry": {"kind": "native", "artifact": "fixture.bin", "arguments": []},
+            "files": [{"path": "fixture.bin", "sha256": sha256.to_string(),
+                "bytes": artifact.len()}]
+        });
+        let manifest: kyubi_adapter_contract::adapter::AdapterManifest =
+            serde_json::from_value(manifest).unwrap();
+        std::fs::write(
+            package.join("adapter.toml"),
+            toml::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        let mut repository = kyubi_config::packages::DirectoryPackages::in_state(
+            &state,
+            crate::settings::bootstrap().packages,
+        )
+        .unwrap();
+        let reviewed = repository.review(package.to_str().unwrap()).unwrap();
+        let installed = repository
+            .install(package.to_str().unwrap(), &reviewed.review)
+            .unwrap();
+        let policy = kyubi_config::input::parse_toml::<SourcePolicy>(
+            kyubi_config::installed_sources::DEFAULTS,
+        )
+        .unwrap();
+        let source = InstalledConnection {
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
+            id: "plc".into(),
+            adapter: installed.manifest.id.clone(),
+            version: installed.manifest.version.clone(),
+            digest: installed.digest.clone(),
+            runtime: None,
+            enabled: true,
+            settings: kyubi_adapter_contract::connection_setup::SetupDraft {
+                adapter: installed.manifest.setup.id.clone(),
+                values: [("endpoint".into(), "fixture://held".into())]
+                    .into_iter()
+                    .collect(),
+            },
+            channels: vec![kyubi_adapter_contract::adapter_source::WireChannel {
+                protocol: kyubi_adapter_contract::adapter_source::WireProtocol {
+                    namespace: "fixture".into(),
+                },
+                address: "sensor-a".into(),
+                encoding: "f64be".into(),
+                settings: Default::default(),
+            }],
+            policy: policy.clone(),
+        };
+        // An output whose package is not installed here: it is held, alone.
+        let output = InstalledConnection {
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Sink,
+            id: output.into(),
+            adapter: "not-installed-output".into(),
+            version: "1.0.0".into(),
+            digest: installed.digest,
+            runtime: None,
+            enabled: true,
+            settings: kyubi_adapter_contract::connection_setup::SetupDraft {
+                adapter: "not-installed-output".into(),
+                values: Default::default(),
+            },
+            channels: vec![],
+            policy: SourcePolicy {
+                request_timeout_ms: exchange_ms
+                    .and_then(std::num::NonZeroU64::new)
+                    .unwrap_or(policy.request_timeout_ms),
+                ..policy
+            },
+        };
+        let text = format!(
+            "[edge]\nid=\"held-edge\"\nstate_dir={:?}\nlog_dir={:?}\n",
+            state,
+            state.join("raw")
+        );
+        let mut document: toml::Value = toml::from_str(&crate::context_fixture::with_schema(
+            &text,
+            &["isa95"],
+            &[("enterprise", "gis"), ("site", "pbg")],
+        ))
+        .unwrap();
+        document.as_table_mut().unwrap().insert(
+            "source".into(),
+            toml::Value::try_from(vec![source, output]).unwrap(),
+        );
+        std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
+        config
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn reading_starts_and_goes_on_when_every_output_is_held() {
+        held_while_reading("lake", None, "Pinned adapter package is unavailable").await;
+    }
+
+    /// An output that waits longer for an answer than start waits for readiness is held with
+    /// why; it never stops the start.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_output_slower_than_readiness_is_held_and_reading_starts() {
+        let whole = crate::settings::bootstrap()
+            .runtime
+            .handover_timeout_ms
+            .get();
+        held_while_reading(
+            "lake",
+            Some(whole + 1),
+            "lake waits longer for an answer than Kyubi waits for it to be ready: shorten its wait on the output's set-up page",
+        )
+        .await;
+    }
+
+    /// The checks reading gets as a whole run for each output alone: an output with the name
+    /// of a source is held with why, and the source reads.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_output_named_like_a_source_is_held_and_the_source_reads() {
+        held_while_reading(
+            "plc",
+            None,
+            "plc has the same name as another connection: rename one of them",
+        )
+        .await;
+    }
+
+    async fn held_while_reading(output: &str, exchange_ms: Option<u64>, reason: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let config = site(dir.path(), output, exchange_ms);
+        let setup = prepare_setup(
+            &config,
+            &RunOptions::default(),
+            Arc::new(crate::credential_tests::provider()),
+            &Default::default(),
+            &crate::engine_ports::system_clock(),
+            &crate::engine_ports::disk(),
+        )
+        .expect("an output that cannot start never stops the start");
+        let metrics = setup.reload.metrics.clone();
+        let yielded = Arc::new(AtomicU64::new(0));
+        let services = Arc::new(Services(yielded.clone()));
+        let stop = CancellationToken::new();
+        let running = tokio::spawn(pipeline(
+            setup,
+            stop.clone(),
+            Duration::from_secs(3600),
+            Arc::new(crate::engine_ports::Quiet),
+            ReadServices {
+                browse: services.clone(),
+                source: services.clone(),
+                history: services,
+            },
+        ));
+        let held = || {
+            metrics
+                .faces()
+                .into_iter()
+                .find(|(name, sample)| name == output && sample.state == Some("held"))
+                .and_then(|(_, sample)| sample.diagnostic)
+        };
+        let waited = tokio::time::timeout(Duration::from_secs(30), async {
+            while held().is_none() || yielded.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+        assert!(waited.is_ok(), "{:?}", metrics.faces());
+        assert_eq!(held().unwrap(), reason, "the held output says why");
+        // Reading goes on while the output is held.
+        let seen = yielded.load(Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while yielded.load(Ordering::SeqCst) < seen + 20 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("reading goes on");
+        stop.cancel();
+        let totals = tokio::time::timeout(Duration::from_secs(60), running)
+            .await
+            .expect("stopping does not wait for a held output")
+            .unwrap()
+            .expect("the run ends cleanly");
+        assert!(
+            totals.values >= seen + 20,
+            "every reading is sealed: {totals:?}"
+        );
+    }
+}

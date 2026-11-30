@@ -67,6 +67,17 @@ kyubi-adapter-contract.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 native-postgres = { path = "../native-postgres" }
+native-webhook.workspace = true
+kyubi-kafka = { workspace = true, features = ["test-support"] }
+# The CLR writer and the context stream the message outputs write through (output_agrees).
+kyubi-clr = { path = "../kyubi-clr" }
+kyubi-sink-context.workspace = true
+native-influxdb.workspace = true
+native-parquet.workspace = true
+kyubi-mqtt.workspace = true
+parquet = { version = "60.2", default-features = false, features = ["arrow"] }
+arrow-schema = "60.1"
+bytes.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 kyubi-output-mapping.workspace = true
 tokio-postgres = "0.7"

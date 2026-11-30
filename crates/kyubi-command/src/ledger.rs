@@ -1,13 +1,53 @@
 use crate::CoordinatorError;
 use kyubi_command_contract::command::CommandObservation;
-use kyubi_command_contract::command::{CommandAudit, CommandId, CommandRefusal, CommandRequest};
+use kyubi_command_contract::command::{CommandAudit, CommandId, CommandRequest};
 use kyubi_command_contract::command_execution::{
-    CancelReason, CommandExecutionRecord, ExecutionEvent, ExecutionResult,
+    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
-use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, RecordRef};
-use kyubi_core::{ChannelId, TimestampMs};
-use std::collections::HashMap;
+use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, Record, RecordRef};
+use kyubi_core::{ChannelId, SeqId, TimestampMs};
+use std::collections::{BTreeMap, HashMap};
 
+/// Records another owner seals in the same Write log as the commands (an approval trust, say):
+/// the ledger hands each envelope it does not own to them first, so they replay in log order
+/// and are checked again as they are read back. Injected by the composition root.
+pub trait SideRecords: Send {
+    /// Whether `record` holds against the state now, asked under the coordinator's exclusive
+    /// borrow right before it is appended, so nothing can change the state between this check
+    /// and the seal. `None` when the record is not one of these.
+    fn admits(&self, record: &Record, sealed: &dyn SealedRequests) -> Option<Result<(), String>>;
+    /// `None` when the envelope is not one of these records; else whether it holds. A record
+    /// that does not hold is the owner's to quarantine (it is sealed and cannot be unsealed);
+    /// an error stops the replay and is kept for a log that is not to be believed at all.
+    fn take(
+        &mut self,
+        envelope: &Envelope,
+        sealed: &dyn SealedRequests,
+    ) -> Option<Result<(), &'static str>>;
+}
+
+/// The command requests sealed so far, for a side record that names one.
+pub trait SealedRequests {
+    /// The sealed request with this id.
+    fn request(&self, id: &str) -> Option<&CommandRequest>;
+    /// Whether the command with this id is sealed and still open: waiting for its review, or
+    /// approved and waiting for its send.
+    fn open(&self, id: &str) -> bool;
+}
+
+struct Sealed<'a>(&'a HashMap<CommandId, Entry>);
+impl SealedRequests for Sealed<'_> {
+    fn request(&self, id: &str) -> Option<&CommandRequest> {
+        let id = CommandId::new(id).ok()?;
+        self.0.get(&id).map(|e| &e.request)
+    }
+    fn open(&self, id: &str) -> bool {
+        CommandId::new(id)
+            .ok()
+            .and_then(|id| self.0.get(&id))
+            .is_some_and(|e| e.state.is_open())
+    }
+}
 /// Bounded retained command identities; no automatic eviction or unsafe replay.
 #[derive(Debug, Clone, Copy)]
 pub struct LedgerLimits {
@@ -26,32 +66,7 @@ impl LedgerLimits {
         self.max_commands
     }
 }
-/// Historical request/review state, never permission to execute after replay.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommandState {
-    /// Request is durable and awaits independent review.
-    Pending,
-    /// Approval was sealed; no execution is implied.
-    Approved,
-    /// Execution intent and target claim are durable.
-    Executing,
-    /// Server accepted; normal-source confirmation is pending.
-    AwaitingReadback,
-    /// Outcome is uncertain; the claim may be released only by durable manual-check evidence.
-    Uncertain,
-    /// Normal-source read-back confirmed the requested value.
-    Confirmed,
-    /// The native operation was definitely not applied.
-    Failed,
-    /// Review refused the request.
-    Refused(CommandRefusal),
-    /// Requested or approved, never sent, and now never will be.
-    Cancelled(CancelReason),
-    /// Read back, and the paired process value came within tolerance.
-    Reached,
-    /// Read back, but the paired process value did not come within tolerance in time.
-    NotReached,
-}
+use kyubi_command_contract::command_execution::CommandState;
 #[derive(Debug, Clone)]
 pub(crate) struct Entry {
     pub(crate) request: CommandRequest,
@@ -71,10 +86,76 @@ pub(crate) struct Ledger {
     pub(crate) head: Option<ChainHead>,
     pub(crate) entries: HashMap<CommandId, Entry>,
     pub(crate) active: HashMap<ChannelId, CommandId>,
+    /// What Kyubi last wrote on each point, kept as each command changes (see [`Written`]).
+    pub(crate) written: Written,
     limits: LedgerLimits,
+    side: Option<Box<dyn SideRecords>>,
+}
+
+/// What Kyubi last wrote on each point it wrote, kept as each command's record is applied: per
+/// point, every command that went out and may have changed it, by its last log position, and the
+/// value of the newest (`Some` once read back, `None` while its outcome is open or uncertain).
+/// A tick reads [`Self::newest`] without looking at the ledger; one change costs one point's
+/// update, whatever the ledger holds.
+#[derive(Default)]
+pub(crate) struct Written {
+    sent: HashMap<ChannelId, BTreeMap<SeqId, Option<i64>>>,
+    newest: HashMap<ChannelId, Option<i64>>,
+    /// Commands and points looked at to keep and read the index (a test counts it); a read
+    /// counts through `&self`.
+    work: std::sync::atomic::AtomicU64,
+}
+
+impl Written {
+    /// The value Kyubi last wrote on each point: one step, the kept index, whatever the ledger
+    /// holds.
+    pub(crate) fn newest(&self) -> &HashMap<ChannelId, Option<i64>> {
+        self.work.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        &self.newest
+    }
+    /// Commands and points looked at so far.
+    pub(crate) fn work(&self) -> u64 {
+        self.work.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    /// `entry` changed; its last log position was `before`.
+    fn changed(&mut self, entry: &Entry, before: SeqId) {
+        if entry.request.is_business() || entry.started_at.is_none() {
+            return;
+        }
+        let value = match entry.state {
+            CommandState::Confirmed | CommandState::Reached | CommandState::NotReached => {
+                Some(Some(entry.request.value()))
+            }
+            CommandState::Executing | CommandState::AwaitingReadback | CommandState::Uncertain => {
+                Some(None)
+            }
+            // Sent and definitely not applied: it changed nothing.
+            _ => None,
+        };
+        let channel = entry.request.target().id();
+        *self.work.get_mut() = self.work.get_mut().saturating_add(1);
+        let sent = self.sent.entry(channel).or_default();
+        sent.remove(&before);
+        if let Some(value) = value {
+            sent.insert(entry.latest.seq, value);
+        }
+        match sent.last_key_value() {
+            Some((_, value)) => {
+                self.newest.insert(channel, *value);
+            }
+            None => {
+                self.sent.remove(&channel);
+                self.newest.remove(&channel);
+            }
+        }
+    }
 }
 impl Ledger {
-    pub(crate) fn new(log: LogId, limits: LedgerLimits) -> Result<Self, CoordinatorError> {
+    pub(crate) fn new(
+        log: LogId,
+        limits: LedgerLimits,
+        side: Option<Box<dyn SideRecords>>,
+    ) -> Result<Self, CoordinatorError> {
         if log.kind != LogKind::Write {
             return Err(CoordinatorError::InvalidHistory(
                 "command coordinator requires a Write log",
@@ -85,8 +166,16 @@ impl Ledger {
             head: None,
             entries: HashMap::new(),
             active: HashMap::new(),
+            written: Written::default(),
             limits,
+            side,
         })
+    }
+    /// Whether the side owner takes `record` now (`None`: not a side record, or no owner).
+    pub(crate) fn side_admits(&self, record: &Record) -> Option<Result<(), String>> {
+        self.side
+            .as_ref()
+            .and_then(|side| side.admits(record, &Sealed(&self.entries)))
     }
     pub(crate) fn admission(
         &self,
@@ -106,6 +195,16 @@ impl Ledger {
     pub(crate) fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
         let next = crate::journal::next_head(&self.log, self.head, envelope)?;
         let unreadable = || CoordinatorError::InvalidHistory("unreadable command record");
+        let sealed = Sealed(&self.entries);
+        if let Some(taken) = self
+            .side
+            .as_mut()
+            .and_then(|side| side.take(envelope, &sealed))
+        {
+            taken.map_err(CoordinatorError::InvalidHistory)?;
+            self.head = Some(next);
+            return Ok(());
+        }
         if let Some(event) = envelope.open::<CommandExecutionRecord>() {
             self.execution(envelope, &event.map_err(|_| unreadable())?)?;
             self.head = Some(next);
@@ -185,7 +284,8 @@ impl Ledger {
             | ExecutionEvent::Reached { id, previous, .. }
             | ExecutionEvent::NotReached { id, previous }
             | ExecutionEvent::Result { id, previous, .. }
-            | ExecutionEvent::Confirmed { id, previous, .. } => (id, previous),
+            | ExecutionEvent::Confirmed { id, previous, .. }
+            | ExecutionEvent::ConfirmedWithin { id, previous, .. } => (id, previous),
             ExecutionEvent::IngressRefused { .. } => return Ok(()),
         };
         let entry = self
@@ -198,16 +298,19 @@ impl Ledger {
             ));
         }
         let channel = entry.request.target().id();
+        // The state the event leaves the command in, by the command contract's one rule; each
+        // arm checks the transition holds before it is taken.
+        let Some((_, next)) = audit.event().state_after() else {
+            return Ok(());
+        };
         match audit.event() {
-            ExecutionEvent::Cancelled { reason, .. } => {
-                if !matches!(entry.state, CommandState::Pending | CommandState::Approved)
-                    || self.active.get(&channel) == Some(id)
-                {
+            ExecutionEvent::Cancelled { .. } => {
+                if !entry.state.is_open() || self.active.get(&channel) == Some(id) {
                     return Err(CoordinatorError::InvalidHistory(
                         "only an unsent command can be cancelled",
                     ));
                 }
-                entry.state = CommandState::Cancelled(*reason);
+                entry.state = next;
             }
             ExecutionEvent::ManualCheckRequired { .. } => {
                 if !matches!(
@@ -222,7 +325,7 @@ impl Ledger {
                         "invalid uncertain target release",
                     ));
                 }
-                entry.state = CommandState::Uncertain;
+                entry.state = next;
                 self.active.remove(&channel);
             }
             ExecutionEvent::Attempt { baseline, .. } => {
@@ -234,7 +337,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid target claim"));
                 }
-                entry.state = CommandState::Executing;
+                entry.state = next;
                 entry.baseline = Some(baseline.clone());
                 entry.started_at = Some(audit.at());
                 self.active.insert(channel, id.clone());
@@ -249,7 +352,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid execution result"));
                 }
-                entry.state = match outcome {
+                match outcome {
                     // A business system created the record and named it: written. The
                     // target is free; the id is read back next (Found).
                     ExecutionResult::Created(external) => {
@@ -261,15 +364,13 @@ impl Ledger {
                         entry.created = Some(external.clone());
                         entry.confirmed_at = Some(audit.at());
                         self.active.remove(&channel);
-                        CommandState::Confirmed
                     }
-                    ExecutionResult::Accepted(_) => CommandState::AwaitingReadback,
-                    ExecutionResult::Uncertain => CommandState::Uncertain,
+                    ExecutionResult::Accepted(_) | ExecutionResult::Uncertain => {}
                     ExecutionResult::Rejected(_) | ExecutionResult::NotSent => {
                         self.active.remove(&channel);
-                        CommandState::Failed
                     }
-                };
+                }
+                entry.state = next;
             }
             ExecutionEvent::Sending { .. } => {
                 if entry.state != CommandState::Approved
@@ -278,7 +379,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid business send"));
                 }
-                entry.state = CommandState::Executing;
+                entry.state = next;
                 entry.started_at = Some(audit.at());
                 self.active.insert(channel, id.clone());
             }
@@ -295,9 +396,23 @@ impl Ledger {
                         "invalid business read-back",
                     ));
                 }
-                entry.state = CommandState::Reached;
+                entry.state = next;
             }
-            ExecutionEvent::Confirmed { observation, .. } => {
+            ExecutionEvent::Confirmed { observation, .. }
+            | ExecutionEvent::ConfirmedWithin { observation, .. } => {
+                // Exactly the value, or within the tolerance sealed with the confirmation.
+                let tolerance = match audit.event() {
+                    ExecutionEvent::ConfirmedWithin { tolerance, .. } => f64::from_bits(*tolerance),
+                    _ => 0.0,
+                };
+                let encoding = entry.request.target().encoding;
+                let matches = observation.value == entry.request.value()
+                    || kyubi_command_contract::command::value::within(
+                        encoding,
+                        observation.value,
+                        entry.request.value(),
+                        tolerance,
+                    );
                 let base = entry
                     .baseline
                     .as_ref()
@@ -316,14 +431,14 @@ impl Ledger {
                     || observation.channel != channel
                     || observation.record.log != base.record.log
                     || observation.record.seq <= base.record.seq
-                    || observation.value != entry.request.value()
+                    || !matches
                     || Some(observation.at) < entry.started_at
                 {
                     return Err(CoordinatorError::InvalidHistory(
                         "invalid command confirmation",
                     ));
                 }
-                entry.state = CommandState::Confirmed;
+                entry.state = next;
                 entry.confirmed_at = Some(audit.at());
                 self.active.remove(&channel);
             }
@@ -334,7 +449,7 @@ impl Ledger {
                 {
                     return Err(CoordinatorError::InvalidHistory("invalid reached record"));
                 }
-                entry.state = CommandState::Reached;
+                entry.state = next;
             }
             ExecutionEvent::NotReached { .. } => {
                 if entry.state != CommandState::Confirmed {
@@ -342,11 +457,12 @@ impl Ledger {
                         "invalid not-reached record",
                     ));
                 }
-                entry.state = CommandState::NotReached;
+                entry.state = next;
             }
             ExecutionEvent::IngressRefused { .. } => {}
         }
-        entry.latest = at;
+        let before = std::mem::replace(&mut entry.latest, at).seq;
+        self.written.changed(entry, before);
         Ok(())
     }
 }

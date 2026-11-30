@@ -66,4 +66,13 @@ describe('siteFlow, all sites', () => {
     expect(en.r2.flowStates[node?.state ?? 'ok']).toBe('Off');
     expect(flow.links.find((l) => l.to === 'output:test-db')?.state).toBe('off');
   });
+
+  it('a held output: its link is drawn held, never late, on both maps', () => {
+    const outputs = view([output('held-lake', 'held', 'held-lake was signed on an older form: sign it again'), output('lake', 'up')]);
+    for (const variant of ['sites', 'sources'] as const) {
+      const states = Object.fromEntries(siteFlow(outputs, variant, AT, STALE).links.map((l) => [l.to, l.state]));
+      expect(states['output:held-lake']).toBe('held');
+      expect(states['output:lake']).toBe('ok');
+    }
+  });
 });
