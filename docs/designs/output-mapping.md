@@ -8,7 +8,7 @@ against the code on 2026-11-29. The rest of the page is the design, not a descri
 | The fixed central schema (`crates/kyubi-output-mapping/central.toml`) | Sealing a contract change in the log (who, digest before and after, fit); today it is a file plus a log line (in the screens build, main-work/setup-compact) |
 | The edge-schema library (`context/edge/*.toml`, plain TOML with a version) | Signed edge schemas (53) |
 | Card `[target]` with `accepts` and `style`, `edge_schema` at the card's top level | The contract name reaching the receiver in rows or payloads (50) |
-| Contract JSON (`base = "<id>@<version>"`, version, losses, direction, `[[table]]`; digest computed) | Describe for Kafka, InfluxDB, webhook and Parquet: today the host holds them (49) |
+| Contract JSON (`base = "<id>@<version>"` with the edge schema's `fingerprint`, the pinned `format` (`cite`, `digest`), version, losses, direction, `[[table]]`; digest computed; a pin that no longer holds pauses the output, hole 60) | Describe for Kafka, InfluxDB, webhook and Parquet: today the host holds them (49) |
 | Review, apply and the fit check | Decisions entries for a broken contract or a loss (Re-map / Restore, Map it / Accept) (51) |
 | The drift gate before each batch, "contract broken: ..." pausing only that output, in order (SQL and MQTT describe their targets) | An openMAINT output profile, and a test where a removed class pauses delivery (52) |
 | "What arrived" paging (`config/output-mapping.toml`) | Per-table row reads in "What arrived" |

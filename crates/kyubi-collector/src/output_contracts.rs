@@ -650,7 +650,7 @@ mod tests {
             crate::definitions_log::read(&config, kyubi_core::Limit::new(8).unwrap()).unwrap();
         let opened: Vec<FormatProfile> = rows
             .iter()
-            .filter_map(|row| row.record().open::<FormatProfile>().transpose())
+            .filter_map(|row| row.record().open::<FormatProfile>())
             .collect::<std::result::Result<_, _>>()
             .unwrap();
         assert_eq!(opened, [record.clone()]);
