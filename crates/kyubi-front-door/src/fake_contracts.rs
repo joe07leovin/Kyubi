@@ -132,6 +132,9 @@ struct Simulated {
     paused: Option<String>,
     #[serde(default)]
     shared: bool,
+    /// Its target cannot describe itself: every mapped field is Kyubi's own, shown unchecked.
+    #[serde(default)]
+    self_made: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -168,6 +171,7 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
         edge_schema,
         paused,
         shared,
+        self_made,
     } in simulated()
     {
         let name = name.as_str();
@@ -218,12 +222,24 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
         if let Fit::Loses(parts) = &fit {
             contract.losses = parts.clone();
         }
+        let unchecked = if self_made {
+            contract
+                .line
+                .iter()
+                .map(|l| kyubi_engine_api::UncheckedFieldView {
+                    field: l.field.clone(),
+                    why: kyubi_engine_api::UncheckedWhy::SelfMade,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut view = output_view(
             name,
             Some(&contract),
             &fit,
             None,
-            paused,
+            kyubi_output_mapping::Checked { paused, unchecked },
             Some(schema),
             &central,
         );
@@ -755,11 +771,30 @@ mod tests {
     #[test]
     fn the_simulated_outputs_show_a_signed_contract_and_one_paused_by_a_broken_contract() {
         let v = super::edited(&Edits::default()).unwrap();
-        assert_eq!(v.outputs.len(), 3);
+        assert_eq!(v.outputs.len(), 4);
         assert!(
             v.outputs
                 .iter()
                 .all(|o| o.contract.is_some() && !o.fields.is_empty())
+        );
+        // A target that cannot describe itself: every mapped field is listed as unchecked.
+        let stream = v
+            .outputs
+            .iter()
+            .find(|o| o.output == "example-stream")
+            .unwrap();
+        assert!(!stream.unchecked.is_empty());
+        assert!(
+            stream
+                .unchecked
+                .iter()
+                .all(|u| u.why == kyubi_engine_api::UncheckedWhy::SelfMade)
+        );
+        assert!(
+            v.outputs
+                .iter()
+                .filter(|o| o.output != "example-stream")
+                .all(|o| o.unchecked.is_empty())
         );
         assert!(v.outputs.iter().any(|o| {
             o.paused

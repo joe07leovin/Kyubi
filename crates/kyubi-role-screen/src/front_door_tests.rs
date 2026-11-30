@@ -1154,6 +1154,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
             ),
             next_try: None,
             sizes: None,
+            unchecked: Vec::new(),
         }],
     };
     let held = ports(&config)

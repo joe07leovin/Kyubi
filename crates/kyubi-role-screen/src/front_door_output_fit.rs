@@ -403,19 +403,35 @@ impl Ports {
                 (None, _) => f.contract.clone(),
                 _ => None,
             };
+            let face = snapshot
+                .as_ref()
+                .and_then(|s| s.faces.iter().find(|face| face.name == f.output));
             let paused = resign.or_else(|| {
-                snapshot
-                    .as_ref()
-                    .and_then(|s| s.faces.iter().find(|face| face.name == f.output))
-                    .and_then(|face| face.diagnostic.clone())
+                face.and_then(|face| face.diagnostic.clone())
                     .filter(|cause| cause.starts_with("contract "))
             });
+            let unchecked = face
+                .map(|face| {
+                    face.unchecked
+                        .iter()
+                        .map(|u| api::UncheckedFieldView {
+                            field: u.name.clone(),
+                            why: match u.source {
+                                kyubi_adapter_contract::adapter_sink::DescribedSource::Created => {
+                                    api::UncheckedWhy::Created
+                                }
+                                _ => api::UncheckedWhy::SelfMade,
+                            },
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             outputs.push(kyubi_output_mapping::output_view(
                 &f.output,
                 signed.as_ref(),
                 &f.fit,
                 proposal.as_ref(),
-                paused,
+                kyubi_output_mapping::Checked { paused, unchecked },
                 schema,
                 &central,
             ));

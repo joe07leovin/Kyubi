@@ -48,23 +48,35 @@ pub fn fit_view(fit: &Fit) -> api::FitView {
     }
 }
 
-/// One output's contract view: the map's two sides, its lines, fit, proposal and pause.
+/// What the output's host last found when it checked the contract against the target.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Checked {
+    /// Why it holds deliveries ("contract broken: ..."), when it does.
+    pub paused: Option<String>,
+    /// The mapped fields it could not check against the target itself.
+    pub unchecked: Vec<api::UncheckedFieldView>,
+}
+
+/// One output's contract view: the map's two sides, its lines, fit, proposal and what the
+/// host's last check found.
 #[must_use]
 pub fn output_view(
     output: &str,
     contract: Option<&Contract>,
     fit: &Fit,
     proposal: Option<&Contract>,
-    paused: Option<String>,
+    checked: Checked,
     schema: Option<&EdgeSchema>,
     central: &Central,
 ) -> api::OutputContractView {
+    let Checked { paused, unchecked } = checked;
     api::OutputContractView {
         output: output.into(),
         contract: contract.map(contract_view),
         fit: fit_view(fit),
         proposal: proposal.map(contract_view),
         paused,
+        unchecked,
         parts: central
             .parts()
             .map(|p| api::MapPart {

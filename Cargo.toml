@@ -46,6 +46,11 @@ kyubi-lease-contract = { path = "crates/kyubi-lease-contract" }
 kyubi-broker = { path = "crates/kyubi-broker" }
 kyubi-syntax = { path = "crates/kyubi-syntax" }
 kyubi-output-mapping = { path = "crates/kyubi-output-mapping" }
+kyubi-sql-sink = { path = "crates/kyubi-sql-sink" }
+kyubi-kafka = { path = "crates/kyubi-kafka" }
+native-webhook = { path = "crates/native-webhook" }
+native-influxdb = { path = "crates/native-influxdb" }
+native-parquet = { path = "crates/native-parquet" }
 kyubi-context-hub = { path = "crates/kyubi-context-hub" }
 kyubi-strict = { path = "crates/kyubi-strict" }
 kyubi-command-inbox = { path = "crates/kyubi-command-inbox" }

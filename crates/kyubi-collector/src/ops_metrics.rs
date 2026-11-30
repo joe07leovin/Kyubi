@@ -26,6 +26,8 @@ pub struct Sample {
     pub next_try: Option<kyubi_core::TimestampMs>,
     /// The delivery sizes.
     pub sizes: Option<kyubi_adapter_contract::operations::DeliverySizes>,
+    /// The mapped fields the last contract check could not check against the target itself.
+    pub unchecked: Vec<kyubi_adapter_contract::operations::UncheckedField>,
 }
 #[derive(Debug)]
 /// One delivery link's metrics, stamped with the engine's clock.
@@ -99,6 +101,12 @@ impl PublishObserver for LinkMetrics {
     }
     fn sizes(&self, sizes: &kyubi_adapter_contract::operations::DeliverySizes) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).sizes = Some(*sizes);
+    }
+    fn unchecked(&self, fields: &[kyubi_adapter_contract::operations::UncheckedField]) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .unchecked = fields.to_vec();
     }
 }
 #[derive(Debug)]

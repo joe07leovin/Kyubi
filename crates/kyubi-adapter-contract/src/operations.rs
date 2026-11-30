@@ -47,6 +47,18 @@ pub trait PublishObserver: LinkObserver {
     fn acknowledged(&self, elapsed: Duration);
     /// The sizes the host settled on after a confirmation or a cut.
     fn sizes(&self, _sizes: &DeliverySizes) {}
+    /// After each contract check: the mapped fields the target itself did not describe
+    /// (Kyubi's own writer makes them, or the first write creates them). Empty: every field
+    /// was checked against the target.
+    fn unchecked(&self, _fields: &[UncheckedField]) {}
+}
+/// A mapped field the contract check could not check against the target itself.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UncheckedField {
+    /// The field, as the edge schema names it.
+    pub name: String,
+    /// Why: Kyubi's own writer makes it, or the first write creates it.
+    pub source: crate::adapter_sink::DescribedSource,
 }
 /// What one destination's self-adjusting delivery is doing now, for `status`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -224,6 +236,8 @@ pub struct FaceStatus {
     pub next_try: Option<TimestampMs>,
     /// Current self-adjusted sizes, measured latency and rate; absent before the first batch.
     pub sizes: Option<DeliverySizes>,
+    /// The mapped fields the last contract check could not check against the target itself.
+    pub unchecked: Vec<UncheckedField>,
 }
 /// Most recent runtime decision, resolved from its sealed raw record.
 #[derive(Debug, Clone, PartialEq, Eq)]

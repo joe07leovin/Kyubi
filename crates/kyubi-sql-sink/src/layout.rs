@@ -502,6 +502,32 @@ impl Layout {
         }
         Ok(v)
     }
+    /// The one JSON body a message-shaped destination (Kafka, webhook) sends for `envelope`,
+    /// under this layout (already reshaped by the signed lines): the readable row named with
+    /// the site's signed name, written as this layout's nested object, as JSON bytes. Delivery,
+    /// "Will send" and the agreement tests all call this one encoder.
+    ///
+    /// # Errors
+    /// The record is not one a readable row is made from, or the layout refuses it.
+    pub fn reading_body(
+        &self,
+        log: &kyubi_core::LogId,
+        site_name: Option<&str>,
+        envelope: &kyubi_core::Envelope,
+    ) -> Result<Vec<u8>, Error> {
+        let row = Row::from_envelope(log, envelope)
+            .map_err(|e| Error::Detail(e.to_string()))?
+            .named(site_name);
+        self.reading_body_of(&row)
+    }
+    /// [`Self::reading_body`] for a row already made (a preview walks rows).
+    ///
+    /// # Errors
+    /// The layout refuses the row.
+    pub fn reading_body_of(&self, row: &Row) -> Result<Vec<u8>, Error> {
+        serde_json::to_vec(&self.object(row, &row.log_name, true)?)
+            .map_err(|e| Error::Detail(e.to_string()))
+    }
     pub fn object(&self, row: &Row, log_name: &str, nested: bool) -> Result<Value, Error> {
         let mut out = serde_json::Map::new();
         if nested {

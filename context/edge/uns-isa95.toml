@@ -24,6 +24,8 @@ name = "payload.time"
 type = "time"
 from = "time"
 required = true
+# Written as RFC 3339 text.
+described = "text"
 [[field]]
 name = "payload.kind"
 type = "text"

@@ -116,7 +116,7 @@ pub static DOCUMENTS: Documents = Documents {
 const LANGUAGES: [(&str, &str); 6] = [
     (
         "sparkplug-b.json",
-        include_str!("../../../connectors/native-mqtt-in/languages/sparkplug-b.json"),
+        include_str!("../../../context/languages/sparkplug-b.json"),
     ),
     (
         "topic-value.json",

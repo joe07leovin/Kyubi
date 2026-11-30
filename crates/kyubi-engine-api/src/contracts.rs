@@ -26,6 +26,11 @@ pub struct OutputContractView {
     pub proposal: Option<ContractView>,
     /// Why the host holds this output's deliveries ("contract broken: ..."), when it does.
     pub paused: Option<String>,
+    /// The mapped fields the last check could not check against the target itself: Kyubi's
+    /// own writer makes them (the target cannot describe itself), or the first write creates
+    /// them. Empty: every field was checked against the target, or no check ran yet.
+    #[serde(default)]
+    pub unchecked: Vec<UncheckedFieldView>,
     /// The left side of the map: Kyubi's central parts.
     pub parts: Vec<MapPart>,
     /// The right side of the map: the output's own fields.
@@ -40,6 +45,26 @@ pub struct OutputContractView {
     /// The topic or path template whose `{part}`s are central parts it always carries.
     #[serde(default)]
     pub template: Option<String>,
+}
+
+/// A mapped field the contract check could not check against the target itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UncheckedFieldView {
+    /// The field, as the edge schema names it.
+    pub field: String,
+    /// Why it was not checked.
+    pub why: UncheckedWhy,
+}
+
+/// Why a mapped field was not checked against the target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UncheckedWhy {
+    /// The target cannot describe itself; Kyubi's own writer makes this field.
+    SelfMade,
+    /// The target keeps no schema before data arrives; the first write creates this field.
+    Created,
 }
 
 /// One of the target's own objects (a table, a card class, a topic, a message body).
