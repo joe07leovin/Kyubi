@@ -10,7 +10,6 @@ impl de::Error for Refused {
     }
 }
 
-/// Deserializes one node.
 pub(crate) struct Reader<'a>(pub(crate) &'a Node);
 
 fn here(at: Option<At>) -> impl FnOnce(Refused) -> Refused {
