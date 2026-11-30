@@ -809,6 +809,8 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .adapter-icon * { vector-effect: non-scaling-stroke; }
 .region-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-1); }
 .region-head a, .site-detail > a { font: var(--type-body-sm); font-weight: var(--weight-strong); }
+/* The selected box's Open action holds a name of any length: one line, cut with an ellipsis inside the panel. */
+.site-detail > a { max-width: 100%; min-width: 0; }
 
 /* Site: each adapter its own box and arrow (SiteFlow). */
 .site-flow { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--site-wire) var(--site-hub) var(--site-wire) minmax(0, 1fr); align-items: center; padding-bottom: var(--space-3); border-bottom: var(--rule) solid var(--border-subtle); }

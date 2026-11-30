@@ -554,6 +554,9 @@ describe('design-system gate', () => {
         cy.window().then((win) => { win.location.hash = route; });
         cy.get('.flow-end').should('have.length.greaterThan', 0);
         cy.contains('.flow-end', 'Northern-packaging-hall');
+        // The selected box's Open action (the primary while no fault banner leads) holds the long
+        // name on one line, cut inside the panel, whether or not the banner has come in yet.
+        if (route === '#/site') { cy.get('.site-detail > a > .truncate').should('have.length', 1); }
         cy.document().then((doc) => {
           expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
           for (const box of Array.from(doc.querySelectorAll<HTMLElement>('.flow-end, .flow-hub, .detail-head, .site-detail, .top-bar'))) {

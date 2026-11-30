@@ -163,7 +163,7 @@ function Selected({ view, id, at, primary }: { readonly view: SourcesView; reado
         ]} />
         {/* A cause is read whole: it wraps, never cut (review 2026-11-29). */}
         {source.cause === null ? null : <p className="field-problem">{source.cause}</p>}
-        <a className={primary ? 'btn' : undefined} data-primary={primary ? true : undefined} href={`#/site?tab=in&selected=${encodeURIComponent(id)}`}>{t.open(source.source)}</a>
+        <a className={primary ? 'btn' : undefined} data-primary={primary ? true : undefined} href={`#/site?tab=in&selected=${encodeURIComponent(id)}`}><Truncate text={t.open(source.source)} /></a>
       </aside>
     );
   }
@@ -181,7 +181,7 @@ function Selected({ view, id, at, primary }: { readonly view: SourcesView; reado
           { label: f.delivered, value: output.at_ms === null ? null : <Age at={output.at_ms} now={at} /> },
         ]} />
         {output.cause === null ? null : <p className="field-problem">{output.cause}</p>}
-        <a className={primary ? 'btn' : undefined} data-primary={primary ? true : undefined} href={`#/site?tab=out&selected=${encodeURIComponent(id)}`}>{t.open(output.id)}</a>
+        <a className={primary ? 'btn' : undefined} data-primary={primary ? true : undefined} href={`#/site?tab=out&selected=${encodeURIComponent(id)}`}><Truncate text={t.open(output.id)} /></a>
       </aside>
     );
   }
