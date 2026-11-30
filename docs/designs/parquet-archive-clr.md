@@ -1,136 +1,211 @@
 # Parquet archive on the CLR writer (hole 60, Parquet piece)
 
-Status: design, for critique before build. Language: Rust (no web work). Read with
-`runtime-architecture.md`, `output-tables.md`, `context/formats/README.md` and, for retention,
-`telemetry.md` on main-work/telemetry-design (hole 80).
+Status: design, revised after critique (2026-11-30), for a second critique before build.
+Language: Rust (no web work). Read with `runtime-architecture.md`, `output-tables.md`,
+`context/formats/README.md` and `telemetry.md` (hole 80, retention).
 
 ## What
 
 The files and object storage output (native-parquet) writes only the CLR writer's `TypedRow`s
-(`kyubi_clr::writer::Writer::rows`), one Parquet file series per table the profile names, and
-keeps a **ledger**: one row per log position saying what became of it. The ledger, not the data
-files, is what proves completeness, checks a replay and gives exactly-once.
+(`kyubi_clr::writer::Writer::rows`), one Parquet file series per table the profile names. Beside
+them it keeps two tables of its own:
 
-Every log position in the archive's range is exactly one of:
+- **`_ledger`**: one row per log position saying what became of it. The ledger, not the data
+  files, proves completeness, checks a replay and gives exactly-once.
+- **`_raw`**: the sealed envelope of every position, bytes as sealed, whatever the profile did
+  with it. This makes the archive a full copy of the raw log (see Retention below).
 
-| Disposition | Where it lands | Ledger row carries |
+Every log position in the archive's range has one ledger row, one `_raw` entry, and one of:
+
+| Disposition | Where the typed row lands | Ledger row carries |
 |---|---|---|
-| `written` | one row in its table's file (`readings`, `context_sets`, `gaps`) | position, hash, kind, table |
-| `not_sent` | nowhere but the ledger | position, hash, kind, the profile's why (`[not_sent]`) |
-| `refused` | nowhere but the ledger; the host sets it aside (a recorded loss) | position, hash, kind, why |
+| `written` | one row in its table's file (`readings`, `context_sets`, `gaps`) | position, hash, kind, table, losses |
+| `not_sent` | nowhere (profile's `[not_sent]`) | position, hash, kind, the profile's why |
+| `refused` | nowhere; the host sets it aside (a recorded loss) | position, hash, kind, why |
 
 A position with no ledger row inside `[start, frontier)` is impossible by construction: a
-commit is refused unless its ledger rows are contiguous from the frontier. Positions before
-`start` are a declared gap (the archive's first position and why, in the manifest).
+commit is refused unless its ledger rows are contiguous from the frontier.
+
+### Where the archive starts
+
+`start.position` is the log's first position (`SeqId::FIRST`) unless the manifest names why not:
+- `predecessor`: a v1 archive this one continues (its next position), or
+- `evidence`: a cited record in the evidence log (a `SegmentRetired` id and hash, or another
+  evidence record) that says the earlier positions are gone or archived elsewhere.
+
+An empty archive whose first batch starts anywhere else, with neither, is refused with the
+reason in words. It never quietly begins mid-log.
 
 ### Files
 
 ```
-<dest>/<sha256(log)>/manifest.json            v1, frozen (existing archives)
-<dest>/<sha256(log)>/<sha>.parquet            v1 parts, untouched
-<dest>/<sha256(log)>/v2/manifest.json         the one commit point
-<dest>/<sha256(log)>/v2/index/<sha>.json      closed chapters (immutable)
-<dest>/<sha256(log)>/v2/table=<t>/window=<start_ms>/<sha>.parquet
-<dest>/<sha256(log)>/v2/table=_ledger/window=<start_ms>/<sha>.parquet
+<dest>/<sha256(log)>/manifest.json                 v1, frozen (existing archives)
+<dest>/<sha256(log)>/<sha>.parquet                 v1 parts, untouched
+<dest>/<sha256(log)>/v2/manifest.json              the one commit point
+<dest>/<sha256(log)>/v2/index/<sha>.json           closed chapters (immutable)
+<dest>/<sha256(log)>/v2/t=<t>/w=<start_ms>/<sha>.parquet
+<dest>/<sha256(log)>/v2/t=_ledger/p=<first>/<sha>.parquet
+<dest>/<sha256(log)>/v2/t=_raw/p=<first>/<sha>.parquet
 ```
 
-- `<t>` comes only from the profile's `[tables]` (validated as a plain name); `_ledger` is the
-  archive's own and no profile may name it.
+- `<t>` comes only from the profile's `[tables]`, validated as a plain name of at most 48 bytes;
+  `_ledger` and `_raw` are the archive's own and no profile may name them.
+- Data tables are split by receipt time (`w=`, as today `archive.rs:96`; a kind without a time
+  takes the window of the position before it). `_ledger` and `_raw` are split by position range
+  (`p=` first position), so they never depend on clocks.
 - Data columns: the row's cells in profile order with types from `[native.parquet]`, plus the
-  audit set as columns (`kyubi_log`, `kyubi_log_genesis`, `kyubi_position`, `kyubi_hash`,
-  `kyubi_format`, `kyubi_contract`), as InfluxDB carries it on every line.
-- Ledger columns: `position` (u64), `hash` (32 bytes), `prev_hash` (first row of a part only is
-  checked; all are stored), `kind` (code), `disposition` (u8), `table` (text, null unless
-  written), `why` (text, null when written), `format` (id@version).
-- A part never mixes formats or tables. A `format` change starts new parts; the ledger says
-  which format each position was written under.
-- Window = the record's receipt time, as today (`archive.rs:96`), extended to every kind that
-  has one; a kind without a time takes the window of the position before it, so the ledger
-  stays in position order across windows.
+  audit set (`kyubi_log`, `kyubi_log_genesis`, `kyubi_position`, `kyubi_hash`, `kyubi_format`,
+  `kyubi_contract`), as InfluxDB carries it on every line.
+- Ledger columns: `position` (u64), `hash` (32 bytes), `prev_hash`, `kind` (code),
+  `disposition` (u8), `table` (null unless written), `why` (null when written), `format`
+  (id@version), `losses` (list of {field, why} from `TypedRow::losses()`, empty when none).
+- `_raw` columns: `position`, `hash`, `chunk` (u16), `bytes` (binary). An envelope larger than
+  one chunk is split over rows; nothing is ever too large for `_raw`.
+- A part never mixes formats or tables. A `format` change starts new parts.
+
+**Windows paths.** With a long `<dest>` the path can pass 260 characters (64-hex log folder +
+64-hex file name alone are 130). Folder writes go through `kyubi_fs` with the extended-length
+form (`\\?\`) on Windows; the output's open check builds the longest possible path for its
+settings and refuses to open, in words, if the filesystem cannot take it.
 
 ### Manifest v2
 
-`{ version: 2, log, genesis, start: {position, why}, frontier: {next, last_hash},
-predecessor: {v1 manifest sha, v1 next, v1 last_hash} | null, open: {per table: active part},
-chapters: {count, head sha}, counts: {written, not_sent, refused}, retired: [names] }`
+`{ version: 2, log, genesis, start: {position, predecessor | evidence | null},
+frontier: {next, last_hash}, open: {per table: active part}, chapters: {count, head sha},
+counts: {written, not_sent, refused}, retired: [names], orphans: [{name, first_seen}] }`
 
-- Closing a window moves its parts into a chapter file (`index/<sha>.json`: first and last
-  position, parts per table with sha, rows and position range, previous chapter's sha). The
-  manifest keeps only the open window and the head of the chapter chain, so its size does not
-  grow with the archive's age (today `files` grows until `max_manifest_bytes` stops the output).
+- A chapter closes every `chapter_positions` ledger rows (policy), by position, never by receipt
+  time. The chapter file (`index/<sha>.json`) holds its first and last position, the parts per
+  table with sha, rows and position range, and the previous chapter's sha. The manifest keeps
+  only the open chapter and the head of the chain, so its size does not grow with age (today
+  `files` grows until `max_manifest_bytes` stops the output).
 - The pending intent that embeds the whole part as base64 in the manifest (`archive.rs:252`) is
   dropped: data files are written first under content names, then the manifest is swapped.
 
 ### Commit (one delivered batch)
 
-1. Read the manifest (bounded); take the folder lease (`storage.rs:232`).
+1. Read the manifest (bounded). Folder: take the lease (`storage.rs:232`). Bucket: no lease
+   exists (`lock()` is `None`), so the conditional swap in step 7 is the only guard.
 2. Positions below `frontier.next`: the replay check (below); not written again.
 3. Positions from `frontier.next`: must start exactly there with `prev_hash == last_hash`, else
    refused ("Archive frontier differs from sealed batch", as today).
 4. `Writer::rows` over the whole batch, replayed positions included, so the context reader
    advances exactly as in one pass; only positions at or after the frontier are kept.
-5. Per touched table and window: append to the active part (read, digest-checked, rewritten,
-   bounded by `file_bytes`) or start a new one; same for the ledger part.
+5. Per touched table and window, and for `_ledger` and `_raw`: append to the active part (read,
+   digest-checked, rewritten, bounded by `file_bytes`) or start a new one.
 6. Write each new file (folder: `kyubi_fs::save`; bucket: plain PUT). Names are the sha of the
    bytes, so writing the same batch twice writes the same names; the encoder is pinned
    deterministic (fixed writer properties and `created_by`, no wall clock in the file).
-7. Swap the manifest: bucket `If-Match` the read ETag, or `If-None-Match: *` for the first
-   (`storage.rs:74`); folder: save under the lease. Read back and compare, as today.
-8. Remove superseded parts listed in `retired`, then clear them in the next manifest (restartable,
-   as today). Files under `v2/` that no manifest or chapter names are swept only when their
-   name is a valid sha file under a valid table; anything else is left and reported.
-9. `Writer::commit(&batch)`; confirm through the last position, or return
-   `Error::Refused { at }` with the refused row already committed in the ledger, so the host's
-   next batch starts at `at + 1 == frontier.next`.
+7. Swap the manifest: bucket `If-Match` the read ETag, or `If-None-Match: *` for the first;
+   folder: save under the lease. Read back and compare, as today. The condition is chosen by a
+   "commit point" flag the caller passes to `publish`, not by the name: today it is
+   `name == "manifest.json"` (`storage.rs:76`), which `v2/manifest.json` would not match, so
+   the v2 swap would go out unconditional.
+8. Remove parts listed in `retired`, then clear them in the next manifest. A remove that fails
+   because a reader holds the file open (Windows sharing error at `storage.rs:270`) is
+   reported, stays in `retired` and is tried again on a later commit. It never stops the output.
+9. Orphans (below).
+10. `Writer::commit(&batch)`; confirm through the last position, or return
+    `Error::Refused { at }` with the refused row already in the ledger, so the host's next batch
+    starts at `at + 1 == frontier.next`.
 
-A row over `file_bytes` alone is `refused` with why, never a stalled output (today it errors at
-`archive.rs:231` and the output stops).
+A row over `file_bytes` in its typed table is `refused` with why, never a stalled output (today
+it errors at `archive.rs:231` and the output stops). Its `_raw` copy is still written, in chunks.
+
+### Orphans (files no manifest or chapter names)
+
+On a bucket another writer may be mid-commit, and its uploaded parts look exactly like
+orphans. So:
+- Each commit lists `v2/` through a new bounded `Destination::list(prefix)` (folder: read the
+  directory; bucket: `ListObjectsV2`, paged, page count bounded by policy). New unnamed files
+  are added to `orphans` with the time first seen, and reported.
+- An orphan is deleted only when both hold: it is older than `orphan_grace_s` (policy, far
+  longer than any commit), and this writer has made a successful manifest swap after it was
+  first seen. That swap changed the ETag, so any writer that uploaded the orphan before it can
+  no longer commit it; its `If-Match` will fail.
+- Only names that are a valid sha file under a valid table folder are ever deleted. Anything
+  else is reported and left.
 
 ### Replay and rebuild check
 
 - Replay (host resends positions below the frontier after a restart): each resent position's
-  hash is compared with its ledger row, found through the open window or by walking the chapter
+  hash is compared with its ledger row, found in the open chapter or by walking the chapter
   chain back from the head, at most `max_replay_chapters` (policy). A mismatch or a missing
-  chapter refuses delivery ("Replay evidence differs"). This works for every disposition,
-  unlike today's check, which reads the row at `position - part.first` in one file stream
-  (`archive.rs:136-164`) and so assumes every position is a row.
-- Rebuild check (offline, `tests/readback.py` grown into a tool kept beside the package):
-  walk chapters from the head; check the chain of chapter shas, every file's sha, that ledger
-  positions are contiguous from `start` to `frontier` with the hash chain holding
-  (`prev_hash` of each = `hash` of the one before), that every `written` ledger row has exactly
-  one row in its table with the same position and hash, and that no table row lacks a ledger
-  row. Counts per disposition must equal the manifest's.
+  chapter refuses delivery ("Replay evidence differs").
+- **A replayed position whose ledger row is `refused` returns `Error::Refused { at }` again,
+  never a confirm.** For a batch that covers one, the check stops at the first refused position
+  `at`: positions before it are confirmed through `at - 1` and `Refused { at }` is returned with
+  the ledger's why. The host then takes its normal set-aside path
+  (`kyubi-sink-process/src/lib.rs:1655`, `refused` at 1910), exactly as the first time. This
+  covers a kill after the ledger commit but before the host saved its bookmark. The set-aside of
+  the same position twice must land as one entry; a test proves it (Failure below).
+- Rebuild check (offline; `tests/readback.py` grown into a tool kept beside the package),
+  anchored to retention: it reads `SegmentRetired` records from the evidence log and, for each,
+  checks the receipt (range, chapter head sha, counts) against the archive. Then it walks
+  chapters from the head and checks: the chapter sha chain; every file's sha; ledger positions
+  contiguous from `start` to `frontier`; for every position, the sha over its `_raw` bytes
+  equals the ledger hash and `prev_hash` equals the hash of the one before; every `written`
+  ledger row has exactly one table row with the same position and hash; no table row lacks a
+  ledger row; counts per disposition equal the manifest's.
+- The check never rebuilds hashes from typed table cells. A `written` row with losses (for
+  example text with NUL written as no value, listed in `losses`) is matched by position and
+  hash only; the hash is rebuilt from `_raw`, which keeps the bytes as sealed.
+
+### Retention (hole 80): why `_raw` is in this piece
+
+`telemetry.md:459-461` says tier 2's "confirmation is a delivered position, so nothing retires
+before it is archived". That only holds if delivered means a full copy. Without `_raw` it does
+not: `not_sent` and `refused` positions are delivered (the host saves past them) but not stored.
+
+Chosen: **the `_raw` table, here**, not an edit to telemetry.md. Why:
+- The other fix (retire only ranges with zero `not_sent` and `refused`) would block retention
+  forever for any profile that leaves a kind out, which most do, and for any single refusal.
+- `_raw` makes telemetry's sentence true as written, so retention needs no new rule and the
+  archive is tier 2 for any profile.
+- One code path, no setting: there is no "raw on/off" switch. Cost is one compressed copy of
+  each envelope; the load test reports it.
+
+The archive's receipt for `SegmentRetired` is: the range, the chapter head sha after the last
+position of the range, and the ledger counts over it. telemetry.md is unchanged.
 
 ### Existing archives (v1)
 
-No rewrite: v1 parts stay where they are, byte for byte (they are evidence, named by their sha).
-The first v2 commit reads the v1 manifest and sets `predecessor` to its sha, next position and
-last hash; v2's `start` is that next position, so the chain runs across both. A replay below
-the v1 frontier is checked against v1 parts with today's code, moved to a read-only `v1.rs`.
-**End date 2027-03-31**: after the first release past that date `v1.rs` is removed, and a replay
-below the v2 start is refused with the reason in words. v1 files stay plain Parquet that any
-reader opens; the offline check keeps reading them.
+No rewrite: v1 parts stay where they are, byte for byte. The first v2 commit reads the v1
+manifest and sets `start.predecessor` to its sha, next position and last hash; v2's `start` is
+that next position, so the chain runs across both. A replay below the v1 frontier is checked
+against v1 parts with today's code, moved to a read-only `v1.rs`. v1 has no `_raw`, so a v1
+range is not a full copy: v1's own retention rule (none today) stays.
 
-## Where (checked in code on origin/main 7980704 and origin/main-work/hole-60-rest cde8555)
+`v1.rs` is removed when no v1 archive is left to upgrade, not on a date: the installer's upgrade
+step reports any archive still without a v2 manifest; when the sites we ship to report none, the
+next release drops `v1.rs` and a replay below a v2 `start` with a predecessor is refused in words.
+v1 files stay plain Parquet that any reader opens; the offline check keeps reading them.
+
+## Where (checked in code on origin/main and main-work/hole-60-rest)
 
 - `crates/native-parquet/src/archive.rs`: `Manifest`, `Part`, `Pending` (10-34), `finish_pending`
   (71), `window` (96), `deliver` (105), replay check (136-164), empty-archive rule (181), oversize
   error (231). Rewritten around the ledger; v1 reading moves to a new `v1.rs`.
 - `crates/native-parquet/src/part.rs`: `encode` and `verifies` on `kyubi_presentation::arrow`'s
   `numeric_batch`. Replaced by an encoder from `TypedRow` cells to Arrow by `[native.parquet]`,
-  plus the ledger encoder.
-- `crates/native-parquet/src/lib.rs`: `mapped_layout` from `context/edge/parquet-readings.toml`
-  and `config/parquet-columns.toml`, the `mapping_lines` setting, `Native` backend (no `resume`
-  or `contract` yet). Takes a `Writer` under one `format` setting, as native-influxdb does on
-  hole-60-rest (`deliver` at its lib.rs:301).
-- `crates/native-parquet/src/storage.rs`: `publish` with `if-match`/`if-none-match` (74),
-  `reachable` (probe), `lock` (232), `remove` (270). Gains a conditional-write probe.
+  plus the ledger and `_raw` encoders.
+- `crates/native-parquet/src/lib.rs`: `mapped_layout`, the `mapping_lines` setting, `Native`
+  backend. Takes a `Writer` under one `format` setting, as native-influxdb does on hole-60-rest
+  (`deliver` at its lib.rs:301). **Implements `resume()`**: the `Destination` default is a no-op
+  (`kyubi-sink-process/src/lib.rs:226`); native-influxdb implements it on hole-60-rest. It hands
+  the record in force to the writer before the next batch, so the context reader starts where an
+  uninterrupted run would. The byte-identical kill test depends on it.
+- `crates/native-parquet/src/storage.rs`: `publish` (74; condition by name at 76 becomes a
+  commit-point flag), `reachable` (gains a conditional-write probe), `lock` (232-242, `None` for
+  buckets), `remove` (270, sharing errors become a reported retry), new `list(prefix)` bounded.
 - `crates/native-parquet/tests/{conformance.rs, readback.py, bucket.py}`.
 - `connectors/native-parquet/`: `setup.toml` (`mapping_lines` gives way to `format`),
-  `policy.toml` (`max_replay_chapters`, `max_ledger_rows`), `versions.toml` (a `carries` entry),
-  new `formats.toml` (`family = "row"`).
-- `context/formats/readable-row.toml` (v3, shared with PostgreSQL): has no `[[gap_field]]`, no
-  `gaps` table and no `[not_sent]`. Needs `readable-row@4`.
+  `policy.toml` (`max_replay_chapters`, `chapter_positions`, `orphan_grace_s`, `max_list_pages`,
+  `max_ledger_rows`), `versions.toml` (a `carries` entry), new `formats.toml` (`family = "row"`).
+- `context/formats/readable-row.toml` (v3, shared with PostgreSQL): no `[[gap_field]]`, no
+  `gaps` table, no `[not_sent]`. Becomes `readable-row@4`; v3 is no longer shipped.
+- `crates/kyubi-clr/tests/writer.rs:36-37` (`readable-row@3` as the row-profile example) moves
+  to `readable-row@4`.
 - `context/edge/parquet-readings.toml` → `parquet-tables@2` naming each table's fields from the
   profile (as `influx-series@2` does).
 - `crates/kyubi-bin/tests/output_agrees.rs:688` (`native_parquet::file`), and the output guard in
@@ -138,73 +213,84 @@ reader opens; the offline check keeps reading them.
 
 ## Why
 
-- With some kinds declared not sent and rows split by table, position ≠ row index in any one
-  file. Today's frontier (`first + rows`), replay offset and "empty archive must start at the
-  first record" all depend on that, so they break the moment Parquet moves to the CLR writer.
-- A ledger row per position is the cheapest way to keep "no silent holes" provable: it is one
-  small row per record, written in the same commit, and it is what retention (hole 80) needs as
-  the archive's receipt.
+- With kinds declared not sent and rows split by table, position ≠ row index in any one file.
+  Today's frontier (`first + rows`), replay offset and "empty archive must start at the first
+  record" all depend on that, so they break the moment Parquet moves to the CLR writer.
+- A ledger row per position keeps "no silent holes" provable; `_raw` makes the archive a real
+  copy of the log, which is what retention needs.
 - The manifest stops growing forever and stops carrying whole files inside itself.
 
 ## Blast radius
 
-- native-parquet only for code; its setting `mapping_lines` → `format` (a recorded upgrade
-  revision through `versions.toml` `carries`; contracts signed on `parquet-readings@1` are
-  refused and signed again, as Kafka's v3 contracts were).
-- `readable-row@4` changes the PostgreSQL output's profile too (gaps table and `[not_sent]`);
-  its SQL move is the next hole 60 piece, so both land on v4 together or PostgreSQL stays pinned
-  on v3 until it moves.
-- Readers of the archive: anyone globbing `*.parquet` under the log folder now sees v1 parts and
-  `v2/table=...` folders; v1 queries keep working on v1 files only.
+- native-parquet for code, plus one `Destination` method (`list`) and one `publish` flag in its
+  own storage.rs. Setting `mapping_lines` → `format` (a recorded upgrade through `versions.toml`
+  `carries`; contracts signed on `parquet-readings@1` are refused and signed again).
+- `readable-row@4` replaces v3. One shipped version per format id: `Writer::selected` refuses any
+  other version ("is not here"), so PostgreSQL cannot stay on v3. The PostgreSQL SQL move (the
+  next hole 60 piece) targets `readable-row@4`. Until it lands, native-postgres does not read the
+  profile (no crate outside kyubi-clr names `readable-row`), so it is unaffected. The only
+  version-named uses are `kyubi-clr/tests/writer.rs:36-37`; the unversioned profile tests in
+  `kyubi-clr/tests/output.rs` read v4 and grow cases for its gaps table and `[not_sent]`.
+- Readers of the archive: anyone globbing `*.parquet` under the log folder now also sees
+  `v2/t=...` folders, including `_ledger` and `_raw`; v1 queries keep working on v1 files.
 
 ## Downstream
 
-- **Retention (telemetry.md, hole 80)**: it names native-parquet as tier 2 and wants an "archive
-  receipt" in `SegmentRetired`. This design supplies it: the manifest's sha, the chapter head
-  and the ledger counts over the retiring range. It does not decide retention. One gap it hands
-  over: a range with `not_sent` or `refused` rows is not a full copy of the raw log, so hole 80
-  must either retire only ranges whose receipt shows zero of both, or ship a profile that writes
-  every kind (a sealed-envelope table). That choice is hole 80's, not this piece's.
+- **Retention (hole 80)**: gets its receipt and a full copy; telemetry.md needs no change.
 - Telemetry's `DataGap` lost-value columns land in the `gaps` table through `readable-row@4`'s
-  `gap_lost` field; its planned edit to `readback.py` goes to the v2 check, not the v1 rows.
+  `gap_lost` field; its planned edit to `readback.py` goes to the v2 check.
 - `kyubi-parquet` and `kyubi-role-exports/src/parquet_export.rs` (offline export) stay on
-  `kyubi_presentation::arrow`; moving export to the same encoder is a follow-up, named here so
-  "one encoder" is not claimed early.
+  `kyubi_presentation::arrow`; moving export to the same encoder is a follow-up, so "one
+  encoder" is not claimed early.
 - Hole 62 (Parquet catalog schema in describe): describe answers per table from `parquet-tables@2`.
 
 ## Tests (rules 14)
 
 Load
-- 1,000,000 positions, mixed kinds (readings, context sets, gaps, two not-sent kinds), across
-  50+ windows: bytes read and written per batch, counted through the storage seam, stay within a
-  fixed bound as the archive grows (work ∝ batch + active part, never ∝ archive); manifest size
-  flat after the first chapters; ledger and table counts equal positions.
-- Same at the package's max batch with `file_bytes` small enough to force part rolls every batch.
+- 1,000,000 positions, mixed kinds (readings, context sets, gaps, two not-sent kinds), 50+
+  windows: bytes read and written per batch, counted through the storage seam, stay within a
+  fixed bound as the archive grows (work ∝ batch + active parts, never ∝ archive); manifest size
+  flat after the first chapters; ledger and `_raw` counts equal positions.
+- **One-record batches** with 16 MiB parts: each batch rewrites the active parts, so the test
+  reports bytes written per record. The bound it asserts is `file_bytes` per batch; the shipped
+  `file_bytes` default is set from what this test shows keeps up with the package's rate
+  (measured, not assumed).
+- The package's max batch with `file_bytes` small enough to force part rolls every batch.
 
 Failure (fault-injecting `Destination` seam, folder and bucket)
-- Kill after each step of the commit (each file write, manifest swap, removal): on restart the
-  host replays from its checkpoint and the archive ends byte-identical to an uninterrupted run;
-  no position twice, none missing; orphans swept.
+- Kill after each step of the commit (each file write, manifest swap, removal), with `resume()`
+  in use: on restart the host replays from its checkpoint and the archive ends byte-identical
+  to an uninterrupted run; no position twice, none missing.
+- Kill after a ledger commit with a `refused` row, before the host saved: the replay returns
+  `Refused { at }` again, the host sets aside once (one entry), the next batch starts at `at + 1`.
 - Manifest swap refused (`412`) by a second writer: no confirm; the loser stops with
-  "Concurrent archive writer".
-- Lost answer to a manifest PUT that did succeed: next attempt sees the frontier past the batch
-  and confirms by replay check.
-- A refused record mid-batch: the records before it written, it in the ledger as `refused`, the
-  host's next batch starts after it.
+  "Concurrent archive writer". The v2 manifest PUT carries `If-Match` (asserted on the wire).
+- Two writers on one bucket, one paused between its part uploads and its swap: the other never
+  deletes those parts before the grace period and its own swap; after both, the paused one's
+  swap fails and nothing it named is missing.
+- Lost answer to a manifest PUT that did succeed: the next attempt sees the frontier past the
+  batch and confirms by replay check.
+- A part held open by a reader during removal (Windows): reported, retried on a later commit,
+  output keeps running.
+- A refused record mid-batch: records before it written, it in the ledger as `refused` and in
+  `_raw`, the host's next batch starts after it.
 - A `format` change mid-log: new parts, ledger records both formats, rebuild check holds.
 - v1 archive continues into v2: chain holds across; a replay into v1 range checked by `v1.rs`.
+- An empty archive offered a first batch mid-log, with no predecessor or evidence: refused.
 
 Hostile
-- Manifest, chapter and ledger read from a bucket others can write: oversize, unknown fields,
-  bad sha names, `..` or `/` in a table name, a table the profile does not name, chapter chain
-  loops, counts that do not add up, a part whose sha differs: each refused with its own words,
-  nothing deleted.
-- A tampered table row or ledger row is found by the rebuild check (sha and hash chain).
+- Manifest, chapter, ledger and listing read from a bucket others can write: oversize, unknown
+  fields, bad sha names, `..` or `/` in a table name, a table the profile does not name, chapter
+  chain loops, counts that do not add up, a part whose sha differs, a listing that never ends:
+  each refused with its own words, nothing deleted.
+- A tampered table row, ledger row or `_raw` row is found by the rebuild check.
 - A bucket that ignores `If-None-Match`/`If-Match`: the probe in `reachable` finds it and the
   output refuses to open, said in words.
-- Records: text with NUL, values at every edge of the value matrix
-  (`kyubi_clr::writer::matrix`), a context set larger than `file_bytes`, a flood of one
-  not-sent kind: each lands as written, a recorded loss, or `refused`, never a stall.
+- Records: text with NUL (written with a loss, rebuild check still holds through `_raw`), values
+  at every edge of `kyubi_clr::writer::matrix`, a context set larger than `file_bytes`, a flood
+  of one not-sent kind: each lands as written, a recorded loss, or `refused`, never a stall.
+- Windows: `<dest>` plus the longest table name past 260 characters: writes through the long
+  form, or the output refuses to open in words.
 
 Agreement: `output_agrees.rs` reads each table file back and compares it with
 `parquet-tables@2`; the CLR output guard is red on a planted encoder in native-parquet.
@@ -212,11 +298,12 @@ Agreement: `output_agrees.rs` reads each table file back and compares it with
 ## Not covered
 
 - Glob readers (DuckDB, Athena) that ignore the manifest can see a superseded active part or an
-  uncommitted file for a moment. Correct reading is through the manifest. Iceberg or Delta table
-  formats would close this; not chosen here.
+  uncommitted file for a moment. Correct reading is through the manifest. Iceberg or Delta would
+  close this; not chosen here.
 - Encryption of the Parquet files (setup still requires `plaintext = approved`).
 - Retention, deletion and `SegmentRetired` themselves (hole 80).
-- Moving the offline export to the TypedRow encoder (named above).
-- Buckets without conditional writes are refused, not supported.
-- Proven vs assumed: everything here is design. That S3-compatible stores in the pilot (AWS,
-  MinIO) honour `If-Match` on PUT is assumed until the bucket test runs against each.
+- Moving the offline export to the TypedRow encoder.
+- Buckets without conditional writes or listing are refused, not supported.
+- Proven vs assumed: everything here is design. Assumed until the bucket test runs against each
+  pilot store (AWS, MinIO): `If-Match` on PUT is honoured, and `ListObjectsV2` shows a part soon
+  enough after upload for the grace period to cover it.
