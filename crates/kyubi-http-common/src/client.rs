@@ -16,7 +16,7 @@ use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue},
 };
 use serde::Deserialize;
-use std::{net::IpAddr, num::NonZeroUsize, sync::Arc, time::Duration};
+use std::{num::NonZeroUsize, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -194,10 +194,10 @@ fn check_url(text: &str, allow_loopback_http: bool, directory: bool) -> Result<U
         return Err(Error::Config("the endpoint is not a plain URL"));
     }
     let url = Url::parse(text).map_err(|_| Error::Config("the endpoint is not a URL"))?;
+    // The one loopback rule (an address, never a name) every plain-text connection applies.
     let loopback = url
         .host_str()
-        .and_then(|h| h.trim_matches(['[', ']']).parse::<IpAddr>().ok())
-        .is_some_and(|a| a.is_loopback());
+        .is_some_and(kyubi_adapter_contract::adapter_write::is_loopback_host);
     if url.host_str().is_none()
         || !url.username().is_empty()
         || url.password().is_some()
