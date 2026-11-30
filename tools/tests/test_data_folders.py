@@ -8,7 +8,6 @@ import re
 import shutil
 import sys
 import tempfile
-import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -379,22 +378,53 @@ class ExactCopy(unittest.TestCase):
             ["context/edge/mqtt-context.toml", "context/schema/isa95.toml", "context/schema/b2mml.toml",
              "connectors/ask-claude/provider.toml"]))
 
-    def test_a_release_sized_update_finishes_in_time_and_rewrites_only_what_changed(self):
-        many = {f"context/pack{i % 40}/file{i}.toml": f"v = {i}\n" for i in range(4000)}
+    def update_work(self, size: int) -> tuple[int, int, int, int]:
+        """An update of a `size`-file release that changes 1 in 100 files and drops 1 in 200:
+        the files it hashed, wrote and removed, and the files the release and manifest name."""
+        shutil.rmtree(self.site, ignore_errors=True)
+        self.site.mkdir()
+        many = {f"context/pack{i % 40}/file{i}.toml": f"v = {i}\n" for i in range(size)}
         many["connectors/ask-claude/provider.toml"] = "ask = 1\n"
         self.release.set(many)
-        started = time.monotonic()
         self.copy()
         changed = dict(many)
-        for i in range(0, 4000, 100):
+        for i in range(0, size, 100):
             changed[f"context/pack{i % 40}/file{i}.toml"] = f"v = {i} new\n"
-        for i in range(1, 4000, 200):
+        for i in range(1, size, 200):
             del changed[f"context/pack{i % 40}/file{i}.toml"]
         self.release.set(changed)
-        done = self.copy()
-        self.assertLess(time.monotonic() - started, 120)
-        self.assertEqual((len(done.written), len(done.removed), done.kept_aside), (40, 20, []))
+        counts = {"digest": 0, "write": 0}
+        real_digest, real_write = data_folders.digest, data_folders.write
+
+        def digest(path):
+            counts["digest"] += 1
+            return real_digest(path)
+
+        def write(source, target):
+            counts["write"] += 1
+            real_write(source, target)
+
+        data_folders.digest, data_folders.write = digest, write
+        try:
+            done = self.copy()
+        finally:
+            data_folders.digest, data_folders.write = real_digest, real_write
+        self.assertEqual(done.kept_aside, [])
+        self.assertEqual(counts["write"], len(done.written))
         self.assertEqual(sum(1 for p in self.site.rglob("*.toml")), len(changed))
+        return counts["digest"], len(done.written), len(done.removed), len(changed) + len(many)
+
+    def test_a_release_sized_update_does_work_in_proportion_and_rewrites_only_what_changed(self):
+        # Bounded by the work done, not by a clock: each file is hashed at most once per side
+        # (release and install), and only changed or dropped files are written or removed.
+        small, large = 1000, 2000
+        hashed, written, removed, named = self.update_work(small)
+        self.assertEqual((written, removed), (small // 100, small // 200))
+        self.assertLessEqual(hashed, named)
+        hashed2, written2, removed2, named2 = self.update_work(large)
+        self.assertEqual((written2, removed2), (2 * written, 2 * removed))
+        self.assertLessEqual(hashed2, named2)
+        self.assertLessEqual(hashed2, 2 * hashed)
 
     def test_the_command_reports_what_it_kept_aside(self):
         self.copy()
