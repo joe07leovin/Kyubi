@@ -31,7 +31,6 @@ pub enum Error {
         #[source]
         source: std::sync::Arc<dyn std::error::Error + Send + Sync>,
     },
-    /// Local file operation failed.
     #[error("certificate storage operation failed: {0}")]
     Io(#[from] std::io::Error),
     /// Supplied certificate is malformed or ambiguous.
@@ -199,9 +198,7 @@ pub enum Encoding {
 pub struct CertificateInfo {
     /// Basic Constraints CA flag, independent of a protocol's trust policy.
     pub is_ca: bool,
-    /// Subject name.
     pub subject: String,
-    /// Issuer name.
     pub issuer: String,
     /// Fingerprint of this certificate's DER representation.
     pub sha256: String,
@@ -225,11 +222,9 @@ impl CertificateInfo {
 }
 /// Existing identity placement is profile-defined and remains unchanged.
 pub struct IdentityPaths {
-    /// Public certificate path.
     pub certificate: PathBuf,
     /// Protected private-key path, never exported in a report.
     pub private_key: PathBuf,
-    /// Public certificate representation.
     pub encoding: Encoding,
 }
 /// Protocol rules and placement; common workflow never switches on profile names.
@@ -355,13 +350,9 @@ pub struct Limits {
 pub struct Context {
     /// Adapter registration identity, recorded without dispatching on it.
     pub adapter: String,
-    /// Connection identity.
     pub connection: String,
-    /// Configured endpoint.
     pub endpoint: String,
-    /// Host configuration digest.
     pub config_digest: String,
-    /// Local actor.
     pub actor: String,
     /// Host-assigned current time.
     pub now_ms: i64,
@@ -370,7 +361,6 @@ pub struct Context {
 pub struct Preparation {
     /// Validated host context.
     pub context: Context,
-    /// Explicit preparation budgets.
     pub limits: Limits,
     /// Existing local review evidence directory.
     pub receipts: PathBuf,

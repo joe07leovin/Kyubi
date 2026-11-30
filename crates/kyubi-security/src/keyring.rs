@@ -94,9 +94,7 @@ struct Stored {
 /// One record's ciphertext and how to open it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sealed {
-    /// The data key.
     pub key: u32,
-    /// The algorithm.
     pub algorithm: Algorithm,
     /// The nonce, random per record.
     pub nonce: [u8; NONCE_LEN],
@@ -279,12 +277,10 @@ impl KeyRing {
         )
     }
 
-    /// The current data key's id.
     pub fn current(&self) -> u32 {
         self.current
     }
 
-    /// The current data key's algorithm.
     pub fn algorithm(&self) -> Algorithm {
         self.keys
             .get(&self.current)
