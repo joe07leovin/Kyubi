@@ -24,7 +24,7 @@ use kyubi_security::approval::digest::{
     Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill,
 };
 use kyubi_security::approval::policy::{
-    ApprovalPolicy, Key, Person, Recovery, SignedPolicy, TargetClass, admit,
+    ApprovalPolicy, Key, Person, Recovery, SignedPolicy, TargetClass,
 };
 use kyubi_security::approval::trust::{TrustRecord, TrustState};
 use kyubi_security::approval::webauthn::{AssertionLimits, Site};
@@ -716,13 +716,7 @@ impl Ports {
                     )?;
                     waiting.signed.signatures.push(signature);
                     // Enough admins: the gateway's own admission check, then its file.
-                    if let Ok(_admitted) = admit(
-                        head,
-                        &waiting.signed,
-                        trust.counters(),
-                        trust.last_recovery_ms(),
-                        (self.now)().get(),
-                    ) {
+                    if let Ok(_admitted) = trust.admit_next(&waiting.signed, (self.now)().get()) {
                         let bytes = serde_json::to_vec_pretty(&waiting.signed)
                             .map_err(|_| api::Error::Unavailable)?;
                         kyubi_fs::save(&file, &bytes).map_err(|_| api::Error::Unavailable)?;

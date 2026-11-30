@@ -6,7 +6,7 @@ use anyhow::{Result, anyhow};
 use kyubi_command_contract::command::{CommandRequest, identity_valid};
 use kyubi_core::{ActorId, Record};
 use kyubi_security::approval::digest::{Purpose, RequestFacts};
-use kyubi_security::approval::policy::{ApprovalPolicy, admit};
+use kyubi_security::approval::policy::ApprovalPolicy;
 use kyubi_security::approval::trust::{TrustEvent, TrustRecord, TrustState};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -215,14 +215,9 @@ pub(crate) fn next_policy(
         return Some(Err(error));
     }
     Some(
-        admit(
-            state.head(),
-            &signed,
-            state.counters(),
-            state.recovery_floor(),
-            now_ms,
-        )
-        .map(|admitted| TrustEvent::Policy {
+        state
+            .admit_next(&signed, now_ms)
+            .map(|admitted| TrustEvent::Policy {
             signed,
             admission: admitted.admission,
             at_ms: now_ms,
@@ -418,14 +413,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn policy_event(state: &TrustState, signed: SignedPolicy) -> TrustEvent {
-        let admitted = admit(
-            state.head(),
-            &signed,
-            state.counters(),
-            state.recovery_floor(),
-            1,
-        )
-        .unwrap();
+        let admitted = state.admit_next(&signed, 1).unwrap();
         TrustEvent::Policy {
             signed,
             admission: admitted.admission,

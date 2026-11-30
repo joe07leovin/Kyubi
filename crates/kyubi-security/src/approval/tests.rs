@@ -885,6 +885,21 @@ fn a_recovery_changes_only_the_admin_and_blocks_writes_until_acknowledged() {
     assert!(!state.writes_blocked());
 }
 
+/// The gateway and the front door admit the next version by one check: the first recovery
+/// waits its interval from the first policy, though no recovery was sealed yet.
+#[test]
+fn the_next_version_is_admitted_by_one_check_counting_from_the_first_policy() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (state, first) = sealed(&root, &bea);
+    let head = state.head().unwrap().clone();
+    let new_admin = SoftKey::ed25519("new-root");
+    let good = recovery_of(recovered_from(&first, head.digest, &new_admin), &new_admin);
+    assert_eq!(state.last_recovery_ms(), None);
+    let refused = state.admit_next(&good, 100).unwrap_err();
+    assert!(refused.to_string().contains("next may follow"), "{refused}");
+    assert!(state.admit_next(&good, 60_000).is_ok());
+}
+
 #[test]
 fn a_recovery_is_limited_by_the_log_clock_not_only_the_gateway_clock() {
     let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));

@@ -227,6 +227,25 @@ impl TrustState {
     pub fn recovery_floor(&self) -> Option<i64> {
         self.last_recovery_ms.max(self.first_use_ms)
     }
+    /// Whether `signed` is admitted as the next policy version at `now_ms` against this trust
+    /// (its head, its key counters, and the recovery interval from [`Self::recovery_floor`]):
+    /// the one check the gateway seals by and the front door hands over by.
+    ///
+    /// # Errors
+    /// The reason; nothing is admitted.
+    pub fn admit_next(
+        &self,
+        signed: &SignedPolicy,
+        now_ms: i64,
+    ) -> Result<super::policy::Admitted, super::policy::PolicyError> {
+        admit(
+            self.head.as_ref(),
+            signed,
+            &self.counters,
+            self.recovery_floor(),
+            now_ms,
+        )
+    }
     /// The latest gateway time a sealed record carries.
     pub fn log_clock(&self) -> i64 {
         self.log_clock
@@ -446,14 +465,9 @@ impl TrustState {
                             .into(),
                     );
                 }
-                let admitted = admit(
-                    self.head.as_ref(),
-                    signed,
-                    &self.counters,
-                    self.recovery_floor(),
-                    *at_ms,
-                )
-                .map_err(|e| e.to_string())?;
+                let admitted = self
+                    .admit_next(signed, *at_ms)
+                    .map_err(|e| e.to_string())?;
                 if admitted.admission != *admission {
                     return Err("the sealed admission does not match the policy".into());
                 }
