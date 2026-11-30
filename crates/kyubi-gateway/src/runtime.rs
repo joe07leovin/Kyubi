@@ -1422,6 +1422,9 @@ struct TenureCheck<'a> {
     me: &'a str,
 }
 
+/// The coordinator, locked from the carry to the seal.
+type Locked<'c, L> = tokio::sync::MutexGuard<'c, CommandCoordinator<L>>;
+
 impl TenureCheck<'_> {
     fn now(&self, generation: u64) -> Tenure {
         let trust = trust::lock(self.trust);
@@ -1436,18 +1439,15 @@ impl TenureCheck<'_> {
     /// The tenure, decided after the other box's copy is carried over (its generations up to
     /// `confirmed`, the highest the witness confirmed to this box): always for a new tenure,
     /// and for a held one each time the import changed the copy or the witness confirmed more
-    /// (no copy read while neither did). A held tenure ends only on a higher generation the copy proves: one equal to it is
-    /// this box's own carried back by the other box, or forged, and is not carried
-    /// ([`crate::peer::carried`]). The coordinator stays locked from the carry to the seal.
+    /// (no copy read while neither did). A held tenure ends only on a higher generation the
+    /// copy proves: one equal to it is this box's own carried back by the other box, or forged,
+    /// and is not carried ([`crate::peer::carried`]). The coordinator stays locked from the carry to the seal.
     async fn decide<'c, L: kyubi_core::LogStore>(
         &self,
         coordinator: &'c Mutex<CommandCoordinator<L>>,
         generation: u64,
         confirmed: u64,
-    ) -> Result<(
-        Tenure,
-        Option<tokio::sync::MutexGuard<'c, CommandCoordinator<L>>>,
-    )> {
+    ) -> Result<(Tenure, Option<Locked<'c, L>>)> {
         match self.now(generation) {
             Tenure::Held
                 if self
