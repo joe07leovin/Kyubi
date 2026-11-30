@@ -1759,9 +1759,12 @@ impl ProcessSink {
         }
         drop(replay);
         let kept = kyubi_adapter_contract::adapter_sink::KeptInForce {
-            record: newest
-                .as_ref()
-                .map(|r| (r.id(), kyubi_adapter_contract::adapter_sink::in_force_wire(r))),
+            record: newest.as_ref().map(|r| {
+                (
+                    r.id(),
+                    kyubi_adapter_contract::adapter_sink::in_force_wire(r),
+                )
+            }),
             prior: None,
         };
         let (positions, name, id, keep) = (
@@ -1969,9 +1972,12 @@ impl ProcessSink {
         if *at < through || record.as_ref().is_some_and(|r| r.id() > through) {
             return None;
         }
-        let record = record
-            .as_ref()
-            .map(|r| (r.id(), kyubi_adapter_contract::adapter_sink::in_force_wire(r)));
+        let record = record.as_ref().map(|r| {
+            (
+                r.id(),
+                kyubi_adapter_contract::adapter_sink::in_force_wire(r),
+            )
+        });
         if self
             .kept
             .as_ref()

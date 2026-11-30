@@ -98,7 +98,11 @@ async fn posted_bodies_are_as_written_and_hostile_text_stays_in_the_body() {
     assert_eq!(seen.len(), written.len(), "one post per record");
     matrix::assert_json_messages(&written[..written.len() - 1]);
     for ((headers, body), (_, m)) in seen.iter().zip(&written) {
-        assert_eq!(body.as_ref(), m.bytes(), "the body is what the writer wrote");
+        assert_eq!(
+            body.as_ref(),
+            m.bytes(),
+            "the body is what the writer wrote"
+        );
         for (name, value) in m.audit().headers() {
             assert_eq!(headers.get(name).unwrap().to_str().unwrap(), value);
         }

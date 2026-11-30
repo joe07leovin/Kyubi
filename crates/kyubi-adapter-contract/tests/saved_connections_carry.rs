@@ -98,7 +98,12 @@ fn every_packages_saved_connection_loads_after_the_upgrade() {
         .filter(|(_, d)| !d.serves.is_empty())
         .collect();
     // The plant's MQTT output and the SQL outputs are among them (not a vacuous walk).
-    for package in ["native-mqtt", "native-postgres", "native-kafka", "native-webhook"] {
+    for package in [
+        "native-mqtt",
+        "native-postgres",
+        "native-kafka",
+        "native-webhook",
+    ] {
         assert!(
             serving.iter().any(|(file, _)| file.contains(package)),
             "{package} declares what it serves"

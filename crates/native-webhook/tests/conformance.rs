@@ -59,10 +59,7 @@ fn a_saved_webhook_of_either_earlier_form_carries_into_the_format() {
         saved.values.insert("payload_shape".into(), old.into());
         saved.values.insert("layout".into(), "shipped".into());
         assert!(declaration.validate_draft_details(&saved).is_err());
-        let (carried, said) = compatibility
-            .carry(&declaration, &saved)
-            .unwrap()
-            .unwrap();
+        let (carried, said) = compatibility.carry(&declaration, &saved).unwrap().unwrap();
         native_webhook::DOCUMENTS.validate(&carried).unwrap();
         assert_eq!(carried.values[FORMAT], "readable-json@2", "{said:?}");
     }

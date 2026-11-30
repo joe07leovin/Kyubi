@@ -178,12 +178,11 @@ impl Delivery for Refusing {
         let refuse = *self.1.lock().unwrap();
         if let Some(at) = refuse.filter(|at| batch.iter().any(|e| e.id().get() == *at)) {
             self.1.lock().unwrap().take();
-            self.0.delivered.lock().unwrap().extend(
-                batch
-                    .iter()
-                    .map(|e| e.id().get())
-                    .take_while(|id| *id < at),
-            );
+            self.0
+                .delivered
+                .lock()
+                .unwrap()
+                .extend(batch.iter().map(|e| e.id().get()).take_while(|id| *id < at));
             return Err(Error::Refused {
                 at: SeqId::new(at).unwrap(),
                 reason: "fixture refuses it".into(),

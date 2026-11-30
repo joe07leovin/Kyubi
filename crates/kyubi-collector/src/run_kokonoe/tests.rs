@@ -1169,10 +1169,13 @@ fn an_upgrade_carries_a_saved_store_along_the_declared_path_as_one_revision() {
         crate::workspace::connection_change(&config, &store, collection, None, "saved".into())
             .unwrap();
     let digest = planned.digest.clone();
-    crate::workspace::commit_connection_change(&config, planned, &digest, Some("fixture"))
+    crate::workspace::commit_connection_change(&config, planned, &digest, Some("fixture")).unwrap();
+    let parent = crate::mapping_bundle::current_name(&store)
+        .unwrap()
         .unwrap();
-    let parent = crate::mapping_bundle::current_name(&store).unwrap().unwrap();
-    let saved = crate::mapping_bundle::read_collection(&store).unwrap().unwrap();
+    let saved = crate::mapping_bundle::read_collection(&store)
+        .unwrap()
+        .unwrap();
     // 2.0.0 took the contract's rename (`format`); 3.0.0 renames `endpoint` itself.
     install_edited(root, "2.0.0", false, |m| {
         m.compatibility = Compatibility {
@@ -1215,7 +1218,9 @@ fn an_upgrade_carries_a_saved_store_along_the_declared_path_as_one_revision() {
         carried.refused
     );
     // One revision by `upgrade`; its parent holds the site as it was saved.
-    let now = crate::mapping_bundle::current_name(&store).unwrap().unwrap();
+    let now = crate::mapping_bundle::current_name(&store)
+        .unwrap()
+        .unwrap();
     assert_eq!(
         now.parse::<u32>().unwrap(),
         parent.parse::<u32>().unwrap() + 1
@@ -1265,10 +1270,13 @@ fn an_upgrade_carries_a_saved_store_along_the_declared_path_as_one_revision() {
             .unwrap()
             .digest
     };
-    let Err(held) = crate::output_checks::output(&state, &loaded, &unread, false, &policy)
-    else {
+    let Err(held) = crate::output_checks::output(&state, &loaded, &unread, false, &policy) else {
         panic!("settings that do not carry are held");
     };
     assert!(held.reason.contains("cannot take"), "{}", held.reason);
-    assert!(held.details.contains("which is saved too"), "{}", held.details);
+    assert!(
+        held.details.contains("which is saved too"),
+        "{}",
+        held.details
+    );
 }
