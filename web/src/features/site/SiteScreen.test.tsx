@@ -83,6 +83,14 @@ describe('Site', () => {
     expect(screen.getByRole('link', { name: en.source.map.fix }).getAttribute('href')).toBe('#/setup?step=outputs&change=test-db');
     expectAccessible(container);
   });
+
+  it('shows no fault banner until the held outputs are known, so it never flashes one set of faults first', async () => {
+    const { node } = engineFor({ 'look:sources': ok(site), 'look:machines': ok(machines), 'look:output_contracts': () => 'hang' }, <SiteScreen />);
+    render(node);
+    // The site is drawn (press-2 is down), but the held outputs are still unanswered.
+    expect(await screen.findByText('Press 1')).toBeTruthy();
+    expect(screen.queryByRole('alert', { name: en.r2.faultTitle })).toBeNull();
+  });
 });
 
 describe('Site tabs', () => {
