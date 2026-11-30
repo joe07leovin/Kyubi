@@ -561,7 +561,7 @@ mod launch_tests {
                 for _ in 0..3 {
                     start(&spec, &admission).await.unwrap();
                 }
-                assert_eq!(kyubi_fs::pinned_reads(&program), 1);
+                assert_eq!(spec.checked[0].reads(), 1);
                 // Swapped after review and before the next start: refused, nothing runs.
                 swap(&program, b"not the reviewed program");
                 let refused = start(&spec, &admission).await.unwrap_err();
@@ -681,11 +681,11 @@ mod launch_tests {
     /// The scanner holds its package once per scanned file: a thousand files, one read.
     #[test]
     fn a_thousand_checks_of_an_unchanged_package_read_it_once() {
-        let (_dir, program, _, pin) = reviewed_copy();
+        let (_dir, _program, _, pin) = reviewed_copy();
         for _ in 0..1_000 {
             drop(Checked::hold(std::slice::from_ref(&pin)).unwrap());
         }
-        assert_eq!(kyubi_fs::pinned_reads(&program), 1);
+        assert_eq!(pin.reads(), 1);
     }
     #[test]
     fn a_start_whose_program_is_none_of_the_reviewed_files_is_refused() {

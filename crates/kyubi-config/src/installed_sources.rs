@@ -270,6 +270,7 @@ fn checked_files(
                     .ok_or("Package file size overflow")?,
                 named: None,
                 chunk,
+                memo: kyubi_fs::Memo::default(),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;

@@ -1,38 +1,37 @@
 //! A reviewed file checked again at the moment it is used; no package or launch policy here.
 use sha2::Digest;
 use std::{
-    collections::BTreeMap,
     io::{self, Read},
     num::NonZeroUsize,
-    path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
+    path::PathBuf,
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
-/// A file this process read whole and found with its reviewed digest, and evidence that it
-/// still has those bytes ([`crate::Unchanged`]: on Unix length, write and change time and
-/// identity; on Windows a handle that refuses writers). A start reads a file again only when
-/// that evidence no longer holds. One entry per pinned path, so it is bounded by the files
-/// pinned (a package store's inventory), not by the number of starts.
-struct Verified {
-    sha256: String,
-    unchanged: crate::Unchanged,
+/// What a pin remembers of its own last check: that the file was read whole and had the
+/// reviewed digest, with evidence it still has those bytes ([`crate::Unchanged`]: on Unix
+/// length, write and change time and identity; on Windows a handle that refuses writers). A
+/// start reads the file again only when that evidence fails. It belongs to the pin (and the
+/// copies of it a host keeps for its restarts), so there is no process-wide state; a new pin
+/// starts with nothing remembered.
+#[derive(Clone, Debug, Default)]
+pub struct Memo(Arc<MemoState>);
+
+#[derive(Debug, Default)]
+struct MemoState {
+    verified: Mutex<Option<crate::Unchanged>>,
+    reads: AtomicU64,
 }
 
-static VERIFIED: Mutex<BTreeMap<PathBuf, Verified>> = Mutex::new(BTreeMap::new());
-/// Whole reads per pinned path (bounded like [`VERIFIED`]).
-static READS: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
-
-/// How many times this process has read `path` whole to check it: once, then again only after
-/// the file changed. What a test counts to prove a restart is not a re-read.
-pub fn reads(path: &Path) -> u64 {
-    READS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(path)
-        .copied()
-        .unwrap_or(0)
+impl PartialEq for Memo {
+    /// What a pin remembers is not part of what it pins.
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
-
+impl Eq for Memo {}
 /// A caller-admitted regular file with the exact digest reviewed and a byte budget for the read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinnedFile {
@@ -48,6 +47,8 @@ pub struct PinnedFile {
     /// How much is read at a time while checking: the caller's configured copy size (the
     /// package store's `copy_chunk_bytes`), never a size built in here.
     pub chunk: NonZeroUsize,
+    /// This pin's own memory of its last check ([`Memo`]); `Default::default()` for a new pin.
+    pub memo: Memo,
 }
 
 impl PinnedFile {
@@ -65,14 +66,8 @@ impl PinnedFile {
             ));
         }
         // Evidence about the file at the path, taken before it is opened and checked again after:
-        // the handle is then the file the evidence (and the cached answer) is about.
-        let cached = {
-            let held = VERIFIED.lock().unwrap_or_else(PoisonError::into_inner);
-            held.get(&self.path).is_some_and(|verified| {
-                verified.sha256.eq_ignore_ascii_case(&self.sha256)
-                    && verified.unchanged.holds(&self.path)
-            })
-        };
+        // the handle is then the file the evidence (and the remembered answer) is about.
+        let cached = self.still_verified();
         let evidence = if cached {
             None
         } else {
@@ -109,49 +104,58 @@ impl PinnedFile {
             return Err(refused());
         }
         if cached {
-            let still = VERIFIED
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(&self.path)
-                .is_some_and(|verified| verified.unchanged.holds(&self.path));
-            if still {
+            if self.still_verified() {
                 return Ok(file);
             }
             // Changed between the look and the open: read it whole like a first time.
+            self.forget();
             return self.open();
         }
         let checked = digest(&file, self.limit, self.chunk)?;
-        *READS
+        self.memo.0.reads.fetch_add(1, Ordering::Relaxed);
+        let mut remembered = self
+            .memo
+            .0
+            .verified
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(self.path.clone())
-            .or_default() += 1;
-        let mut held = VERIFIED.lock().unwrap_or_else(PoisonError::into_inner);
+            .unwrap_or_else(PoisonError::into_inner);
         match checked {
             Some(digest) if digest.eq_ignore_ascii_case(&self.sha256) => {
-                match evidence.filter(|evidence| evidence.holds(&self.path)) {
-                    Some(unchanged) => {
-                        held.insert(
-                            self.path.clone(),
-                            Verified {
-                                sha256: digest,
-                                unchanged,
-                            },
-                        );
-                    }
-                    // No evidence, or the file changed while it was read: nothing is kept, so
-                    // the next start reads it again.
-                    None => {
-                        held.remove(&self.path);
-                    }
-                }
+                // No evidence, or the file changed while it was read: nothing is kept, so the
+                // next start reads it again.
+                *remembered = evidence.filter(|evidence| evidence.holds(&self.path));
                 Ok(file)
             }
             _ => {
-                held.remove(&self.path);
+                *remembered = None;
                 Err(refused())
             }
         }
+    }
+
+    /// How many times this pin has read its file whole: once, then again only after the file
+    /// changed. What a test counts to prove a restart is not a re-read.
+    pub fn reads(&self) -> u64 {
+        self.memo.0.reads.load(Ordering::Relaxed)
+    }
+
+    /// Whether this pin remembers a whole read of its file and the file is still that file.
+    fn still_verified(&self) -> bool {
+        self.memo
+            .0
+            .verified
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|unchanged| unchanged.holds(&self.path))
+    }
+    fn forget(&self) {
+        *self
+            .memo
+            .0
+            .verified
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     /// A pin of the file `path` names, by its real path: a reviewed runtime is often reached
@@ -173,6 +177,7 @@ impl PinnedFile {
             sha256,
             limit,
             chunk,
+            memo: Memo::default(),
         })
     }
 
@@ -188,6 +193,7 @@ impl PinnedFile {
             limit,
             named: None,
             chunk,
+            memo: Memo::default(),
         })
     }
 }
@@ -289,7 +295,7 @@ mod tests {
         for _ in 0..1_000 {
             drop(pinned.open().unwrap());
         }
-        assert_eq!(reads(&path), 1, "a thousand starts read the file once");
+        assert_eq!(pinned.reads(), 1, "a thousand starts read the file once");
         // A write into the same file: Unix sees its change time move and reads it again (and
         // refuses it); on Windows the kept evidence refuses the writer.
         match std::fs::OpenOptions::new().write(true).open(&path) {
@@ -298,7 +304,7 @@ mod tests {
                 file.write_all(b"replaced").unwrap();
                 drop(file);
                 assert!(pinned.open().is_err());
-                assert_eq!(reads(&path), 2);
+                assert_eq!(pinned.reads(), 2);
             }
             Err(error) => assert!(
                 windows_refuses(),
@@ -311,7 +317,7 @@ mod tests {
         swap(&path, b"reviewed");
         drop(pinned.open().unwrap());
         drop(pinned.open().unwrap());
-        assert_eq!(reads(&path), if cfg!(windows) { 3 } else { 4 });
+        assert_eq!(pinned.reads(), if cfg!(windows) { 3 } else { 4 });
     }
 
     /// Whether this platform keeps a writer out of a checked file.
@@ -326,6 +332,7 @@ mod tests {
             limit: NonZeroUsize::new(bytes.len().max(1)).unwrap(),
             named: None,
             chunk: CHUNK,
+            memo: Memo::default(),
         }
     }
 
@@ -402,6 +409,7 @@ mod tests {
                 limit: NonZeroUsize::new(64).unwrap(),
                 named: None,
                 chunk: CHUNK,
+                memo: Memo::default(),
             };
             assert!(
                 unresolved.open().is_err(),
