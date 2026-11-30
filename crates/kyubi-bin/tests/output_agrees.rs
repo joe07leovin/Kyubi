@@ -792,7 +792,13 @@ fn sparkplug_sends_typed_metrics_and_the_quality_a_scada_reads() {
     )
     .unwrap();
     let layout = kyubi_mqtt::layout::Layout::default();
-    let mut face = SparkplugFace::new(log, map, None).with_layout(layout.clone());
+    let mut face = SparkplugFace::new(
+        log,
+        map,
+        None,
+        kyubi_mqtt::package::sparkplug_writer(None).unwrap(),
+    )
+    .with_layout(layout.clone());
     // The birth first (it names every metric), then each reading's data message with it.
     let _birth = face.birth(BdSeq::new(1), kyubi_core::TimestampMs::new(1_000));
     let messages: Vec<_> = envelopes

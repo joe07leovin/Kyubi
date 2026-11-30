@@ -9,6 +9,9 @@
 //!   then one DBIRTH per device with every metric's current value.
 //! - [`SparkplugFace::data`] makes one DDATA per value or gap, `seq` 0-255
 //!   wrapping. A gap is `is_null` with `quality` bad, never the last value.
+//! - Every metric's value, time and properties are the CLR writer's (hole 60:
+//!   the output's `format`, a `metrics` write profile): this face only names,
+//!   aliases and sequences them ([`crate::sparkplug_metrics`]).
 //! - Forward-only ([`replaces_latest`]) decides what is current. A record
 //!   that does not become current (a late value that is older, a backfill or
 //!   operator value, or a replay of a record the face already saw) is
@@ -26,11 +29,11 @@ use kyubi_core::Record;
 use kyubi_core::SeqId;
 use kyubi_core::TimestampMs;
 use kyubi_core::UnitOfMeasure;
-use kyubi_core::{LateDelivery, QualityClass, RawReading};
-use kyubi_core::{LogId, RecordRef};
-use kyubi_payload::{
-    Latest, MappingVersion, Origin, cause_name, is_valid_json, replaces_latest, worst,
-};
+use kyubi_clr::output::{MetricList, ReadContext};
+use kyubi_clr::writer::Writer;
+use kyubi_core::LogId;
+use kyubi_core::QualityClass;
+use kyubi_payload::{Latest, MappingVersion, Origin, replaces_latest};
 
 use crate::kokonoe_template::{Engineering, Instance, Model, TemplateError, TemplateLayout};
 use kyubi_context_contract::context_rows::Snapshot;
@@ -227,6 +230,14 @@ struct Templates {
 pub struct SparkplugFace {
     layout: crate::layout::Layout,
     log: LogId,
+    /// The output's writer: the only place a metric's value and properties are built.
+    writer: Writer,
+    /// The reader before any context record was read.
+    base: ReadContext,
+    /// The reader as it stood after each context record read, by the record's position.
+    readers: BTreeMap<SeqId, ReadContext>,
+    /// What the writer wrote of records a delivery prepared, by position.
+    prepared: BTreeMap<SeqId, Written>,
     map: SparkplugMap,
     mapping_version: Option<MappingVersion>,
     current: BTreeMap<ChannelId, Current>,
@@ -236,15 +247,36 @@ pub struct SparkplugFace {
     rebirth: Option<TemplateLayout>,
 }
 
+/// What the writer wrote of one record: its metric list, nothing (a kind it declares not
+/// sent), or why it refuses it.
+type Written = Result<Option<MetricList>, String>;
+
 fn millis(t: TimestampMs) -> Option<u64> {
     u64::try_from(t.get()).ok()
 }
 
 impl SparkplugFace {
-    /// A face of `log` through `map`, named by bundle `mapping_version`.
-    pub fn new(log: LogId, map: SparkplugMap, mapping_version: Option<MappingVersion>) -> Self {
+    /// A face of `log` through `map`, named by bundle `mapping_version`, its metrics written by
+    /// `writer` (opened here on `log`).
+    pub fn new(
+        log: LogId,
+        map: SparkplugMap,
+        mapping_version: Option<MappingVersion>,
+        mut writer: Writer,
+    ) -> Self {
+        writer.open(log.clone());
+        let base = writer.reader().cloned().unwrap_or_else(|| {
+            ReadContext::new(
+                log.clone(),
+                kyubi_adapter_contract::sample_reading::Sources::shipped(),
+            )
+        });
         Self {
             layout: crate::layout::Layout::default(),
+            writer,
+            base,
+            readers: BTreeMap::new(),
+            prepared: BTreeMap::new(),
             log,
             map,
             mapping_version,
@@ -407,6 +439,88 @@ impl SparkplugFace {
     }
     pub fn map(&self) -> &SparkplugMap {
         &self.map
+    }
+
+    /// The writer: its profile is the one answer to what a metric holds.
+    pub fn writer(&self) -> &Writer {
+        &self.writer
+    }
+
+    /// The contract the next records are written under, as the host cites it.
+    pub fn contract(&mut self, cited: Option<&str>) {
+        self.writer.contract(cited);
+        // A metric prepared under another contract is written again under this one.
+        self.prepared.clear();
+    }
+
+    /// The record in force before where delivery resumes, from the host: the reader after it is
+    /// kept at its position, as if this face had read it.
+    pub fn resume(&mut self, in_force: &Envelope) {
+        let mut writer = self.writer.clone();
+        writer.open(self.log.clone());
+        writer.resume(in_force);
+        if let Some(reader) = writer.reader() {
+            self.readers
+                .entry(in_force.id())
+                .or_insert_with(|| reader.clone());
+        }
+    }
+
+    /// Writes a batch the package is about to deliver, in log order, and keeps each result for
+    /// the publisher. The first record the format refuses, with why, ends the batch: the package
+    /// refuses it to the host (set aside, a recorded loss) and none after it is written.
+    pub fn prepare(&mut self, envelopes: &[Envelope]) -> Option<(SeqId, String)> {
+        for envelope in envelopes {
+            self.prepared.remove(&envelope.id());
+            let written = self.written(envelope);
+            if let Err(why) = &written {
+                return Some((envelope.id(), why.clone()));
+            }
+            self.prepared.insert(envelope.id(), written);
+        }
+        None
+    }
+
+    /// Records up to `through` are delivered and persisted: forgets the readers only earlier
+    /// records needed (the newest one at or before `through` stays) and what was prepared.
+    pub fn delivered(&mut self, through: SeqId) {
+        if let Some(keep) = self
+            .readers
+            .range(..=through)
+            .next_back()
+            .map(|(at, _)| *at)
+        {
+            self.readers.retain(|at, _| *at >= keep);
+        }
+        self.prepared.retain(|at, _| *at > through);
+    }
+
+    fn reader_at(&self, at: SeqId) -> ReadContext {
+        self.readers
+            .range(..at)
+            .next_back()
+            .map_or_else(|| self.base.clone(), |(_, r)| r.clone())
+    }
+
+    /// What the writer writes of `envelope`, read against the context in force at its position.
+    fn written(&mut self, envelope: &Envelope) -> Written {
+        let at = envelope.id();
+        if let Some(prepared) = self.prepared.remove(&at) {
+            return prepared;
+        }
+        let batch = self
+            .writer
+            .metrics_from(self.reader_at(at), std::slice::from_ref(envelope))
+            .map_err(|e| e.to_string())?;
+        if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+            &envelope.record().kind(),
+        ) {
+            self.readers.insert(at, batch.reader().clone());
+        }
+        if let Some((_, why)) = batch.refused {
+            return Err(why);
+        }
+        Ok(batch.items.into_iter().next().map(|(_, list)| list))
     }
 
     /// The highest record seen.
@@ -595,28 +709,19 @@ impl SparkplugFace {
         u64::from(s)
     }
 
-    /// Notes the record; returns its channel, metric body, whether it
-    /// became current (new to the face, live or forward in time) and its
-    /// receive time.
+    /// Notes the record; returns its channel, metric body (the writer's), whether it became
+    /// current (new to the face, live or forward in time) and its receive time.
     fn observe(&mut self, envelope: &Envelope) -> Option<(ChannelId, Metric, bool, TimestampMs)> {
+        // Every record goes through the writer, in log order: a context set it reads is in
+        // force for the readings after it.
+        let written = self.written(envelope);
         let view = kyubi_observation_contract::reading_view(envelope).ok()?;
         let envelope = &*view;
         let seq = envelope.id();
         let fresh = self.through.is_none_or(|t| seq > t);
         self.through = self.through.max(Some(seq));
-        let record_ref = RecordRef {
-            log: self.log.clone(),
-            seq,
-        };
-        let (channel, mut metric, received) = match envelope.record() {
-            Record::RawPayload(r) => {
-                let def = self.map.metric(&r.channel.id())?;
-                (
-                    r.channel.id(),
-                    self.value_metric(r, def, &record_ref),
-                    r.t_wall,
-                )
-            }
+        let (channel, received) = match envelope.record() {
+            Record::RawPayload(r) => (r.channel.id(), r.t_wall),
             Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
                 match envelope.open::<kyubi_context_contract::context_rows::Snapshot>() {
                     Some(Ok(snapshot)) => self.context(&snapshot),
@@ -625,34 +730,24 @@ impl SparkplugFace {
                 }
                 return None;
             }
-            Record::DataGap(g) => {
-                let def = self.map.metric(&g.channel)?;
-                let metric = Metric {
-                    name: None,
-                    alias: None,
-                    timestamp: millis(g.detected_at),
-                    datatype: DataType::of(def.encoding),
-                    is_historical: false,
-                    value: None,
-                    properties: self.properties(
-                        def,
-                        QualityClass::Bad,
-                        None,
-                        &record_ref,
-                        Origin::Live,
-                        Some(("gap_cause", cause_name(g.cause).to_owned())),
-                    ),
-                };
-                (g.channel, metric, g.detected_at)
-            }
+            Record::DataGap(g) => (g.channel, g.detected_at),
             _ => return None,
         };
-        metric.properties.push(prop(
-            self.layout.key("site"),
-            // A record whose site is unknown is not published under a guessed site.
-            PropertyValue::String(Some(envelope.site(&self.log).ok()?.to_string())),
-        ));
-        self.identify(&mut metric, channel);
+        let def = self.map.metric(&channel)?;
+        let metric = match written {
+            Ok(Some(list)) => {
+                match crate::sparkplug_metrics::metric(&list, DataType::of(def.encoding)) {
+                    Ok(metric) => metric,
+                    Err(why) => {
+                        tracing::warn!(seq = seq.get(), why, "kokonoe sparkplug does not publish a record");
+                        return None;
+                    }
+                }
+            }
+            // Declared not sent, or refused (the package refused it to the host before it was
+            // published): never published.
+            Ok(None) | Err(_) => return None,
+        };
         let latest = Latest::of(envelope.record())?;
         let late = matches!(
             latest,
@@ -673,81 +768,6 @@ impl SparkplugFace {
             );
         }
         Some((channel, metric, becomes && !late, received))
-    }
-
-    fn value_metric(&self, r: &RawReading, def: &MetricDef, record_ref: &RecordRef) -> Metric {
-        let (value, floor) = decode(r.channel.encoding, r.payload.as_bytes());
-        let class = r
-            .source_quality
-            .map_or(QualityClass::Uncertain, |q| q.class);
-        let extra = match &r.late {
-            Some(LateDelivery::Backfill { gap }) => Some(("gap_record", gap.to_string())),
-            _ => None,
-        };
-        Metric {
-            name: None,
-            alias: None,
-            timestamp: millis(r.t_origin.unwrap_or(r.t_wall)),
-            datatype: DataType::of(def.encoding),
-            is_historical: false,
-            value,
-            properties: self.properties(
-                def,
-                worst(class, floor),
-                r.source_quality.and_then(|q| q.native),
-                record_ref,
-                Origin::of(r),
-                extra,
-            ),
-        }
-    }
-
-    fn properties(
-        &self,
-        def: &MetricDef,
-        quality: QualityClass,
-        status: Option<u32>,
-        record_ref: &RecordRef,
-        origin: Origin,
-        extra: Option<(&'static str, String)>,
-    ) -> Vec<Property> {
-        let mut props = vec![
-            prop(
-                self.layout.sparkplug_quality.property.clone(),
-                PropertyValue::Int32(self.layout.sparkplug_quality.code(quality)),
-            ),
-            prop(
-                self.layout.key("status"),
-                PropertyValue::UInt64(status.map(u64::from)),
-            ),
-            prop(
-                self.layout.key("unit"),
-                PropertyValue::String(def.unit.clone()),
-            ),
-            prop(
-                self.layout.key("record_ref"),
-                PropertyValue::String(Some(record_ref.to_string())),
-            ),
-            prop(
-                self.layout.key("seq"),
-                PropertyValue::UInt64(Some(record_ref.seq.get())),
-            ),
-            prop(
-                self.layout.key("mapping_version"),
-                PropertyValue::UInt32(self.mapping_version.map(MappingVersion::get)),
-            ),
-            prop(
-                self.layout.key("source"),
-                PropertyValue::String(Some(origin.as_str().to_owned())),
-            ),
-        ];
-        if let Some((key, value)) = extra {
-            props.push(prop(
-                self.layout.key(key),
-                PropertyValue::String(Some(value)),
-            ));
-        }
-        props
     }
 
     fn no_data_metric(&self, def: &MetricDef) -> Metric {
@@ -851,51 +871,6 @@ fn bd_seq_metric(bd_seq: BdSeq) -> Metric {
     }
 }
 
-/// The typed value and the best quality it can have; `None` is `is_null`
-/// (the same cases JSON publishes as `null`).
-fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> (Option<MetricValue>, QualityClass) {
-    use MetricValue as V;
-    use PayloadEncoding as E;
-    let good = |v| (Some(v), QualityClass::Good);
-    let bad = (None, QualityClass::Bad);
-    fn fixed<const N: usize>(b: &[u8]) -> Option<[u8; N]> {
-        b.try_into().ok()
-    }
-    match encoding {
-        E::F32Be => fixed(bytes)
-            .map(f32::from_be_bytes)
-            .filter(|v| v.is_finite())
-            .map_or(bad, |v| good(V::Float(v))),
-        E::F64Be => fixed(bytes)
-            .map(f64::from_be_bytes)
-            .filter(|v| v.is_finite())
-            .map_or(bad, |v| good(V::Double(v))),
-        E::I8 => fixed(bytes).map_or(bad, |b| {
-            good(V::Int(i32::from(i8::from_be_bytes(b)) as u32))
-        }),
-        E::U8 => fixed(bytes).map_or(bad, |b| good(V::Int(u32::from(u8::from_be_bytes(b))))),
-        E::I16Be => fixed(bytes).map_or(bad, |b| {
-            good(V::Int(i32::from(i16::from_be_bytes(b)) as u32))
-        }),
-        E::U16Be => fixed(bytes).map_or(bad, |b| good(V::Int(u32::from(u16::from_be_bytes(b))))),
-        E::I32Be => fixed(bytes).map_or(bad, |b| good(V::Int(i32::from_be_bytes(b) as u32))),
-        E::U32Be => fixed(bytes).map_or(bad, |b| good(V::Int(u32::from_be_bytes(b)))),
-        E::I64Be => fixed(bytes).map_or(bad, |b| good(V::Long(i64::from_be_bytes(b) as u64))),
-        E::U64Be => fixed(bytes).map_or(bad, |b| good(V::Long(u64::from_be_bytes(b)))),
-        E::Bool => match bytes {
-            [0] => good(V::Boolean(false)),
-            [1] => good(V::Boolean(true)),
-            _ => bad,
-        },
-        E::Utf8 => std::str::from_utf8(bytes).map_or(bad, |s| good(V::String(s.to_owned()))),
-        E::Json => match std::str::from_utf8(bytes) {
-            Ok(text) if is_valid_json(text) => good(V::String(text.trim().to_owned())),
-            _ => bad,
-        },
-        E::Bytes => good(V::Bytes(bytes.to_vec())),
-    }
-}
-
 #[cfg(test)]
 use crate::schema_fixture;
 
@@ -908,7 +883,14 @@ mod tests {
     use kyubi_core::Payload as Bytes;
     use kyubi_core::{ChannelAddress, DeviceId, SourceChannel};
     use kyubi_core::{DataGap, GapCause};
+    use kyubi_core::{LateDelivery, RawReading, RecordRef};
     use kyubi_core::{MonoNs, RunId};
+
+    /// The shipped Sparkplug format's writer, as the package composes it.
+    fn writer() -> Writer {
+        Writer::shipped_with("sparkplug-b@2", &crate::sparkplug_metrics::formats().unwrap())
+            .unwrap()
+    }
 
     fn log() -> LogId {
         LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
@@ -986,7 +968,7 @@ mod tests {
     fn face(a: &SourceChannel) -> SparkplugFace {
         let (g, n) = ids();
         let map = SparkplugMap::build(g, n, [point(a, path("tk-201", "level"))]).unwrap();
-        SparkplugFace::new(log(), map, Some(MappingVersion::new(3)))
+        SparkplugFace::new(log(), map, Some(MappingVersion::new(3)), writer())
     }
 
     #[test]
@@ -1125,17 +1107,159 @@ mod tests {
 
     #[test]
     fn signed_values_are_twos_complement() {
-        assert_eq!(
-            decode(PayloadEncoding::I8, &[0xff]).0,
-            Some(MetricValue::Int(u32::MAX))
-        );
-        assert_eq!(
-            decode(PayloadEncoding::I64Be, &(-2i64).to_be_bytes()).0,
-            Some(MetricValue::Long(u64::MAX - 1))
-        );
-        assert_eq!(
-            decode(PayloadEncoding::F32Be, &f32::NAN.to_be_bytes()),
-            (None, QualityClass::Bad)
-        );
+        let mut a = channel("a");
+        a.encoding = PayloadEncoding::I8;
+        let mut f = face(&a);
+        let mut reading = value(&a, 1000, 0xff, None);
+        if let Record::RawPayload(r) = &mut reading {
+            r.payload = Bytes::from(vec![0xff]);
+        }
+        let m = f.data(&sealed(vec![reading])[0]).unwrap();
+        let metric = &m.payload.metrics[0];
+        assert_eq!(metric.datatype, DataType::Int8);
+        assert_eq!(metric.value, Some(MetricValue::Int(u32::MAX)));
+    }
+
+    fn prop(key: &str, value: PropertyValue) -> Property {
+        Property {
+            key: key.to_owned(),
+            value,
+        }
+    }
+
+    /// The plant's Sparkplug output before hole 60 (the face built each metric itself), frozen
+    /// here as it published a U8 reading with no source quality and a silence gap under the
+    /// shipped publication layout. The `sparkplug-b@2` format writes these same bytes for every
+    /// property it says (quality, unit, seq, site, pointId); what it no longer writes, or now
+    /// writes as its own kind, is named in `changed` and checked apart.
+    #[test]
+    fn plant_output_is_byte_identical_where_the_format_says() {
+        let a = channel("a");
+        let mut f = face(&a);
+        let envs = sealed(vec![value(&a, 1000, 7, None), gap(&a, 2000)]);
+        let site = envs[0].site(&log()).unwrap().to_string();
+        let quality = |class| {
+            prop(
+                "Quality",
+                PropertyValue::Int32(f.layout.sparkplug_quality.code(class)),
+            )
+        };
+        let record_ref = |seq: u64| {
+            RecordRef {
+                log: log(),
+                seq: SeqId::new(seq).unwrap(),
+            }
+            .to_string()
+        };
+        let old_reading = Metric {
+            name: None,
+            alias: Some(1),
+            timestamp: Some(1000),
+            datatype: DataType::UInt8,
+            is_historical: false,
+            value: Some(MetricValue::Int(7)),
+            properties: vec![
+                quality(QualityClass::Uncertain),
+                prop("status", PropertyValue::UInt64(None)),
+                prop("unit", PropertyValue::String(None)),
+                prop("recordRef", PropertyValue::String(Some(record_ref(1)))),
+                prop("seq", PropertyValue::UInt64(Some(1))),
+                prop("mappingVersion", PropertyValue::UInt32(Some(3))),
+                prop("source", PropertyValue::String(Some("live".into()))),
+                prop("site", PropertyValue::String(Some(site.clone()))),
+                prop("pointId", PropertyValue::String(Some(a.id().to_string()))),
+            ],
+        };
+        let old_gap = Metric {
+            name: None,
+            alias: Some(1),
+            timestamp: Some(2000),
+            datatype: DataType::UInt8,
+            is_historical: false,
+            value: None,
+            properties: vec![
+                quality(QualityClass::Bad),
+                prop("status", PropertyValue::UInt64(None)),
+                prop("unit", PropertyValue::String(None)),
+                prop("recordRef", PropertyValue::String(Some(record_ref(2)))),
+                prop("seq", PropertyValue::UInt64(Some(2))),
+                prop("mappingVersion", PropertyValue::UInt32(Some(3))),
+                prop("source", PropertyValue::String(Some("live".into()))),
+                prop("gapCause", PropertyValue::String(Some("silence".into()))),
+                prop("site", PropertyValue::String(Some(site.clone()))),
+                prop("pointId", PropertyValue::String(Some(a.id().to_string()))),
+            ],
+        };
+        // Not written by the format (the log position is `seq`, the bundle its contract), or
+        // written as its own kind (native status u32, the gap's cause by its code).
+        let changed = ["status", "recordRef", "mappingVersion", "source", "gapCause"];
+        let said = |mut m: Metric| {
+            m.properties.retain(|p| !changed.contains(&p.key.as_str()));
+            m
+        };
+        f.birth(BdSeq::new(0), TimestampMs::new(1));
+        for (envelope, old) in envs.iter().zip([old_reading, old_gap]) {
+            let new = f.data(envelope).unwrap();
+            let old = Payload {
+                metrics: vec![said(old)],
+                ..new.payload.clone()
+            };
+            let ours = Payload {
+                metrics: vec![said(new.payload.metrics[0].clone())],
+                ..new.payload.clone()
+            };
+            assert_eq!(
+                kyubi_sparkplug::proto::encode(&ours),
+                kyubi_sparkplug::proto::encode(&old),
+                "{ours:?}"
+            );
+            let kept: Vec<&str> = new.payload.metrics[0]
+                .properties
+                .iter()
+                .map(|p| p.key.as_str())
+                .collect();
+            let status = new.payload.metrics[0]
+                .properties
+                .iter()
+                .find(|p| p.key == "status");
+            let cause = new.payload.metrics[0]
+                .properties
+                .iter()
+                .find(|p| p.key == "gapCause");
+            match envelope.record() {
+                Record::RawPayload(_) => {
+                    assert_eq!(kept, ["Quality", "status", "unit", "seq", "site", "pointId"]);
+                    assert_eq!(status.unwrap().value, PropertyValue::UInt32(None));
+                }
+                _ => {
+                    assert_eq!(kept, ["Quality", "seq", "gapCause", "site", "pointId"]);
+                    assert_eq!(
+                        cause.unwrap().value,
+                        PropertyValue::UInt8(Some(GapCause::Silence.code()))
+                    );
+                }
+            }
+        }
+    }
+
+    /// A kind the format declares not sent is prepared without a refusal and never published.
+    #[test]
+    fn a_kind_the_format_declares_not_sent_is_not_published() {
+        let a = channel("a");
+        let mut f = face(&a);
+        let envs = sealed(vec![
+            value(&a, 1000, 7, None),
+            Record::CheckResult {
+                subject: RecordRef {
+                    log: log(),
+                    seq: SeqId::new(1).unwrap(),
+                },
+                check: kyubi_core::CheckId::new("c").unwrap(),
+                outcome: kyubi_core::CheckOutcome::Pass,
+            },
+        ]);
+        assert_eq!(f.prepare(&envs), None, "a declared kind is not refused");
+        assert!(f.data(&envs[0]).is_some());
+        assert!(f.data(&envs[1]).is_none(), "declared not sent");
     }
 }

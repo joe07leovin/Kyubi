@@ -505,6 +505,9 @@ impl OutputRecord {
         if let kyubi_core::Record::DataGap(gap) = envelope.record() {
             record.shape = Some(Shape::Gap);
             record.point_id = Some(gap.channel.to_string());
+            // Seen by this host when it was detected; what may be missing is of no good quality.
+            record.observed_time_ms = Some(gap.detected_at.get());
+            record.quality = Some(QualityClass::Bad.code());
             record.gap = Some(gap.clone());
         }
         let reading = kyubi_observation_contract::latest(envelope.record())
@@ -731,9 +734,12 @@ impl Part {
         match shape {
             Shape::Reading => !self.of_context_record() && !self.of_gap(),
             Shape::Context => !self.of_reading() && !self.of_gap(),
+            // A gap's value is no value and its quality bad: what may be missing is not known.
             Shape::Gap => {
                 !self.of_context_record()
-                    && (self.of_gap() || !self.of_reading() || self == Self::PointId)
+                    && (self.of_gap()
+                        || !self.of_reading()
+                        || matches!(self, Self::PointId | Self::Value | Self::Quality))
             }
         }
     }
@@ -935,6 +941,10 @@ pub struct MetricRules {
     /// The language (context/languages/<name>.json) whose numeric quality rule gives the
     /// property's name and the code each quality class is sent as: one table, read and write.
     pub quality_language: String,
+    /// The quality class code (1 good, 2 uncertain, 3 bad, `kyubi_core::QualityClass`) a value
+    /// metric carries when its reading says none; none: no quality property is sent then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absent_quality: Option<u8>,
 }
 
 /// Where a reading's context fields resolve from.
@@ -1069,6 +1079,9 @@ pub struct Formats {
     /// Where metric languages are read from; `None` for an output that writes no metrics (its
     /// metrics profile does not load).
     languages: Option<PathBuf>,
+    /// Languages the output's composition root carries itself (its pinned copies), by name;
+    /// read before the languages folder.
+    carried: BTreeMap<String, String>,
     model: BTreeMap<String, Definition>,
     /// The codec's datatype name → the value kind it carries (`time` for a date-time).
     datatypes: BTreeMap<String, String>,
@@ -1098,6 +1111,7 @@ impl Formats {
         Ok(Self {
             limits: OutputLimits::from_settings(settings)?,
             languages: None,
+            carried: BTreeMap::new(),
             model: BTreeMap::new(),
             datatypes: BTreeMap::new(),
             property_kinds: std::collections::BTreeSet::new(),
@@ -1109,6 +1123,14 @@ impl Formats {
     #[must_use]
     pub fn with_context_model(mut self, model: BTreeMap<String, Definition>) -> Self {
         self.model = model;
+        self
+    }
+
+    /// The language `name` (its `context/languages/<name>.json` document, `text`) as the output
+    /// carries it: an output with no languages folder reads its metric language from here.
+    #[must_use]
+    pub fn with_language(mut self, name: &str, text: &str) -> Self {
+        self.carried.insert(name.to_owned(), text.to_owned());
         self
     }
 
@@ -1152,6 +1174,12 @@ impl Formats {
             .ok_or(Error::Budget("zero output-format limit"))?;
         if name.is_empty() || name.contains(['/', '\\', '.']) {
             return Err(Error::Document("a language name is a plain name"));
+        }
+        if let Some(text) = self.carried.get(name) {
+            if text.len() > limit.get() {
+                return Err(Error::Budget("language"));
+            }
+            return Ok(text.clone());
         }
         let folder = self
             .languages
@@ -1393,6 +1421,14 @@ impl Compiled {
                     ));
                 }
                 let codes = QualityCodes::from_language(&language(&sp.quality_language)?)?;
+                if sp
+                    .absent_quality
+                    .is_some_and(|q| QualityClass::from_code(q).is_none())
+                {
+                    return Err(Error::Document(
+                        "the quality of a reading that says none is no quality class",
+                    ));
+                }
                 if text_bound(&codes.property, limits).is_err() {
                     return Err(Error::Budget("quality property name"));
                 }
@@ -3170,7 +3206,7 @@ pub fn encode_metrics(record: &OutputRecord, profile: &Compiled) -> Result<Metri
         };
         let mut own = Vec::new();
         if f.part == Part::Value
-            && let Some(q) = record.quality
+            && let Some(q) = record.quality.or(sp.absent_quality)
         {
             match quality.codes.get(&q) {
                 Some(code) => own.push(Property {

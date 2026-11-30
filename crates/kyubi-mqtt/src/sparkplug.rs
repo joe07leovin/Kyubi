@@ -357,6 +357,10 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
         &self.face
     }
 
+    pub fn face_mut(&mut self) -> &mut SparkplugFace {
+        &mut self.face
+    }
+
     pub fn persisted(&self) -> Option<SeqId> {
         self.persisted
     }
@@ -585,7 +589,12 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
             return;
         }
         match self.file.save(&KokonoePosition::new(&self.log, position)) {
-            Ok(()) => self.persisted = position,
+            Ok(()) => {
+                self.persisted = position;
+                if let Some(position) = position {
+                    self.face.delivered(position);
+                }
+            }
             Err(err) => {
                 tracing::warn!(error = %err, path = %self.file.path().display(), "kokonoe sparkplug could not persist its position; will retry");
             }

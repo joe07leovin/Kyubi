@@ -2,9 +2,12 @@
 # sequence numbers stay in the Sparkplug code). Datatypes are the specification's names; the
 # session maps each to its code (the codec's one table, injected where the output is composed).
 # The quality property and its codes are the language's own table
-# (context/languages/sparkplug-b.json), read and written alike.
+# (context/languages/sparkplug-b.json), read and written alike. Version 2 is what the plant's
+# Sparkplug output publishes: the value metric with its proof as properties (quality, native
+# status, unit, log position, site and point identity), gaps as a null value of bad quality with
+# their cause, and every other record kind named not sent, with why.
 id = "sparkplug-b"
-version = 1
+version = 2
 label = "Sparkplug B"
 family = "metrics"
 
@@ -18,6 +21,14 @@ non_finite = "keep"
 [metrics]
 int32 = "Int32"
 quality_language = "sparkplug-b"
+# A reading whose source says nothing of its quality is sent as uncertain (class 2), never as an
+# absent quality a SCADA would take for good.
+absent_quality = 2
+
+# Readings resolve their unit from the channel's point thing (common.toml shape.point).
+[context]
+root = "point"
+unit = "unit"
 
 [metrics.datatypes]
 i8 = "Int8"
@@ -40,3 +51,68 @@ time = "DateTime"
 name = "value"
 part = "value"
 role = "metric"
+[[field]]
+name = "status"
+part = "native_status"
+role = "property"
+[[field]]
+name = "unit"
+part = "unit"
+role = "property"
+[[field]]
+name = "seq"
+part = "position"
+role = "property"
+[[field]]
+name = "site"
+part = "site"
+role = "property"
+[[field]]
+name = "pointId"
+part = "point_id"
+role = "property"
+
+# A gap: the value metric is null under the datatype its birth announced, of bad quality.
+[[gap_field]]
+name = "value"
+part = "value"
+role = "metric"
+[[gap_field]]
+name = "seq"
+part = "position"
+role = "property"
+[[gap_field]]
+name = "gapCause"
+part = "gap_cause"
+role = "property"
+[[gap_field]]
+name = "site"
+part = "site"
+role = "property"
+[[gap_field]]
+name = "pointId"
+part = "point_id"
+role = "property"
+
+[not_sent]
+ContextSnapshot = "a context set; Sparkplug announces the model it gives in the next birth"
+CheckResult = "a check's outcome on an earlier record; the log view shows it"
+Tombstone = "an earlier record marked not to be trusted; the log view shows it"
+MappingChange = "a change to the site's mapping; its result goes out as the next context set"
+MappingChangeProvenance = "where a mapping change came from; the log view shows it"
+GapRecovery = "history recovery bookkeeping; the recovered readings go out as readings"
+GapRecoveryDedupe = "history recovery bookkeeping; the recovered readings go out as readings"
+CommandAudit = "a command's audit; the write log shows it"
+CommandExecution = "a command's outcome; the write log shows it"
+RuntimeConfig = "a settings change; the settings history shows it"
+SourceLifecycle = "a source starting or stopping; Sources shows it"
+SourcePosition = "a source's resume bookmark, for its own restart"
+BusinessObservation = "a business-system record; business outputs send it"
+BusinessActionAudit = "a business action's audit; business outputs send it"
+BusinessExecution = "a business action's outcome; business outputs send it"
+AccessAudit = "who read what; the audit shows it"
+TranslationTableRevision = "a translation table boundary; its words go out with the context set"
+NamesConfirmed = "names a person confirmed; they go out with the next context set"
+ReportingPolicy = "how a source reports by exception; Sources shows it"
+StorageCompressed = "storage bookkeeping of the log itself"
+Encrypted = "a record sealed for readers this output is not authorised as"

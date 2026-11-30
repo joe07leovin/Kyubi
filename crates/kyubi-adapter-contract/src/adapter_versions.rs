@@ -224,12 +224,21 @@ impl Compatibility {
             let new = if carry.values.is_empty() {
                 old.clone()
             } else {
-                carry.values.get(&old).cloned().ok_or_else(|| {
-                    format!(
-                        "saved setting `{}` = `{old}` does not carry into this version",
-                        carry.setting
-                    )
-                })?
+                match carry.values.get(&old) {
+                    Some(new) => new.clone(),
+                    // A setting carried onto itself (a value this version renamed): any other
+                    // saved value is already this version's, and stays as it is.
+                    None if carry.to.as_deref() == Some(carry.setting.as_str()) => {
+                        out.values.insert(carry.setting.clone(), old);
+                        continue;
+                    }
+                    None => {
+                        return Err(format!(
+                            "saved setting `{}` = `{old}` does not carry into this version",
+                            carry.setting
+                        ));
+                    }
+                }
             };
             match &carry.to {
                 Some(to) => {
@@ -690,5 +699,27 @@ mod tests {
         // Carried onto a shape served at another level only: not kept.
         next.serves[0].level = "second".into();
         assert!(next.preserves(&previous).is_err());
+    }
+
+    /// A format value this version renamed carries onto the same setting once; a value it
+    /// already serves stays as it is, with no upgrade said.
+    #[test]
+    fn a_renamed_format_value_carries_onto_the_same_setting_and_a_current_one_stays() {
+        let mut next = declared();
+        next.carries.push(Carry {
+            setting: FORMAT.into(),
+            to: Some(FORMAT.into()),
+            values: [("old-shape".into(), "original".into())].into(),
+            why: "versioned".into(),
+        });
+        let setup = next.setup(blank());
+        let draft = |value: &str| crate::connection_setup::SetupDraft {
+            adapter: "fixture".into(),
+            values: [(FORMAT.into(), value.into())].into(),
+        };
+        let (carried, said) = next.carry(&setup, &draft("old-shape")).unwrap().unwrap();
+        assert_eq!(carried.values[FORMAT], "original");
+        assert_eq!(said.len(), 1);
+        assert_eq!(next.carry(&setup, &draft("original")).unwrap(), None);
     }
 }

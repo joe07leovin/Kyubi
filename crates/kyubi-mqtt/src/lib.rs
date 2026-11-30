@@ -58,3 +58,6 @@ mod schema_fixture;
 pub mod layout;
 
 pub mod output_formats;
+
+/// The Sparkplug session's half of the CLR's metric form.
+pub mod sparkplug_metrics;

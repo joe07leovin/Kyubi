@@ -182,7 +182,12 @@ fn selected_pack_preserves_csv_workbook_topics_and_birth_bytes() {
         }],
     )
     .unwrap();
-    let mut face = SparkplugFace::new(testing::sample_log(), map, Some(MappingVersion::new(2)));
+    let mut face = SparkplugFace::new(
+        testing::sample_log(),
+        map,
+        Some(MappingVersion::new(2)),
+        kyubi_mqtt::package::sparkplug_writer(None).unwrap(),
+    );
     let births = face.birth(BdSeq::new(0), TimestampMs::new(1000));
     assert_eq!(births.len(), 2);
     for (index, message) in births.into_iter().enumerate() {
@@ -261,7 +266,12 @@ fn no_schema_retains_exact_raw_identity_and_supports_both_publishers() {
     )
     .unwrap();
     assert!(
-        !SparkplugFace::new(testing::sample_log(), map, None)
+        !SparkplugFace::new(
+            testing::sample_log(),
+            map,
+            None,
+            kyubi_mqtt::package::sparkplug_writer(None).unwrap(),
+        )
             .birth(BdSeq::new(0), TimestampMs::new(1))
             .is_empty()
     );

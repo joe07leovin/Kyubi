@@ -98,7 +98,12 @@ fn face() -> SparkplugFace {
         ],
     )
     .unwrap();
-    SparkplugFace::new(sample_log(), map, Some(MappingVersion::new(2)))
+    SparkplugFace::new(
+        sample_log(),
+        map,
+        Some(MappingVersion::new(2)),
+        kyubi_mqtt::package::sparkplug_writer(None).unwrap(),
+    )
 }
 
 fn reading(c: &SourceChannel, ms: i64, bytes: Vec<u8>, late: Option<LateDelivery>) -> Record {
@@ -715,7 +720,12 @@ mod templates {
                 )
             })
             .collect();
-        SparkplugFace::new(sample_log(), map(points), Some(MappingVersion::new(2)))
+        SparkplugFace::new(
+            sample_log(),
+            map(points),
+            Some(MappingVersion::new(2)),
+            kyubi_mqtt::package::sparkplug_writer(None).unwrap(),
+        )
             .with_templates(t)
             .with_engineering(facts)
     }
