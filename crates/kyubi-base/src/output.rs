@@ -291,8 +291,9 @@ mod tests {
         let events = output.clone();
         let task = tokio::spawn(async move {
             for attempt in 0..2000u32 {
-                let line =
-                    format!("ERROR attempt={attempt} cannot store 1024 records: disk full; trying again\n");
+                let line = format!(
+                    "ERROR attempt={attempt} cannot store 1024 records: disk full; trying again\n"
+                );
                 let mut writer = events.writer();
                 assert_eq!(writer.write(line.as_bytes()).unwrap(), line.len());
                 writer.flush().unwrap();
