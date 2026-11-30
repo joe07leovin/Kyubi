@@ -108,6 +108,9 @@ pub struct DirectoryPackages {
     /// The bundled package id being replaced by [`Self::replace_bundled_each`]: only then may
     /// its registered version give way to other bytes of the same version.
     replacing: Option<String>,
+    /// The clock a file's last change is measured against before its verification is kept
+    /// ([`kyubi_fs::Unchanged::take`]); the system clock unless [`Self::clocked`].
+    clock: fn() -> std::time::SystemTime,
 }
 
 /// One installed package as this process verified it: the hash of its manifest bytes, for
@@ -431,7 +434,15 @@ impl DirectoryPackages {
             root,
             limits,
             replacing: None,
+            clock: std::time::SystemTime::now,
         })
+    }
+
+    /// The same storage measuring a file's age with `clock` (a test shows installed files as
+    /// long settled without waiting for them).
+    #[must_use]
+    pub fn clocked(self, clock: fn() -> std::time::SystemTime) -> Self {
+        Self { clock, ..self }
     }
 
     fn registry(&self) -> Result<(Registry, String), String> {
@@ -522,11 +533,13 @@ impl DirectoryPackages {
             return Ok(earlier.package.clone());
         }
         // Evidence is taken before the files are read, so what is verified is what it covers.
-        // Where any file has none, nothing is kept and the next read verifies again.
+        // Where any file has none (none on this platform, or changed within a tick of now),
+        // nothing is kept and the next read verifies again.
+        let now = (self.clock)();
         let files = paths
             .into_iter()
             .map(|path| {
-                kyubi_fs::Unchanged::take(&path, std::time::SystemTime::now())
+                kyubi_fs::Unchanged::take(&path, now)
                     .ok()
                     .flatten()
                     .map(|unchanged| (path, unchanged))
@@ -1291,7 +1304,10 @@ mod tests {
         store
             .install(source.to_str().unwrap(), &review.review)
             .unwrap();
-        let reader = DirectoryPackages::new(root, limits()).unwrap();
+        // As if installed long ago: a file changed within a tick of the check is verified again.
+        let reader = DirectoryPackages::new(root, limits())
+            .unwrap()
+            .clocked(|| std::time::SystemTime::now() + std::time::Duration::from_secs(5));
         reader.artifacts().unwrap();
         let first = HASHED.with(std::cell::Cell::get);
         // Names, projections, source resolution and each launch read the store again.
