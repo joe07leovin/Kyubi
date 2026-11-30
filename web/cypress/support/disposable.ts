@@ -44,18 +44,25 @@ function draftEdit(edit: Record<string, unknown>) {
   });
 }
 
-/** The Sources step: a name and a schema first, as a person would have chosen them. */
-export function toSources() {
+/** The set-up draft every spec starts from, whatever ran before it in the same engine: the site
+ * named and the first offered schema chosen, through the engine's own set-up edits. Only a part
+ * that differs is changed (the disposable engine keeps a few jobs per run). */
+export const KNOWN_SITE = 'Cork packaging';
+export function knownDraft() {
   cy.task('token').then((token) => {
     const auth = { Authorization: `Bearer ${String(token)}` };
-    // The disposable engine keeps a few jobs per run: the draft is seeded once.
     cy.request({ method: 'POST', url: '/v1/look', headers: auth, body: { operation: 'setup_draft' } }).then((draft) => {
-      if (at(draft.body, 'draft', 'schema') !== null) { return; }
       cy.request({ method: 'POST', url: '/v1/look', headers: auth, body: { operation: 'setup_choices' } }).then((choices) => {
-        draftEdit({ edit: 'site_name', name: 'Cork packaging' });
-        draftEdit({ edit: 'schema', pack: String(at(choices.body, 'schemas', 0, 'id')) });
+        const schema = String(at(choices.body, 'schemas', 0, 'id'));
+        if (at(draft.body, 'draft', 'site_name') !== KNOWN_SITE) { draftEdit({ edit: 'site_name', name: KNOWN_SITE }); }
+        if (at(draft.body, 'draft', 'schema') !== schema) { draftEdit({ edit: 'schema', pack: schema }); }
       });
     });
   });
+}
+
+/** The Sources step: a name and a schema first, as a person would have chosen them. */
+export function toSources() {
+  knownDraft();
   login('/#/setup?step=sources');
 }

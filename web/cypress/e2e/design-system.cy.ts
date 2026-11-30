@@ -3,7 +3,7 @@ import contract from '../../src/api/contract.json';
 import type axe from 'axe-core';
 import { en } from '../../src/strings/en';
 
-import { login, reviewClock } from '../support/disposable';
+import { KNOWN_SITE, knownDraft, login, reviewClock } from '../support/disposable';
 import { askClaude, sources, unsure } from '../../src/test/samples';
 
 declare global { interface Window { axe?: typeof axe } }
@@ -52,6 +52,8 @@ function withAsk() {
 }
 
 describe('design-system gate', () => {
+  // A known set-up draft, whatever another spec left in the same engine (never spec order).
+  before(() => { knownDraft(); });
   for (const theme of ['light', 'dark']) {
     for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
       it(`walks a refused name confirmation to the evidence setting, ${theme}, ${String(width)}x${String(height)}`, () => {
@@ -105,10 +107,11 @@ describe('design-system gate', () => {
   });
 
   it('set-up plates (owner 2026-11-23): every titled region a panel plate, the preview 1 : 2, the sample in an inset', () => {
-    login('/#/setup');
+    // The Name step asked for by address: the known draft is past it already.
+    login('/#/setup?step=name');
     // Schema opens once the site has a name.
     cy.get('#site-name').clear();
-    cy.get('#site-name').type('Cork packaging');
+    cy.get('#site-name').type(KNOWN_SITE);
     cy.contains('button', en.setup.nextTo(en.setup.step.schema)).click();
     cy.get('.step-page h3').each(($title) => {
       const plate = $title[0].closest('.plate');

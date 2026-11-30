@@ -1,15 +1,17 @@
 // Set-up (owner 2026-11-23): a Next that saves saves AND goes on in one click; buttons never look
 // like fields (three button roles, one field style); every field has the token padding.
 import { en } from '../../src/strings/en';
-import { login, toSources } from '../support/disposable';
+import { KNOWN_SITE, knownDraft, login, toSources } from '../support/disposable';
 
 const t = en.setup;
 
 describe('set-up', () => {
+  // A known set-up draft, whatever another spec left in the same engine (never spec order).
+  before(() => { knownDraft(); });
   it('saves the site name and opens Schema in one click', () => {
-    login('/#/setup');
+    login('/#/setup?step=name');
     cy.get('#site-name').clear();
-    cy.get('#site-name').type('Cork packaging');
+    cy.get('#site-name').type(KNOWN_SITE);
     cy.contains('button', t.nextTo(t.step.schema)).click();
     cy.location('hash').should('contain', 'step=schema');
   });

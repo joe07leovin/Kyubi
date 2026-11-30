@@ -1,7 +1,7 @@
 import contract from '../../src/api/contract.json';
 import { machines, ruleDetail, ruleList } from '../../src/test/samples';
 import { en } from '../../src/strings/en';
-import { login, reviewClock, toSources } from '../support/disposable';
+import { knownDraft, login, reviewClock, toSources } from '../support/disposable';
 
 const cases = [
   ['home', '/', '[data-flow-node]'],
@@ -37,6 +37,8 @@ function capture(name: string) {
 }
 
 describe('Shared compact header', () => {
+  // A known set-up draft, whatever another spec left in the same engine (never spec order).
+  before(() => { knownDraft(); });
   beforeEach(() => { cy.viewport(1366, 768); reviewClock(); });
   for (const [name, route, ready] of cases) {
     it(name, () => {
