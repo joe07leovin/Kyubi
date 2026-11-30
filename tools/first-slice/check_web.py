@@ -101,6 +101,12 @@ def main():
                 else:
                     raise RuntimeError("disposable screen engine did not start")
                 env["KYUBI_WEB_URL"] = "http://" + ready[1]
+                # The fake engine's own control port: Cypress resets it before every spec.
+                control = re.search(r"CONTROL (127\.0\.0\.1:\d+)", output)
+                if control is None:
+                    raise RuntimeError("disposable screen engine printed no control port:
+" + output)
+                env["KYUBI_FAKE_CONTROL"] = control[1]
                 env["KYUBI_REFERENCE_URL"] = f"http://127.0.0.1:{reference.server_port}"
                 subprocess.run([str(cypress), "run", "--headless", "--browser", "electron", "--spec", specs],
                                cwd=ROOT / "web", env=env, check=True)

@@ -560,6 +560,27 @@ mod source_contract_walk {
         plant.progress(&caller, &job).unwrap()
     }
 
+    fn draft(plant: &Plant) -> SetupDraft {
+        let LookReply::SetupDraft(view) = plant.look(&LookQuery::SetupDraft {}, budget()).unwrap()
+        else {
+            panic!()
+        };
+        view.draft
+    }
+
+    #[test]
+    fn a_reset_plant_is_the_plant_it_started_as_whatever_was_changed_before() {
+        let plant = plant();
+        let fresh = draft(&plant);
+        change(&plant, SetupEdit::SiteName { name: "Cork packaging".into() });
+        assert_eq!(draft(&plant).site_name.as_deref(), Some("Cork packaging"));
+        plant.reset().unwrap();
+        assert_eq!(draft(&plant), fresh);
+        // A change after the reset is made on the fresh plant as on a new one.
+        change(&plant, SetupEdit::SiteName { name: "Other".into() });
+        assert_eq!(draft(&plant).site_name.as_deref(), Some("Other"));
+    }
+
     #[test]
     fn a_person_signs_the_proposal_and_changes_a_line_through_the_simulators_ports() {
         let plant = plant();

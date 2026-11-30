@@ -207,6 +207,19 @@ impl FakeEngine {
             jobs: Default::default(),
         }))
     }
+    /// Back to the state it started in (the plant, Ask, packages, jobs, audits and the held
+    /// call), so each browser spec starts from a known engine whatever ran before it. The data
+    /// port's schema drafts are held by the port `ports` made, not here, and stay.
+    pub fn reset(&self) -> Result<(), Error> {
+        self.plant.reset()?;
+        self.ask.reset()?;
+        self.packages.reset()?;
+        self.jobs.lock().map_err(|_| Error::Unavailable)?.clear();
+        self.audits.lock().map_err(|_| Error::Unavailable)?.clear();
+        *self.hang.lock().map_err(|_| Error::Unavailable)? = None;
+        *self.last_caller.lock().map_err(|_| Error::Unavailable)? = None;
+        Ok(())
+    }
     /// Bind segregated ports. Mutation ports other than a denying runtime stub are absent.
     pub fn ports(self: &Arc<Self>) -> Engine {
         let fake_data = crate::fake_data::FakeData::new(self.clone(), self.config.jobs.get())

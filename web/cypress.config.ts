@@ -2,10 +2,26 @@
 // tools/first-slice/prepare.py. The address, token and stop command come from the
 // environment, never from code.
 import { execSync } from 'node:child_process';
+import { connect } from 'node:net';
 import { appendFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { basename, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'cypress';
+
+/** Puts the disposable fake engine back as it started, through its own control port (the
+ * front_door example), so every spec starts from a known engine whatever ran before it. */
+function resetFakeEngine(control: string): Promise<void> {
+  const [host = '', port = ''] = control.split(':');
+  return new Promise((resolve, reject) => {
+    let answer = '';
+    const socket = connect(Number(port), host, () => { socket.end('reset
+'); });
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => { answer += chunk; });
+    socket.on('error', reject);
+    socket.on('close', () => { if (answer.trim() === 'ok') { resolve(); } else { reject(new Error(`fake engine reset answered "${answer.trim()}"`)); } });
+  });
+}
 
 export default defineConfig({
   allowCypressEnv: false,
@@ -24,6 +40,10 @@ export default defineConfig({
       });
       // A screenshot named "<design>.built-[<part>-]<size>-<theme>" is the built picture kept beside its
       // design (docs/designs/v27, or docs/designs for a design kept there), so a gate run refreshes the pictures a reviewer compares.
+      // Against the disposable fake engine (tools/first-slice/check_web.py), each spec starts from
+      // the engine as it started; never from what an earlier spec left. A real engine has no reset.
+      const control = process.env.KYUBI_FAKE_CONTROL ?? '';
+      if (control !== '') { on('before:spec', () => resetFakeEngine(control)); }
       on('after:screenshot', (details) => {
         const name = basename(details.path);
         if (/^[a-z][a-z0-9-]*\.built-([a-z0-9-]+-)?\d+x\d+-(light|dark)\.png$/.test(name)) {

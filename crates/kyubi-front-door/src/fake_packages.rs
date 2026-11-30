@@ -45,6 +45,13 @@ impl PackagesSim {
         }
     }
 
+    /// Back to the state it started in: nothing installed.
+    pub(crate) fn reset(&self) -> Result<(), Error> {
+        let fresh = Self::new().state.into_inner().map_err(|_| Error::Unavailable)?;
+        *self.state.lock().map_err(|_| Error::Unavailable)? = fresh;
+        Ok(())
+    }
+
     fn view_of(state: &State) -> PackagesView {
         let bundled: Vec<BundledPackageView> = examples()
             .into_iter()
