@@ -12,7 +12,6 @@ use std::{
     time::Duration,
 };
 
-/// Poll settings (data).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PollSettings {
@@ -45,7 +44,6 @@ impl Changes {
             max_keys,
         }
     }
-    /// Keys held.
     pub fn len(&self) -> usize {
         self.seen.len()
     }

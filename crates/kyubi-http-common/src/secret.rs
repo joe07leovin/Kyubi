@@ -22,7 +22,6 @@ impl SecretRef {
             .map_err(|_| Error::Config("a secret must be a scheme:name reference"))?;
         Ok(Self(reference.to_owned()))
     }
-    /// The reference identity.
     pub fn reference(&self) -> &str {
         &self.0
     }

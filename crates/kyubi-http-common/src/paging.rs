@@ -24,21 +24,16 @@ pub enum Paging {
     },
     /// Offset and limit query parameters; a short page ends the walk.
     Offset {
-        /// Offset parameter.
         offset_param: String,
-        /// Limit parameter.
         limit_param: String,
         /// Items asked per page.
         limit: NonZeroUsize,
-        /// First offset.
         #[serde(default)]
         start: u64,
     },
     /// Page number and size query parameters; a short page ends the walk.
     Page {
-        /// Page-number parameter.
         page_param: String,
-        /// Page-size parameter.
         size_param: String,
         /// Items asked per page.
         size: NonZeroUsize,
@@ -53,7 +48,6 @@ pub enum Paging {
 /// What the caller read from one answer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PageFacts {
-    /// Items on this page.
     pub items: usize,
     /// Cursor for the next page (cursor paging); `None` or empty ends the walk.
     pub cursor: Option<String>,
@@ -70,7 +64,6 @@ pub struct Pager {
     seen: BTreeSet<String>,
 }
 impl Pager {
-    /// A walk from `base`.
     pub fn new(paging: Paging, base: Request, max_pages: NonZeroUsize) -> Self {
         Self {
             paging,
