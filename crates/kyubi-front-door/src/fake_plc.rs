@@ -5,7 +5,6 @@ use kyubi_engine_api::*;
 
 /// The program's version (EXAMPLE).
 pub(crate) const VERSION: &str = "9c3e5a7b1d2f4e6a8c0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c";
-/// Its name.
 pub(crate) const NAME: &str = "LINE-A-program.xml";
 /// The reader that read it.
 const READER: &str = "plcopen-tc6";
