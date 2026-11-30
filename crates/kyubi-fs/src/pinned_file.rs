@@ -23,6 +23,24 @@ pub struct Memo(Arc<MemoState>);
 struct MemoState {
     verified: Mutex<Option<crate::Unchanged>>,
     reads: AtomicU64,
+    /// The clock a change's age is measured with; the system clock when not given.
+    clock: Option<fn() -> std::time::SystemTime>,
+}
+
+impl Memo {
+    /// A memo that measures a change's age with `clock` instead of the system clock (a test
+    /// shows a file as long settled without waiting for it).
+    pub fn clocked(clock: fn() -> std::time::SystemTime) -> Self {
+        Self(Arc::new(MemoState {
+            clock: Some(clock),
+            ..MemoState::default()
+        }))
+    }
+    fn now(&self) -> std::time::SystemTime {
+        self.0
+            .clock
+            .map_or_else(std::time::SystemTime::now, |clock| clock())
+    }
 }
 
 impl PartialEq for Memo {
@@ -68,6 +86,7 @@ impl PinnedFile {
         // Evidence about the file at the path, taken before it is opened and checked again after:
         // the handle is then the file the evidence (and the remembered answer) is about.
         let cached = self.still_verified();
+        let checked_at = self.memo.now();
         let evidence = if cached {
             None
         } else {
@@ -104,7 +123,7 @@ impl PinnedFile {
             return Err(refused());
         }
         if cached {
-            if self.still_verified() {
+            if self.verified_handle(&file) {
                 return Ok(file);
             }
             // Changed between the look and the open: read it whole like a first time.
@@ -123,7 +142,11 @@ impl PinnedFile {
             Some(digest) if digest.eq_ignore_ascii_case(&self.sha256) => {
                 // No evidence, or the file changed while it was read: nothing is kept, so the
                 // next start reads it again.
-                *remembered = evidence.filter(|evidence| evidence.holds(&self.path));
+                // Remembered only when the evidence is about this handle and the file's last
+                // change is older than a timestamp tick (a write in the same tick would leave
+                // the evidence as it is).
+                *remembered = evidence
+                    .filter(|evidence| evidence.describes(&file) && evidence.settled(checked_at));
                 Ok(file)
             }
             _ => {
@@ -137,6 +160,17 @@ impl PinnedFile {
     /// changed. What a test counts to prove a restart is not a re-read.
     pub fn reads(&self) -> u64 {
         self.memo.0.reads.load(Ordering::Relaxed)
+    }
+
+    /// Whether the opened handle is the file this pin remembers a whole read of.
+    fn verified_handle(&self, file: &std::fs::File) -> bool {
+        self.memo
+            .0
+            .verified
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|unchanged| unchanged.describes(file))
     }
 
     /// Whether this pin remembers a whole read of its file and the file is still that file.
@@ -291,7 +325,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("program");
         std::fs::write(&path, b"reviewed").unwrap();
-        let pinned = pin(path.clone(), b"reviewed");
+        let mut pinned = pin(path.clone(), b"reviewed");
+        // As if the file had been written long ago (a fresh file is not trusted for a tick).
+        pinned.memo =
+            Memo::clocked(|| std::time::SystemTime::now() + std::time::Duration::from_secs(5));
         for _ in 0..1_000 {
             drop(pinned.open().unwrap());
         }

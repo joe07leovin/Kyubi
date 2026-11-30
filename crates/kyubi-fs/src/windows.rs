@@ -218,6 +218,10 @@ impl Held {
             .and_then(|probe| file_id(&probe))
             .is_ok_and(|id| id == self.id)
     }
+    /// Whether ile (an open handle) is the file this evidence was taken of.
+    pub(super) fn is(&self, file: &std::fs::File) -> bool {
+        file_id(file).is_ok_and(|id| id == self.id)
+    }
 }
 fn file_id(file: &std::fs::File) -> io::Result<(u64, [u8; 16])> {
     use windows_sys::Win32::Storage::FileSystem::{

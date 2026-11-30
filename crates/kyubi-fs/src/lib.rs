@@ -242,6 +242,43 @@ impl Unchanged {
             Ok(None)
         }
     }
+    /// Whether an open handle is the file this was taken of, with the bytes it had then (the
+    /// handle itself, not whatever is at the path now). Any doubt is `false`.
+    pub fn describes(&self, file: &std::fs::File) -> bool {
+        #[cfg(unix)]
+        {
+            file.metadata()
+                .ok()
+                .and_then(|meta| stamp_of(&meta).ok())
+                .is_some_and(|stamp| stamp == self.stamp)
+        }
+        #[cfg(windows)]
+        {
+            self.held.is(file)
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = file;
+            false
+        }
+    }
+    /// Whether the file's last change is old enough, at `now`, that a change after this was
+    /// taken cannot share its timestamps (the racy-git rule): a write within the same timestamp
+    /// tick leaves length and times unchanged. The tick is not known per file system (ext3,
+    /// HFS+, FAT and SMB count whole seconds; others a coarse clock), so the coarsest, one
+    /// second, is assumed. A file changed more recently is read whole again next time. On
+    /// Windows the kept handle refuses every writer, so any evidence is settled.
+    pub fn settled(&self, now: std::time::SystemTime) -> bool {
+        #[cfg(unix)]
+        {
+            settled(self.stamp.1, self.stamp.2, now)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = now;
+            true
+        }
+    }
     /// Whether `path` is still the same file with the bytes it had when this was taken. Any
     /// doubt (an error, another file at the path) is `false`.
     pub fn holds(&self, path: &Path) -> bool {
@@ -265,8 +302,32 @@ impl Unchanged {
 fn unix_stamp(
     path: &Path,
 ) -> io::Result<(u64, Option<std::time::SystemTime>, (i64, i64), (u64, u64))> {
-    use std::os::unix::fs::MetadataExt as _;
     let meta = std::fs::symlink_metadata(path)?;
+    stamp_of(&meta)
+}
+/// The racy-git rule for [`Unchanged::settled`]: the latest of the write and change times is
+/// more than one timestamp tick (taken as one second) before `now`.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn settled(
+    modified: Option<std::time::SystemTime>,
+    changed: (i64, i64),
+    now: std::time::SystemTime,
+) -> bool {
+    use std::time::{Duration, UNIX_EPOCH};
+    let tick = Duration::from_secs(1);
+    let (Ok(seconds), Ok(nanos)) = (u64::try_from(changed.0), u32::try_from(changed.1)) else {
+        return false;
+    };
+    let changed = UNIX_EPOCH + Duration::new(seconds, nanos);
+    let latest = modified.map_or(changed, |modified| modified.max(changed));
+    now.duration_since(latest).is_ok_and(|age| age > tick)
+}
+#[cfg(unix)]
+#[allow(clippy::type_complexity)]
+fn stamp_of(
+    meta: &std::fs::Metadata,
+) -> io::Result<(u64, Option<std::time::SystemTime>, (i64, i64), (u64, u64))> {
+    use std::os::unix::fs::MetadataExt as _;
     if !meta.is_file() {
         return Err(io::Error::other("not a regular file"));
     }
@@ -444,6 +505,27 @@ pub fn read_bounded(path: &Path, limit: std::num::NonZeroUsize) -> std::io::Resu
     Ok(bytes)
 }
 
+#[cfg(test)]
+mod settled_tests {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn a_change_within_a_tick_of_the_check_is_never_trusted_and_an_older_one_is() {
+        let at = |seconds: u64, nanos: u32| UNIX_EPOCH + Duration::new(seconds, nanos);
+        let now = at(1_000, 0);
+        // Changed long before: settled.
+        assert!(super::settled(Some(at(900, 5)), (900, 5), now));
+        // Changed within the last second (whole-second file systems show nanos 0): not.
+        assert!(!super::settled(Some(at(999, 0)), (999, 0), now));
+        assert!(!super::settled(Some(at(999, 500)), (999, 500), now));
+        // Exactly one tick old is not more than a tick.
+        assert!(!super::settled(Some(at(999, 0)), (998, 0), now));
+        // The later of the two times counts; a time after the check, or unreadable, is not settled.
+        assert!(!super::settled(Some(at(999, 900)), (900, 0), now));
+        assert!(!super::settled(Some(at(1_001, 0)), (1_001, 0), now));
+        assert!(!super::settled(None, (-1, 0), now));
+    }
+}
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

@@ -341,8 +341,10 @@ impl ManagedChild {
 /// files (only a rename over it is caught); on macOS every program starts by its real path
 /// after the check, so a rename in that instant is not caught; a folder on the real path
 /// renamed after the check, except on Windows while held. A pinned file is read whole the first time
-/// and again only once evidence that it is unchanged fails (see kyubi_fs::PinnedFile): a
-/// restart or a thousand scans of an unchanged package read it once.
+/// and again only once evidence that it is unchanged fails, or while its last change is younger
+/// than a timestamp tick (see kyubi_fs::PinnedFile): the restarts of one host, which keep their
+/// pins, read an unchanged package once. A new resolution (the scanner resolves its package for
+/// each file it scans) starts with new pins and reads the package again.
 pub struct Checked {
     held: Vec<(kyubi_fs::PinnedFile, std::fs::File)>,
 }
@@ -510,6 +512,12 @@ mod launch_tests {
         std::fs::rename(&beside, path).unwrap();
     }
 
+    /// A memo whose clock shows the file as written long ago (a fresh file is not trusted for a
+    /// timestamp tick; waiting for one would be a clock in the test).
+    fn long_ago() -> kyubi_fs::Memo {
+        kyubi_fs::Memo::clocked(|| std::time::SystemTime::now() + std::time::Duration::from_secs(5))
+    }
+
     /// The read size these tests check with (the store's shipped copy size).
     const CHUNK: NonZeroUsize = NonZeroUsize::new(64 * 1024).unwrap();
 
@@ -552,7 +560,8 @@ mod launch_tests {
 
     #[test]
     fn every_start_checks_the_reviewed_bytes_again() {
-        let (_dir, program, bytes, pin) = reviewed_copy();
+        let (_dir, program, bytes, mut pin) = reviewed_copy();
+        pin.memo = long_ago();
         let spec = probe(&program, vec![pin]);
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -686,7 +695,8 @@ mod launch_tests {
     /// The scanner holds its package once per scanned file: a thousand files, one read.
     #[test]
     fn a_thousand_checks_of_an_unchanged_package_read_it_once() {
-        let (_dir, _program, _, pin) = reviewed_copy();
+        let (_dir, _program, _, mut pin) = reviewed_copy();
+        pin.memo = long_ago();
         for _ in 0..1_000 {
             drop(Checked::hold(std::slice::from_ref(&pin)).unwrap());
         }
