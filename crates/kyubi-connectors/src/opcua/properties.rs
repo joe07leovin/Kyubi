@@ -27,7 +27,6 @@ pub struct EngineeringProperties {
     pub range: Option<EngineeringRange>,
 }
 
-/// Which property a node is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Units,
@@ -135,7 +134,6 @@ fn unit_of(value: &DataValue) -> Option<UnitOfMeasure> {
     UnitOfMeasure::new(info.display_name.text.to_string().trim()).ok()
 }
 
-/// The ends of a `Range` value.
 fn range_of(value: &DataValue) -> Option<EngineeringRange> {
     if value.status.is_some_and(|s| s.is_bad()) {
         return None;

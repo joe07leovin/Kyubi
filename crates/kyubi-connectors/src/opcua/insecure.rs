@@ -75,12 +75,10 @@ impl Insecure {
         })
     }
 
-    /// The certificate folder to give the library.
     pub(super) fn pki_dir(&self) -> &Path {
         self.pki.path()
     }
 
-    /// The filter to run the library's code under.
     pub(super) fn logs(&self) -> &Dispatch {
         &self.logs
     }
@@ -97,7 +95,6 @@ fn temporary_root() -> PathBuf {
 /// What [`remove_stale_insecure_folders`] did.
 #[derive(Debug, Default)]
 pub struct StaleFolders {
-    /// The folders removed.
     pub removed: Vec<PathBuf>,
     /// The folders that should have been removed but could not be, and why.
     pub failed: Vec<(PathBuf, std::io::Error)>,
