@@ -51,6 +51,8 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time",
 tracing.workspace = true
 
 [dev-dependencies]
+# The value-kind matrix every message output is held to.
+kyubi-clr = { path = "../kyubi-clr", features = ["test-support"] }
 kyubi-observation-contract = { workspace = true, features = ["test-support"] }
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 prost.workspace = true

@@ -447,6 +447,31 @@ mod tests {
         assert_eq!(p.context(&evidence[1]).unwrap(), None, "a reading");
     }
 
+    /// Every value kind, with its edge cases (integers past 2^53, NaN and infinity, bytes,
+    /// embedded JSON, text with quotes and NUL), is published as the readable JSON profile
+    /// writes it, and a value it cannot carry is no value and a recorded loss (holes 55, 58).
+    #[test]
+    fn every_value_kind_is_published_as_the_format_writes_it() {
+        use kyubi_clr::writer::matrix;
+        let log = sample_log();
+        let values: Vec<_> = matrix::json_values().into_iter().map(|(v, _)| v).collect();
+        let envelopes = matrix::readings(&log, &values);
+        let points = envelopes.iter().map(|e| match e.record() {
+            Record::RawPayload(r) => (
+                r.channel.id(),
+                PointPath::unmapped(&r.channel.device, &r.channel.address).unwrap(),
+            ),
+            other => panic!("{other:?}"),
+        });
+        let map = TopicMap::build(TopicTree::default(), points).unwrap();
+        let mut p = KokonoeProjection::new(log, map, crate::package::json_writer(None).unwrap());
+        let messages: Vec<_> = envelopes
+            .iter()
+            .map(|e| (e.id(), published(p.project(e)).message))
+            .collect();
+        matrix::assert_json_messages(&messages);
+    }
+
     /// A batch is prepared in log order: the first refused record ends it, with why, and the
     /// records before it are kept for the publisher.
     #[test]
