@@ -768,7 +768,9 @@ mod tests {
     fn a_loss_is_recorded_in_the_kept_contract_and_an_unchanged_one_is_not_written_again() {
         let dir = tempfile::tempdir().unwrap();
         // No format pinned: nothing is sealed, so the log is never opened.
-        let log = kyubi_collector::definitions_log::Writing::definitions(&dir.path().join("channels.toml"));
+        let log = kyubi_collector::definitions_log::Writing::definitions(
+            &dir.path().join("channels.toml"),
+        );
         let folder = dir.path().join(kyubi_collector::output_contracts::FOLDER);
         let settings = kyubi_output_mapping::Settings::shipped().unwrap();
         let contract = Contract {
@@ -788,7 +790,14 @@ mod tests {
             contract: Some(contract),
         };
         assert_eq!(loses.line(), "test-db: loses relationship");
-        keep(&folder, &settings, std::slice::from_ref(&loses), "alice", &log).unwrap();
+        keep(
+            &folder,
+            &settings,
+            std::slice::from_ref(&loses),
+            "alice",
+            &log,
+        )
+        .unwrap();
         let kept = kyubi_collector::output_contracts::signed(dir.path(), "test-db", &settings)
             .unwrap()
             .unwrap();
@@ -796,7 +805,14 @@ mod tests {
         // Kept again unchanged: the file is not rewritten.
         let path = folder.join("test-db.json");
         let before = std::fs::metadata(&path).unwrap().modified().unwrap();
-        keep(&folder, &settings, std::slice::from_ref(&loses), "alice", &log).unwrap();
+        keep(
+            &folder,
+            &settings,
+            std::slice::from_ref(&loses),
+            "alice",
+            &log,
+        )
+        .unwrap();
         assert_eq!(
             std::fs::metadata(&path).unwrap().modified().unwrap(),
             before

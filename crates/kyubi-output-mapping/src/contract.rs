@@ -530,5 +530,9 @@ impl Contract {
 
 /// A pinned fingerprint as a reason names it (`none` when the contract pinned none).
 fn shown(fingerprint: &str) -> &str {
-    if fingerprint.is_empty() { "none" } else { fingerprint }
+    if fingerprint.is_empty() {
+        "none"
+    } else {
+        fingerprint
+    }
 }

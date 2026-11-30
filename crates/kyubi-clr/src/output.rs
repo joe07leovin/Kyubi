@@ -1431,26 +1431,26 @@ impl Compiled {
         }
         if let (Family::Metrics, Some(sp)) = (family, &profile.metrics) {
             let carried = |name: &str| {
-                    formats
-                        .datatypes
-                        .get(name)
-                        .map(String::as_str)
-                        .ok_or(Error::Document(
-                            "a metric datatype name is not one the codec writes",
-                        ))
-                };
-                for (kind, name) in &sp.datatypes {
-                    if carried(name)? != written_kind(kind, values)? {
-                        return Err(Error::Document(
-                            "a metric datatype does not carry its kind as the profile writes it",
-                        ));
-                    }
-                }
-                if carried(&sp.int32)? != "i32" {
+                formats
+                    .datatypes
+                    .get(name)
+                    .map(String::as_str)
+                    .ok_or(Error::Document(
+                        "a metric datatype name is not one the codec writes",
+                    ))
+            };
+            for (kind, name) in &sp.datatypes {
+                if carried(name)? != written_kind(kind, values)? {
                     return Err(Error::Document(
-                        "the quality property's datatype carries no Int32",
+                        "a metric datatype does not carry its kind as the profile writes it",
                     ));
                 }
+            }
+            if carried(&sp.int32)? != "i32" {
+                return Err(Error::Document(
+                    "the quality property's datatype carries no Int32",
+                ));
+            }
         }
         let quality = quality_of(&profile, formats)?;
         if let Some(codes) = &quality

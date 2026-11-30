@@ -241,10 +241,7 @@ pub use kyubi_clr::profile_record::FormatProfile;
 ///
 /// # Errors
 /// The record is refused by its owner, or the log cannot be written.
-pub fn seal_profile(
-    log: &crate::definitions_log::Writing,
-    record: &FormatProfile,
-) -> Result<()> {
+pub fn seal_profile(log: &crate::definitions_log::Writing, record: &FormatProfile) -> Result<()> {
     let sealed = kyubi_core::Record::of(record).map_err(|e| anyhow::anyhow!("{e}"))?;
     log.seal(vec![sealed])
 }
@@ -496,7 +493,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join(FOLDER)).unwrap();
         kyubi_fs::save(
-            &dir.path().join(FOLDER).join(format!("{}.json", signed.output)),
+            &dir.path()
+                .join(FOLDER)
+                .join(format!("{}.json", signed.output)),
             &serde_json::to_vec(signed).unwrap(),
         )
         .unwrap();
@@ -537,8 +536,8 @@ mod tests {
         };
         let record = format_record(&compat("sql-row@4"), None).unwrap().unwrap();
         let writes: Writes = Ok(Some(pin_of(&record)));
-        let mut contract = Contract::propose("pinned-db", schema, &central, None)
-            .pinning(writes.clone().unwrap());
+        let mut contract =
+            Contract::propose("pinned-db", schema, &central, None).pinning(writes.clone().unwrap());
         contract.version = 1;
         assert_eq!(contract.fingerprint, schema.fingerprint());
         let fields = matching(&contract, schema);
@@ -557,11 +556,16 @@ mod tests {
             "{why}"
         );
         // The output now writes another format than the one signed.
-        let other = format_record(&compat("readable-row@4"), None).unwrap().unwrap();
+        let other = format_record(&compat("readable-row@4"), None)
+            .unwrap()
+            .unwrap();
         let why = signed_check(&contract, &Ok(Some(pin_of(&other))))
             .check(&fields)
             .unwrap_err();
-        assert!(why.contains("format digest") && why.contains("readable-row@4"), "{why}");
+        assert!(
+            why.contains("format digest") && why.contains("readable-row@4"),
+            "{why}"
+        );
         // Signed on another edge-schema fingerprint (its fields changed under one version).
         let mut other_schema = contract.clone();
         other_schema.fingerprint = "f".repeat(64);
@@ -579,7 +583,10 @@ mod tests {
         unpinned.fingerprint.clear();
         unpinned.format = None;
         let why = signed_check(&unpinned, &writes).check(&fields).unwrap_err();
-        assert!(why.contains("edge-schema fingerprint") && why.contains(" none signed"), "{why}");
+        assert!(
+            why.contains("edge-schema fingerprint") && why.contains(" none signed"),
+            "{why}"
+        );
         // What the output writes cannot be told: held, saying why.
         let why = signed_check(&contract, &Err("no such profile".into()))
             .check(&fields)
@@ -653,11 +660,15 @@ mod tests {
             .filter_map(|row| row.record().open::<FormatProfile>())
             .collect::<std::result::Result<_, _>>()
             .unwrap();
-        assert_eq!(opened, [record.clone()]);
+        assert_eq!(opened, std::slice::from_ref(&record));
         let forged = FormatPin {
             cite: record.cite.clone(),
             digest: "0".repeat(64),
         };
-        assert!(pinned_record(&forged).unwrap_err().contains("not the pinned"));
+        assert!(
+            pinned_record(&forged)
+                .unwrap_err()
+                .contains("not the pinned")
+        );
     }
 }

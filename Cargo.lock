@@ -2645,6 +2645,7 @@ dependencies = [
  "futures-core",
  "kyubi-adapter-contract",
  "kyubi-business",
+ "kyubi-clr",
  "kyubi-command-contract",
  "kyubi-config",
  "kyubi-context",

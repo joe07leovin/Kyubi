@@ -56,7 +56,10 @@ fn a_format_profile_matches_independent_python() {
     assert_eq!(envelope.to_bytes(), stored);
     let back = Envelope::decode(&stored).unwrap();
     assert_eq!(back, envelope);
-    assert_eq!(back.record().open::<FormatProfile>().unwrap().unwrap(), value);
+    assert_eq!(
+        back.record().open::<FormatProfile>().unwrap().unwrap(),
+        value
+    );
 }
 
 /// A profile document at the size limit loads and seals; a canonical form at its own limit seals,
@@ -73,7 +76,11 @@ fn a_profile_at_the_size_limit_seals() {
     let compiled = formats.load(padded.as_bytes()).unwrap();
     let sealed = Record::of(&compiled.record()).unwrap();
     assert_eq!(
-        sealed.open::<FormatProfile>().unwrap().unwrap().digest_hex(),
+        sealed
+            .open::<FormatProfile>()
+            .unwrap()
+            .unwrap()
+            .digest_hex(),
         compiled.digest()
     );
     assert!(formats.load(format!("{padded}x").as_bytes()).is_err());
@@ -115,7 +122,12 @@ fn a_forged_or_oversized_profile_record_is_refused() {
     assert!(opened(body("kat-json@1", digest, form.len() as u64, form)).is_ok());
     // Another digest, another cite, another form under the same digest: refused by the owner.
     for forged in [
-        body("kat-json@1", Hash32::from_bytes([9; 32]), form.len() as u64, form),
+        body(
+            "kat-json@1",
+            Hash32::from_bytes([9; 32]),
+            form.len() as u64,
+            form,
+        ),
         body("kat-json@2", digest, form.len() as u64, form),
         body("kat-json@1", digest, 2, b"{}"),
     ] {

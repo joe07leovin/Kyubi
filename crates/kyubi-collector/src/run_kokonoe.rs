@@ -408,17 +408,16 @@ impl Pinned {
                 continue;
             }
             // The format this output writes under, as its signed contract must pin it.
-            let writes: crate::output_contracts::Writes =
-                crate::output_contracts::format_record(
-                    &launch.package.manifest.compatibility,
-                    launch
-                        .connection
-                        .settings
-                        .values
-                        .get(kyubi_adapter_contract::adapter_versions::FORMAT)
-                        .map(String::as_str),
-                )
-                .map(|record| record.as_ref().map(crate::output_contracts::pin_of));
+            let writes: crate::output_contracts::Writes = crate::output_contracts::format_record(
+                &launch.package.manifest.compatibility,
+                launch
+                    .connection
+                    .settings
+                    .values
+                    .get(kyubi_adapter_contract::adapter_versions::FORMAT)
+                    .map(String::as_str),
+            )
+            .map(|record| record.as_ref().map(crate::output_contracts::pin_of));
             let prepared =
                 (|| -> Result<(Destination, Arc<kyubi_sink_process::Host>, Duration)> {
                     let store = Arc::new(positions(&root));
@@ -490,8 +489,8 @@ impl Pinned {
                         Arc::new(move |current| {
                             crate::output_contracts::newer(&state, &output, current, &writing)
                                 .map_err(|e| {
-                                format!("contract of {output} cannot be checked: {e:#}")
-                            })
+                                    format!("contract of {output} cannot be checked: {e:#}")
+                                })
                         });
                     let kept_host = host.clone();
                     let start: Start = Box::new(move || {

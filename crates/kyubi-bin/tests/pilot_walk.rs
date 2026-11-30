@@ -173,7 +173,10 @@ fn sign_as_setup_does(state: &Path) -> (Contract, kyubi_collector::output_contra
     let mut contract = Contract::propose(OUTPUT, schema, &central, None)
         .clear_of(&std::collections::BTreeMap::new(), &settings)
         .pinning(writes.clone().unwrap());
-    assert!(contract.format.is_some(), "the sign pins the format the output writes");
+    assert!(
+        contract.format.is_some(),
+        "the sign pins the format the output writes"
+    );
     contract.version = 1;
     let folder = state.join(kyubi_collector::output_contracts::FOLDER);
     std::fs::create_dir_all(&folder).unwrap();
