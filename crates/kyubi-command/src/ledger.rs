@@ -131,7 +131,7 @@ impl Written {
         };
         let channel = entry.request.target().id();
         self.work = self.work.saturating_add(1);
-        let sent = self.sent.entry(channel.clone()).or_default();
+        let sent = self.sent.entry(channel).or_default();
         sent.remove(&before);
         if let Some(value) = value {
             sent.insert(entry.latest.seq, value);
