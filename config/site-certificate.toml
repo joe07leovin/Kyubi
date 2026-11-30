@@ -4,7 +4,9 @@
 
 # RSA key size of the authority and of the front door's key.
 key_bits = 3072
-# How long the site's authority is valid, in days (each computer trusts it once).
+# How long the site's authority is valid, in days. It issues once (the front door's certificate)
+# and its key is not kept, so renewing makes a new authority each computer trusts again.
 authority_days = 3650
-# How long the front door's certificate is valid, in days; run the command again to renew it.
+# How long the front door's certificate is valid, in days; run the command again to renew it
+# (with a new authority).
 certificate_days = 397

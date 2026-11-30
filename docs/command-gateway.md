@@ -343,10 +343,12 @@ names requesters or approvers.
   in the browser with a signature (the kill-switch file must say `off` too). A recovery shows a
   band on every screen until an admin acknowledges it, signing the recovered key's fingerprint.
 - **Site name and local authority.** `kyubi first-run site-name <host name>` makes the site's
-  own certificate authority (once, offline, its key in the local secret store), a certificate
-  for the name, turns the front door to https on it and writes `site-name.toml` (the name the
-  first policy signs for). Each computer trusts the authority once; the command prints the
-  Windows, macOS and Linux steps and the fingerprint. Run it after the browser set-up (the
+  own certificate authority (offline; it may issue only for that name, a critical name
+  constraint, and its private key is dropped once it has issued), a certificate for the name,
+  turns the front door to https on it and writes `site-name.toml` (the name the first policy
+  signs for). Each computer trusts the authority; running the command again (to renew the
+  certificate) makes a new authority and says so, and each computer trusts the new one in place
+  of the old. The command prints the Windows, macOS and Linux steps and the fingerprint. Run it after the browser set-up (the
   installer's `first-run wait` asks over plain http and is used before it).
 - **Broker-only sites.** A gateway whose intake is MQTT only can be asked but never approve:
   the screens say so ("Approvals need the screens' inbox") and offer no approval until

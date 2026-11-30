@@ -1,10 +1,13 @@
 //! The site's name (`kyubi first-run site-name <host name>`): security keys sign only for a
 //! host name over https, never for an IP address, so the front door needs a name and a
-//! certificate for it. Made on this computer, offline: the site's own certificate authority
-//! (once; its key stays in the local secret store), the front door's certificate for the name
-//! issued by it, the front door settings turned to https, and the name the screens and the first
-//! approval policy sign for (`site-name.toml`). Each computer that opens Kyubi trusts the
-//! authority's certificate once; nothing here reaches the internet.
+//! certificate for it. Made on this computer, offline: the site's own certificate authority,
+//! which may issue only for the site's name (a critical name constraint) and whose private key
+//! is dropped as soon as it has issued the front door's certificate, the front door settings
+//! turned to https, and the name the screens and the first approval policy sign for
+//! (`site-name.toml`). A computer that trusts the authority therefore trusts it for this name
+//! alone, and nothing can issue another certificate under it later. Running the command again
+//! makes a new authority and says so: each computer then trusts the new one in place of the
+//! old. Nothing here reaches the internet.
 use crate::front_door::approvals::SITE_FILE;
 use anyhow::{Context as _, anyhow};
 use kyubi_security::approval::webauthn::Site;
@@ -12,7 +15,8 @@ use kyubi_security::issue::{FlagSet, Identity, KeyUsages, Request};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-/// The store's name for the site authority's private key.
+/// Where an earlier build kept the site authority's private key: removed when the site is
+/// named, so no authority key is left on this computer.
 const AUTHORITY_KEY: &str = "site_authority_key";
 /// The store's name for the front door's private key.
 const DOOR_KEY: &str = "front_door_tls_key";
@@ -63,12 +67,34 @@ pub(crate) struct Made {
     pub(crate) authority: PathBuf,
     /// Its SHA-256 fingerprint, to compare on each computer.
     pub(crate) fingerprint: String,
-    /// Whether the authority was made now (else the one already here was used).
-    pub(crate) new_authority: bool,
 }
 
-/// Name the site `hostname`: authority (once), the front door's certificate, https settings,
-/// and `site-name.toml`.
+/// A new site authority for `site`: it may issue only for the site's name, and lives only as
+/// long as the caller holds it (its private key is never written anywhere).
+fn authority(site: &Site, policy: &Policy, now: SystemTime) -> anyhow::Result<Identity> {
+    let subject = format!("CN=Kyubi site authority {}", site.hostname);
+    Identity::issue_authority(
+        &Request {
+            subject: &subject,
+            not_before: now - days(1),
+            not_after: now + days(policy.authority_days),
+            serial: 0,
+            ca: true,
+            key_usage: FlagSet::from(KeyUsages::KeyCertSign) | KeyUsages::CRLSign,
+            extended: &[],
+            dns: &[],
+            ips: &[],
+            uris: &[],
+        },
+        policy.key_bits,
+        // The site's name is never an IP address, so no address is permitted.
+        &[site.hostname.as_str()],
+    )
+    .map_err(|e| anyhow!("cannot make the site authority: {e}"))
+}
+
+/// Name the site `hostname`: a new authority, the front door's certificate, https settings,
+/// and `site-name.toml`; the authority's private key is dropped when this returns.
 ///
 /// # Errors
 /// An IP address or a name that is not a host name; no front door settings yet; the secret
@@ -90,47 +116,12 @@ pub(crate) fn name_site(config: &Path, hostname: &str) -> anyhow::Result<Made> {
     let store = kyubi_base::secrets::store(config).context("the local secret store")?;
     let authority_file = folder.join("authority.pem");
     let now = SystemTime::now();
-    // The authority: the one already here, else a new one.
-    let existing = std::fs::read(&authority_file).ok().and_then(|pem| {
-        let key = kyubi_base::secrets::resolver(config)
-            .resolve(
-                &format!("{}:{AUTHORITY_KEY}", kyubi_engine_api::SECRET_SCHEME),
-                kyubi_collector::settings::bootstrap()
-                    .runtime
-                    .runtime_input_max_bytes,
-            )
-            .ok()?;
-        Identity::from_pem(&pem, key.expose()).ok()
-    });
-    let new_authority = existing.is_none();
-    let authority = match existing {
-        Some(authority) => authority,
-        None => {
-            let subject = format!("CN=Kyubi site authority {}", site.hostname);
-            let made = Identity::issue(
-                &Request {
-                    subject: &subject,
-                    not_before: now - days(1),
-                    not_after: now + days(policy.authority_days),
-                    serial: 0,
-                    ca: true,
-                    key_usage: FlagSet::from(KeyUsages::KeyCertSign) | KeyUsages::CRLSign,
-                    extended: &[],
-                    dns: &[],
-                    ips: &[],
-                    uris: &[],
-                },
-                policy.key_bits,
-                None,
-            )
-            .map_err(|e| anyhow!("cannot make the site authority: {e}"))?;
-            store
-                .put(AUTHORITY_KEY, &made.private_key_pem()?)
-                .map_err(|e| anyhow!("cannot keep the authority's key: {e}"))?;
-            kyubi_fs::save(&authority_file, made.certificate_pem()?.as_bytes())?;
-            made
-        }
-    };
+    let authority = authority(&site, &policy, now)?;
+    // No authority key stays on this computer, not even one an earlier build kept.
+    store
+        .remove(AUTHORITY_KEY)
+        .map_err(|e| anyhow!("cannot remove the old authority's key: {e}"))?;
+    kyubi_fs::save(&authority_file, authority.certificate_pem()?.as_bytes())?;
     let subject = format!("CN={}", site.hostname);
     let door_identity = Identity::issue(
         &Request {
@@ -193,7 +184,6 @@ pub(crate) fn name_site(config: &Path, hostname: &str) -> anyhow::Result<Made> {
         site,
         authority: authority_file,
         fingerprint,
-        new_authority,
     })
 }
 
@@ -204,18 +194,20 @@ pub(crate) fn said(made: &Made) -> String {
     [
         format!("Site name: {}", made.site.hostname),
         format!("Open Kyubi at: {}/", made.site.origin),
-        format!(
-            "Site authority ({}): {a}",
-            if made.new_authority { "new" } else { "kept" }
-        ),
+        format!("Site authority (new): {a}"),
         format!("Its fingerprint (SHA-256): {}", made.fingerprint),
+        format!(
+            "It issues for {} only, and its key was not kept: running this again makes a new one.",
+            made.site.hostname
+        ),
         String::new(),
         "Restart Kyubi, then on each computer that opens it:".into(),
         format!(
             "  1. Make {} reach this computer (the site's DNS, or a line in the hosts file).",
             made.site.hostname
         ),
-        "  2. Trust the site authority once, comparing the fingerprint:".into(),
+        "  2. Remove an earlier \"Kyubi site authority\" it trusts, if any, then trust this one,".into(),
+        "     comparing the fingerprint:".into(),
         format!("     Windows:  certutil -addstore -f Root \"{a}\""),
         format!(
             "     macOS:    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain \"{a}\""
@@ -236,6 +228,72 @@ pub(crate) fn said(made: &Made) -> String {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    use x509_cert::der::{DecodePem as _, Encode as _};
+    use x509_cert::ext::pkix::NameConstraints;
+    use x509_cert::ext::pkix::name::GeneralName;
+
+    /// The DNS names an authority certificate (PEM) may issue for, and whether that is critical.
+    fn permitted(path: &Path) -> (Vec<String>, bool) {
+        let cert = x509_cert::Certificate::from_pem(std::fs::read(path).unwrap()).unwrap();
+        assert!(!cert.to_der().unwrap().is_empty());
+        let (critical, constraints) = cert
+            .tbs_certificate()
+            .get_extension::<NameConstraints>()
+            .unwrap()
+            .expect("the authority names what it may issue for");
+        assert!(constraints.excluded_subtrees.is_none());
+        let names = constraints
+            .permitted_subtrees
+            .unwrap()
+            .into_iter()
+            .map(|t| match t.base {
+                GeneralName::DnsName(name) => name.to_string(),
+                other => panic!("only DNS names are permitted: {other:?}"),
+            })
+            .collect();
+        (names, critical)
+    }
+
+    /// A box with the front door turned on, its certificate settings small for a test.
+    fn prepared() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let door = include_str!("../../../config/front-door.toml")
+            .replace("enabled = false", "enabled = true");
+        std::fs::write(dir.path().join("front-door.toml"), door).unwrap();
+        std::fs::write(
+            dir.path().join("site-certificate.toml"),
+            "key_bits = 2048\nauthority_days = 30\ncertificate_days = 30\n",
+        )
+        .unwrap();
+        let config = dir.path().join("kyubi.toml");
+        (dir, config)
+    }
+
+    /// Hole 63 review: the site authority issues for the site's name only, its private key is
+    /// never kept (not even one an earlier build left), and naming the site again makes a new
+    /// authority and says so.
+    #[test]
+    fn the_site_authority_issues_for_the_site_only_and_its_key_is_not_kept() {
+        let (_dir, config) = prepared();
+        let store = kyubi_base::secrets::store(&config).unwrap();
+        store.put(AUTHORITY_KEY, "an earlier build's key").unwrap();
+        let first = name_site(&config, "kyubi.plant.example").unwrap();
+        assert_eq!(
+            permitted(&first.authority),
+            (vec!["kyubi.plant.example".to_owned()], true)
+        );
+        assert!(!store.holds(AUTHORITY_KEY), "no authority key is kept");
+        assert!(store.holds(DOOR_KEY));
+        let words = said(&first);
+        assert!(words.contains("Site authority (new)"), "{words}");
+        assert!(words.contains("its key was not kept"), "{words}");
+        assert!(words.contains("Remove an earlier"), "{words}");
+        // Again: a new authority (another key, another fingerprint), still constrained.
+        let again = name_site(&config, "kyubi.plant.example").unwrap();
+        assert_ne!(again.fingerprint, first.fingerprint);
+        assert!(!store.holds(AUTHORITY_KEY));
+        assert_eq!(permitted(&again.authority).0, ["kyubi.plant.example"]);
+    }
 
     #[test]
     fn a_site_is_a_host_name_never_an_address() {

@@ -17,7 +17,10 @@ pub use x509_cert::der::flagset::FlagSet;
 use x509_cert::ext::Extension;
 pub use x509_cert::ext::pkix::KeyUsages;
 use x509_cert::ext::pkix::name::GeneralName;
-use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAltName};
+use x509_cert::ext::pkix::constraints::name::GeneralSubtree;
+use x509_cert::ext::pkix::{
+    BasicConstraints, ExtendedKeyUsage, KeyUsage, NameConstraints, SubjectAltName,
+};
 use x509_cert::name::Name;
 use x509_cert::serial_number::SerialNumber;
 use x509_cert::spki::{SubjectPublicKeyInfoOwned, SubjectPublicKeyInfoRef};
@@ -90,10 +93,38 @@ impl Identity {
     /// Make a new key of `bits` and a certificate for it, signed by `issuer`
     /// or by itself.
     pub fn issue(request: &Request<'_>, bits: usize, issuer: Option<&Self>) -> Result<Self, Error> {
+        Self::issue_within(request, bits, issuer, &[])
+    }
+
+    /// A self-issued authority (`request.ca`) that may issue only for the DNS names `permitted`
+    /// and the names below them (a critical name constraints extension, RFC 5280 4.2.1.10): a
+    /// computer that trusts it trusts nothing it issues for any other name.
+    ///
+    /// # Errors
+    /// No name permitted, a request that is not an authority, or the key or certificate cannot
+    /// be made.
+    pub fn issue_authority(
+        request: &Request<'_>,
+        bits: usize,
+        permitted: &[&str],
+    ) -> Result<Self, Error> {
+        if !request.ca || permitted.is_empty() {
+            return Err(Error::Material);
+        }
+        Self::issue_within(request, bits, None, permitted)
+    }
+
+    fn issue_within(
+        request: &Request<'_>,
+        bits: usize,
+        issuer: Option<&Self>,
+        permitted: &[&str],
+    ) -> Result<Self, Error> {
         let key = rsa::PrivateKey::new(&mut getrandom::SysRng, bits).map_err(material)?;
         let subject: Name = request.subject.parse().map_err(material)?;
         let spki = SubjectPublicKeyInfoOwned::from_key(&key.to_public_key()).map_err(material)?;
-        let certificate = Self::certificate(request, spki, subject.clone(), issuer, &key)?;
+        let certificate =
+            Self::certificate(request, spki, subject.clone(), issuer, &key, permitted)?;
         Ok(Self {
             key,
             subject,
@@ -106,6 +137,7 @@ impl Identity {
         subject: Name,
         issuer: Option<&Self>,
         key: &rsa::PrivateKey,
+        permitted: &[&str],
     ) -> Result<Vec<u8>, Error> {
         let validity = Validity::new(
             Time::try_from(request.not_before).map_err(Error::cause)?,
@@ -172,6 +204,24 @@ impl Identity {
         if !names.is_empty() {
             builder
                 .add_extension(&SubjectAltName(names))
+                .map_err(Error::cause)?;
+        }
+        if !permitted.is_empty() {
+            let subtrees = permitted
+                .iter()
+                .map(|dns| {
+                    Ok(GeneralSubtree {
+                        base: GeneralName::DnsName(Ia5String::new(*dns).map_err(Error::cause)?),
+                        minimum: 0,
+                        maximum: None,
+                    })
+                })
+                .collect::<Result<Vec<_>, Error>>()?;
+            builder
+                .add_extension(&NameConstraints {
+                    permitted_subtrees: Some(subtrees),
+                    excluded_subtrees: None,
+                })
                 .map_err(Error::cause)?;
         }
         let signer = SigningKey::<Sha256>::new(issuer.map_or(key, |i| &i.key).clone());
@@ -298,6 +348,7 @@ impl Identity {
             request.subject.parse().map_err(Error::cause)?,
             Some(self),
             &self.key,
+            &[],
         )
     }
 

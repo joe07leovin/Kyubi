@@ -88,17 +88,23 @@ Site name: localhost
 Open Kyubi at: https://localhost:9470/
 Site authority (new): try-box/state/site-authority/authority.pem
 Its fingerprint (SHA-256): E9:E9:BE:92:...:19:8E:10:25
+It issues for localhost only, and its key was not kept: running this again makes a new one.
 
 Restart Kyubi, then on each computer that opens it:
   1. Make localhost reach this computer (the site's DNS, or a line in the hosts file).
-  2. Trust the site authority once, comparing the fingerprint:
+  2. Remove an earlier "Kyubi site authority" it trusts, if any, then trust this one,
+     comparing the fingerprint:
      Windows:  certutil -addstore -f Root "try-box/state/site-authority/authority.pem"
      macOS:    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "try-box/state/site-authority/authority.pem"
      Linux:    sudo cp "try-box/state/site-authority/authority.pem" /usr/local/share/ca-certificates/kyubi-site.crt && sudo update-ca-certificates
   3. Open https://localhost:9470/ by its name (never by an IP address: security keys sign only for the name).
 ```
 
-Running it again keeps the authority (*Site authority (kept)*) and renews the certificate.
+The authority can issue for the site's name only (a browser refuses anything it signs for
+another name), and its private key is dropped as soon as the front door's certificate is made:
+nothing on this computer can issue another certificate under it. Running the command again
+renews the certificate with a new authority (another fingerprint): on each computer, remove the
+old *Kyubi site authority* and trust the new one.
 (Kyubi's start line still says `Web front door: http://...`; the door answers on https only.)
 Nothing reaches the internet. With a real key: restart Kyubi, trust the authority, open the
 https address, and enrol under Settings, Security keys as above, touching your key when asked.
