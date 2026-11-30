@@ -30,7 +30,6 @@ pub struct Shape {
 pub struct Simulator {
     /// The profile settings it answers.
     pub settings: RestSettings,
-    /// Address shape.
     pub shape: Shape,
     /// Editable record file (one object or an array).
     pub record: PathBuf,
