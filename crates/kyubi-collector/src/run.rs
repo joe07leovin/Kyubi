@@ -333,10 +333,10 @@ struct RunStats {
 
 impl RunStats {
     fn report(&self, phase: &'static str) {
-        self.counters.notes.0.run_statistics(
-            phase,
-            self.counters.worst_append_ms.load(Ordering::Relaxed),
-        );
+        self.counters
+            .notes
+            .0
+            .run_statistics(phase, self.counters.worst_append_ms.load(Ordering::Relaxed));
     }
 }
 

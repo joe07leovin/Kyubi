@@ -226,7 +226,9 @@ impl StoreNotes for Said {
         self.say(format!("stored after {attempts} failed attempts"));
     }
     fn run_statistics(&self, phase: &'static str, worst_append_ms: u64) {
-        self.say(format!("run statistics phase={phase} worst_append_ms={worst_append_ms}"));
+        self.say(format!(
+            "run statistics phase={phase} worst_append_ms={worst_append_ms}"
+        ));
     }
 }
 
