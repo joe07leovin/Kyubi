@@ -125,8 +125,13 @@ impl kyubi_engine::Engine for RulesEngine {
     fn subscribe(&self) -> Subscription {
         Subscription {
             logs: BTreeSet::from([LogKind::Raw, LogKind::Definitions]),
-            kinds: ["RawPayload", "DataGap"]
+            kinds: ["RawPayload"]
                 .into_iter()
+                .chain(
+                    <kyubi_core::DataGap as kyubi_core::RecordKind>::NAMES
+                        .iter()
+                        .copied(),
+                )
                 .chain(
                     <kyubi_observation_contract::FoldedReadings as kyubi_core::RecordKind>::NAMES
                         .iter()

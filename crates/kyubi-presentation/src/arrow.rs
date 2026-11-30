@@ -16,6 +16,7 @@ struct Values<'a> {
     gap_cause: Option<u8>,
     gap_start: Option<i64>,
     gap_end: Option<i64>,
+    gap_lost: Option<u64>,
     float: Option<f64>,
     integer: Option<i64>,
     boolean: Option<bool>,
@@ -65,6 +66,7 @@ impl<'a> Values<'a> {
                 gap_cause: Some(gap.cause.code()),
                 gap_start: Some(gap.last_seen.get()),
                 gap_end: Some(gap.detected_at.get()),
+                gap_lost: gap.lost.map(|lost| lost.values),
                 ..Self::default()
             },
             _ => Self::default(),
@@ -181,6 +183,11 @@ fn project(
             true,
             TimestampMillisecondArray::from_iter(rows.iter().map(|r| r.gap_end))
                 .with_timezone_utc()
+        ),
+        field!(
+            layout.column("loss_count"),
+            true,
+            UInt64Array::from_iter(rows.iter().map(|r| r.gap_lost))
         ),
         field!(
             layout.column("floating_value"),

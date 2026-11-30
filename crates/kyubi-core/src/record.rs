@@ -36,6 +36,8 @@ pub enum RecordType {
     SourcePosition = 16,
     /// Immutable translation table selected for subsequent readings.
     TranslationTableRevision = 65,
+    /// A span with no valid data whose lost values were counted (ADR 0002 amendment 16).
+    DataGapCounted = 66,
 }
 
 impl RecordType {
@@ -54,6 +56,7 @@ impl RecordType {
             12 => Some(Self::SourceLifecycle),
             16 => Some(Self::SourcePosition),
             65 => Some(Self::TranslationTableRevision),
+            66 => Some(Self::DataGapCounted),
 
             _ => None,
         }
@@ -229,6 +232,23 @@ impl Record {
         Ok(record)
     }
 
+    /// Refuses a record no sealed path may carry: its owner's [`crate::RecordKind::check`] for a
+    /// built-in kind built directly as its variant (a `DiskLow` gap without its count).
+    ///
+    /// # Errors
+    /// `RefusedByOwner` with the owner's reason.
+    pub fn check(&self) -> Result<(), crate::ValueError> {
+        match self {
+            Self::DataGap(gap) => {
+                crate::RecordKind::check(gap).map_err(|reason| crate::ValueError::RefusedByOwner {
+                    kind: crate::RecordKind::name(gap).into(),
+                    reason,
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// The record for `value`, sealed as its own kind: a built-in kind becomes its variant, any
     /// other kind is kept as its bytes for its owner to open.
     ///
@@ -292,6 +312,7 @@ impl Record {
             Record::TranslationTableRevision(_) => RecordType::TranslationTableRevision,
             Record::SourcePosition(_) => RecordType::SourcePosition,
             Record::RawPayload(_) => RecordType::RawPayload,
+            Record::DataGap(gap) if gap.counted() => RecordType::DataGapCounted,
             Record::DataGap(_) => RecordType::DataGap,
             Record::CheckResult { .. } => RecordType::CheckResult,
             Record::Tombstone { .. } => RecordType::Tombstone,
@@ -349,7 +370,7 @@ impl Record {
                 Record::TranslationTableRevision(body(name, dec)?)
             }
             RecordType::RawPayload => Record::RawPayload(body(name, dec)?),
-            RecordType::DataGap => Record::DataGap(body(name, dec)?),
+            RecordType::DataGap | RecordType::DataGapCounted => Record::DataGap(body(name, dec)?),
             RecordType::CheckResult => Record::CheckResult {
                 subject: RecordRef::decode(dec)?,
                 check: CheckId::new(dec.text()?)?,
@@ -387,9 +408,10 @@ mod tests {
                 RecordType::Tombstone,
                 RecordType::SourceLifecycle,
                 RecordType::SourcePosition,
+                RecordType::DataGapCounted,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 12, 16]
+            [1, 2, 3, 4, 12, 16, 66]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),
@@ -408,7 +430,7 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 7] = {
+    const EVERY_RECORD_TYPE: [RecordType; 8] = {
         use RecordType::*;
         [
             RawPayload,
@@ -418,6 +440,7 @@ mod tests {
             SourceLifecycle,
             SourcePosition,
             TranslationTableRevision,
+            DataGapCounted,
         ]
     };
     const fn listed(kind: RecordType) -> bool {
@@ -429,7 +452,8 @@ mod tests {
             | Tombstone
             | SourceLifecycle
             | SourcePosition
-            | TranslationTableRevision => true,
+            | TranslationTableRevision
+            | DataGapCounted => true,
         }
     }
 

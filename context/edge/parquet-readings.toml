@@ -76,6 +76,11 @@ type = "time"
 name = "gap_end"
 type = "time"
 
+# How many values a gap counted as lost (a disk-low gap, or an overflow gap that counted them).
+[[field]]
+name = "gap_lost"
+type = "integer"
+
 [[field]]
 name = "value_f64"
 type = "number"
