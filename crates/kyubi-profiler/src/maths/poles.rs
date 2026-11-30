@@ -64,7 +64,6 @@ impl PoleSettings {
     }
 }
 
-/// Where the dominant pole is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PoleState {
     /// Inside, short of `near_radius`.
@@ -94,7 +93,6 @@ impl PoleState {
     }
 }
 
-/// One window's fit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fit {
     /// Every pole, as (radius, angle in radians), largest radius first.
@@ -105,11 +103,9 @@ pub struct Fit {
     pub damping: f64,
     /// Its natural frequency, hertz.
     pub natural_hz: f64,
-    /// Where it is.
     pub state: PoleState,
 }
 
-/// Why a window was not fitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotFitted {
     /// Every reading the same (or nearly): nothing to fit.
@@ -125,7 +121,6 @@ pub enum NotFitted {
 }
 
 impl NotFitted {
-    /// In words.
     pub fn reason(self) -> &'static str {
         match self {
             Self::Flat => "the readings do not move",
@@ -140,23 +135,16 @@ impl NotFitted {
 /// A full window handed back for its verdict.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Window {
-    /// First record.
     pub from_seq: u64,
-    /// Last record.
     pub to_seq: u64,
-    /// Time of the first reading.
     pub from_ms: i64,
-    /// Time of the last reading.
     pub to_ms: i64,
-    /// Readings.
     pub readings: u32,
-    /// The fit, or why there is none.
     pub fit: Result<Fit, NotFitted>,
     /// The state of the window before (inside when there was none).
     pub before: PoleState,
 }
 
-/// One declared tag's window being filled.
 #[derive(Debug, Clone)]
 pub struct Ring {
     values: Vec<f64>,
@@ -172,7 +160,6 @@ pub struct Ring {
 }
 
 impl Ring {
-    /// An empty window for `settings.window` readings.
     pub fn new(settings: &PoleSettings) -> Self {
         Self {
             values: Vec::with_capacity(settings.window),
@@ -188,17 +175,14 @@ impl Ring {
         }
     }
 
-    /// Bytes this window holds.
     pub fn bytes(&self) -> usize {
         std::mem::size_of::<Self>() + self.values.capacity() * std::mem::size_of::<f64>()
     }
 
-    /// The last window's fit (or why there was none), for the Look.
     pub fn last(&self) -> Option<&Result<Fit, NotFitted>> {
         self.last.as_ref()
     }
 
-    /// Readings in the window being filled.
     pub fn filled(&self) -> usize {
         self.values.len()
     }
@@ -366,9 +350,7 @@ fn solve(mut m: Vec<Vec<f64>>) -> Result<Vec<f64>, NotFitted> {
 /// A complex number, only as far as the root finder needs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Complex {
-    /// Real part.
     pub re: f64,
-    /// Imaginary part.
     pub im: f64,
 }
 
@@ -395,7 +377,6 @@ impl Complex {
             (self.im * o.re - self.re * o.im) / d,
         )
     }
-    /// Distance from the origin.
     pub fn abs(self) -> f64 {
         self.re.hypot(self.im)
     }
