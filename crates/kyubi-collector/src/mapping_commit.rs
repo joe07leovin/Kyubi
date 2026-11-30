@@ -301,7 +301,10 @@ pub fn commit_holding(
 }
 
 /// What a full disk means for a mapping change, said by the mapping store.
-const FULL_OUTCOME: &str = "the change is not active; an activated bundle's audit is completed                             by the next save once there is room";
+const FULL_OUTCOME: &str = concat!(
+    "the change is not active; an activated bundle's audit is completed by the next save ",
+    "once there is room"
+);
 
 #[allow(clippy::too_many_arguments)]
 fn held(
@@ -766,11 +769,16 @@ mod tests {
     fn a_full_mapping_store_is_said_in_one_plain_sentence() {
         let full = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::StorageFull));
         let said = crate::run_disk::owned(full, "mapping store", FULL_OUTCOME);
+        let said = said
+            .downcast_ref::<kyubi_fs::free_space::Full>()
+            .map(ToString::to_string)
+            .unwrap();
+        let words: Vec<&str> = said.split(' ').collect();
+        assert!(!words.contains(&""), "a run of spaces in {said:?}");
         assert_eq!(
-            said.downcast_ref::<kyubi_fs::free_space::Full>()
-                .map(ToString::to_string)
-                .unwrap(),
-            "the disk holding the mapping store is full: the change is not active; an activated              bundle's audit is completed by the next save once there is room"
+            words.join(" "),
+            "the disk holding the mapping store is full: the change is not active; an activated \
+             bundle's audit is completed by the next save once there is room"
         );
     }
 }
