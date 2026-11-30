@@ -3,11 +3,9 @@
 use crate::{Digest, Page, SignalRef};
 use serde::{Deserialize, Serialize};
 
-/// One schema of the site.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaSummary {
-    /// Identity.
     pub id: String,
     /// What people call it.
     pub title: String,
@@ -35,9 +33,7 @@ pub struct SchemasView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaName {
-    /// The name.
     pub name: String,
-    /// Its signal.
     pub signal: SignalRef,
 }
 
@@ -45,35 +41,27 @@ pub struct SchemaName {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaNamesView {
-    /// The schema.
     pub schema: SchemaSummary,
     /// Its schema file, as text.
     pub text: String,
-    /// Names.
     pub page: Page<SchemaName>,
 }
 
-/// One signal's name in one schema.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignalName {
-    /// The schema.
     pub schema: String,
     /// The name; None when the schema cannot name it.
     pub name: Option<String>,
 }
 
-/// One signal in every schema.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignalNamesView {
-    /// The signal.
     pub signal: SignalRef,
-    /// Its name in each schema.
     pub names: Vec<SignalName>,
 }
 
-/// What a person changes about one schema.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SchemaChange {
@@ -92,7 +80,6 @@ pub enum SchemaChange {
 pub struct SchemaChangeRequest {
     /// The schema (`id`) and the schemas view's digest; a stale view is refused.
     pub candidate: crate::Artifact,
-    /// The change.
     pub change: SchemaChange,
 }
 
@@ -101,13 +88,11 @@ pub struct SchemaChangeRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaDraftView {
-    /// The asked sentence.
     pub sentence: String,
     /// Drafting, ready (checked) or failed (`problem` says why).
     pub state: crate::AskState,
     /// The checked schema file's text, when ready.
     pub text: Option<String>,
-    /// The provider that drafted it.
     pub provider: Option<String>,
     /// Time since the sentence was asked.
     pub elapsed_ms: u64,

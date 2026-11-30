@@ -18,7 +18,6 @@ pub struct ApprovalsView {
     pub version: u64,
     /// The digest of the version in force, hex: what a key, policy or kill-switch change names.
     pub digest: Option<String>,
-    /// The people the policy names.
     pub people: Vec<ApprovalPerson>,
     /// The classes of points and how many approvers each needs.
     pub classes: Vec<ApprovalClass>,
@@ -50,13 +49,11 @@ pub struct ApprovalsView {
     pub inbox: bool,
 }
 
-/// One person of the policy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApprovalPerson {
     /// The name they sign in with.
     pub name: String,
-    /// Their security keys.
     pub keys: Vec<ApprovalKey>,
     /// Signs policy changes and clears the kill switch.
     pub admin: bool,
@@ -66,7 +63,6 @@ pub struct ApprovalPerson {
     pub approves: Vec<String>,
 }
 
-/// One registered security key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApprovalKey {
@@ -76,13 +72,10 @@ pub struct ApprovalKey {
     pub fingerprint: String,
 }
 
-/// One class of points.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApprovalClass {
-    /// Its name.
     pub name: String,
-    /// Its points.
     pub points: Vec<String>,
     /// Distinct approvers a write needs.
     pub approvers: u64,
@@ -93,11 +86,9 @@ pub struct ApprovalClass {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApprovalProposal {
-    /// Its version.
     pub version: u64,
     /// Its digest, hex: what the admins sign.
     pub digest: String,
-    /// What it changes.
     pub changes: Vec<PolicyChange>,
     /// Admins who signed it so far.
     pub signed_by: Vec<String>,
@@ -109,29 +100,20 @@ pub struct ApprovalProposal {
     pub handed: bool,
 }
 
-/// One change a proposal makes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PolicyChange {
-    /// A key added for a person.
     AddKey {
-        /// Whose.
         person: String,
-        /// Its fingerprint.
         fingerprint: String,
     },
-    /// A key removed from a person.
     RemoveKey {
-        /// Whose.
         person: String,
-        /// Its fingerprint.
         fingerprint: String,
     },
     /// A person's roles set (a person added, or their roles changed).
     Roles {
-        /// Whose.
         person: String,
-        /// An admin.
         admin: bool,
         /// May ask for writes.
         requests: bool,
@@ -140,30 +122,24 @@ pub enum PolicyChange {
     },
     /// A person removed, with every key they held.
     RemovePerson {
-        /// Who.
         person: String,
     },
     /// A class of points set (added, or changed).
     Class {
-        /// Its name.
         name: String,
-        /// Its points.
         points: Vec<String>,
         /// Approvers each write needs.
         approvers: u64,
         /// Whether the front door's countersignature may approve.
         weaker_tier: bool,
     },
-    /// A class removed.
     RemoveClass {
-        /// Its name.
         name: String,
     },
     /// Any other part of the policy set, as the policy names it, with its new value as JSON.
     Setting {
         /// The part's name in the policy.
         name: String,
-        /// Its new value.
         value: String,
     },
 }
@@ -220,7 +196,6 @@ pub enum Signed {
         action: WriteAction,
         /// The command's id.
         id: String,
-        /// The point.
         point: String,
         /// The point's encoding (`i16be`, `f32be`, `json`...).
         encoding: String,
@@ -229,7 +204,6 @@ pub enum Signed {
         /// A business write's fields exactly as sealed, marked text or bytes; `None` for a
         /// device write.
         parameters: Option<SealedBytes>,
-        /// Its unit, when the point declares one.
         unit: Option<String>,
         /// Who asked.
         by: String,
@@ -243,54 +217,37 @@ pub enum Signed {
         approval_policy: String,
     },
     /// A new security key for the person signed in.
-    Key {
-        /// Whose.
-        person: String,
-    },
-    /// A policy version.
+    Key { person: String },
     Policy {
-        /// Its version.
         version: u64,
-        /// What it changes.
         changes: Vec<PolicyChange>,
     },
     /// Clearing the kill switch.
     ClearKill {},
     /// Acknowledging a recovery: the person confirms the key it enrolled.
-    AcknowledgeRecovery {
-        /// That key's fingerprint.
-        fingerprint: String,
-    },
+    AcknowledgeRecovery { fingerprint: String },
     /// Releasing a point another writer moved: its writes are taken again.
     Release {
-        /// The point.
         point: String,
         /// Kyubi's value, when it had one.
         kyubi: Option<Number>,
         /// The other writer's value.
         other: Number,
-        /// The point's unit, when it declares one.
         unit: Option<String>,
         /// When the other value was read, UTC ms.
         seen_at_ms: i64,
     },
     /// Commissioning a fenced point: the value it holds is written twice, once deliberately
     /// stale, which its controller must refuse.
-    Commission {
-        /// The point.
-        point: String,
-    },
+    Commission { point: String },
 }
 
 /// A write action a person signs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WriteAction {
-    /// Ask for the write.
     Request,
-    /// Approve it.
     Approve,
-    /// Refuse it.
     Refuse,
 }
 
@@ -300,22 +257,16 @@ pub enum WriteAction {
 pub enum KeyAnswer {
     /// `navigator.credentials.get`: a signature.
     Signed {
-        /// The credential id.
         credential: String,
-        /// The authenticator data.
         authenticator_data: String,
-        /// The client data JSON.
         client_data: String,
-        /// The signature.
         signature: String,
     },
     /// `navigator.credentials.create`: a new key.
     Registered {
         /// The credential id.
         credential: String,
-        /// The attestation object (CBOR).
         attestation: String,
-        /// The client data JSON.
         client_data: String,
     },
 }

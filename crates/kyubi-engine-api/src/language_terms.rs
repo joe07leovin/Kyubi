@@ -9,15 +9,12 @@ use std::num::{NonZeroU32, NonZeroUsize};
 pub struct LanguageTermsQuery {
     /// Exact tag; display fallbacks do not change this table.
     pub language: String,
-    /// Review state to display.
     pub state: LanguageReviewFilter,
-    /// Optional concept type.
     pub group: Option<LanguageTermGroup>,
     /// Case-insensitive search in base wording, labels and synonyms.
     pub search: Option<String>,
     /// Last concept on the preceding page.
     pub after: Option<NonZeroU32>,
-    /// Maximum number of rows.
     pub limit: NonZeroUsize,
 }
 
@@ -25,7 +22,6 @@ pub struct LanguageTermsQuery {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LanguageReviewFilter {
-    /// Include every concept.
     All,
     /// Include only rows awaiting a wording decision.
     ToReview,
@@ -69,7 +65,6 @@ pub struct LanguageReviewRow {
     pub candidates: Vec<LanguageWording>,
     /// Exact review digests in the same order as the displayed candidates.
     pub candidate_digests: Vec<crate::Digest>,
-    /// Confidence across proposals.
     pub confidence: WordingConfidence,
     /// Active wording in the exact requested language, when present.
     pub accepted: Option<LanguageWording>,
@@ -83,7 +78,6 @@ pub struct LanguageReviewRow {
 pub struct LanguageTermsPage {
     /// Revision used as the candidate digest for a signed wording change.
     pub revision: crate::Digest,
-    /// Rows matching the request.
     pub items: Vec<LanguageReviewRow>,
     /// Exclusive cursor for the next page with the same filters.
     pub next: Option<NonZeroU32>,
@@ -265,7 +259,6 @@ pub struct LanguagePackSummary {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LanguageGroupCoverage {
-    /// Registered namespace.
     pub group: LanguageTermGroup,
     /// Registered concepts, including untranslated ones.
     pub total: usize,
