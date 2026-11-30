@@ -6,6 +6,8 @@ import { confirmTag, login, reviewClock } from '../support/disposable';
 beforeEach(() => { cy.viewport(1440, 1000); reviewClock(); });
 
 describe('Review 3', () => {
+  // The engine starts each spec with nothing confirmed: press-1 is in the plant once one of its tags is.
+  before(() => { confirmTag({ device: 'simulated-source', address: 'D:101' }); });
   it('redirects saved Model Names links to Site Tags', () => {
     login('/#/model?tab=naming');
     cy.location('hash').should('equal', '#/site?tab=tags');
@@ -14,8 +16,6 @@ describe('Review 3', () => {
   for (const theme of ['light', 'dark']) {
     for (const screen of ['home', 'site', 'model']) {
       it(`built ${screen}, ${theme}`, () => {
-        // The engine starts each spec with nothing confirmed: press-1 is in the plant once one of its tags is.
-        if (screen === 'model') { confirmTag({ device: 'simulated-source', address: 'D:101' }); }
         login(screen === 'home' ? '/#/' : `/#/${screen}`);
         if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); cy.go('back'); }
         cy.get('aside[aria-label="Ask"]').should('not.exist');
@@ -27,7 +27,7 @@ describe('Review 3', () => {
           cy.get('.flow-heading').then(($h) => { expect([...$h].map((h) => h.textContent)).to.deep.equal([en.r2.sites, en.r2.boxes, en.r2.nexo, en.r2.outputs]); });
           // The site once, on the map (no second Sites table repeating it).
           cy.get('[data-flow-node^="site:"]').should('have.length', 1);
-          cy.get('section[aria-label="Sites"]').should('not.exist');
+          cy.contains('main table caption', en.r2.sites).should('not.exist');
         } else if (screen === 'site') {
           // One box and one arrow per adapter, each with its own state.
           cy.get('.flow-end').should('have.length', 3);
@@ -44,7 +44,9 @@ describe('Review 3', () => {
           cy.get('button[aria-label="Select press-1"]').click();
           cy.contains('td', '°C');
           cy.contains('a', en.r3.leaves);
-          cy.get('section[aria-label="Relations"]').then((relations) => cy.get('section[aria-label="Context"]').then((context) => { expect(relations[0].getBoundingClientRect().top).to.equal(context[0].getBoundingClientRect().top); }));
+          // Only what Kyubi has: the machine's relations, and no unbuilt Context panel beside them.
+          cy.get('section[aria-label="Relations"]').should('contain.text', en.r2.partOf);
+          cy.get('section[aria-label="Context"]').should('not.exist');
         }
         cy.document().then(async (doc) => {
           await doc.fonts.ready;
