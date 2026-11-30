@@ -373,7 +373,6 @@ Excel width and row-read API bounds are fixed interface/format definitions.
 | `disk.reserve_percent` | percent | 2 |
 | `disk.resume_margin_bytes` | bytes | 268435456 |
 | `disk.check_ms` | milliseconds | 1000 |
-| `disk.replay_window_ms` | milliseconds | 604800000 |
 
 | `logging` setting | Unit | Shipped default |
 |---|---|---|
@@ -457,10 +456,10 @@ the readings of the next minute and a half were lost. Now:
   once `disk.resume_margin_bytes` more is free. A `DiskLow` alarm is raised and every screen
   shows the log disk in Notifications; outputs keep delivering. A write the disk still refuses
   is retried as before (nothing of a failed append is stored).
-- Under pressure retention may remove only history every destination has delivered and never
-  what was sealed within `disk.replay_window_ms` (`kyubi_wal::retention::pressure_prefix`).
-  The log does not yet retire segments at all, so today nothing is removed and intake stays
-  paused until space is freed.
+- Under pressure intake pauses until space is freed: there is no automatic pruning yet. The log
+  does not retire segments, so nothing sealed is removed to make room; freeing space (another
+  program's files, a larger volume) is what resumes intake. Retiring delivered segments under
+  pressure, never inside the replay window, is its own hole in `docs/designs/architecture.md`.
 - The definitions log, the mapping store and the status cache say a full disk as their own
   typed error (`kyubi_fs::free_space::Full`), naming the store and what it means for the change.
 

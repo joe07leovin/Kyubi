@@ -315,7 +315,6 @@ mod tests {
             reserve_percent: 1.try_into().unwrap(),
             resume_margin_bytes: 500.try_into().unwrap(),
             check_ms: 1.try_into().unwrap(),
-            replay_window_ms: 1.try_into().unwrap(),
         }
     }
 

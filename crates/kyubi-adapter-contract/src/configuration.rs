@@ -195,8 +195,6 @@ pub struct DiskPolicy {
     pub resume_margin_bytes: NonZeroU64,
     /// How often free space is measured, milliseconds.
     pub check_ms: NonZeroU64,
-    /// History sealed within this many milliseconds is never retired under pressure.
-    pub replay_window_ms: NonZeroU64,
 }
 /// Kyubi's own output; captured at program start from the shipped settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

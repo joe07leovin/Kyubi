@@ -43,35 +43,6 @@ pub fn removable_prefix(
     count
 }
 
-/// Under disk pressure (free space below the reserve, hole 57): the closed segments that may go
-/// whatever the retention target says. Only the prefix every destination has delivered, and
-/// never a segment sealed within `replay_window_ms` of `now_ms` (or one whose seal time is
-/// unknown): the replay window stays whole. When this is zero and the disk is still low,
-/// intake stays paused; nothing else is removed.
-pub fn pressure_prefix(
-    segments: &[SegmentInfo],
-    delivered: &[Option<SeqId>],
-    now_ms: i64,
-    replay_window_ms: u64,
-    sealed_at: impl Fn(&SegmentInfo) -> Option<i64>,
-) -> usize {
-    let Some(floor) = delivered.iter().copied().min().flatten() else {
-        return 0;
-    };
-    let Some((_, closed)) = segments.split_last() else {
-        return 0;
-    };
-    closed
-        .iter()
-        .take_while(|segment| {
-            segment.last_id.is_some_and(|last| last <= floor)
-                && sealed_at(segment).is_some_and(|at| {
-                    i128::from(now_ms) - i128::from(at) >= i128::from(replay_window_ms)
-                })
-        })
-        .count()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,37 +95,6 @@ mod tests {
             removable_prefix(None, &segments, &floor, now, |_| Some(0)),
             0
         );
-    }
-
-    #[test]
-    fn pressure_removes_only_delivered_history_outside_the_replay_window() {
-        let segments = inventory();
-        let week = 7 * 86_400_000;
-        let now = 10 * 86_400_000;
-        // Segment n sealed n days after the epoch: 1..3 are closed, 4 is the active tail.
-        let sealed = |s: &SegmentInfo| Some(i64::try_from(s.first_id.get()).unwrap() * 86_400_000);
-        let all = [segments[3].last_id];
-        assert_eq!(pressure_prefix(&segments, &all, now, week, sealed), 3);
-        // Day 3 is inside the window of the last week: it stays, and so does what follows.
-        assert_eq!(
-            pressure_prefix(&segments, &all, 9 * 86_400_000 + 1, week, sealed),
-            2
-        );
-        // A destination that has delivered only segment 1 pins the rest.
-        assert_eq!(
-            pressure_prefix(
-                &segments,
-                &[segments[0].last_id, segments[3].last_id],
-                now,
-                week,
-                sealed
-            ),
-            1
-        );
-        // Nothing delivered, an unknown seal time or an empty inventory removes nothing.
-        assert_eq!(pressure_prefix(&segments, &[None], now, week, sealed), 0);
-        assert_eq!(pressure_prefix(&segments, &all, now, week, |_| None), 0);
-        assert_eq!(pressure_prefix(&[], &all, now, week, sealed), 0);
     }
 
     #[test]
