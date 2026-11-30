@@ -163,15 +163,19 @@ pub fn prepare_setup(
         .fault_controls
         .validate_sources(&channels.installed)
         .map_err(anyhow::Error::msg)?;
+    // Reading is checked here; every output is checked alone by its own host
+    // (`output_checks::output`: name, admission, runtime, package, credentials, declaration),
+    // where one that cannot start is held alone and never stops reading.
+    let reading = crate::output_checks::reading(&channels.installed);
     let installed = kyubi_config::installed_sources::resolve_all(
         &crate::state::dir(config),
-        &channels.installed,
+        &reading,
         settings.packages,
         settings.packages.executable_bytes,
     )
     .map_err(anyhow::Error::msg)?;
     kyubi_integration::sources::validate(
-        &channels.installed,
+        &reading,
         &installed
             .iter()
             .map(|l| l.package.clone())
@@ -2485,5 +2489,318 @@ mod disk_tests {
         let text = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
         assert_eq!(text.matches("cannot store").count(), 1, "{text}");
         assert!(text.contains("stored after 5 failed attempts"), "{text}");
+    }
+}
+
+/// Through the real start path: a site whose every output is held starts, reads and goes on
+/// reading; the outputs show why they are held, and stopping is clean.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod held_outputs {
+    use super::*;
+    use kyubi_adapter_contract::adapter_capabilities as caps;
+    use sha2::Digest as _;
+    use std::task::{Context, Poll};
+
+    /// A source that yields one reading every few milliseconds until it is asked to stop,
+    /// counting what it yielded.
+    struct Ticking {
+        channel: SourceChannel,
+        run: kyubi_core::RunId,
+        yielded: Arc<AtomicU64>,
+    }
+    struct Ticks<'a> {
+        source: &'a Ticking,
+        tick: tokio::time::Interval,
+        shutdown: kyubi_core::BoxFuture<'static, ()>,
+    }
+    impl futures_core::Stream for Ticks<'_> {
+        type Item = Result<SourceEvent, kyubi_core::SourceError>;
+        fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+            if self.shutdown.as_mut().poll(cx).is_ready() {
+                return Poll::Ready(None);
+            }
+            if self.tick.poll_tick(cx).is_pending() {
+                return Poll::Pending;
+            }
+            let n = self.source.yielded.fetch_add(1, Ordering::SeqCst) + 1;
+            Poll::Ready(Some(Ok(SourceEvent::Reading(kyubi_core::RawReading {
+                channel: self.source.channel.clone(),
+                payload: kyubi_core::Payload::from((n as f64).to_be_bytes().to_vec()),
+                run: self.source.run,
+                t_wall: crate::log_view::now(),
+                t_mono: kyubi_core::MonoNs::new(n),
+                t_origin: None,
+                source_id: None,
+                source_quality: None,
+                late: None,
+            }))))
+        }
+    }
+    #[async_trait::async_trait]
+    impl Source for Ticking {
+        async fn connect(&mut self) -> Result<(), kyubi_core::SourceError> {
+            Ok(())
+        }
+        fn run(
+            &mut self,
+            shutdown: kyubi_core::BoxFuture<'static, ()>,
+        ) -> kyubi_core::BoxStream<'_, Result<SourceEvent, kyubi_core::SourceError>> {
+            Box::pin(Ticks {
+                source: self,
+                tick: tokio::time::interval(Duration::from_millis(5)),
+                shutdown,
+            })
+        }
+    }
+    struct Services(Arc<AtomicU64>);
+    impl caps::SourceFactory for Services {
+        fn source(
+            &self,
+            definition: &caps::SourceDefinition,
+            context: caps::SourceContext,
+        ) -> Result<Box<dyn Source>, kyubi_core::SourceError> {
+            let device = DeviceId::new(&definition.connection.id).unwrap();
+            Ok(Box::new(Ticking {
+                channel: definition.connection.channels[0]
+                    .source_channel(&device)
+                    .unwrap(),
+                run: context.run,
+                yielded: self.0.clone(),
+            }))
+        }
+    }
+    #[async_trait::async_trait]
+    impl caps::BrowseFactory for Services {
+        async fn browse(
+            &self,
+            _definition: &caps::SourceDefinition,
+        ) -> Result<Box<dyn caps::Browse>, kyubi_core::SourceError> {
+            Err(kyubi_core::SourceError::Unsupported)
+        }
+    }
+    #[async_trait::async_trait]
+    impl caps::HistoryFactory for Services {
+        async fn history(
+            &self,
+            _definition: &caps::SourceDefinition,
+        ) -> Result<Box<dyn caps::History>, kyubi_core::SourceError> {
+            Err(kyubi_core::SourceError::Unsupported)
+        }
+    }
+
+    /// A site with one source (an inert installed package; the readings come from the
+    /// injected factory, as the program injects its own) and an output whose package is not
+    /// installed, called `output`; `exchange_ms`, when given, is that output's wait for an answer.
+    fn site(dir: &Path, output: &str, exchange_ms: Option<u64>) -> PathBuf {
+        use kyubi_adapter_contract::adapter::PackageRepository as _;
+        use kyubi_adapter_contract::installed_sources::{InstalledConnection, SourcePolicy};
+        let config = dir.join("channels.toml");
+        let state = dir.join("state");
+        std::fs::create_dir(&state).unwrap();
+        let package = dir.join("package");
+        std::fs::create_dir(&package).unwrap();
+        let artifact = b"Inert held-output fixture; never executed";
+        std::fs::write(package.join("fixture.bin"), artifact).unwrap();
+        let sha256 = kyubi_core::Hash32::from_bytes(sha2::Sha256::digest(artifact).into());
+        let manifest = serde_json::json!({
+            "format_version": 1, "id": "held-fixture", "version": "1.0.0",
+            "publisher": "Disposable held-output fixture", "contract": "source-v3",
+            "protocols": ["fixture"],
+            "platforms": [format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)],
+            "resources": "signals", "capabilities": ["read"],
+            "performance": serde_json::from_str::<serde_json::Value>(
+                include_str!("../../../testdata/source-rating.json")
+            ).unwrap(),
+            "setup": {
+                "device_identity": [{"field": "endpoint", "kind": "network_host"}],
+                "id": "held-fixture", "label": "Inert fixture",
+                "description": "The injected factory reads",
+                "fields": [{"id": "endpoint", "label": "Endpoint", "help": "Inert target",
+                    "required": true, "max_bytes": 128, "kind": {"type": "text"}}],
+                "actions": []
+            },
+            "entry": {"kind": "native", "artifact": "fixture.bin", "arguments": []},
+            "files": [{"path": "fixture.bin", "sha256": sha256.to_string(),
+                "bytes": artifact.len()}]
+        });
+        let manifest: kyubi_adapter_contract::adapter::AdapterManifest =
+            serde_json::from_value(manifest).unwrap();
+        std::fs::write(
+            package.join("adapter.toml"),
+            toml::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        let mut repository = kyubi_config::packages::DirectoryPackages::in_state(
+            &state,
+            crate::settings::bootstrap().packages,
+        )
+        .unwrap();
+        let reviewed = repository.review(package.to_str().unwrap()).unwrap();
+        let installed = repository
+            .install(package.to_str().unwrap(), &reviewed.review)
+            .unwrap();
+        let policy = kyubi_config::input::parse_toml::<SourcePolicy>(
+            kyubi_config::installed_sources::DEFAULTS,
+        )
+        .unwrap();
+        let source = InstalledConnection {
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
+            id: "plc".into(),
+            adapter: installed.manifest.id.clone(),
+            version: installed.manifest.version.clone(),
+            digest: installed.digest.clone(),
+            runtime: None,
+            enabled: true,
+            settings: kyubi_adapter_contract::connection_setup::SetupDraft {
+                adapter: installed.manifest.setup.id.clone(),
+                values: [("endpoint".into(), "fixture://held".into())]
+                    .into_iter()
+                    .collect(),
+            },
+            channels: vec![kyubi_adapter_contract::adapter_source::WireChannel {
+                protocol: kyubi_adapter_contract::adapter_source::WireProtocol {
+                    namespace: "fixture".into(),
+                },
+                address: "sensor-a".into(),
+                encoding: "f64be".into(),
+                settings: Default::default(),
+            }],
+            policy: policy.clone(),
+        };
+        // An output whose package is not installed here: it is held, alone.
+        let output = InstalledConnection {
+            resource: kyubi_adapter_contract::adapter::ResourceKind::Sink,
+            id: output.into(),
+            adapter: "not-installed-output".into(),
+            version: "1.0.0".into(),
+            digest: installed.digest,
+            runtime: None,
+            enabled: true,
+            settings: kyubi_adapter_contract::connection_setup::SetupDraft {
+                adapter: "not-installed-output".into(),
+                values: Default::default(),
+            },
+            channels: vec![],
+            policy: SourcePolicy {
+                request_timeout_ms: exchange_ms
+                    .and_then(std::num::NonZeroU64::new)
+                    .unwrap_or(policy.request_timeout_ms),
+                ..policy
+            },
+        };
+        let text = format!(
+            "[edge]\nid=\"held-edge\"\nstate_dir={:?}\nlog_dir={:?}\n",
+            state,
+            state.join("raw")
+        );
+        let mut document: toml::Value = toml::from_str(&crate::context_fixture::with_schema(
+            &text,
+            &["isa95"],
+            &[("enterprise", "gis"), ("site", "pbg")],
+        ))
+        .unwrap();
+        document.as_table_mut().unwrap().insert(
+            "source".into(),
+            toml::Value::try_from(vec![source, output]).unwrap(),
+        );
+        std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
+        config
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn reading_starts_and_goes_on_when_every_output_is_held() {
+        held_while_reading("lake", None, "Pinned adapter package is unavailable").await;
+    }
+
+    /// An output that waits longer for an answer than start waits for readiness is held with
+    /// why; it never stops the start.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_output_slower_than_readiness_is_held_and_reading_starts() {
+        let whole = crate::settings::bootstrap()
+            .runtime
+            .handover_timeout_ms
+            .get();
+        held_while_reading(
+            "lake",
+            Some(whole + 1),
+            "lake waits longer for an answer than Kyubi waits for it to be ready: shorten its wait on the output's set-up page",
+        )
+        .await;
+    }
+
+    /// The checks reading gets as a whole run for each output alone: an output with the name
+    /// of a source is held with why, and the source reads.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_output_named_like_a_source_is_held_and_the_source_reads() {
+        held_while_reading(
+            "plc",
+            None,
+            "plc has the same name as another connection: rename one of them",
+        )
+        .await;
+    }
+
+    async fn held_while_reading(output: &str, exchange_ms: Option<u64>, reason: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let config = site(dir.path(), output, exchange_ms);
+        let setup = prepare_setup(
+            &config,
+            &RunOptions::default(),
+            Arc::new(crate::credential_tests::provider()),
+            &Default::default(),
+            &crate::engine_ports::system_clock(),
+            &crate::engine_ports::disk(),
+        )
+        .expect("an output that cannot start never stops the start");
+        let metrics = setup.reload.metrics.clone();
+        let yielded = Arc::new(AtomicU64::new(0));
+        let services = Arc::new(Services(yielded.clone()));
+        let stop = CancellationToken::new();
+        let running = tokio::spawn(pipeline(
+            setup,
+            stop.clone(),
+            Duration::from_secs(3600),
+            Arc::new(crate::engine_ports::Quiet),
+            ReadServices {
+                browse: services.clone(),
+                source: services.clone(),
+                history: services,
+            },
+        ));
+        let held = || {
+            metrics
+                .faces()
+                .into_iter()
+                .find(|(name, sample)| name == output && sample.state == Some("held"))
+                .and_then(|(_, sample)| sample.diagnostic)
+        };
+        let waited = tokio::time::timeout(Duration::from_secs(30), async {
+            while held().is_none() || yielded.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+        assert!(waited.is_ok(), "{:?}", metrics.faces());
+        assert_eq!(held().unwrap(), reason, "the held output says why");
+        // Reading goes on while the output is held.
+        let seen = yielded.load(Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while yielded.load(Ordering::SeqCst) < seen + 20 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("reading goes on");
+        stop.cancel();
+        let totals = tokio::time::timeout(Duration::from_secs(60), running)
+            .await
+            .expect("stopping does not wait for a held output")
+            .unwrap()
+            .expect("the run ends cleanly");
+        assert!(
+            totals.values >= seen + 20,
+            "every reading is sealed: {totals:?}"
+        );
     }
 }

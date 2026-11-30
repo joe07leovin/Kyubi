@@ -192,10 +192,27 @@ pub(crate) fn run(
         runtime.block_on(control_stop.cancelled());
     }
     control_stop.cancel();
-    if let Some(supervisor) = supervision {
-        runtime.block_on(supervisor.close())?;
-    }
+    let closed = supervision.map(|supervisor| runtime.block_on(supervisor.close()));
+    // A check still on the blocking pool (a held output's credential store that does not
+    // answer) never holds the exit longer than the settings' shutdown slack.
+    runtime.shutdown_timeout(shutdown_slack(config));
+    closed.transpose()?;
     result
+}
+
+/// How long closing waits for work still on the blocking pool: the publishing shutdown slack.
+fn shutdown_slack(config: &Path) -> Duration {
+    Duration::from_millis(
+        kyubi_collector::settings::existing(config)
+            .ok()
+            .flatten()
+            .map_or_else(
+                || kyubi_collector::settings::bootstrap().publishing,
+                |s| s.policy.publishing,
+            )
+            .shutdown_slack_ms
+            .get(),
+    )
 }
 
 /// How often the set-up is looked at for a change: the collector's own reload interval.

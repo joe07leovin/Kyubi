@@ -29,7 +29,7 @@ export function useAttention() {
     if (faults.length > 0) {
       const warnings = [
         ...view.sources.filter((source) => source.state === 'stale' || source.state === 'unknown').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state] })),
-        ...view.overview.outputs.filter((output) => outputNodeState(output, now, settings.stale_after_ms) === 'warning').map((output) => ({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r3.late })),
+        ...view.overview.outputs.flatMap((output) => { const node = outputNodeState(output, now, settings.stale_after_ms); return node === 'warning' || node === 'held' ? [{ id: `output:${output.id}`, name: output.id, reason: output.cause ?? (node === 'held' ? en.r2.held : en.r3.late) }] : []; }),
       ];
       state = { kind: 'faults', faults, warnings, impact: `#/?selected=${encodeURIComponent(`site:${view.overview.site?.id ?? view.overview.collector}`)}` };
     }

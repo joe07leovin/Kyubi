@@ -38,13 +38,17 @@ pub fn origin(
     ))
 }
 
-/// Validate all package capabilities and settings; no successful connection is implied.
+/// Validate the package capabilities and settings of the part of the desired revision that
+/// `checked` picks (the caller's rule: connections an unchanged, separately held one never
+/// refuses); the review's digest still covers the whole revision. No successful connection
+/// is implied.
 pub fn review(
     candidate: &SourceCandidate,
     submitted: &str,
     current: &str,
     packages: &[InstalledAdapter],
     admission: AdmissionPolicy,
+    checked: &dyn Fn(&InstalledSources) -> InstalledSources,
 ) -> Result<Review, String> {
     if candidate.version != 1 || candidate.expected != current {
         return Err(
@@ -53,7 +57,7 @@ pub fn review(
         );
     }
     let desired = candidate.sources(submitted.to_owned());
-    validate(&desired, packages, admission)?;
+    validate(&checked(&desired), packages, admission)?;
     let bytes = serde_json::to_vec(&(candidate.version, &candidate.expected, &desired))
         .map_err(|_| "Cannot encode source review")?;
     let mut hash = Sha256::new();

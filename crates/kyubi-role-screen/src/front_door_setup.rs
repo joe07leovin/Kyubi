@@ -733,6 +733,9 @@ impl Ports {
                 candidate,
                 text,
                 credentials.as_ref(),
+                // The tested connection is checked even when unchanged; another output that
+                // cannot start never stops this test.
+                Some(connection.id.as_str()),
             )?;
             launches.retain(|l| l.connection.id == connection.id);
             let mut found = Vec::new();

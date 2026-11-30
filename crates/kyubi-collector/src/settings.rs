@@ -17,11 +17,11 @@ pub fn bootstrap() -> ConfigurationPolicy {
 pub fn path(config: &Path) -> PathBuf {
     crate::state::dir(config).join(FILE)
 }
-/// Loads the site settings.
+/// Loads the site settings. Reading's readiness is checked as a whole; an output's is checked
+/// alone by its host, which holds it (`output_checks::output`).
 pub fn load(config: &Path) -> anyhow::Result<ConfigurationSnapshot> {
     let (channels, snapshot) = desired(config)?;
-    channels
-        .installed
+    crate::output_checks::reading(&channels.installed)
         .validate_readiness(snapshot.policy.runtime.handover_timeout_ms)
         .map_err(anyhow::Error::msg)?;
     Ok(snapshot)
