@@ -81,11 +81,9 @@ pub fn fill_from_confirmed(rows: &mut [RawMappingRow], schema: &MappingSchema) -
 /// Equipment class inferred from a machine's observed sensor set.
 #[derive(Debug, Clone, PartialEq)]
 pub struct InferredClass {
-    /// Device identifier.
     pub device: String,
     /// Normalised equipment identifier.
     pub equipment: String,
-    /// Inferred equipment class.
     pub equipment_class: String,
     /// Tversky similarity score in `[0, 1]`.
     pub score: f64,
@@ -186,7 +184,6 @@ pub fn infer_equipment_classes(
 /// Rows of one machine that give different values for one column.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Disagreement {
-    /// The device the machine is on.
     pub device: String,
     /// The equipment name as its first row writes it.
     pub equipment: String,

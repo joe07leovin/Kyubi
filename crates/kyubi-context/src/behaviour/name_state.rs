@@ -4,7 +4,6 @@ use super::{Observed, pattern_pack::Patterns};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Where a tag's name stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NameState {
@@ -47,11 +46,9 @@ impl NameState {
     }
 }
 
-/// A tag's name state with what explains it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Name {
-    /// The state.
     pub state: NameState,
     /// Evidence kind of the confirmation; a pack identifier.
     pub evidence: String,
@@ -67,11 +64,9 @@ pub struct Name {
 pub struct Minimum {
     /// For a machine type not listed; empty accepts any kind.
     pub any: String,
-    /// By machine type.
     pub by_type: BTreeMap<String, String>,
 }
 
-/// What happened to a name.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change<'a> {
     /// Behaviour proposes a name.
@@ -99,7 +94,6 @@ pub enum Change<'a> {
     },
 }
 
-/// Why a change was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
     /// The state does not allow the change.

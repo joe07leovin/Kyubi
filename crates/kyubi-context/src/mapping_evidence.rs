@@ -84,7 +84,6 @@ impl BetaWeight {
     /// Seed for a measure no rule mentions on a class without a parent, and for unknown edges.
     pub const COLD_START: Self = Self::new(0.5, 4.5);
 
-    /// Pseudo-counts `alpha` (YES) and `beta` (NO).
     pub const fn new(alpha: f64, beta: f64) -> Self {
         Self { alpha, beta }
     }
@@ -106,7 +105,6 @@ impl BetaWeight {
         Self::new(self.alpha * gamma, self.beta * gamma)
     }
 
-    /// The counts with `yes` added to `alpha` and `no` to `beta`.
     #[must_use]
     pub fn observe(self, yes: f64, no: f64) -> Self {
         Self::new(self.alpha + yes, self.beta + no)
@@ -146,7 +144,6 @@ impl RuleAnswer {
     }
 }
 
-/// The kind of equipment rule a machine breaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum EquipmentRuleKind {
     /// A measure the class must have is missing.
@@ -158,19 +155,15 @@ pub enum EquipmentRuleKind {
 /// One equipment rule warning, with the engineer's answer if there is one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EquipmentRuleFinding {
-    /// The device the machine is on.
     pub device: String,
     /// The machine's equipment name, normalised.
     pub equipment: String,
     /// The machine's class, normalised.
     pub equipment_class: String,
-    /// Which rule.
     pub kind: EquipmentRuleKind,
-    /// The measure the rule is about.
     pub measure: String,
     /// The class whose definition wrote the rule (the machine's class or an ancestor).
     pub origin_class: String,
-    /// The engineer's answer, if any.
     pub answer: Option<RuleAnswer>,
     /// The engineer's note; empty if none.
     pub note: String,
@@ -196,11 +189,8 @@ impl std::fmt::Display for EquipmentRuleFinding {
 /// Aggregated exception counts supporting an ontology rule refinement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OntologyRuleProposal {
-    /// The class the rule is on.
     pub equipment_class: String,
-    /// Which rule.
     pub kind: EquipmentRuleKind,
-    /// The measure.
     pub measure: String,
     /// Confirmed machines of the class.
     pub total_machines: usize,
@@ -213,9 +203,7 @@ pub struct OntologyRuleProposal {
 /// One site's rows and rule exceptions, the evidence of that site.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SiteEvidenceInput<'a> {
-    /// The site's name.
     pub site: &'a str,
-    /// The site's mapping rows.
     pub rows: &'a [RawMappingRow],
     /// The site's answered rule warnings.
     pub exceptions: &'a [EquipmentRuleFinding],
@@ -224,7 +212,6 @@ pub struct SiteEvidenceInput<'a> {
 /// A machine type ranked for a set of measures (Tversky set overlap).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClassCandidate {
-    /// The class.
     pub equipment_class: String,
     /// Score in `[0, 1]`; higher is a better fit.
     pub tversky_score: f64,
@@ -249,7 +236,6 @@ pub struct SimilarEquipmentGroup {
     pub equipment_class: String,
     /// Weighted Jaccard score in `[0, 1]`.
     pub jaccard_score: f64,
-    /// Measures both machines have.
     pub shared_measures: Vec<String>,
 }
 
@@ -340,12 +326,10 @@ impl EvidenceWeights {
             .map(|((class, measure), w)| (class.as_str(), measure.as_str(), *w))
     }
 
-    /// The per-site cap in use.
     pub fn site_cap(&self) -> f64 {
         self.site_cap
     }
 
-    /// The inheritance shrinkage in use.
     pub fn shrinkage_gamma(&self) -> f64 {
         self.shrinkage_gamma
     }

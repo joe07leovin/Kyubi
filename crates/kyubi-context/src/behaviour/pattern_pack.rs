@@ -10,9 +10,7 @@ use std::{collections::BTreeMap, num::NonZeroUsize};
 pub struct Condition {
     /// Name of the number, as the read side publishes it.
     pub number: String,
-    /// Smallest value that passes.
     pub min: Option<f64>,
-    /// Largest value that passes.
     pub max: Option<f64>,
 }
 
@@ -22,7 +20,6 @@ pub struct Condition {
 pub struct Support {
     /// Schema column the value belongs to.
     pub field: String,
-    /// The value supported or opposed.
     pub value: String,
     /// Weight for the value.
     pub yes: f64,
@@ -40,7 +37,6 @@ pub struct Shape {
     pub why: String,
     /// All must hold.
     pub when: Vec<Condition>,
-    /// What the shape speaks for or against.
     pub supports: Vec<Support>,
     /// Behaviour cannot answer for a tag of this shape; the answer is unknown with `why`.
     pub stops: bool,
@@ -68,7 +64,6 @@ pub struct Rung {
 pub struct Range {
     /// Schema column.
     pub field: String,
-    /// The value the range belongs to.
     pub value: String,
     /// Lowest normal reading.
     pub min: f64,
@@ -191,7 +186,6 @@ pub struct Wording {
 pub struct Pack {
     /// Stable identifier, independent of filename.
     pub id: String,
-    /// Tuning numbers.
     pub thresholds: Thresholds,
     /// Expression whose first capture is a tag's address block.
     pub address_block: String,
@@ -209,19 +203,13 @@ pub struct Pack {
     pub high: String,
     /// Column holding the measure, for the unit ratio.
     pub unit_field: String,
-    /// Value patterns.
     pub shapes: Vec<Shape>,
-    /// Rung assignment.
     pub rungs: Vec<Rung>,
-    /// Normal ranges.
     pub ranges: Vec<Range>,
-    /// Event orders.
     pub events: Vec<EventOrder>,
-    /// Group rules.
     pub groups: Vec<GroupRule>,
     /// Evidence kinds, strongest first.
     pub evidence: Vec<EvidenceKind>,
-    /// Words.
     pub wording: Wording,
 }
 
@@ -244,12 +232,10 @@ fn finite(values: &[f64]) -> bool {
 }
 
 impl Patterns {
-    /// The captured rules.
     pub fn data(&self) -> &Pack {
         &self.pack
     }
 
-    /// Whether any rule is loaded.
     pub fn is_empty(&self) -> bool {
         self.pack.id.is_empty()
     }
@@ -427,7 +413,6 @@ impl Patterns {
         }
     }
 
-    /// Whether every condition holds on the numbers.
     pub fn holds(when: &[Condition], observed: &super::Observed) -> bool {
         when.iter().all(|c| {
             observed.number(&c.number).is_some_and(|v| {
