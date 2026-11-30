@@ -190,7 +190,9 @@ pub fn site_words(
             .map_err(|e| format!("the site's signed words in {tag} cannot be read: {e}"))?;
         read.insert(tag, (digest, contents));
     }
-    let mut built = BUILT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut built = BUILT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let same = built.get(state).filter(|b| b.base == *base);
     let (dictionary, not_taken) = match same {
         Some(b) => {
@@ -230,13 +232,13 @@ pub fn site_words(
     built.insert(
         state.to_owned(),
         Built {
-        base: base.clone(),
-        languages: read
-            .into_iter()
-            .map(|(tag, (digest, _))| (tag, digest))
-            .collect(),
-        words: words.clone(),
-    },
+            base: base.clone(),
+            languages: read
+                .into_iter()
+                .map(|(tag, (digest, _))| (tag, digest))
+                .collect(),
+            words: words.clone(),
+        },
     );
     Ok(words)
 }
@@ -535,28 +537,34 @@ mod tests {
             .id(ConceptGroup::EquipmentClass, "centrifugal-pump")
             .unwrap();
         let base = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
-        SiteLanguage::load(state, &pack.id, "de", base, NonZeroUsize::new(8192).unwrap())
-            .unwrap()
-            .append(api::SiteWordingDecision {
-                language: "de".into(),
-                refused: false,
-                signed: api::WordingAcceptance {
-                    by: "operator".into(),
-                    at_ms: 17,
+        SiteLanguage::load(
+            state,
+            &pack.id,
+            "de",
+            base,
+            NonZeroUsize::new(8192).unwrap(),
+        )
+        .unwrap()
+        .append(api::SiteWordingDecision {
+            language: "de".into(),
+            refused: false,
+            signed: api::WordingAcceptance {
+                by: "operator".into(),
+                at_ms: 17,
+            },
+            rows: vec![api::ResolvedWording {
+                id,
+                wording: api::LanguageWording {
+                    group: api::LanguageTermGroup::EquipmentClass,
+                    label: label.into(),
+                    synonyms: vec![],
+                    back: None,
+                    base: false,
+                    provenance: vec![],
                 },
-                rows: vec![api::ResolvedWording {
-                    id,
-                    wording: api::LanguageWording {
-                        group: api::LanguageTermGroup::EquipmentClass,
-                        label: label.into(),
-                        synonyms: vec![],
-                        back: None,
-                        base: false,
-                        provenance: vec![],
-                    },
-                }],
-            })
-            .unwrap();
+            }],
+        })
+        .unwrap();
     }
 
     /// Built once per workspace revision and shared; a change to one language's decisions
@@ -574,12 +582,20 @@ mod tests {
         let first = site_words(&pack, &state, &config, limit).unwrap();
         assert_eq!(indexed(), ["de"]);
         let again = site_words(&pack, &state, &config, limit).unwrap();
-        assert!(std::sync::Arc::ptr_eq(&first, &again), "one build per revision");
+        assert!(
+            std::sync::Arc::ptr_eq(&first, &again),
+            "one build per revision"
+        );
         assert!(indexed().is_empty());
         sign(&state, &pack, "Hauspumpe");
         let changed = site_words(&pack, &state, &config, limit).unwrap();
         assert_eq!(indexed(), ["de"], "only the changed language");
-        assert!(changed.dictionary.concepts_for_word("de", "Hauspumpe").is_some());
+        assert!(
+            changed
+                .dictionary
+                .concepts_for_word("de", "Hauspumpe")
+                .is_some()
+        );
         std::fs::write(
             config.with_file_name("screens.toml"),
             "[label_fallback]
@@ -589,7 +605,10 @@ order = [\"alias\"]
         .unwrap();
         let relabelled = site_words(&pack, &state, &config, limit).unwrap();
         assert!(indexed().is_empty());
-        assert!(std::sync::Arc::ptr_eq(&relabelled.dictionary, &changed.dictionary));
+        assert!(std::sync::Arc::ptr_eq(
+            &relabelled.dictionary,
+            &changed.dictionary
+        ));
         assert_ne!(relabelled.labels, changed.labels);
     }
 
@@ -602,10 +621,12 @@ order = [\"alias\"]
         let config = root.path().join("channels.toml");
         std::fs::write(
             &config,
-            format!("[edge]
+            format!(
+                "[edge]
 id='words-unreadable'
 state_dir={state:?}
-"),
+"
+            ),
         )
         .unwrap();
         let mut channels = crate::channels::Channels::load(&config).unwrap();

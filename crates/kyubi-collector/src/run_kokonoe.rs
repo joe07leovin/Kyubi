@@ -277,9 +277,7 @@ impl Pinned {
     /// The site dictionary and label policy as the workspace has them now (built once per
     /// revision and shared): a held output checked again labels by today's words and policy,
     /// never by those of the host's start.
-    fn words(
-        &self,
-    ) -> std::result::Result<Option<Arc<crate::site_language::SiteWords>>, String> {
+    fn words(&self) -> std::result::Result<Option<Arc<crate::site_language::SiteWords>>, String> {
         self.channels.site_words(&self.path)
     }
     /// Every destination this revision can prepare now, and the ones it cannot, with why.
@@ -457,11 +455,15 @@ impl Pinned {
                     // each batch.
                     let contract = crate::output_contracts::check(&root, &id)
                         .with_context(|| format!("output {id}: mapping contract"))?;
-                    let mut rows = schemas.rows(&id, &mappings).context(Plain(if schemas.readable() {
-                        format!("{id}'s output schema cannot name its signals: correct the schema")
-                    } else {
-                        "the output schemas file cannot be read".into()
-                    }))?;
+                    let mut rows = schemas.rows(&id, &mappings).context(Plain(
+                        if schemas.readable() {
+                            format!(
+                                "{id}'s output schema cannot name its signals: correct the schema"
+                            )
+                        } else {
+                            "the output schemas file cannot be read".into()
+                        },
+                    ))?;
                     // Only an output that labels needs the site's words; one that cannot read
                     // them waits, with why.
                     let words = match (&contract, &self.channels.ontology) {
@@ -518,11 +520,14 @@ impl Pinned {
                     let (memory, ceiling) = (shared.memory.clone(), ceiling.clone());
                     let state = root.clone();
                     let output = id.clone();
-                    let opened_language = contract.as_ref().map(|c| c.language().map(str::to_owned));
+                    let opened_language =
+                        contract.as_ref().map(|c| c.language().map(str::to_owned));
                     let updates: Arc<kyubi_sink_process::ContractUpdate> =
                         Arc::new(move |current| {
                             let next = crate::output_contracts::newer(&state, &output, current)
-                                .map_err(|e| format!("contract of {output} cannot be checked: {e:#}"))?;
+                                .map_err(|e| {
+                                    format!("contract of {output} cannot be checked: {e:#}")
+                                })?;
                             if renders_labels
                                 && let Some(next) = &next
                                 && opened_language.as_ref().map(|l| l.as_deref())

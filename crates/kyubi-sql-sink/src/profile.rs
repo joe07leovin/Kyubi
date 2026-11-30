@@ -2024,12 +2024,18 @@ mod register_tests {
                 .unwrap();
             Ok(())
         }
-        async fn query_bound(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+        async fn query_bound(
+            &mut self,
+            sql: &str,
+            params: &[Param],
+        ) -> Result<Option<String>, Error> {
             Ok(self
                 .0
-                .query_row(sql, rusqlite::params_from_iter(sqlite_values(params)), |r| {
-                    r.get::<_, i64>(0)
-                })
+                .query_row(
+                    sql,
+                    rusqlite::params_from_iter(sqlite_values(params)),
+                    |r| r.get::<_, i64>(0),
+                )
                 .ok()
                 .map(|n| n.to_string()))
         }
@@ -2064,7 +2070,9 @@ mod register_tests {
         let numbers: Vec<(String, Option<i64>)> = database
             .driver
             .0
-            .prepare("SELECT position, measure_concept FROM fixture_context_readings ORDER BY position")
+            .prepare(
+                "SELECT position, measure_concept FROM fixture_context_readings ORDER BY position",
+            )
             .unwrap()
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
             .unwrap()

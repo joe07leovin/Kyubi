@@ -733,7 +733,10 @@ mod tests {
         };
         assert_eq!(value(Field::MeasureConcept), serde_json::json!(151));
         assert_eq!(value(Field::MeasureLabel), serde_json::json!("Temperatura"));
-        assert_eq!(value(Field::MeasureLabelSource), serde_json::json!("output"));
+        assert_eq!(
+            value(Field::MeasureLabelSource),
+            serde_json::json!("output")
+        );
     }
 
     #[test]

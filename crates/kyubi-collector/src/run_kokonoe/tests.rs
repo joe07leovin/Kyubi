@@ -1098,8 +1098,15 @@ state_dir={:?}
     .unwrap();
     let mut channels = Channels::load(&path).unwrap();
     channels.ontology = Some(crate::ontology::test_dictionary());
-    let pinned = Pinned::capture(&vec![], &channels, &[], &sample_log().edge, &path, &owners())
-        .unwrap();
+    let pinned = Pinned::capture(
+        &vec![],
+        &channels,
+        &[],
+        &sample_log().edge,
+        &path,
+        &owners(),
+    )
+    .unwrap();
     let policy = |p: &crate::site_language::LabelPolicy| serde_json::to_value(p).unwrap();
     let captured = policy(&pinned.words().unwrap().unwrap().labels);
     std::fs::write(

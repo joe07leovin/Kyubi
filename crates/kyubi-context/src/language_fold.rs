@@ -352,7 +352,10 @@ mod tests {
     fn default_ignorables_do_not_part_two_spellings() {
         let rules = Fold::new(true, vec![], vec![], vec![]).prepared().unwrap();
         assert_eq!(
-            fold("\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}", &rules),
+            fold(
+                "\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}",
+                &rules
+            ),
             fold("\u{645}\u{6cc}\u{62e}\u{648}\u{627}\u{647}\u{645}", &rules)
         );
         assert_eq!(

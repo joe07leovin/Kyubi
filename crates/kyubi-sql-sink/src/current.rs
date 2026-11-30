@@ -167,8 +167,15 @@ pub fn labels(
         Vec::new(),
     )];
     let version = labels_version(labels);
-    let [concept, language, sequence, version_column, label_column, source_column, since] =
-        <[String; 7]>::try_from(names.clone()).map_err(|_| Error::Protocol)?;
+    let [
+        concept,
+        language,
+        sequence,
+        version_column,
+        label_column,
+        source_column,
+        since,
+    ] = <[String; 7]>::try_from(names.clone()).map_err(|_| Error::Protocol)?;
     let mut seen = BTreeSet::new();
     for label in labels {
         let tag = label.language.clone().unwrap_or_default();
@@ -189,10 +196,7 @@ pub fn labels(
                 b.value(Param::Text(tag.clone()))?
             ))
         };
-        let values = [
-            b.value(id.clone())?,
-            b.value(Param::Text(tag.clone()))?,
-        ];
+        let values = [b.value(id.clone())?, b.value(Param::Text(tag.clone()))?];
         let next = format!(
             "COALESCE((SELECT MAX({sequence}) FROM {name} WHERE {}),0)+1",
             of(&mut b)?
@@ -874,7 +878,8 @@ mod labels_tests {
     fn label_rows_are_ordered_so_the_current_and_a_readings_label_are_known() {
         let db = rusqlite::Connection::open_in_memory().unwrap();
         let write = |labels: &[ConceptLabel], at_ms| {
-            for (sql, params) in super::labels(&layout(), "fixture", &plan(), labels, at_ms).unwrap()
+            for (sql, params) in
+                super::labels(&layout(), "fixture", &plan(), labels, at_ms).unwrap()
             {
                 let values: Vec<rusqlite::types::Value> = params
                     .iter()
@@ -887,12 +892,16 @@ mod labels_tests {
                         other => panic!("{other:?}"),
                     })
                     .collect();
-                db.execute(&sql, rusqlite::params_from_iter(values)).unwrap();
+                db.execute(&sql, rusqlite::params_from_iter(values))
+                    .unwrap();
             }
         };
         write(&[label(151, "Temperatura"), label(7, "Caudal")], 1_000);
         write(&[label(151, "Temperatura"), label(7, "Caudal")], 1_500);
-        write(&[label(151, "Temperatura do ar"), label(7, "Caudal")], 2_000);
+        write(
+            &[label(151, "Temperatura do ar"), label(7, "Caudal")],
+            2_000,
+        );
         write(&[label(151, "Temperatura")], 3_000);
         let rows: Vec<(i64, i64, String, i64)> = db
             .prepare("SELECT concept, sequence, label, since_ms FROM fixture_labels ORDER BY concept, sequence")
@@ -931,9 +940,11 @@ mod labels_tests {
         let mut without = plan();
         without.context_current_prepare = None;
         assert!(!labels_kept_apart(&layout(), &without));
-        assert!(super::labels(&layout(), "fixture", &without, &[label(1, "x")], 0)
-            .unwrap()
-            .is_empty());
+        assert!(
+            super::labels(&layout(), "fixture", &without, &[label(1, "x")], 0)
+                .unwrap()
+                .is_empty()
+        );
         let mut owned = layout();
         owned.existing = true;
         assert!(!labels_kept_apart(&owned, &plan()));

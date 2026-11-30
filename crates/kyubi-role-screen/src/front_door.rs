@@ -1280,9 +1280,7 @@ impl Ports {
             .spawn(move || {
                 loop {
                     // The stop (or the ports going) ends the wait at once.
-                    if workers_stopped.recv_timeout(every)
-                        != Err(mpsc::RecvTimeoutError::Timeout)
-                    {
+                    if workers_stopped.recv_timeout(every) != Err(mpsc::RecvTimeoutError::Timeout) {
                         return;
                     }
                     let Some(ports) = watch.upgrade() else {
@@ -1306,7 +1304,12 @@ impl Ports {
     /// whoever else still holds the ports (a request). Later writes are refused.
     pub(crate) fn stop(&self) {
         // The workers first: once joined, none holds the ports or writes through them.
-        drop(self.workers_stop.lock().ok().and_then(|mut stop| stop.take()));
+        drop(
+            self.workers_stop
+                .lock()
+                .ok()
+                .and_then(|mut stop| stop.take()),
+        );
         let workers = self
             .workers
             .lock()

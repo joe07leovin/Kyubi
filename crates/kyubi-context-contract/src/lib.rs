@@ -148,7 +148,9 @@ mod tests {
     #[test]
     fn joiners_pass_only_where_persian_and_hindi_need_them() {
         // Persian "mi-khaham" (I want): ZWNJ between two dual-joining Arabic letters.
-        assert!(!controlled("\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}"));
+        assert!(!controlled(
+            "\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}"
+        ));
         // Hindi "kssa": ZWJ after the virama (half form); ZWNJ after it (explicit virama).
         assert!(!controlled("\u{915}\u{94d}\u{200d}\u{937}"));
         assert!(!controlled("\u{915}\u{94d}\u{200c}\u{937}"));

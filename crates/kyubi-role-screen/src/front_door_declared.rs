@@ -25,7 +25,11 @@ impl Placing for ModelPlacing<'_> {
     }
 
     fn concept(&self, reader: &str, word: &str) -> Option<u32> {
-        let (id, group) = self.0.dictionary.as_deref()?.concept_named_by(reader, word)?;
+        let (id, group) = self
+            .0
+            .dictionary
+            .as_deref()?
+            .concept_named_by(reader, word)?;
         (group == ConceptGroup::EquipmentClass).then(|| id.get())
     }
 
