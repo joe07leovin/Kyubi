@@ -396,19 +396,10 @@ impl DescribedField {
     }
 }
 
-/// The mapped fields outside any container (`time`, `point`): the host asks the target only
-/// about containers, yet checks every line, so a package answers these itself. Table-name
-/// lines (`table:`, `renamed:`) are no fields.
-pub fn outside_containers(lines: &[MappedLine]) -> impl Iterator<Item = String> + '_ {
-    lines
-        .iter()
-        .filter(|l| !l.part.starts_with("table:") && !l.part.starts_with("renamed:"))
-        .filter(|l| !l.field.contains('.'))
-        .map(|l| l.field.clone())
-}
-
 /// The lines a package answers "describe yourself" for: each mapped field of the asked
-/// containers (`only`), and each outside any container ([`outside_containers`]).
+/// containers (`only`), and each outside any container (`time`, `point`): the host asks the
+/// target only about containers, yet checks every line, so a package answers those itself,
+/// where its writer really writes them. Table-name lines (`table:`, `renamed:`) are no fields.
 pub fn asked<'a>(
     lines: &'a [MappedLine],
     only: &'a [String],

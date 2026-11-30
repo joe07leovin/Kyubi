@@ -74,9 +74,14 @@ pub fn emitted(layout: &Layout) -> Result<std::collections::BTreeSet<(String, St
     Ok(out)
 }
 
+/// The line field naming a point's own timestamp, outside any tag or field
+/// (`context/edge/influx-series.toml`).
+pub const INFLUX_TIME: &str = "time";
+
 /// [`emitted`] for line protocol: each central part `layout` really writes, with the line field
 /// that names where a point holds it (`tag.<key>` for a tag, `field.<key>` for a field, the key
-/// the line protocol writes: [`Layout::influx_lines`]).
+/// the line protocol writes: [`Layout::influx_lines`]), and the part a point's own timestamp is
+/// written from ([`INFLUX_TIME`]: the layout's `influx.time`), wherever its columns went.
 ///
 /// # Errors
 /// The central fields do not read.
@@ -88,6 +93,9 @@ pub fn influx_emitted(
     for (part, fields) in &parts {
         for c in layout.column.iter().filter(|c| fields.contains(&c.field)) {
             out.insert((part.clone(), influx_path(c)));
+        }
+        if fields.contains(&layout.influx.time) {
+            out.insert((part.clone(), INFLUX_TIME.to_owned()));
         }
     }
     Ok(out)
@@ -569,6 +577,28 @@ mod tests {
             !pieces
                 .iter()
                 .any(|p| p.field.as_deref() == Some("area.name"))
+        );
+    }
+
+    #[test]
+    fn influx_emitted_names_the_points_own_time_from_the_part_the_writer_stamps_it_with() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        // Whatever the lines do to the columns, each point is stamped from `influx.time`.
+        let held = influx_emitted(&apply(&layout, &lines("reading.tag")).unwrap()).unwrap();
+        assert!(held.contains(&("time".to_owned(), INFLUX_TIME.to_owned())));
+        // No other part is written as the point's time.
+        assert_eq!(
+            held.iter().filter(|(_, path)| path == INFLUX_TIME).count(),
+            1
+        );
+        // A layout stamping points from a field no central part carries writes no part there.
+        let mut own = layout.clone();
+        own.influx.time = own.influx.fallback_time;
+        assert!(
+            !influx_emitted(&own)
+                .unwrap()
+                .iter()
+                .any(|(_, path)| path == INFLUX_TIME)
         );
     }
 

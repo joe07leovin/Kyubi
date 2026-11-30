@@ -153,9 +153,12 @@ fn flux_type(written: kyubi_sql_sink::layout::Type) -> &'static str {
 /// holds (any type other than the one written is reported, so the check sees the conflict);
 /// a key it does not hold yet is created by the next write. Tags are always strings. A mapped
 /// field outside any container (the point's own time) is not something the bucket describes:
-/// it is this output's own, shown unchecked.
+/// where the writer really writes it (`held`: [`kyubi_sql_sink::mapped::influx_emitted`] of the
+/// layout under the lines) it is this output's own, shown unchecked; a line it does not write
+/// gets no answer, so it shows as gone.
 fn described(
     lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    held: &std::collections::BTreeSet<(String, String)>,
     keys: Vec<kyubi_sql_sink::mapped::InfluxKey>,
     only: &[String],
     tags: &std::collections::BTreeSet<String>,
@@ -189,7 +192,10 @@ fn described(
             }
         })
         .chain(
-            kyubi_adapter_contract::adapter_sink::outside_containers(lines)
+            // Asked about no container: only the lines outside any.
+            kyubi_adapter_contract::adapter_sink::asked(lines, &[])
+                .filter(|l| held.contains(&(l.part.clone(), l.field.clone())))
+                .map(|l| l.field.clone())
                 .map(DescribedField::self_made),
         )
         .collect()
@@ -367,7 +373,18 @@ impl Backend for Native {
             fields.entry(key).or_default().insert(kind);
         }
         let keys = kyubi_sql_sink::mapped::influx_keys(layout, &self.lines)?;
-        Ok(described(&self.lines, keys, &only, &tags, &fields))
+        let written = kyubi_sql_sink::mapped::influx_emitted(&kyubi_sql_sink::mapped::apply(
+            layout,
+            &self.lines,
+        )?)?;
+        Ok(described(
+            &self.lines,
+            &written,
+            keys,
+            &only,
+            &tags,
+            &fields,
+        ))
     }
     async fn preview(
         &mut self,

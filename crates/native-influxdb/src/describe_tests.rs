@@ -58,6 +58,53 @@ fn keys() -> Vec<kyubi_sql_sink::mapped::InfluxKey> {
     ]
 }
 
+/// What the writer writes under `lines`: the shipped layout reshaped by them, as `describe`
+/// derives it.
+fn writes(lines: &[MappedLine]) -> BTreeSet<(String, String)> {
+    let settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+    let layout = kyubi_sql_sink::layout::Layout::selected(&settings).unwrap();
+    kyubi_sql_sink::mapped::influx_emitted(&kyubi_sql_sink::mapped::apply(&layout, lines).unwrap())
+        .unwrap()
+}
+
+/// A line outside any container is answered only where the writer really writes it: the
+/// point's own time, from the part it stamps points with. A top-level line it never writes
+/// there (`point`: the signal is written as a tag) gets no answer, so it shows as gone.
+#[test]
+fn a_top_level_line_the_writer_does_not_write_is_not_answered() {
+    let line = |part: &str, field: &str| MappedLine {
+        part: part.into(),
+        field: field.into(),
+        layout_column: false,
+    };
+    let lines = [
+        line("time", "time"),
+        line("signal", "point"),
+        line("value", "field.value"),
+    ];
+    let written = writes(&lines);
+    let got = described(
+        &lines,
+        &written,
+        Vec::new(),
+        &["field".to_owned()],
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+    );
+    assert_eq!(got, [DescribedField::self_made("time")], "{got:?}");
+    // The time slot named for a part points are never stamped with: gone too.
+    let value_as_time = [line("value", "time"), line("site", "tag.site")];
+    let none = described(
+        &value_as_time,
+        &writes(&value_as_time),
+        Vec::new(),
+        &["tag".to_owned()],
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+    );
+    assert!(none.is_empty(), "{none:?}");
+}
+
 #[test]
 fn held_keys_report_their_type_and_missing_ones_are_created_never_gone() {
     let tags = BTreeSet::from(["site".to_owned()]);
@@ -75,7 +122,8 @@ fn held_keys_report_their_type_and_missing_ones_are_created_never_gone() {
         field: "time".into(),
         layout_column: false,
     }];
-    let got = described(&time, keys(), &only, &tags, &fields);
+    let written = writes(&time);
+    let got = described(&time, &written, keys(), &only, &tags, &fields);
     assert_eq!(
         got,
         [
@@ -89,7 +137,7 @@ fn held_keys_report_their_type_and_missing_ones_are_created_never_gone() {
         ]
     );
     // Only the asked containers are answered.
-    let tags_only = described(&[], keys(), &["tag".to_owned()], &tags, &fields);
+    let tags_only = described(&[], &written, keys(), &["tag".to_owned()], &tags, &fields);
     assert!(tags_only.iter().all(|f| f.name.starts_with("tag.")));
     assert!(
         got.iter()
