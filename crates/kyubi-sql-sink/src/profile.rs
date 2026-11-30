@@ -517,12 +517,9 @@ impl<D: Driver> Planned<D> {
         let mut make = Vec::new();
         if !self.exists(&self.table.clone()).await? {
             missing.push(self.table.clone());
-            for sql in self
-                .plan
-                .prepare
-                .iter()
-                .filter(|sql| !self.plan.prepare_existing.contains(sql) && !sql.contains("{readings}"))
-            {
+            for sql in self.plan.prepare.iter().filter(|sql| {
+                !self.plan.prepare_existing.contains(sql) && !sql.contains("{readings}")
+            }) {
                 make.push(render(sql, &base)?);
             }
         }
@@ -532,7 +529,12 @@ impl<D: Driver> Planned<D> {
             }
             let mut bindings = base.clone();
             bindings.extend(self.rows.bindings(&table)?);
-            for sql in self.plan.prepare.iter().filter(|sql| sql.contains("{readings}")) {
+            for sql in self
+                .plan
+                .prepare
+                .iter()
+                .filter(|sql| sql.contains("{readings}"))
+            {
                 make.push(render(sql, &bindings)?);
             }
             missing.push(table.name);

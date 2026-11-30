@@ -99,8 +99,13 @@ impl DeliveryFactory for Factory {
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
         let mut sink =
             kyubi_sql_sink::Sql::<native_postgres::Postgres>::new(&native_postgres::DOCUMENTS);
-        sink.open(log.clone(), settings(self.port, self.table), vec![], owner())
-            .await?;
+        sink.open(
+            log.clone(),
+            settings(self.port, self.table),
+            vec![],
+            owner(),
+        )
+        .await?;
         Ok(Box::new(Session(sink)))
     }
 }
@@ -498,5 +503,7 @@ async fn a_site_owned_database_refuses_naming_the_missing_tables_and_the_set_up_
     assert_eq!(rows(&client, "site_o").await, 3);
     assert_eq!(rows(&client, "site_o_readings_v4").await, 3);
     task.abort();
-    println!("real PostgreSQL: a site-owned database named {missing:?} missing; its set-up made them and 3 records arrived");
+    println!(
+        "real PostgreSQL: a site-owned database named {missing:?} missing; its set-up made them and 3 records arrived"
+    );
 }
