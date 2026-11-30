@@ -242,10 +242,11 @@ async fn an_unresolved_context_path_is_counted_as_a_lost_value_on_delivery() {
     );
     assert_eq!(session.lost(), None, "taken once");
     session.close().await.unwrap();
-    let other = kyubi_core::testing::sample_log();
+    // A fresh topic, so the same log starts again from its first record.
+    let fresh = Installed::new();
     let in_context =
         kyubi_clr::writer::matrix::readings_in_context(&[kyubi_clr::seal::Typed::I64(21)]);
-    let mut session = Installed::new().open(&other).await.unwrap();
+    let mut session = fresh.open(&log).await.unwrap();
     assert_eq!(session.deliver(wire(&in_context)).await.unwrap().get(), 2);
     assert_eq!(session.lost(), None, "in context nothing is lost");
     session.close().await.unwrap();
