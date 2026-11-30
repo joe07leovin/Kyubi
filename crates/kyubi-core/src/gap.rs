@@ -53,12 +53,6 @@ impl GapCause {
             _ => None,
         }
     }
-
-    /// Published name and screen word, from the gap-cause table in `config/kinds.toml`.
-    pub fn names(self) -> (&'static str, &'static str) {
-        let row = crate::kinds::GAP_CAUSES.iter().find(|r| r.0 == self.code());
-        row.map_or(("", ""), |r| (r.1, r.2))
-    }
 }
 
 /// Values counted as lost in a [`GapCause::DiskLow`] gap.
@@ -143,45 +137,3 @@ impl DataGap {
 }
 
 crate::record_kind!(DataGap, "DataGap");
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn codes_are_fixed() {
-        assert_eq!(
-            [
-                GapCause::Disconnected,
-                GapCause::Silence,
-                GapCause::Overflow,
-                GapCause::Downtime,
-                GapCause::EncodeFailure,
-                GapCause::Reconfiguration,
-                GapCause::DiskLow,
-            ]
-            .map(GapCause::code),
-            [1, 2, 3, 4, 5, 6, 7]
-        );
-    }
-
-    #[test]
-    fn from_code_inverts_code() {
-        for code in 0..=u8::MAX {
-            if let Some(c) = GapCause::from_code(code) {
-                assert_eq!(c.code(), code);
-            }
-        }
-        assert_eq!((1..=7).filter_map(GapCause::from_code).count(), 7);
-        assert_eq!(GapCause::from_code(0), None);
-        assert_eq!(GapCause::from_code(8), None);
-    }
-
-    #[test]
-    fn only_encode_failure_is_not_recoverable() {
-        for code in 1..=7 {
-            let cause = GapCause::from_code(code).unwrap();
-            assert_eq!(cause.is_recoverable(), cause != GapCause::EncodeFailure);
-        }
-    }
-}

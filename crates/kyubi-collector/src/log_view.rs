@@ -1444,7 +1444,7 @@ fn json_of_with_words(line: &Line, words: &kyubi_presentation::QualityWords) -> 
 
 /// What a person reads for a gap cause: the table in `config/kinds.toml`.
 fn cause_word(cause: GapCause) -> &'static str {
-    cause.names().1
+    kyubi_presentation::gap_cause_word(cause)
 }
 
 /// `time` as `2026-10-31 19:01 UTC`, to the minute.

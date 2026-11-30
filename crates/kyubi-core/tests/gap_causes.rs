@@ -1,27 +1,12 @@
-//! Gap causes (hole 57): every cause is a row of `config/kinds.toml`, and a `DiskLow` gap keeps
-//! its counted loss through the log's encoding while every older cause encodes as before.
+//! Gap causes (hole 57): a `DiskLow` gap keeps its counted loss through the log's encoding while
+//! every older cause encodes as before; codes are fixed. Their display text is
+//! kyubi-presentation's.
 #![allow(clippy::unwrap_used, missing_docs)]
 use kyubi_core::testing::sample_log;
 use kyubi_core::{
     ChannelAddress, DataGap, DeviceId, Envelope, GapCause, Lost, PayloadEncoding, Record, SeqId,
     SourceChannel, TimestampMs,
 };
-
-#[test]
-fn every_cause_is_listed_in_the_kinds_table_and_every_row_is_a_cause() {
-    let listed: Vec<u8> = kyubi_core::kinds::GAP_CAUSES.iter().map(|r| r.0).collect();
-    let known: Vec<u8> = (0..=u8::MAX)
-        .filter_map(GapCause::from_code)
-        .map(GapCause::code)
-        .collect();
-    assert_eq!(listed, known);
-    for code in known {
-        let cause = GapCause::from_code(code).unwrap();
-        let (name, word) = cause.names();
-        assert!(!name.is_empty() && !word.is_empty());
-    }
-    assert_eq!(GapCause::DiskLow.names(), ("diskLow", "disk low"));
-}
 
 #[test]
 fn a_disk_low_gap_keeps_its_count_and_span_and_other_gaps_encode_as_before() {
@@ -102,4 +87,41 @@ fn a_count_on_another_cause_is_refused() {
         last: TimestampMs::new(11),
     };
     let _ = gap(GapCause::Overflow, Some(lost)).to_bytes();
+}
+
+#[test]
+fn codes_are_fixed() {
+    assert_eq!(
+        [
+            GapCause::Disconnected,
+            GapCause::Silence,
+            GapCause::Overflow,
+            GapCause::Downtime,
+            GapCause::EncodeFailure,
+            GapCause::Reconfiguration,
+            GapCause::DiskLow,
+        ]
+        .map(GapCause::code),
+        [1, 2, 3, 4, 5, 6, 7]
+    );
+}
+
+#[test]
+fn from_code_inverts_code() {
+    for code in 0..=u8::MAX {
+        if let Some(c) = GapCause::from_code(code) {
+            assert_eq!(c.code(), code);
+        }
+    }
+    assert_eq!((1..=7).filter_map(GapCause::from_code).count(), 7);
+    assert_eq!(GapCause::from_code(0), None);
+    assert_eq!(GapCause::from_code(8), None);
+}
+
+#[test]
+fn only_encode_failure_is_not_recoverable() {
+    for code in 1..=7 {
+        let cause = GapCause::from_code(code).unwrap();
+        assert_eq!(cause.is_recoverable(), cause != GapCause::EncodeFailure);
+    }
 }
