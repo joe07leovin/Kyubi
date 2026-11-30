@@ -46,9 +46,13 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
 2. **One codec, one owner.** A new crate, `kyubi-documents-contract`, takes `DocumentRecord`,
    its `RecordKind` impl and `owners()`, and the plain types it holds (`Kind`, `Sure`,
    `Finding`, `DrawingFrame`, `DrawingPosition`, `Declaration`, with `encode` / `decode` /
-   `check`). The code moves; it is not copied. `kyubi-documents` re-exports them under the
-   same paths and its `owners()` delegates, so sealed bytes and callers do not change. There is
-   no second decoder anywhere. `version()` and `id()` (sha2) stay in `kyubi-documents`.
+   `check`, and `Closed`, `is_id`, `owner` from `declared.rs`). The code moves; it is not
+   copied. `kyubi-documents` does not re-export them: the guard
+   `no_crate_re_exports_another_workspace_crate` forbids it and `KNOWN_REEXPORTS` may only
+   shrink. Every importer names `kyubi_documents_contract` directly (listed under Where), and
+   `kyubi-documents` itself uses the contract crate like any other caller. Sealed bytes do not
+   change. There is no second decoder anywhere. `version()` and `id()` (sha2) stay in
+   `kyubi-documents`.
 
    Its dependencies: `kyubi-core`, `serde`, and `kyubi-register-map`, by name. `check` refuses a
    kept register pack that does not parse and a register decision without a valid address
@@ -214,6 +218,20 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
   guard reads the moved files (item 2). The view in `kyubi-engine-api/src/views.rs` and the web files above.
 - `crates/kyubi-base/src/model_show.rs`: `Model::build` / `Model::declare` get "declared kind
   stays". Today the row's kind wins (`get_or_insert_with`).
+- Importers of the moved names switch to `kyubi_documents_contract` (no re-export; `git grep`
+  for `DocumentRecord`, `Kind`, `Sure`, `Finding`, `DrawingFrame`, `DrawingPosition`,
+  `Declaration`, `Closed`, `owners`, `declared::owner`, `is_id`, `Declared`), and each adds the
+  crate to its `Cargo.toml`:
+  - `kyubi-role-generate`: `src/drawing_positions.rs` (`DocumentRecord`, `DrawingFrame`,
+    `DrawingPosition`, `Finding`, `owners`, `Kind`), `src/lib.rs` (`declared::owner`).
+  - `kyubi-role-screen`: `front_door_documents.rs` (`DocumentRecord`, `Kind`, `Finding`,
+    `Declaration`, `owners`), `front_door_declared.rs` (`Declaration`; `Placing` stays in
+    `kyubi-documents`), `front_door.rs` and `front_door_links.rs` (`declared::owner`), and the
+    tests `backend_lifecycle_tests.rs`, `front_door_declared_tests.rs`, `front_door_tests.rs`
+    (`owners`, `DocumentRecord`, `Kind`).
+  - `kyubi-bin` (dev-dependency): `tests/confined_plc.rs`, `tests/confined_registers.rs`
+    (`Finding`).
+  - `kyubi-documents` itself: its own modules import the moved names from the contract crate.
 
 ### Kept from `main-work/hole-13`
 - `kyubi-context::context_mapping::add_declared`: it places through the pack's projections,
@@ -250,15 +268,18 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
 ## Blast radius
 - New crate: `kyubi-documents-contract`. Workspace `Cargo.toml` gains it. The collector's
   dependency tree grows by `kyubi-register-map` and what it brings (item 2).
-- Crates that change: `kyubi-documents` (types and fold move out, re-exported; bytes
-  unchanged), `kyubi-context` (build order, `place_fits`),
+- Crates that change: `kyubi-documents` (types and fold move out, not re-exported; bytes
+  unchanged), `kyubi-role-generate` and `kyubi-bin` tests (imports move to
+  `kyubi_documents_contract`, `Cargo.toml` gains it), `kyubi-context` (build order, `place_fits`),
   `kyubi-collector` (follower, probe, cache, no-mapping and empty contexts, version and time),
-  `kyubi-role-screen` (refusals kept, "not in the outputs", reconcile after mapping and link
+  `kyubi-role-screen` (imports of the moved names, refusals kept, "not in the outputs", reconcile after mapping and link
   reviews, start-up actor),
   `kyubi-engine-api` (two fields on `DocumentsView`), `kyubi-base` (kind precedence),
   `web` (types, decoder, Documents screen and its tests).
-- Crates that do not change: every output crate, the sink contract, `kyubi-role-generate`
-  (its `use kyubi_documents::...` paths still resolve through the re-export).
+- Crates that do not change: every output crate, the sink contract, `kyubi-generator` (its
+  tests use only `Settings` and `dexpi`, which stay).
+- `KNOWN_REEXPORTS` does not grow; the guard `no_crate_re_exports_another_workspace_crate`
+  passes unchanged.
 - Behaviour on a running site: the first collector start after the update replays the
   documents log once and seals one new context with the declared machines; outputs receive
   their asset and containment rows once. A site with drawings and no mapping gets its first
@@ -352,8 +373,8 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
 - Bytes sealed before the move decode the same after it (a fixture log from kind version 7).
 - `check` still refuses a register pack that does not parse and a register decision without a
   valid address, now from the contract crate.
-- The architecture guard passes with the new crate in `NEW`, and the document-kind guard finds
-  the kinds in the moved file.
+- The architecture guard passes with the new crate in `NEW` and `KNOWN_REEXPORTS` unchanged,
+  and the document-kind guard finds the kinds in the moved file.
 - The sealed log still verifies after a full run.
 
 ## Not covered
