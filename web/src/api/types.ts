@@ -766,7 +766,7 @@ export type Presence = 'measured' | 'declared_only' | 'undeclared';
 export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[]; readonly sources: readonly string[]; readonly last: ReadingView | null; readonly presence: Presence }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }
 
-// ---- Rules (v27 rules.html), served by the front door from the rules role's rule book;
+// Rules (v27 rules.html), served by the front door from the rules role's rule book;
 // `firing`, a card's `now` and `would_have_fired` come from what the rules runtime sealed.
 
 /** firing: its When and Only if hold now; draft: written by Ask, not running, not approved. */
@@ -903,7 +903,7 @@ export type RuleChange =
   | { readonly change: 'offer'; readonly sites: readonly string[] }
   | { readonly change: 'tests'; readonly version: number; readonly tests: readonly RuleTestCase[] };
 
-// ---- Custom schemas (v27 schemas.html): one model, many ways to name it.
+// Custom schemas (v27 schemas.html): one model, many ways to name it.
 export interface SchemaSummary {
   readonly id: string;
   readonly title: string;

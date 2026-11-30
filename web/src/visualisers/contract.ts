@@ -32,7 +32,6 @@ export interface SettingSchema {
   readonly default: string | boolean;
 }
 
-/** A visualiser package's manifest. */
 export interface Manifest {
   readonly id: string;
   readonly version: string;
@@ -58,13 +57,11 @@ export interface SignalLabel {
   readonly unit: string | null;
 }
 
-/** Messages from the screen to a visualiser. */
 export type ToVisualiser =
   | { readonly kyubi: typeof CONTRACT; readonly type: 'init'; readonly theme: Readonly<Record<string, string>>; readonly settings: Readonly<Record<string, string | boolean>> }
   | { readonly kyubi: typeof CONTRACT; readonly type: 'data'; readonly request: number; readonly take: Take; readonly signals: readonly SignalLabel[]; readonly from_ms: number | null; readonly to_ms: number | null; readonly now_ms: number; readonly data: unknown }
   | { readonly kyubi: typeof CONTRACT; readonly type: 'refused'; readonly request: number; readonly reason: string };
 
-/** Messages from a visualiser to the screen. */
 export type FromVisualiser =
   | { readonly kyubi: typeof CONTRACT; readonly type: 'ready' }
   | { readonly kyubi: typeof CONTRACT; readonly type: 'request'; readonly request: number; readonly take: Take };
