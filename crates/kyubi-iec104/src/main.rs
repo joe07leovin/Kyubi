@@ -1,4 +1,3 @@
-//! Installed IEC 104 package entry point.
 fn main() -> std::process::ExitCode {
     kyubi_package::main(kyubi_package::Package {
         manifest: kyubi_iec104::package::manifest,
