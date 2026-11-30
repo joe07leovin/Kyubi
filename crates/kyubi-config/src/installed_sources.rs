@@ -100,6 +100,7 @@ pub fn resolve_instance(
             &artifact,
             instance.runtime_profile.as_ref(),
             executable_limit,
+            package_limits.copy_chunk_bytes,
         )?,
         package,
         executable,
@@ -152,7 +153,13 @@ pub fn resolve_native(
         .map_err(|error| format!("{}: {error}", artifact.display()))?;
     Ok(PackageLaunch {
         data_environment: data_environment(&package, &artifact)?,
-        checked: checked_files(&package, &artifact, None, NonZeroUsize::MIN)?,
+        checked: checked_files(
+            &package,
+            &artifact,
+            None,
+            NonZeroUsize::MIN,
+            package_limits.copy_chunk_bytes,
+        )?,
         arguments: arguments.iter().map(OsString::from).collect(),
         package,
         executable,
@@ -217,6 +224,7 @@ fn checked_files(
     artifact: &Path,
     runtime: Option<&RuntimeProfile>,
     executable_limit: NonZeroUsize,
+    chunk: NonZeroUsize,
 ) -> Result<Vec<kyubi_fs::PinnedFile>, String> {
     let artifact = artifact
         .canonicalize()
@@ -258,6 +266,7 @@ fn checked_files(
                     .and_then(|bytes| NonZeroUsize::new(bytes.max(1)))
                     .ok_or("Package file size overflow")?,
                 named: None,
+                chunk,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -268,6 +277,7 @@ fn checked_files(
                 Path::new(&runtime.executable),
                 runtime.sha256.clone(),
                 executable_limit,
+                chunk,
             )
             .map_err(|error| format!("{}: {error}", runtime.executable))?,
         );
@@ -394,7 +404,13 @@ pub fn resolve_all(
                 .transpose()?;
             let (executable, argv) = invocation(package, artifact, runtime, &connection.policy)?;
             Ok(Launch {
-                checked: checked_files(package, artifact, runtime, executable_limit)?,
+                checked: checked_files(
+                    package,
+                    artifact,
+                    runtime,
+                    executable_limit,
+                    package_limits.copy_chunk_bytes,
+                )?,
                 data_environment: data_environment(package, artifact)?,
                 runtime: connection
                     .runtime

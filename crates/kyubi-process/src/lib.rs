@@ -284,6 +284,11 @@ impl ManagedChild {
 /// one place every start of a package checks its bytes ([`ManagedChild`], and hosts that start
 /// a package by other means).
 ///
+/// Threat model: the attacker is anyone who cannot write the Kyubi state folder (the package
+/// store, written owner-only for the account Kyubi runs as) or the runtime's own folder;
+/// whoever can write those is trusted. A runtime's other files (libjvm, modules, DLLs) are not
+/// pinned, only its executable.
+///
 /// What this protects, exactly. Every pinned file holds the reviewed bytes at the moment of
 /// the start, however long after resolution it comes (a restart included). The program that
 /// starts is the reviewed file, never what its name points to now: a runtime reviewed through a
@@ -457,6 +462,9 @@ mod launch_tests {
             });
     }
 
+    /// The read size these tests check with (the store's shipped copy size).
+    const CHUNK: NonZeroUsize = NonZeroUsize::new(64 * 1024).unwrap();
+
     /// A reviewed copy of this test program, pinned to its bytes.
     fn reviewed_copy() -> (tempfile::TempDir, PathBuf, Vec<u8>, kyubi_fs::PinnedFile) {
         let dir = tempfile::tempdir().unwrap();
@@ -468,6 +476,7 @@ mod launch_tests {
         let pin = kyubi_fs::PinnedFile::reviewed(
             program.clone(),
             NonZeroUsize::new(bytes.len()).unwrap(),
+            CHUNK,
         )
         .unwrap();
         (dir, program, bytes, pin)
@@ -589,9 +598,10 @@ mod launch_tests {
         }
         let bytes = std::fs::read(&real).unwrap().len();
         let reviewed =
-            kyubi_fs::PinnedFile::reviewed(real.clone(), NonZeroUsize::new(bytes).unwrap())
+            kyubi_fs::PinnedFile::reviewed(real.clone(), NonZeroUsize::new(bytes).unwrap(), CHUNK)
                 .unwrap();
-        let pin = kyubi_fs::PinnedFile::resolved(&link, reviewed.sha256, reviewed.limit).unwrap();
+        let pin =
+            kyubi_fs::PinnedFile::resolved(&link, reviewed.sha256, reviewed.limit, CHUNK).unwrap();
         assert_eq!(pin.named.as_deref(), Some(link.as_path()));
         let spec = probe(&link, vec![pin]);
         // Re-point the link at another program.
@@ -642,8 +652,9 @@ mod launch_tests {
         let path = dir.path().join("large-package-file");
         let bytes = 32 * 1024 * 1024;
         std::fs::write(&path, vec![7_u8; bytes]).unwrap();
-        let pin = kyubi_fs::PinnedFile::reviewed(path.clone(), NonZeroUsize::new(bytes).unwrap())
-            .unwrap();
+        let pin =
+            kyubi_fs::PinnedFile::reviewed(path.clone(), NonZeroUsize::new(bytes).unwrap(), CHUNK)
+                .unwrap();
         let started = std::time::Instant::now();
         drop(Checked::hold(std::slice::from_ref(&pin)).unwrap());
         eprintln!(

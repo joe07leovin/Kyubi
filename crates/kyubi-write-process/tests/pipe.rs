@@ -401,8 +401,18 @@ async fn restart_cases() {
     let program = std::env::current_exe().unwrap();
     let size = usize::try_from(std::fs::metadata(&program).unwrap().len()).unwrap();
     checked.checked = vec![
-        kyubi_fs::PinnedFile::reviewed(program, NonZeroUsize::new(size).unwrap()).unwrap(),
-        kyubi_fs::PinnedFile::reviewed(data.clone(), NonZeroUsize::new(64).unwrap()).unwrap(),
+        kyubi_fs::PinnedFile::reviewed(
+            program,
+            NonZeroUsize::new(size).unwrap(),
+            NonZeroUsize::new(FRAMES).unwrap(),
+        )
+        .unwrap(),
+        kyubi_fs::PinnedFile::reviewed(
+            data.clone(),
+            NonZeroUsize::new(64).unwrap(),
+            NonZeroUsize::new(FRAMES).unwrap(),
+        )
+        .unwrap(),
     ];
     let (mut driver, _) =
         PackageDriver::open(checked.clone(), declaration(Some(ADAPTER)), open("sim"))

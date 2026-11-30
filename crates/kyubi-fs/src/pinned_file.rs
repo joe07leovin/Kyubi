@@ -18,6 +18,9 @@ pub struct PinnedFile {
     /// The name it was reviewed by when that is not `path` (a link such as `/usr/bin/java`):
     /// a start that names the program so starts `path`, never what the name points to now.
     pub named: Option<PathBuf>,
+    /// How much is read at a time while checking: the caller's configured copy size (the
+    /// package store's `copy_chunk_bytes`), never a size built in here.
+    pub chunk: NonZeroUsize,
 }
 
 impl PinnedFile {
@@ -64,7 +67,7 @@ impl PinnedFile {
         {
             return Err(refused());
         }
-        match digest(&file, self.limit)? {
+        match digest(&file, self.limit, self.chunk)? {
             Some(digest) if digest.eq_ignore_ascii_case(&self.sha256) => Ok(file),
             _ => Err(refused()),
         }
@@ -80,20 +83,22 @@ impl PinnedFile {
         path: &std::path::Path,
         sha256: String,
         limit: NonZeroUsize,
+        chunk: NonZeroUsize,
     ) -> io::Result<Self> {
-        let real = path.canonicalize()?;
+        let real = ordinary(path.canonicalize()?);
         Ok(Self {
             named: (real.as_path() != path).then(|| path.to_owned()),
             path: real,
             sha256,
             limit,
+            chunk,
         })
     }
 
     /// Pin a regular file as its bytes are now (what a review records), under `limit`.
-    pub fn reviewed(path: PathBuf, limit: NonZeroUsize) -> io::Result<Self> {
+    pub fn reviewed(path: PathBuf, limit: NonZeroUsize, chunk: NonZeroUsize) -> io::Result<Self> {
         let file = std::fs::File::open(&path)?;
-        let sha256 = digest(&file, limit)?.ok_or_else(|| {
+        let sha256 = digest(&file, limit, chunk)?.ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidData, "file exceeds its byte budget")
         })?;
         Ok(Self {
@@ -101,14 +106,69 @@ impl PinnedFile {
             sha256,
             limit,
             named: None,
+            chunk,
         })
     }
 }
 
+/// A resolved Windows path in its ordinary spelling (`C:\…`) when that spelling names the same
+/// file: a drive path shorter than the classic limit whose names Windows would not rewrite
+/// (no trailing dot or space, no device name). Programs (a JVM, an installer's runtime) are then
+/// started the way they expect; anything else keeps its extended-length spelling. Elsewhere
+/// the path is returned as it is.
+fn ordinary(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        const CLASSIC_LIMIT: usize = 260;
+        const DEVICES: [&str; 22] = [
+            "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
+            "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        ];
+        let mut parts = path.components();
+        let Some(Component::Prefix(prefix)) = parts.next() else {
+            return path;
+        };
+        let Prefix::VerbatimDisk(drive) = prefix.kind() else {
+            return path;
+        };
+        let mut plain = PathBuf::from(format!("{}:\\", char::from(drive)));
+        for part in parts {
+            match part {
+                Component::RootDir => {}
+                Component::Normal(name) => {
+                    let Some(text) = name.to_str() else {
+                        return path;
+                    };
+                    let stem = text.split('.').next().unwrap_or(text).to_ascii_uppercase();
+                    if text.ends_with('.')
+                        || text.ends_with(' ')
+                        || DEVICES.contains(&stem.as_str())
+                    {
+                        return path;
+                    }
+                    plain.push(name);
+                }
+                _ => return path,
+            }
+        }
+        if plain.as_os_str().len() >= CLASSIC_LIMIT {
+            return path;
+        }
+        plain
+    }
+    #[cfg(not(windows))]
+    path
+}
+
 /// Lower-case SHA-256 of an open file's bytes, or `None` once it reads past `limit`.
-fn digest(file: &std::fs::File, limit: NonZeroUsize) -> io::Result<Option<String>> {
+fn digest(
+    file: &std::fs::File,
+    limit: NonZeroUsize,
+    chunk: NonZeroUsize,
+) -> io::Result<Option<String>> {
     let mut hasher = sha2::Sha256::new();
-    let mut buffer = vec![0_u8; 64 * 1024];
+    let mut buffer = vec![0_u8; chunk.get().min(limit.get())];
     let mut total = 0_usize;
     let mut reader = file.take(limit.get() as u64 + 1);
     loop {
@@ -130,12 +190,15 @@ fn digest(file: &std::fs::File, limit: NonZeroUsize) -> io::Result<Option<String
 mod tests {
     use super::*;
 
+    const CHUNK: NonZeroUsize = NonZeroUsize::new(4096).unwrap();
+
     fn pin(path: PathBuf, bytes: &[u8]) -> PinnedFile {
         PinnedFile {
             path,
             sha256: crate::hex::encode(&sha2::Sha256::digest(bytes)),
             limit: NonZeroUsize::new(bytes.len().max(1)).unwrap(),
             named: None,
+            chunk: CHUNK,
         }
     }
 
@@ -194,19 +257,24 @@ mod tests {
         }
         let digest = pin(real.clone(), b"reviewed runtime").sha256;
         let resolved =
-            PinnedFile::resolved(&link, digest.clone(), NonZeroUsize::new(64).unwrap()).unwrap();
+            PinnedFile::resolved(&link, digest.clone(), NonZeroUsize::new(64).unwrap(), CHUNK)
+                .unwrap();
         resolved.open().unwrap();
         if std::fs::symlink_metadata(&link)
             .unwrap()
             .file_type()
             .is_symlink()
         {
-            assert_eq!(resolved.path, real.canonicalize().unwrap());
+            assert_eq!(
+                resolved.path.canonicalize().unwrap(),
+                real.canonicalize().unwrap()
+            );
             let unresolved = PinnedFile {
                 path: link.clone(),
                 sha256: digest,
                 limit: NonZeroUsize::new(64).unwrap(),
                 named: None,
+                chunk: CHUNK,
             };
             assert!(
                 unresolved.open().is_err(),
@@ -214,11 +282,55 @@ mod tests {
             );
         }
         assert!(
-            PinnedFile::resolved(&dir.path().join("none"), String::new(), NonZeroUsize::MIN)
-                .is_err()
+            PinnedFile::resolved(
+                &dir.path().join("none"),
+                String::new(),
+                NonZeroUsize::MIN,
+                CHUNK
+            )
+            .is_err()
         );
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_resolved_windows_path_starts_by_its_ordinary_spelling_when_that_names_the_same_file() {
+        assert_eq!(
+            ordinary(PathBuf::from(r"\\?\C:\Program Files\Java\bin\java.exe")),
+            PathBuf::from(r"C:\Program Files\Java\bin\java.exe")
+        );
+        for kept in [
+            r"\\?\C:\runtime\CON\java.exe".to_owned(),
+            r"\\?\C:\runtime\trailing.\java.exe".to_owned(),
+            format!(r"\\?\C:\{}\java.exe", "long".repeat(80)),
+            r"\\?\UNC\server\share\java.exe".to_owned(),
+        ] {
+            assert_eq!(
+                ordinary(PathBuf::from(&kept)),
+                PathBuf::from(&kept),
+                "{kept}"
+            );
+        }
+        // A real file resolves to a spelling that opens the same file.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("runtime.exe");
+        std::fs::write(&path, b"reviewed").unwrap();
+        let pinned = PinnedFile::resolved(
+            &path,
+            pin(path.clone(), b"reviewed").sha256,
+            NonZeroUsize::new(64).unwrap(),
+            CHUNK,
+        )
+        .unwrap();
+        assert!(
+            !pinned
+                .path
+                .as_os_str()
+                .to_string_lossy()
+                .starts_with(r"\\?\")
+        );
+        pinned.open().unwrap();
+    }
     #[cfg(windows)]
     #[test]
     fn a_held_file_cannot_be_written_or_replaced_on_windows() {

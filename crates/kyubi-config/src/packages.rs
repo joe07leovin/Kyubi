@@ -1389,7 +1389,7 @@ mod tests {
         // Every package file and the runtime that runs it; the runtime is what starts.
         assert_eq!(launch.checked.len(), package.manifest.files.len() + 1);
         assert_eq!(
-            launch.checked.last().unwrap().path,
+            launch.checked.last().unwrap().path.canonicalize().unwrap(),
             runtime.canonicalize().unwrap()
         );
         for pin in &launch.checked {
@@ -1458,7 +1458,10 @@ mod tests {
         } else {
             &link
         };
-        assert_eq!(pin.path, named.canonicalize().unwrap());
+        assert_eq!(
+            pin.path.canonicalize().unwrap(),
+            named.canonicalize().unwrap()
+        );
         for pin in &launch.checked {
             pin.open().unwrap();
         }

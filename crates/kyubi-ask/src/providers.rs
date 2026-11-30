@@ -135,6 +135,8 @@ pub fn drafter(
                         &executable,
                         package.executable_sha256.clone(),
                         package.executable_bytes,
+                        // Read at a time: the configured budget for a provider's files.
+                        limit,
                     )?],
                     executable,
                     arguments: Vec::new(),

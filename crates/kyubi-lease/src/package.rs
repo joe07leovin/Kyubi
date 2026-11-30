@@ -109,6 +109,8 @@ impl PackageWitness {
                 .ok()
                 .and_then(std::num::NonZeroUsize::new)
                 .ok_or_else(|| WitnessError::Refused("the witness package is empty".into()))?,
+            // Read at a time: the witness's configured frame size.
+            s.frame_bytes,
         )
         .map_err(|e| WitnessError::Refused(format!("the witness package: {e}")))?;
         let permit = self
