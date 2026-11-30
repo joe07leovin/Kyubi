@@ -1,10 +1,13 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 use kyubi_core::{
-    ChannelAddress, DataGap, DeviceId, GapCause, MonoNs, Payload, PayloadEncoding, QualityClass,
-    RawReading, Record, RunId, SourceChannel, SourceQuality, TimestampMs, testing::sample_log,
+    ChannelAddress, DataGap, DeviceId, GapCause, Lost, MonoNs, Payload, PayloadEncoding,
+    QualityClass, RawReading, Record, RunId, SourceChannel, SourceQuality, TimestampMs,
+    testing::sample_log,
 };
 use std::{fs, path::Path, process::Command};
+
+const LOST: u64 = 4;
 
 fn records() -> Vec<Envelope> {
     let channel = SourceChannel {
@@ -23,10 +26,15 @@ fn records() -> Vec<Envelope> {
             let record = if i == 2 {
                 Record::DataGap(DataGap {
                     channel: channel.id(),
-                    cause: GapCause::Disconnected,
+                    // An overflow that counted what it dropped: its count reaches the file.
+                    cause: GapCause::Overflow,
                     last_seen: t,
                     detected_at: t,
-                    lost: None,
+                    lost: Some(Lost {
+                        values: LOST,
+                        first: t,
+                        last: t,
+                    }),
                 })
             } else {
                 Record::RawPayload(RawReading {
@@ -114,7 +122,8 @@ async fn duckdb_reads_sealed_rows_after_restart_and_overlapping_replay() {
         .arg(dir)
         .arg(rows[0].id().to_string())
         .args(rows.iter().map(|e| e.hash().to_string()))
-        .arg(GapCause::Disconnected.code().to_string())
+        .arg(GapCause::Overflow.code().to_string())
+        .arg(LOST.to_string())
         .output()
         .unwrap();
     assert!(

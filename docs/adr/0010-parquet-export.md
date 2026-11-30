@@ -89,6 +89,7 @@ in the history too.
 | `gap_cause` | string, nullable | for a gap only: `disconnected`, `silence`, `overflow`, `downtime` or `encode_failure` (`GapCause`, ADR 0002 amendment 3) |
 | `gap_start` | timestamp (ms, UTC), nullable | for a gap only: its `last_seen`, the channel's last reading before the gap |
 | `gap_end` | timestamp (ms, UTC), nullable | for a gap only: its `detected_at`; with `gap_heartbeat_s`, each repeated gap row extends the span (ADR 0008) |
+| `gap_lost` | uint64, nullable | for a gap that counted its loss (`diskLow`, or an `overflow` that counted what it dropped): how many values were lost (ADR 0002 amendment 16) |
 | `batch` | string, nullable | the unit's batch id at that record (ADR 0009, batch context) |
 | `phase` | string, nullable | the unit's phase at that record |
 | `log` | string | the record's log, e.g. `edge-salts/raw` |

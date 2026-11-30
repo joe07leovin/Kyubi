@@ -65,6 +65,14 @@ code = 2
 name = "DataGap"
 owner = "kyubi-core"
 
+# A DataGap whose cause is not DiskLow but whose lost values were counted (an Overflow of the
+# set-aside tally): the DataGap body, then the count as a DiskLow gap carries it (ADR 0002
+# amendment 16). Code 2 bodies sealed before stay as they are.
+[[kind]]
+code = 66
+name = "DataGapCounted"
+owner = "kyubi-core"
+
 [[kind]]
 code = 3
 name = "CheckResult"

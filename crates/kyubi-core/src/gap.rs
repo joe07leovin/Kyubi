@@ -55,7 +55,8 @@ impl GapCause {
     }
 }
 
-/// Values counted as lost in a [`GapCause::DiskLow`] gap.
+/// Values counted as lost in a gap: always in a [`GapCause::DiskLow`] gap, and in an
+/// [`GapCause::Overflow`] gap that counted what it dropped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Lost {
     /// How many values arrived and were not stored.
@@ -85,24 +86,29 @@ pub struct DataGap {
     pub last_seen: TimestampMs,
     /// Wall time at which the gap was detected.
     pub detected_at: TimestampMs,
-    /// The counted loss of a [`GapCause::DiskLow`] gap; other gaps encode as before.
+    /// The counted loss, if counted: a `DiskLow` gap always has one; another cause with one is
+    /// sealed as `DataGapCounted` (ADR 0002 amendment 16), without one as before.
     pub lost: Option<Lost>,
 }
 
 impl DataGap {
+    /// Whether this gap is sealed as `DataGapCounted`: a count on a cause whose `DataGap`
+    /// body has none. A `DiskLow` gap keeps its count in the `DataGap` body.
+    pub(crate) fn counted(&self) -> bool {
+        self.lost.is_some() && self.cause != GapCause::DiskLow
+    }
+
     pub(crate) fn encode(&self, enc: &mut Encoder) {
-        // A count belongs to a DiskLow gap and to no other: a DiskLow gap without it would seal
-        // a loss of nothing, and a count on another cause would vanish from the log.
-        debug_assert_eq!(
-            self.cause == GapCause::DiskLow,
-            self.lost.is_some(),
-            "a gap carries a count exactly when it is a DiskLow gap: {self:?}"
+        // A DiskLow gap without a count would seal a loss of nothing.
+        debug_assert!(
+            self.cause != GapCause::DiskLow || self.lost.is_some(),
+            "a DiskLow gap carries its count: {self:?}"
         );
         enc.hash(self.channel.as_hash())
             .u8(self.cause.code())
             .i64(self.last_seen.get())
             .i64(self.detected_at.get());
-        if self.cause == GapCause::DiskLow {
+        if self.cause == GapCause::DiskLow || self.counted() {
             let (first, last) = (self.last_seen, self.detected_at);
             let lost = self.lost.unwrap_or(Lost {
                 values: 0,
@@ -115,7 +121,9 @@ impl DataGap {
         }
     }
 
-    pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    /// Decodes a `DataGap` body (a count only for `DiskLow`), or a `DataGapCounted` one if
+    /// `counted` (a count for any other cause).
+    pub(crate) fn decode(dec: &mut Decoder<'_>, counted: bool) -> Result<Self, DecodeError> {
         let mut gap = Self {
             channel: ChannelId::from_hash(dec.hash()?),
             cause: dec.code("gap cause", GapCause::from_code)?,
@@ -123,7 +131,14 @@ impl DataGap {
             detected_at: TimestampMs::new(dec.i64()?),
             lost: None,
         };
-        if gap.cause == GapCause::DiskLow {
+        if counted && gap.cause == GapCause::DiskLow {
+            // Sealed only as a DataGap: one value, one encoding.
+            return Err(DecodeError::UnknownCode {
+                field: "counted gap cause",
+                code: gap.cause.code(),
+            });
+        }
+        if gap.cause == GapCause::DiskLow || counted {
             let (values, first, last) = (dec.u64()?, dec.i64()?, dec.i64()?);
             let (first, last) = (TimestampMs::new(first), TimestampMs::new(last));
             gap.lost = Some(Lost {
@@ -136,4 +151,55 @@ impl DataGap {
     }
 }
 
-crate::record_kind!(DataGap, "DataGap");
+impl crate::kinds::RecordKind for DataGap {
+    const NAMES: &'static [&'static str] = &["DataGap", "DataGapCounted"];
+    fn name(&self) -> &'static str {
+        Self::NAMES[usize::from(self.counted())]
+    }
+    fn encode_body(&self, enc: &mut Encoder) {
+        self.encode(enc);
+    }
+    fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Self::decode(dec, name == Self::NAMES[1])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Record, RecordType};
+
+    fn gap(cause: GapCause, lost: Option<Lost>) -> Record {
+        let at = TimestampMs::new;
+        Record::DataGap(DataGap {
+            channel: ChannelId::from_hash(crate::Hash32::from_bytes([1; 32])),
+            cause,
+            last_seen: at(1),
+            detected_at: at(9),
+            lost,
+        })
+    }
+
+    #[test]
+    fn a_counted_gap_of_any_cause_keeps_its_count_and_an_uncounted_one_its_old_bytes() {
+        let lost = Lost {
+            values: 7,
+            first: TimestampMs::new(2),
+            last: TimestampMs::new(8),
+        };
+        let cases = [
+            (GapCause::Overflow, Some(lost), RecordType::DataGapCounted),
+            (GapCause::Overflow, None, RecordType::DataGap),
+            (GapCause::DiskLow, Some(lost), RecordType::DataGap),
+        ];
+        for (cause, lost, kind) in cases {
+            let record = gap(cause, lost);
+            assert_eq!(record.kind(), kind, "{record:?}");
+            assert_eq!(Record::from_bytes(&record.to_bytes()).unwrap(), record);
+        }
+        // A DiskLow body under the counted code has two encodings of one value: refused.
+        let mut bytes = gap(GapCause::DiskLow, Some(lost)).to_bytes();
+        bytes[0] = RecordType::DataGapCounted.code();
+        assert!(Record::from_bytes(&bytes).is_err());
+    }
+}

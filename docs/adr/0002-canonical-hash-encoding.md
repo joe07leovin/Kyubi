@@ -571,3 +571,21 @@ replay on subsequent restarts. No outcome causes automatic mutation retries.
 codec vectors for every event/result variant. They are encoding vectors rather
 than a valid lifecycle transcript. Separate memory/WAL tests validate lifecycle
 ordering, ownership, duplicate handling and close/reopen reconciliation.
+
+## Amendment 16 (2026-11-30): counted gaps
+
+**Change.** Additive. A `DataGap` (code 2) of cause `DiskLow` (gap cause 7, hole 57) carries
+its count after the body: values (`u64`), receive time of the first and of the last value not
+stored (`i64` each). New `RecordType` code 66, `DataGapCounted`: a `DataGap` body of any other
+cause followed by the same count, for a gap that counted what it lost (the overflow gap of the
+values set aside past `disk.set_aside_channels`).
+
+**Rules.** A `DiskLow` gap is always sealed as code 2 with its count; code 66 with cause
+`DiskLow` is refused (one value, one encoding). A gap of another cause with a count seals code
+66; without one it seals code 2 exactly as before. Before this amendment an overflow gap's count
+was dropped when sealed.
+
+**Effect.** None on existing bytes: code-2 gaps of other causes keep their encoding and hash.
+`kat.py` adds `counted_env1` (a code-2 `DiskLow` gap) and `counted_env2` (a code-66 `Overflow`
+gap) on their own chain; earlier fixtures are unchanged. A decoder before this amendment keeps
+code 66 as an unknown kind; it never misreads it as a gap without its count.

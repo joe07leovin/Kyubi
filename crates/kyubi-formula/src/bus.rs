@@ -99,8 +99,13 @@ impl kyubi_engine::Engine for FormulaEngine {
     fn subscribe(&self) -> Subscription {
         Subscription {
             logs: BTreeSet::from([LogKind::Raw]),
-            kinds: ["RawPayload", "DataGap"]
+            kinds: ["RawPayload"]
                 .into_iter()
+                .chain(
+                    <kyubi_core::DataGap as kyubi_core::RecordKind>::NAMES
+                        .iter()
+                        .copied(),
+                )
                 .chain(
                     <kyubi_observation_contract::FoldedReadings as kyubi_core::RecordKind>::NAMES
                         .iter()

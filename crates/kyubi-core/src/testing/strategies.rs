@@ -137,22 +137,25 @@ pub fn data_gap() -> impl Strategy<Value = DataGap> {
         any::<u64>(),
         timestamp(),
         timestamp(),
+        any::<bool>(),
     )
-        .prop_map(|(c, cause, last_seen, detected_at, values, first, last)| {
-            let cause = GapCause::from_code(cause).unwrap();
-            DataGap {
-                channel: c.id(),
-                cause,
-                last_seen,
-                detected_at,
-                // A counted loss exactly where the cause carries one.
-                lost: (cause == GapCause::DiskLow).then_some(crate::Lost {
-                    values,
-                    first,
-                    last,
-                }),
-            }
-        })
+        .prop_map(
+            |(c, cause, last_seen, detected_at, values, first, last, counted)| {
+                let cause = GapCause::from_code(cause).unwrap();
+                DataGap {
+                    channel: c.id(),
+                    cause,
+                    last_seen,
+                    detected_at,
+                    // A DiskLow gap always counts its loss; any other cause may (DataGapCounted).
+                    lost: (cause == GapCause::DiskLow || counted).then_some(crate::Lost {
+                        values,
+                        first,
+                        last,
+                    }),
+                }
+            },
+        )
 }
 
 /// Any source message id: 1 to 64 printable ASCII characters.

@@ -2292,6 +2292,8 @@ mod disk_tests {
         settings.disk.reserve_bytes = 1_000_000.try_into().unwrap();
         settings.disk.reserve_percent = 1.try_into().unwrap();
         settings.disk.resume_margin_bytes = 1_000.try_into().unwrap();
+        // One channel is counted on its own; values of any further channel go to the overflow gap.
+        settings.disk.set_aside_channels = 1.try_into().unwrap();
         let counters = Arc::new(Counters::with_settings(&settings));
         let volume = Arc::new(Volume(Mutex::new(u64::MAX / 2)));
         let alarms = Arc::new(Alarms::default());
@@ -2379,11 +2381,13 @@ mod disk_tests {
             disconnected.clone(),
             reading("A", 22),
             reading("A", 21),
+            reading("C", 24),
+            reading("C", 23),
         ] {
             tx.send(record).await.unwrap();
         }
         until("the values to be set aside", || {
-            counters.disk.set_aside.load(Ordering::Relaxed) == 3
+            counters.disk.set_aside.load(Ordering::Relaxed) == 5
         })
         .await;
         assert!(matches!(
@@ -2405,7 +2409,7 @@ mod disk_tests {
         while let Some(envelope) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
             records.push(envelope.unwrap().record().clone());
         }
-        assert_eq!(records.len(), 4, "{records:?}");
+        assert_eq!(records.len(), 5, "{records:?}");
         assert_eq!(records[0], reading("A", 10));
         assert_eq!(records[1], disconnected);
         let Record::DataGap(gap) = &records[2] else {
@@ -2424,7 +2428,23 @@ mod disk_tests {
             )
         );
         assert!(gap.last_seen <= gap.detected_at);
-        assert_eq!(records[3], reading("A", 30));
+        // The overflow gap is read back from the log with its count, not only held in memory.
+        let Record::DataGap(overflow) = &records[3] else {
+            panic!("{records:?}")
+        };
+        assert_eq!(
+            (overflow.channel, overflow.cause, overflow.lost),
+            (
+                channel("C").id(),
+                GapCause::Overflow,
+                Some(Lost {
+                    values: 2,
+                    first: TimestampMs::new(23),
+                    last: TimestampMs::new(24),
+                })
+            )
+        );
+        assert_eq!(records[4], reading("A", 30));
     }
 
     #[tokio::test]
