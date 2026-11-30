@@ -23,7 +23,6 @@ pub enum ServeError {
     /// A frame outside the contract or the bound.
     #[error("host broke the contract")]
     Contract,
-    /// The pipe failed.
     #[error("pipe failed")]
     Pipe,
 }
@@ -385,7 +384,6 @@ impl PairGate {
     }
 }
 
-/// A package's command transport.
 pub trait IntakeTransport: Send + 'static {
     /// The next neutral event: a delivery, a foreign message, or `Down` (after
     /// which the transport waits and reconnects by itself). Never cancelled.
@@ -396,7 +394,6 @@ pub trait IntakeTransport: Send + 'static {
 
 /// Publishes one result, best effort and bounded by the package.
 pub trait ResultPublisher: Send + Sync {
-    /// Publish `body` to `actor`.
     fn publish(&self, actor: String, body: String) -> BoxFuture<'static, ()>;
 }
 
