@@ -14,10 +14,10 @@ use kyubi_command_contract::command::{
     CommandContext, CommandId, CommandObservation, CommandPolicy, CommandRefusal, CommandRequest,
     CommandReview,
 };
+use kyubi_command_contract::command_execution::CommandState;
 use kyubi_command_contract::write::{
     Expected, FencePair, Fencing, NotSentReason, Refusal, WriteDriver, WriteOutcome, WriteTimeout,
 };
-use kyubi_command_contract::command_execution::CommandState;
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
 use kyubi_security::approval::digest::Purpose;
 use kyubi_security::approval::ownership::CommissionResult;
