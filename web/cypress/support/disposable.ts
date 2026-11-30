@@ -44,17 +44,24 @@ function draftEdit(edit: Record<string, unknown>) {
   });
 }
 
-/** Confirm one tag's place through the engine's own mapping review and apply, as Site › Tags does:
+/** Confirm one tag's place through the engine's own mapping review and apply, as the screens do:
  * the engine starts every spec with nothing confirmed, so a spec that needs a machine in the plant
- * confirms its tag itself (never relying on what another spec left). */
+ * confirms its tag itself (never relying on what another spec left). A tag already confirmed (a
+ * before hook runs again when Cypress reloads the spec for another origin) is left as it is. */
 export function confirmTag(tag: { readonly device: string; readonly address: string }) {
   cy.task('token').then((token) => {
     const auth = { Authorization: `Bearer ${String(token)}` };
-    cy.request({ method: 'POST', url: '/v1/look', headers: auth, body: { operation: 'tag_pattern', show: 'all', after: null, limit: 1 } }).then((names) => {
-      const view = String(at(names.body, 'view'));
-      cy.request({ method: 'POST', url: '/v1/context/review', headers: auth, body: { resource: 'mapping', candidate: { id: 'mapping', digest: view }, edit: { edit: 'confirm', tag, evidence: 'drawing' } } }).then((review) => {
+    // The engine's own address: a spec may have visited another page (the local reference) first.
+    const engine = String(Cypress.config('baseUrl'));
+    cy.request({ method: 'POST', url: `${engine}/v1/look`, headers: auth, body: { operation: 'unsure', after: null, limit: 100 } }).then((unsure) => {
+      const page = at(unsure.body, 'page', 'items');
+      const items: readonly unknown[] = Array.isArray(page) ? page : [];
+      const waiting = items.some((item) => at(item, 'tag', 'device') === tag.device && at(item, 'tag', 'address') === tag.address);
+      if (!waiting) { return; }
+      const view = String(at(unsure.body, 'view'));
+      cy.request({ method: 'POST', url: `${engine}/v1/context/review`, headers: auth, body: { resource: 'mapping', candidate: { id: 'mapping', digest: view }, edit: { edit: 'confirm', tag, evidence: 'drawing' } } }).then((review) => {
         const digest = String(at(review.body, 'value', 'digest'));
-        cy.request({ method: 'POST', url: '/v1/context/apply', headers: auth, body: { digest, approvals: [] } });
+        cy.request({ method: 'POST', url: `${engine}/v1/context/apply`, headers: auth, body: { digest, approvals: [] } });
       });
     });
   });
