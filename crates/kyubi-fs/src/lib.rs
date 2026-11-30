@@ -581,12 +581,17 @@ mod tests {
             }
         }
     }
+    /// A check time as if the file had been written long before: evidence is given for a fresh
+    /// file. Only for tests whose change is caught by identity or absence, never by times.
+    fn as_if_settled() -> std::time::SystemTime {
+        std::time::SystemTime::now() + std::time::Duration::from_secs(5)
+    }
     #[test]
     fn another_file_at_the_same_path_is_not_unchanged() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("package.bin");
         std::fs::write(&path, b"verified bytes").unwrap();
-        let unchanged = Unchanged::take(&path).unwrap().unwrap();
+        let unchanged = Unchanged::take(&path, as_if_settled()).unwrap().unwrap();
         let replacement = dir.path().join("replacement.bin");
         std::fs::write(&replacement, b"forged!! bytes").unwrap();
         match rename(&replacement, &path) {
@@ -604,7 +609,7 @@ mod tests {
         std::fs::create_dir(&folder).unwrap();
         let path = folder.join("package.bin");
         std::fs::write(&path, b"verified bytes").unwrap();
-        let unchanged = Unchanged::take(&path).unwrap().unwrap();
+        let unchanged = Unchanged::take(&path, as_if_settled()).unwrap().unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
         assert!(!folder.exists());
         assert!(!unchanged.holds(&path));
