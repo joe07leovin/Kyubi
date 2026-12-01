@@ -33,6 +33,7 @@
 
 - [Kyubi architecture on one page](architecture.md)
 - [Shared translation core](clr-core.md)
+- [The CLR in front of outputs: the host translates, outputs get finished packets](clr-boundary.md) (owner-approved)
 - [Core read adapters](core-reads.md)
 - [Core split: a small contract, features in their own crates](core-split.md)
 - [The decision engine](decision-engine.md)

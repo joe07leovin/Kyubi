@@ -47,6 +47,7 @@ signed approval; numbers never move.
    sealed link      box <-> box and box <-> Nexo, signed and encrypted
    parked           NATS between boxes (after the pilot)
 ```
+(owner-approved) Outputs translate nothing: the host runs the CLR writer (kyubi-sink-translate over kyubi_clr::writer) and hands each output finished packets (Bytes, Row, Metrics, or Sealed bytes from `Envelope::to_wire`) through kyubi-output-contract and kyubi-output-runtime. One graph guard (`outputs_reach_no_model`) reads `cargo metadata` and fails any crate marked `kind = "output"` whose dependencies reach kyubi-core (`log_root = true`); there are no exemptions and no pending list. Design: [clr-boundary.md](clr-boundary.md).
 Gaps: learning, decisions and the context hub are called directly, not engines on the bus yet;
 only three engines are. Decision and drawing engines are pure libraries (no bus needed).
 
@@ -163,4 +164,5 @@ Status: ASSIGNED = in a lane's brief; MINE = Claude is doing it; OPEN = nobody y
 | 77 | Definitions | Mappings are sealed in their own mapping log (`LogKind::Mapping`, kyubi-collector mapping_bundle.rs; ADR 0009), not the definitions log the WANT names as the master | Each signed mapping version sealed in the definitions log; the mapping log's readers rebuilt from it with the same answers; then one `DefinitionKind` registration for Git sync | OPEN |
 | 78 | Definitions | Dictionary decisions are context-hub decisions in the learning log (`LogKind::Derived`), not definition records | Each signed dictionary decision sealed in the definitions log as a definition record, readers keep their answers; then one `DefinitionKind` registration for Git sync | OPEN |
 | 79 | Security | The site export key is a private file in the state folder (kyubi-promotion key.rs `load_or_make`, `state/promotion/export-key`), outside the secrets port; `CredentialProvider` can only resolve, not make or keep a key | The secrets port gains a write side for keys Kyubi makes; the export key is made and kept through it; a test that no key bytes reach the state folder, logs or error text | OPEN |
+| 80 | Definitions | (owner-approved) Record kind numbers clashed across unmerged branches (contract-versions and thesaurus each sealed their own kinds at the same numbers) | (owner-approved) Record numbers belong to hole 65: the output-contract signing record, edge-schema freezing and every other kind those branches seal take their numbers there, on main, before any record of them is sealed on a site; the CLR boundary (clr-boundary.md) adds no record numbers | (owner-approved) MOVED to hole 65 |
 | 27 | Operations | GitHub CI out of free minutes; the mini is the only runner | Owner decision: pay CI or a second runner | OWNER |

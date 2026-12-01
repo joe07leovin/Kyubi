@@ -1,0 +1,171 @@
+# Kyubi CLR Boundary Design: Outputs (sink-v2)
+
+Status: Final clean-slate design, ready for approval. Owner's text, 2026-12-01.
+Language: Rust.
+
+**Scope:** outbound packages (`kind = "output"`), host-side translation (kyubi-sink-translate), the wire contract (kyubi-output-contract), and the mechanical boundary guards.
+
+**Out of scope:**
+- Inbound packages (source-v5), parked for Phase 2. See [clr-inputs.md](clr-inputs.md).
+- Contract governance, upgrade carries, signing records and the re-sign UI. These are hole 65 and are parked in their own design.
+
+## 1. Problem statement and architectural goal
+Today every output package links kyubi-clr and kyubi-core so it can translate sealed WAL Envelopes inside the package process. Any change to the plant model, ontology, context or sealing format therefore ripples across every output binary, and transport code is coupled to internal domain types.
+
+**Goal:** a strict hourglass boundary.
+- The Kyubi host owns the plant model and translation (kyubi-clr).
+- Output packages own only transport sessions and vendor wire syntax.
+- No output package may reach kyubi-core, directly or transitively, or embed host plant-context or configuration files.
+
+```
+                         KYUBI HOST
+  [ Sealed WAL + Context + Ontology (kyubi-core) ]
+                          │
+                          ▼
+               [ kyubi-sink-translate ]
+                 (kyubi_clr::writer)
+                          │
+══════ WIRE BOUNDARY (cargo metadata guard: closure(pkg) ∩ M = ∅) ══════
+                          │
+                          ▼
+            [ kyubi-output-contract (C_out) ]   ← zero workspace dependencies
+            [ kyubi-output-runtime  (R_out) ]
+                          │
+      ┌──────────────┬────┴─────┬──────────────┐
+      ▼              ▼          ▼              ▼
+    Bytes           Row      Metrics        Sealed
+  (Kafka, HTTP,  (SQL DBs,  (Sparkplug)  (sealed-link)
+   MQTT JSON,     InfluxDB,
+   ERP/CMMS)      Parquet)
+```
+
+## 2. Division of responsibilities
+| Concern | Owner | Notes |
+|---|---|---|
+| Sealed WAL Envelopes, plant model (kyubi-core), ontology, context | Host | Never crosses the wire boundary. |
+| Mapping resolution, unit conversion, LabelInForce text, Sparkplug field filtering | Host (kyubi-sink-translate) | Runs inside `kyubi_clr::writer::Writer`. |
+| Committed writer state and byte-identical retries | Host | Retries replay from committed host writer state. |
+| Transport sessions, reconnects, backoff, batching | Output package | Protocol-specific lifecycle stays in the package. |
+| Vendor wire syntax (SQL types, InfluxDB line protocol, Parquet columns, Sparkplug protobuf) | Output package | No vendor syntax on the output side of kyubi-clr. |
+| Database label numbering and per-request existing-field checks | Output package | The CLR sends label text only. Field checks stay per request, so there are no reconnect storms. |
+| Sparkplug session state (alias, seq, bdSeq, rebirths) | Output package | The package sends only the metrics handed to it by the host. |
+
+## 3. Wire contract (kyubi-output-contract)
+kyubi-output-contract (C_out) is a single leaf crate with zero workspace dependencies. It uses external crates only (serde, serde_json, thiserror) and declares `[package.metadata.kyubi] contract = "output"`.
+
+### 3.1 Four closed wire families (sink-v2)
+| Family | Wire form | Host work (kyubi-sink-translate) | Transport work (output package) | Packages |
+|---|---|---|---|---|
+| Bytes | `Message { bytes, content_type, route, attributes }` | Render the finished payload from the sealed WAL | Deliver over a broker, HTTP or an API | Kafka, MQTT JSON, webhook, notify, template-sink, write-suggest, outbound ERP/CMMS/CRM |
+| Row | `TypedRow` (Cell scalars, plain table-shape ModelSchema, LabelInForce text) | Resolve the schema, fields and label text | Map to native SQL types, InfluxDB line protocol or Parquet columns; manage DB label numbering | Postgres, MySQL, SQL Server, InfluxDB, Parquet archive |
+| Metrics | `MetricList` (+ optional Snapshot) | Apply the Sparkplug field filter; resolve metrics | Encode Sparkplug B protobuf; manage session state | MQTT Sparkplug (kyubi-mqtt) |
+| Sealed | Opaque wire Envelope bytes + site | Pass the sealed wire bytes | Forward the sealed stream | sealed-link |
+
+- (owner-approved) **Sealed is finished bytes.** The host calls `Envelope::to_wire` (kyubi-core envelope.rs) in kyubi-sink-translate and sends `Sealed { bytes, site, hash }`: the finished wire bytes, the record's sealed site and its hash (sealed-link checks the reply's `Confirmed { sequence, hash }` against it). sealed-link never sees an Envelope and links no kyubi-core.
+- (owner-approved) **No exemptions for outputs.** The `carries = "sealed-records"` and `carries = "no-model-data"` manifest keys and every output entry in `crates/kyubi-connectors/tests/model_bytes_reasons.toml` are deleted. sealed-link and template-sink pass the graph guard like every other output; template-sink becomes a Message template on the Bytes family.
+
+- (owner-approved) **Moved in from kyubi-adapter-contract.** `::sink` takes the delivery types of adapter_sink.rs (Request, Operation, Outcome, Reply, Lost, Capability, Declaration, DeliveryPolicy, MappedLine, DescribedField, DescribedSource, ArrivedItem, PreviewItem, PreviewPiece); `::setup` takes connection_setup.rs whole; `::versions` takes adapter_versions.rs except `contract_carries`; the delivery-position types (Bookmark, StartPoint, and a plain `Position(u64)` and `OutputLog(String)` in place of kyubi_core SeqId and LogId) move in too. kyubi-adapter-contract re-exports them, so host callers are unchanged.
+- **Table-shape types.** ModelSchema and the column descriptors are fully defined as plain data types in kyubi-output-contract.
+- **Wire and format versioning (CLR scope).** kyubi-output-contract includes `::versions` for protocol negotiation (sink-v2) and format version stamps. All output formats start at version 1.
+- **Single-contract rule (Phase 2 alignment).** When the parked inbound cutover (source-v5) begins, kyubi-output-contract widens into one shared zero-dependency crate (kyubi-wire-contract), adding `::source` alongside `::sink`, `::setup` and `::versions`. There will never be a separate kyubi-input-contract or a shared parent crate.
+
+## 4. Transport-specific boundaries and exceptions
+### 4.1 SQL outputs (Postgres, MySQL, SQL Server)
+- Native SQL type names live in each database output's own data file, not in kyubi-clr.
+- Label numbering stays with the database; the host sends LabelInForce text only.
+- Existing-field checks stay per request, as today, so routine mapping or schema updates do not trigger reconnect storms.
+
+### 4.2 InfluxDB (native-influxdb) and the temporary reader exception
+- native-influxdb owns line-protocol encoding (`encode_all`) and the "Will send" field-name previews.
+- **Temporary read-only exception.** The InfluxDB line-protocol reader stays in kyubi-clr, read-only, only because native-telegraf-in and native-mqtt-in still depend on a core type until Phase 2 (source-v5). Until then:
+  - `proof::check` uses a read-only branch.
+  - The native-mqtt-in influx-line tests switch from calling `encode_all` to literal line-protocol samples.
+  - One workspace-level round-trip test feeds native-influxdb's encoder output into kyubi-clr's reader, so the syntax cannot drift before the reader is deleted in Phase 2.
+
+### 4.3 Parquet (export and archive)
+- **Export (kyubi-parquet):** audit columns first. It keeps its own format definition and encode.rs, and does not read native-parquet.
+- **Archive (native-parquet):** no audit columns. It keeps its own separate format definition and encoder.
+
+### 4.4 Sparkplug (kyubi-mqtt)
+- Field filtering (`context/edge/sparkplug-paths.toml`) moves into the host (kyubi-clr).
+- The Sparkplug output package embeds no plant-context files. It transmits only the MetricList and Snapshot frames the host supplies.
+
+### 4.5 Host configuration
+- `contract_carries` and the host settings (`config/setting-carries.toml`) stay strictly on Kyubi's side. They never move into kyubi-output-contract or any output package.
+- (owner-approved) `contract_carries` moves out of kyubi-adapter-contract (adapter_versions.rs, where it `include_str!`s config/setting-carries.toml) into kyubi-collector, beside its one caller, output_checks.rs. `Compatibility::carry` (now in kyubi-output-contract::versions) takes the shared renames as an argument (`shared: &[Carry]`) instead of reading the file; package tests pass an empty list or a fixture.
+
+## 5. Crate topology and shared-helper hygiene
+### 5.1 New and core boundary crates
+- **kyubi-output-contract (C_out):** `[package.metadata.kyubi] contract = "output"`. Zero workspace dependencies.
+- **kyubi-output-runtime (R_out):** `[package.metadata.kyubi] runtime = "output"`. Depends only on C_out and on non-model helpers (kyubi-credentials, kyubi-process).
+- **kyubi-sink-translate:** a host crate that implements the translation port over `kyubi_clr::writer::Writer`, wired at the composition root (kyubi-bin).
+- (owner-approved) **kyubi-cert:** the certificate part carved out of kyubi-security, with kyubi-fs as its only workspace dependency. What moves: `Error`, `fingerprint`, `Material` (`read`, `read_pinned`, `inspect`, `sha256`), `Encoding`, `CertificateInfo` (`require_current`), and the modules `issue` (key and certificate making) and `pem_file`. What stays in kyubi-security (host-side): the certificate set-up lifecycle that speaks kyubi-adapter-contract's SetupReport (IdentityPaths, ObservedMaterial, Action, Limits, Context, Preparation), `approval` (its TrustRecord is a kyubi-core record kind), `credentials`, `first_run`, `keyring`, `keys`, `release`, `secret_store` and `owners()`. kyubi-security re-exports kyubi-cert, so host callers are unchanged.
+- (owner-approved) **kyubi-link-contract:** a leaf with no workspace dependencies holding the sealed-link frames and names that sealed-link takes from kyubi-engine-api today (`link::{Request, Reply}`, `LogName`, `Name`, `link::certificate_site`, the identity `Error`). kyubi-engine-api re-exports them and stays host-side.
+
+### 5.2 Shared helpers cut off from the plant model M
+The workspace cargo metadata shows which shared helpers used by outputs transitively reached kyubi-core. Each is fixed:
+
+| Helper crate | Previous model leak | Fix |
+|---|---|---|
+| kyubi-protocol | Linked kyubi-core directly and via kyubi-security | Drop kyubi-core; replace kyubi-security with kyubi-cert. |
+| kyubi-http-sink | Reached kyubi-core for payload and model types | Rewrite against C_out and R_out. |
+| kyubi-sparkplug | Reached kyubi-core and embedded sparkplug-paths.toml | Rewrite against C_out (MetricList, Encoding); move the filter to the host. |
+| kyubi-sql-sink | Reached kyubi-core for row and schema types | Rewrite against C_out (TypedRow, ModelSchema). |
+| (owner-approved) kyubi-adapter-contract | Every output; depends on kyubi-core and kyubi-observation-contract | Setup, versions and delivery-position types go to kyubi-output-contract (section 3); `contract_carries` goes to kyubi-collector (section 4.5); the rest (AdapterManifest, MappingRow, the source and write sides, the position and set-aside stores) stays host-side. |
+| (owner-approved) kyubi-sink-process | Every output; depends on kyubi-core, kyubi-config, kyubi-wal, kyubi-rules-contract, kyubi-context-contract | Package halves go to kyubi-output-runtime: `server::{serve, Backend}`, `Error`, `data`, `preview`, `sent`, `ledger`. Host halves stay in kyubi-sink-process: ProcessSink, FilePositions, supervise, refusal, adapt, conformance. `package::{manifest, NativeArtifact, enable_*}` leave the package binary: the packaging tool builds the manifest host-side. |
+| (owner-approved) kyubi-sink-context | Ten outputs; depends on kyubi-core, kyubi-context-contract, kyubi-sink-process | Removed. `speaks` becomes the package's own versions.toml; `enable` goes to the manifest building; `publication::Layout` goes to kyubi-sink-translate. |
+| (owner-approved) kyubi-context-contract | Every output (kyubi-kafka and kyubi-mqtt directly: Snapshot, ConceptLabel, ResolvedContext) | Stays host-side; read by kyubi-sink-translate. Packages get C_out's plain Snapshot and label text. |
+| (owner-approved) kyubi-engine-api | sealed-link (link frames, names, `certificate_site`); depends on kyubi-core and kyubi-command-contract | Stays host-side; the frames and names go to kyubi-link-contract (section 5.1). |
+| (owner-approved) kyubi-command-contract | sealed-link, through kyubi-engine-api | Stays host-side; gone from sealed-link with kyubi-engine-api. |
+| (owner-approved) kyubi-security | Ten outputs (through kyubi-protocol; sealed-link directly; kyubi-sql-sink only under test-support) | Certificate part carved out to kyubi-cert (section 5.1); the rest stays host-side. (owner) sealed-link switches from kyubi-security to kyubi-cert, the same fix as kyubi-protocol. kyubi-sql-sink's test-support keyring fixture moves to the host's conformance tests. |
+| (owner-approved) kyubi-config, kyubi-wal | Every output, through kyubi-sink-process's host half | Stay host-side; outputs lose them when they take kyubi-output-runtime in place of kyubi-sink-process. |
+| (owner-approved) kyubi-rules-contract | Every output through kyubi-sink-process; native-notify and native-write-suggest directly (RulesRecord, ActionRequest, `rules::LABEL`, `rules::VERSION`) | Stays host-side: the host decodes action requests and sends Bytes messages; the accepted label and version go to each package's versions.toml. |
+| (owner-approved) kyubi-observation-contract, kyubi-presentation | Every output (native-parquet directly: `arrow::{Layout, batch}`, QualityWords) | Stay host-side: readings and quality words are resolved into TypedRow by the host; native-parquet builds its Arrow columns from TypedRow with its own format definition (section 4.3). |
+| (owner-approved) kyubi-clr, kyubi-context | kyubi-kafka, kyubi-mqtt and native-webhook directly | Host-only, through kyubi-sink-translate. |
+| (owner-approved) kyubi-payload, kyubi-history-contract | kyubi-mqtt directly (payload building, gap-recovery outcomes) | Stay host-side; kyubi-mqtt's layout, payload and template building from context move into kyubi-sink-translate, and kyubi-mqtt keeps the MQTT sessions and Sparkplug encoding on C_out and R_out. |
+| (owner-approved) kyubi-core | Every output directly | Dropped by every output. |
+
+(owner-approved) The table is complete for `cargo metadata` on origin/main (95991332c), normal and build dependencies, for the twelve outputs kyubi-kafka, kyubi-mqtt, native-influxdb, native-mysql, native-notify, native-parquet, native-postgres, native-sqlserver, native-webhook, native-write-suggest, sealed-link and template-sink: every workspace crate in their closures that reaches kyubi-core has a row.
+(owner-approved) kyubi-parquet (the export) also reaches kyubi-core through kyubi-presentation. It is host-side, is named by no output card and does not declare `kind = "output"`.
+
+## 6. Mechanical guards (CI-enforced)
+- **Dependency-graph guard (cargo metadata).** It is anchored on `log_root = true` (L = kyubi-core) and the plant-model set M: L plus every crate whose closure contains L. The test `outputs_reach_no_model` asserts, for every crate with `[package.metadata.kyubi] kind = "output"`:
+  - R_out ∈ closure(pkg);
+  - closure(pkg) ∩ M = ∅.
+- (owner-approved) **Markers (one step of the cutover).** Every output sets `[package.metadata.kyubi] kind = "output"` in its own Cargo.toml; kyubi-core sets `log_root = true`; kyubi-output-contract sets `contract = "output"`; kyubi-output-runtime sets `runtime = "output"`; kyubi-sink-process sets `host = "output"`. The guard names no crate; it finds every anchor by its marker.
+- (owner-approved) **Marker completeness (`every_output_declares_kind`).** (owner) Every crate that implements or registers as an output must declare `kind = "output"`, so a new output cannot skip the guard by forgetting the marker. The set is derived from data, not a list. A crate implements or registers as an output if any of these holds:
+  - (owner-approved) it is `package = true` and its manifest names the crate marked `runtime = "output"` (helpers on the runtime that are not `package = true`, such as kyubi-http-sink, are not outputs; they sit inside each output's closure, so the graph guard still reaches them);
+  - (owner-approved) a `connectors/*/card.toml` with `direction = "out"` names it in a `[[packages]] crate =` entry;
+  - (owner-approved) it is a `package = true` crate in kyubi-bin's dependencies (normal or dev, read from `cargo metadata`) whose own dependencies include the crate marked `runtime = "output"` or the crate marked `host = "output"`.
+  - (owner-approved) The test fails if any of the three sources finds nothing, or if a card names a crate that is not in the workspace.
+- (owner-approved) **Old guards deleted and replaced by the graph guard.** Whichever of these is on main when sink-v2 lands: `kafka_and_webhook_send_only_what_the_clr_writer_builds` (on main, crates/kyubi-connectors/tests/it/architecture.rs); and, from main-work/hole-60-rest, `message_outputs_send_only_what_the_clr_writer_builds`, the output half of `nothing_but_the_clr_writer_builds_bytes_from_the_model`, `crates/kyubi-connectors/tests/clr_pending.toml`, the `carries` manifest key and the output entries of `model_bytes_reasons.toml`. The non-output half (screen answers, input adapters and rules state declaring `model-bytes`) stays.
+- **Compile-fail doctests.** kyubi-output-contract and kyubi-output-runtime each include a `compile_fail` doctest that attempts `use kyubi_core::Envelope;`.
+- **No embedded host data.** A static scan fails CI if any crate with `kind = "output"`, `contract = "output"` or `runtime = "output"` embeds or references files from `context/` or `config/`. This catches sparkplug-paths.toml, setting-carries.toml and the like.
+
+## 7. Cutover and migration (clean slate)
+> "Stop designing around the existing data. Every time we try to stay compatible with the old state, we end up bolting on workarounds and dragging the same mess forward—reworking garbage just creates more garbage." (owner)
+
+- **Clean-slate v1:** all sink-v2 output formats start at version 1.
+- **One-time reset on cutover:** back up the existing state, configure outputs fresh on sink-v2, and re-sign each output once.
+- **Explicitly excluded:** no automatic upgrade carries, no pre-cutover schema baselines, no old-version readers, no legacy table migrations, no new WAL record numbers, and no new re-sign UI screens.
+- **Upgrade behaviour until hole 65 lands:** if a future format version bumps, outputs pause and ask for a manual re-sign, matching today's behaviour.
+
+## 8. Verification plan
+- (owner-approved) **Golden byte parity (build-time translation check only):** during the build, on the same machine, feed the same input through the old package path and the new host path across all four wire families (Bytes, Row, Metrics, Sealed) and assert the same bytes. It proves the translation moved without changing; it is not a compatibility promise. Nothing old is kept or read after cutover (section 7), and the check is deleted with the old package path.
+- **Planted guard failures:**
+  - Adding a kyubi-core dependency to any output package fails `outputs_reach_no_model`.
+  - Embedding a `context/` or `config/` file in an output package, C_out or R_out fails the static scan.
+- **InfluxDB cross-boundary round trip:** a workspace integration test encodes via native-influxdb and parses via kyubi-clr's read-only line reader.
+- **Hostile input and framing:** unit and property tests on C_out and R_out cover oversize frames, invalid Cell depth and malformed payloads.
+
+## Appendix: work parked as separate designs
+- **Phase 2, inbound cutover (source-v5):** mirrors sink-v2 in reverse. It:
+  - runs kyubi-source-translate (`kyubi_clr::seal`) in the host before WAL batching;
+  - uses the Samples, Row, Bytes and Metrics families;
+  - widens kyubi-output-contract into kyubi-wire-contract;
+  - deletes the temporary InfluxDB reader from kyubi-clr;
+  - severs kyubi-names → kyubi-source-process;
+  - adds `inputs_reach_no_model`.
+
+  It starts only after sink-v2 merges. See [clr-inputs.md](clr-inputs.md).
+- **Hole 65, contract governance and upgrade carries:** owns the human signing records, kinds.toml named-kind allocation, schema-frozen history, shared format carry rules in context/formats, and the re-sign UI and tutorials. It is designed and built independently, on top of the clean-slate v1 CLR boundary. The forward-versioning work from the earlier revisions of this design moves there: declared carry rules, sealed schema and profile versions, carry-forward with no hold, a named re-sign, and collision-proof record numbers.
