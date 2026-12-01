@@ -444,6 +444,110 @@ pub fn sync_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
+/// A new directory of new files, published whole or not at all: [`NewDir::claim`] makes the
+/// directory (an existing one is refused, never replaced or added to), each file is staged
+/// beside it ([`NewDir::stage`]) and only [`NewDir::publish`] moves them in and flushes the
+/// directory and its parent. Dropped unpublished, it removes what it staged and made.
+#[derive(Debug)]
+pub struct NewDir {
+    dir: std::path::PathBuf,
+    /// Each staged file and the name it takes in the directory.
+    staged: Vec<(std::path::PathBuf, std::path::PathBuf)>,
+    published: bool,
+}
+
+impl NewDir {
+    /// Make `dir`, which must not exist.
+    ///
+    /// # Errors
+    /// `dir` exists (`AlreadyExists`), its parent does not, or it cannot be made.
+    pub fn claim(dir: &Path) -> io::Result<Self> {
+        if dir.file_name().is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "a new directory needs a name of its own",
+            ));
+        }
+        std::fs::create_dir(dir)?;
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            staged: Vec::new(),
+            published: false,
+        })
+    }
+
+    /// The directory claimed.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.dir
+    }
+
+    /// A new file that becomes `name` in the directory when it is published. The caller writes
+    /// it and syncs it before [`NewDir::publish`].
+    ///
+    /// # Errors
+    /// `name` is not one plain file name, is staged already, or the file cannot be made.
+    pub fn stage(&mut self, name: &str) -> io::Result<std::fs::File> {
+        let plain = matches!(
+            Path::new(name).components().collect::<Vec<_>>().as_slice(),
+            [std::path::Component::Normal(part)] if *part == std::ffi::OsStr::new(name)
+        );
+        if !plain {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{name:?} is not a plain file name"),
+            ));
+        }
+        let target = self.dir.join(name);
+        if self.staged.iter().any(|(_, t)| *t == target) {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("{name} is staged already"),
+            ));
+        }
+        let own = self
+            .dir
+            .file_name()
+            .ok_or_else(|| io::Error::other("the claimed directory has no name"))?
+            .to_string_lossy();
+        let beside = self.dir.with_file_name(format!("{own}.{name}"));
+        let (temporary, file) = create_temporary(&beside)?;
+        self.staged.push((temporary, target));
+        Ok(file)
+    }
+
+    /// Move every staged file into the directory and flush it and its parent.
+    ///
+    /// # Errors
+    /// A move or a flush fails: what was moved is removed with the directory.
+    pub fn publish(mut self) -> io::Result<()> {
+        for (temporary, target) in &self.staged {
+            rename(temporary, target)?;
+        }
+        sync_dir(&self.dir)?;
+        match self.dir.parent().filter(|p| !p.as_os_str().is_empty()) {
+            Some(parent) => sync_dir(parent)?,
+            None => sync_dir(Path::new("."))?,
+        }
+        self.published = true;
+        Ok(())
+    }
+}
+
+impl Drop for NewDir {
+    fn drop(&mut self) {
+        if self.published {
+            return;
+        }
+        // Best effort: a staged file is in one of its two places.
+        for (temporary, target) in &self.staged {
+            let _ = std::fs::remove_file(temporary);
+            let _ = std::fs::remove_file(target);
+        }
+        let _ = std::fs::remove_dir(&self.dir);
+    }
+}
+
 /// Identifies a Windows local fixed volume; remote/removable volumes are
 /// deliberately not reported as trusted NTFS.
 #[cfg(windows)]
@@ -520,6 +624,40 @@ mod settled_tests {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_new_directory_is_published_whole_or_not_at_all() {
+        use std::io::Write as _;
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("export");
+        let mut new = NewDir::claim(&dir).unwrap();
+        // Claimed: a second claim is refused, never a shared directory.
+        assert_eq!(
+            NewDir::claim(&dir).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        for hostile in ["../escape", "a/b", "", ".", "..", "/abs"] {
+            assert!(new.stage(hostile).is_err(), "{hostile:?} was staged");
+        }
+        let mut file = new.stage("readings.parquet").unwrap();
+        assert!(new.stage("readings.parquet").is_err(), "staged twice");
+        file.write_all(b"rows").unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        // Nothing under its final name before publishing.
+        assert!(!dir.join("readings.parquet").exists());
+        new.publish().unwrap();
+        assert_eq!(std::fs::read(dir.join("readings.parquet")).unwrap(), b"rows");
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+
+        // Dropped unpublished: the directory and what was staged are gone.
+        let failed = root.path().join("failed");
+        let mut new = NewDir::claim(&failed).unwrap();
+        new.stage("gaps.parquet").unwrap();
+        drop(new);
+        assert!(!failed.exists());
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+
     #[test]
     fn a_copied_descriptor_cannot_extend_a_dropped_lease() {
         let dir = tempfile::tempdir().unwrap();

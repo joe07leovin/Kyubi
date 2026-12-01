@@ -325,9 +325,10 @@ longer shipped. The parquet-clr branch must move to `readable-row@6`: its served
 - **Retention (hole 80)**: gets its receipt and a full copy; telemetry.md needs no change.
 - Telemetry's `DataGap` lost-value columns land in the `gaps` table through `readable-row@4`'s
   `gap_lost` field; its planned edit to `readback.py` goes to the v2 check.
-- `kyubi-parquet` and `kyubi-role-exports/src/parquet_export.rs` (offline export) stay on
-  `kyubi_presentation::arrow`; moving export to the same encoder is a follow-up, so "one
-  encoder" is not claimed early.
+- The offline export (`kyubi-parquet`, `kyubi-role-exports/src/parquet_export.rs`) writes the CLR
+  writer's rows already (hole 60 B11: `readable-row`, one file per table, `kyubi-parquet/src/encode.rs`).
+  The archive's old envelope columns moved from `kyubi_presentation::arrow` into this package
+  (`native-parquet/src/columns.rs`) and go with this port.
 - Hole 62 (Parquet catalog schema in describe): describe answers per table from `parquet-tables@2`.
 
 ## Tests (rules 14)

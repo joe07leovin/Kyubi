@@ -1,5 +1,6 @@
-//! The exports role: one sealed log segment to a Parquet file, for analysis tools. Built on the
-//! base's role port and log views, and the shared Parquet writer.
+//! The exports role: one sealed log segment to Parquet files, one per table of the row format
+//! (the CLR writer's rows), for analysis tools. Built on the base's role port and log views, and
+//! the shared Parquet writer.
 
 mod parquet_export;
 
@@ -25,7 +26,7 @@ impl Role for Exports {
 // The commands it adds (a plain comment: clap would make a doc comment the parent's help).
 #[derive(Debug, clap::Subcommand)]
 enum Command {
-    /// Export one sealed WAL segment. Encrypted sites write a Kyubi envelope readable with keys open-file.
+    /// Export one sealed WAL segment as one Parquet file per table. Encrypted sites write each as a Kyubi envelope readable with keys open-file.
     ExportParquet {
         /// WAL directory containing the segment.
         #[arg(long)]
@@ -36,8 +37,11 @@ enum Command {
         /// Maximum rows to buffer per batch and row group.
         #[arg(long)]
         batch_rows: std::num::NonZeroUsize,
-        /// Destination file, which must not exist.
-        file: PathBuf,
+        /// Row format and version (`id@version`); by default the shipped readable-row.
+        #[arg(long)]
+        format: Option<String>,
+        /// Destination directory, which must not exist: it gets `<table>.parquet` per table with rows.
+        directory: PathBuf,
     },
 }
 
@@ -47,13 +51,14 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
             log,
             from,
             batch_rows,
-            file,
+            format,
+            directory,
         } => parquet_export::export(
-            &context.config,
             &log,
             kyubi_core::SeqId::new(from.get())?,
             batch_rows,
-            &file,
+            format.as_deref(),
+            &directory,
             &context.owners,
         ),
     }

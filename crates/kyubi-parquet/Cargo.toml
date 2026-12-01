@@ -13,7 +13,16 @@ unwrap_used = "deny"
 expect_used = "deny"
 
 [dependencies]
-kyubi-presentation = { workspace = true, features = ["arrow"] }
+# The rows are the CLR writer's (`Writer::rows`); this crate only gives each typed cell its Arrow array.
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-core.workspace = true
+arrow-array = "60.1"
+arrow-schema = "60.1"
 parquet = { version = "60.2", default-features = false, features = ["arrow"] }
 thiserror.workspace = true
+
+[dev-dependencies]
+kyubi-clr = { path = "../kyubi-clr", features = ["test-support"] }
+kyubi-core = { workspace = true, features = ["test-support"] }
+bytes.workspace = true
+tokio = { workspace = true, features = ["rt", "macros"] }

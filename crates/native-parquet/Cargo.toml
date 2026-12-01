@@ -14,13 +14,14 @@ thiserror.workspace = true
 async-trait.workspace = true
 bytes.workspace = true
 arrow-array = "60.1"
+arrow-schema = "60.1"
 futures-util.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-credentials.workspace = true
 kyubi-fs.workspace = true
 kyubi-package.workspace = true
-kyubi-presentation = {workspace=true, features=["arrow"]}
+kyubi-presentation.workspace = true
 parquet = {version="60.2", default-features=false, features=["arrow"]}
 kyubi-sink-process.workspace = true
 rusty-s3 = { version = "=0.12.0", default-features = false, features = ["rustcrypto"] }

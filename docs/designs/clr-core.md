@@ -104,9 +104,11 @@ works from the workspace, not from lists:
   layer's own envelope and gap): what it finds and is not yet moved is named, with why, in
   `crates/kyubi-connectors/tests/model_bytes_pending.toml`, which only shrinks. Open there today: the
   context publication (`kyubi-sink-context`, the MQTT `context_layout` topics). Not caught by name at all:
-  the Sparkplug template births and engineering properties (`kyubi-mqtt` `kokonoe_*`) and the parquet
-  export command (`kyubi-role-exports`, through `kyubi-presentation` and `kyubi-parquet`), which build
-  their bytes through types the guard does not read as model data.
+  the Sparkplug template births and engineering properties (`kyubi-mqtt` `kokonoe_*`), which build
+  their bytes through types the guard does not read as model data. The parquet export command
+  (`kyubi-role-exports`, `kyubi-parquet`) writes the rows of `Writer::rows` (the shipped `readable-row`
+  by default), one file per table with rows; `kyubi-parquet` only gives each typed cell its Arrow array
+  (`encode.rs`, which names no model type) and keeps the envelope-reading loop in its own functions.
 - A package that is no output and keeps such bytes inside Kyubi says why in its own manifest,
   `[package.metadata.kyubi] model-bytes = "<reason>"`, from a small set that is data
   (`crates/kyubi-connectors/tests/model_bytes_reasons.toml`, each with its meaning and the crates it

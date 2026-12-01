@@ -2,7 +2,7 @@
 use super::Result;
 use bytes::Bytes;
 use kyubi_core::Envelope;
-use kyubi_presentation::arrow::{Layout, numeric_batch};
+use crate::columns::{Layout, numeric_batch};
 use parquet::arrow::{ArrowWriter, arrow_reader::ParquetRecordBatchReaderBuilder};
 
 /// Verify the last envelope of a contiguous replay against its sealed hash in the file.
