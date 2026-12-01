@@ -222,6 +222,8 @@ mod plain_dir;
 #[cfg(unix)]
 mod plain_dir_unix;
 pub use plain_dir::{DirEntry, EntryKind, PlainDir, stands_for_another_path};
+pub(crate) mod give_tree;
+pub use give_tree::{Refused, Why, give_within};
 
 pub mod calendar;
 pub mod free_space;

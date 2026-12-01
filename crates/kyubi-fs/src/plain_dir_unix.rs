@@ -32,6 +32,14 @@ pub(crate) fn open(path: &Path) -> io::Result<Option<PlainDir>> {
 }
 
 impl PlainDir {
+    pub(crate) fn handle(&self) -> &OwnedFd {
+        &self.fd
+    }
+
+    pub(crate) fn from_fd(fd: OwnedFd) -> Self {
+        Self { fd, entries: None }
+    }
+
     pub(crate) fn open_child(&self, name: &str) -> io::Result<Option<PlainDir>> {
         match rustix::fs::openat(&self.fd, name, OPEN, Mode::empty()) {
             Ok(fd) => Ok(Some(PlainDir { fd, entries: None })),

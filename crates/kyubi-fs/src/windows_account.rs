@@ -2,6 +2,10 @@
 use crate::windows::wide;
 use std::io;
 use std::path::Path;
+use windows_sys::Win32::Security::{
+    DACL_SECURITY_INFORMATION, OBJECT_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
+    PROTECTED_DACL_SECURITY_INFORMATION,
+};
 
 /// The SID (as bytes) of the account called `name`.
 pub(super) fn resolve_account(name: &str) -> io::Result<Vec<u8>> {
@@ -111,26 +115,78 @@ fn enable_restore() -> io::Result<()> {
     result
 }
 
+/// What is written: owner `sid`, and a protected DACL.
+const GIVEN: OBJECT_SECURITY_INFORMATION =
+    OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+
 /// Owner `sid`, and the protected DACL of the data folder: Administrators, SYSTEM and `sid`.
 pub(super) fn give_to(path: &Path, sid: &[u8]) -> io::Result<()> {
-    use windows_sys::Win32::{
-        Foundation::LocalFree,
-        Security::Authorization::{
-            ConvertStringSidToSidW, EXPLICIT_ACCESS_W, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT,
-            SET_ACCESS, SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID,
-            TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
-        },
-        Security::{
-            DACL_SECURITY_INFORMATION, NO_INHERITANCE, OWNER_SECURITY_INFORMATION,
-            PROTECTED_DACL_SECURITY_INFORMATION, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
-        },
-        Storage::FileSystem::FILE_ALL_ACCESS,
-    };
+    use windows_sys::Win32::Security::Authorization::{SE_FILE_OBJECT, SetNamedSecurityInfoW};
     // Best effort: giving a file to oneself needs no privilege; to another account it does, and
     // the call below then says so.
     let _ = enable_restore();
     let directory = std::fs::symlink_metadata(path)?.is_dir();
     let wide_path = wide(path)?;
+    with_protected_acl(sid, directory, |owner, acl| {
+        // SAFETY: the path is terminated; the SID and ACL stay alive for the call; the owner and
+        // a protected DACL replace what the file had.
+        unsafe {
+            SetNamedSecurityInfoW(
+                wide_path.as_ptr(),
+                SE_FILE_OBJECT,
+                GIVEN,
+                owner,
+                std::ptr::null_mut(),
+                acl,
+                std::ptr::null(),
+            )
+        }
+    })
+}
+
+/// [`give_to`] through an open handle (opened with `WRITE_OWNER` and `WRITE_DAC`): the object
+/// the handle holds is the one changed, whatever its path now names.
+pub(super) fn give_handle(file: &std::fs::File, sid: &[u8], directory: bool) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Security::Authorization::{SE_FILE_OBJECT, SetSecurityInfo};
+    with_protected_acl(sid, directory, |owner, acl| {
+        // SAFETY: the handle is open and owned by `file`; the SID and ACL stay alive for the
+        // call.
+        unsafe {
+            SetSecurityInfo(
+                file.as_raw_handle(),
+                SE_FILE_OBJECT,
+                GIVEN,
+                owner,
+                std::ptr::null_mut(),
+                acl,
+                std::ptr::null(),
+            )
+        }
+    })
+}
+
+/// Let an elevated process hand objects to another account (best effort, as in [`give_to`]).
+pub(super) fn may_give() {
+    let _ = enable_restore();
+}
+
+/// Build the protected DACL (Administrators, SYSTEM and `sid`, full access) and call `set` with
+/// the owner SID and that DACL; `set` returns a Win32 status.
+fn with_protected_acl(
+    sid: &[u8],
+    directory: bool,
+    set: impl FnOnce(*mut core::ffi::c_void, *const windows_sys::Win32::Security::ACL) -> u32,
+) -> io::Result<()> {
+    use windows_sys::Win32::{
+        Foundation::LocalFree,
+        Security::Authorization::{
+            ConvertStringSidToSidW, EXPLICIT_ACCESS_W, NO_MULTIPLE_TRUSTEE, SET_ACCESS,
+            SetEntriesInAclW, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
+        },
+        Security::{NO_INHERITANCE, SUB_CONTAINERS_AND_OBJECTS_INHERIT},
+        Storage::FileSystem::FILE_ALL_ACCESS,
+    };
     let mut owned = sid.to_vec();
     let mut admins = std::ptr::null_mut();
     let mut system = std::ptr::null_mut();
@@ -177,21 +233,7 @@ pub(super) fn give_to(path: &Path, sid: &[u8]) -> io::Result<()> {
     let result = if status != 0 {
         Err(io::Error::from_raw_os_error(status as i32))
     } else {
-        // SAFETY: the path is terminated; the SID and ACL stay alive; the owner and a protected
-        // DACL replace what the file had.
-        let status = unsafe {
-            SetNamedSecurityInfoW(
-                wide_path.as_ptr(),
-                SE_FILE_OBJECT,
-                OWNER_SECURITY_INFORMATION
-                    | DACL_SECURITY_INFORMATION
-                    | PROTECTED_DACL_SECURITY_INFORMATION,
-                owned.as_mut_ptr().cast(),
-                std::ptr::null_mut(),
-                acl,
-                std::ptr::null(),
-            )
-        };
+        let status = set(owned.as_mut_ptr().cast(), acl);
         // SAFETY: acl was allocated by SetEntriesInAclW and is no longer in use.
         unsafe { LocalFree(acl.cast()) };
         if status == 0 {
@@ -208,33 +250,69 @@ pub(super) fn give_to(path: &Path, sid: &[u8]) -> io::Result<()> {
     result
 }
 
+/// What is read back: the owner and the DACL.
+const READ: OBJECT_SECURITY_INFORMATION = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+
 /// Whether the file's owner is `sid` and its DACL is protected with three entries.
 pub(super) fn owned_by(path: &Path, sid: &[u8]) -> io::Result<bool> {
+    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    let wide_path = wide(path)?;
+    held_by(sid, |owner, acl, descriptor| {
+        // SAFETY: all out pointers are valid; the descriptor owns the returned pointers until
+        // freed.
+        unsafe {
+            GetNamedSecurityInfoW(
+                wide_path.as_ptr(),
+                SE_FILE_OBJECT,
+                READ,
+                owner,
+                std::ptr::null_mut(),
+                acl,
+                std::ptr::null_mut(),
+                descriptor,
+            )
+        }
+    })
+}
+
+/// [`owned_by`] through an open handle (opened with `READ_CONTROL`).
+pub(super) fn handle_owned_by(file: &std::fs::File, sid: &[u8]) -> io::Result<bool> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT};
+    held_by(sid, |owner, acl, descriptor| {
+        // SAFETY: the handle is open and owned by `file`; all out pointers are valid.
+        unsafe {
+            GetSecurityInfo(
+                file.as_raw_handle(),
+                SE_FILE_OBJECT,
+                READ,
+                owner,
+                std::ptr::null_mut(),
+                acl,
+                std::ptr::null_mut(),
+                descriptor,
+            )
+        }
+    })
+}
+
+/// Read the owner and DACL with `read` (a Win32 status back) and check them against `sid`.
+fn held_by(
+    sid: &[u8],
+    read: impl FnOnce(
+        *mut windows_sys::Win32::Security::PSID,
+        *mut *mut windows_sys::Win32::Security::ACL,
+        *mut windows_sys::Win32::Security::PSECURITY_DESCRIPTOR,
+    ) -> u32,
+) -> io::Result<bool> {
     use windows_sys::Win32::{
         Foundation::LocalFree,
-        Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT},
-        Security::{
-            DACL_SECURITY_INFORMATION, EqualSid, GetSecurityDescriptorControl,
-            OWNER_SECURITY_INFORMATION, SE_DACL_PROTECTED,
-        },
+        Security::{EqualSid, GetSecurityDescriptorControl, SE_DACL_PROTECTED},
     };
-    let wide_path = wide(path)?;
     let mut owner = std::ptr::null_mut();
     let mut acl = std::ptr::null_mut();
     let mut descriptor = std::ptr::null_mut();
-    // SAFETY: all out pointers are valid; the descriptor owns the returned pointers until freed.
-    let status = unsafe {
-        GetNamedSecurityInfoW(
-            wide_path.as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | OWNER_SECURITY_INFORMATION,
-            &mut owner,
-            std::ptr::null_mut(),
-            &mut acl,
-            std::ptr::null_mut(),
-            &mut descriptor,
-        )
-    };
+    let status = read(&mut owner, &mut acl, &mut descriptor);
     if status != 0 {
         return Err(io::Error::from_raw_os_error(status as i32));
     }

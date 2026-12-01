@@ -74,6 +74,10 @@ impl Account {
     pub fn uid(&self) -> u32 {
         self.uid
     }
+
+    pub fn gid(&self) -> u32 {
+        self.gid
+    }
 }
 
 /// Give `path` (never following a link at the last step) to `account`, to its user and group.

@@ -320,8 +320,9 @@ pub(super) fn open(path: &Path) -> io::Result<Option<PlainDir>> {
     plain(file)
 }
 
-/// `Some` when the open handle is a folder that stands for itself.
-fn plain(file: std::fs::File) -> io::Result<Option<PlainDir>> {
+/// What the open handle is: whether it is a folder, and whether it stands for another path (a
+/// symbolic link, a junction or mount point).
+fn what_is(file: &std::fs::File) -> io::Result<(bool, bool)> {
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
         FileAttributeTagInfo, GetFileInformationByHandleEx,
@@ -340,17 +341,42 @@ fn plain(file: std::fs::File) -> io::Result<Option<PlainDir>> {
     if read == 0 {
         return Err(io::Error::last_os_error());
     }
-    let plain = info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0
-        && !crate::stands_for_another_path(
+    Ok((
+        info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0,
+        crate::stands_for_another_path(
             info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0,
             || Ok(Some(info.ReparseTag)),
-        );
-    Ok(plain.then(|| PlainDir {
+        ),
+    ))
+}
+
+fn listed(file: std::fs::File) -> PlainDir {
+    PlainDir {
         file,
         pending: std::collections::VecDeque::new(),
         first: true,
         finished: false,
-    }))
+    }
+}
+
+/// `Some` when the open handle is a folder that stands for itself.
+fn plain(file: std::fs::File) -> io::Result<Option<PlainDir>> {
+    let (folder, link) = what_is(&file)?;
+    Ok((folder && !link).then(|| listed(file)))
+}
+
+/// How many names the open file has (more than one: a hard link).
+fn names_of(file: &std::fs::File) -> io::Result<u32> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    };
+    // SAFETY: BY_HANDLE_FILE_INFORMATION is plain integers, valid when all zero.
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: the handle is open and owned by `file`; `info` is a valid output.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(info.nNumberOfLinks)
 }
 
 impl PlainDir {
@@ -359,13 +385,67 @@ impl PlainDir {
     /// handle holds. The child itself is opened as the link it may be (`FILE_OPEN_REPARSE_POINT`)
     /// and refused by the tag check.
     pub(super) fn open_child(&self, name: &str) -> io::Result<Option<PlainDir>> {
+        use windows_sys::Wdk::Storage::FileSystem::{
+            FILE_DIRECTORY_FILE, FILE_OPEN_REPARSE_POINT, FILE_SYNCHRONOUS_IO_NONALERT,
+        };
+        use windows_sys::Win32::Storage::FileSystem::SYNCHRONIZE;
+        match self.open_relative(
+            name,
+            folder_access() | SYNCHRONIZE,
+            FILE_OPEN_REPARSE_POINT | FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
+        )? {
+            Some(file) => plain(file),
+            None => Ok(None),
+        }
+    }
+
+    /// The entry `name` of this folder, opened through this folder's handle as the link it may
+    /// be, with the rights to hand it over (owner and access list) and, for a folder, to list it.
+    /// A link, or a file with more than one name (a hard link), is never handed over.
+    pub(super) fn open_to_give(&self, name: &str) -> io::Result<crate::give_tree::Opened> {
+        use crate::give_tree::Opened;
+        use windows_sys::Wdk::Storage::FileSystem::{
+            FILE_OPEN_FOR_BACKUP_INTENT, FILE_OPEN_REPARSE_POINT, FILE_SYNCHRONOUS_IO_NONALERT,
+        };
+        use windows_sys::Win32::Storage::FileSystem::{
+            READ_CONTROL, SYNCHRONIZE, WRITE_DAC, WRITE_OWNER,
+        };
+        let Some(file) = self.open_relative(
+            name,
+            folder_access() | READ_CONTROL | WRITE_DAC | WRITE_OWNER | SYNCHRONIZE,
+            FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT | FILE_SYNCHRONOUS_IO_NONALERT,
+        )?
+        else {
+            return Ok(Opened::Missing);
+        };
+        let (folder, link) = what_is(&file)?;
+        Ok(if link {
+            Opened::Link
+        } else if folder {
+            Opened::Dir(crate::PlainDir::from_inner(listed(file)))
+        } else if names_of(&file)? != 1 {
+            Opened::Link
+        } else {
+            Opened::File(file)
+        })
+    }
+
+    pub(super) fn handle(&self) -> &std::fs::File {
+        &self.file
+    }
+
+    /// Open `name` in the folder this handle holds (`RootDirectory`), never through a path.
+    /// `None` when there is no such entry (or, with `FILE_DIRECTORY_FILE`, it is not a folder).
+    fn open_relative(
+        &self,
+        name: &str,
+        access: u32,
+        options: u32,
+    ) -> io::Result<Option<std::fs::File>> {
         use std::os::windows::io::FromRawHandle;
         use windows_sys::Wdk::{
             Foundation::OBJECT_ATTRIBUTES,
-            Storage::FileSystem::{
-                FILE_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_REPARSE_POINT,
-                FILE_SYNCHRONOUS_IO_NONALERT, NtCreateFile,
-            },
+            Storage::FileSystem::{FILE_OPEN, NtCreateFile},
         };
         use windows_sys::Win32::{
             Foundation::{
@@ -375,7 +455,6 @@ impl PlainDir {
             },
             Storage::FileSystem::{
                 FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-                SYNCHRONIZE,
             },
             System::IO::IO_STATUS_BLOCK,
         };
@@ -405,14 +484,14 @@ impl PlainDir {
         let status = unsafe {
             NtCreateFile(
                 &mut handle,
-                folder_access() | SYNCHRONIZE,
+                access,
                 &attributes,
                 &mut status_block,
                 std::ptr::null(),
                 FILE_ATTRIBUTE_NORMAL,
                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                 FILE_OPEN,
-                FILE_OPEN_REPARSE_POINT | FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
+                options,
                 std::ptr::null(),
                 0,
             )
@@ -432,8 +511,7 @@ impl PlainDir {
             return Err(io::Error::from_raw_os_error(code as i32));
         }
         // SAFETY: NtCreateFile succeeded, so `handle` is a new open handle that nothing else owns.
-        let file = unsafe { std::fs::File::from_raw_handle(handle) };
-        plain(file)
+        Ok(Some(unsafe { std::fs::File::from_raw_handle(handle) }))
     }
 
     /// Read the next run of entries from the handle into `pending`.

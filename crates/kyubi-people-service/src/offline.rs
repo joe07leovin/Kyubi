@@ -6,7 +6,9 @@
 //! 2. The service account, resolved; the lease taken.
 //! 3. The access log opened (its recovery may repair files, as root); every file of the log, the
 //!    lock and the store given back to the service account and checked. A file that cannot be
-//!    is a refusal before anything is sealed.
+//!    is a refusal before anything is sealed. Every one is reached from the state folder through
+//!    handles that never follow a link, and given through its own handle: a link, a file with
+//!    a second name or anything that is not a plain file or folder is refused, never given.
 //! 4. The next store staged (given to the account before it is named), its record sealed.
 //! 5. The log closed (its `ACKED` written), every file given back and checked again; only then
 //!    is the next store renamed into place. A file that is not the account's leaves the live
@@ -39,16 +41,26 @@ pub enum OfflineError {
     /// A change could not be made; the store and the log are as they were.
     #[error("{0}")]
     Change(PeopleError),
-    /// A file the change touched is not the service account's and could not be given back: the
-    /// service could not use it. The people store is as it was.
-    #[error("the change was not made: {0} is not owned by the service account")]
-    NotOwned(PathBuf),
+    /// Before anything was sealed, an entry of the state folder or the access log could not be
+    /// handed to the service account (a link, a file with a second name, something that is not
+    /// a plain file or folder, or the system refused). Nothing was changed.
+    #[error(
+        "nothing was changed: {0}. Only plain files and folders of the service account belong          there; remove it and run the same command again"
+    )]
+    Refused(kyubi_fs::Refused),
+    /// After the record was sealed, an entry could not be handed back to the service account:
+    /// the people store was left as it was, so it no longer matches the last sealed record and
+    /// password sign-in is held at the next start until a box-local change seals it again.
+    #[error(
+        "the change was not made: {0}. Its record is sealed in the access log but the people          store was left as it was, so password sign-in will be held when Kyubi next starts.          Remove that entry (only plain files and folders of the service account belong there)          and run the same command again before starting Kyubi: it seals the store again and          lifts the hold"
+    )]
+    NotOwned(kyubi_fs::Refused),
 }
 
-/// The access log as the offline path holds it: it seals, names its files, and closes.
+/// The access log as the offline path holds it: it seals, names its folder, and closes.
 pub trait OfflineLog: Seal {
-    /// Every folder and file of the log.
-    fn files(&self) -> Vec<PathBuf>;
+    /// The folder the log keeps all its files in, inside the state folder.
+    fn dir(&self) -> PathBuf;
 
     /// Write what the log keeps for its next open (`ACKED`) and close it; no seal after.
     ///
@@ -75,17 +87,25 @@ pub struct Offline<'a> {
     pub open_log: &'a OpenLog<'a>,
 }
 
-/// Give every path back to the account where it is not the account's, and check it: the first
-/// that still is not.
-fn owned(paths: &[PathBuf], account: &kyubi_fs::Account) -> Result<(), PathBuf> {
+/// Give each of `paths` (and everything under a folder among them) back to the account where it
+/// is not the account's, and check it. The state folder `dir` is the trusted start (its own
+/// path is the installer's, outside the account's reach); every path is reached from it through
+/// handles that never follow a link, and each entry is given through its own handle. The first
+/// refused.
+fn owned(
+    dir: &Path,
+    paths: &[PathBuf],
+    account: &kyubi_fs::Account,
+) -> Result<(), kyubi_fs::Refused> {
     for path in paths {
-        let mine = matches!(kyubi_fs::owned_by(path, account), Ok(true));
-        if !mine
-            && (kyubi_fs::give_to(path, account).is_err()
-                || !matches!(kyubi_fs::owned_by(path, account), Ok(true)))
-        {
-            return Err(path.clone());
-        }
+        let inside = path.strip_prefix(dir).map_err(|_| kyubi_fs::Refused {
+            path: path.clone(),
+            why: kyubi_fs::Why::Failed(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "not inside the state folder",
+            )),
+        })?;
+        kyubi_fs::give_within(dir, inside, account)?;
     }
     Ok(())
 }
@@ -145,20 +165,12 @@ impl Offline<'_> {
             }
         })?;
         let log = (self.open_log)(&account).map_err(OfflineError::Log)?;
-        let touched = || {
-            let mut all = vec![lock.clone()];
-            all.extend(
-                [files.path(), files.next_path()]
-                    .into_iter()
-                    .filter(|p| p.exists()),
-            );
-            all.extend(log.files());
-            all
-        };
+        // An entry that is not there is nothing to give.
+        let touched = [lock.clone(), files.path(), files.next_path(), log.dir()];
         // What the log's open made or repaired is the account's before anything is sealed.
-        if let Err(path) = owned(&touched(), &account) {
+        if let Err(refused) = owned(self.dir, &touched, &account) {
             let _ = log.close();
-            return Err(OfflineError::NotOwned(path));
+            return Err(OfflineError::Refused(refused));
         }
         let (how, store, current) = match changer::recover(&files, log.as_ref()) {
             Ok(found) => found,
@@ -168,11 +180,11 @@ impl Offline<'_> {
             }
         };
         // After the seal: the log closed, everything given back and checked, then the rename.
-        let refused: RefCell<Option<PathBuf>> = RefCell::new(None);
+        let refused: RefCell<Option<kyubi_fs::Refused>> = RefCell::new(None);
         let ready = || -> Result<(), PeopleError> {
             let closed = log.close();
-            if let Err(path) = owned(&touched(), &account) {
-                *refused.borrow_mut() = Some(path);
+            if let Err(why) = owned(self.dir, &touched, &account) {
+                *refused.borrow_mut() = Some(why);
                 return Err(PeopleError::Unavailable);
             }
             closed.map_err(|_| PeopleError::Unavailable)
@@ -198,8 +210,8 @@ impl Offline<'_> {
         );
         let _ = log.close();
         drop(lease);
-        if let Some(path) = refused.into_inner() {
-            return Err(OfflineError::NotOwned(path));
+        if let Some(why) = refused.into_inner() {
+            return Err(OfflineError::NotOwned(why));
         }
         Ok(reply)
     }

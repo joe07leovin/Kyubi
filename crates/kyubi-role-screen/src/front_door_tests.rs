@@ -6745,7 +6745,19 @@ fn the_offline_seal_opens_the_access_log_itself_and_hands_every_file_it_makes_to
     let handed = owner.0.lock().unwrap().clone();
     assert!(!handed.is_empty(), "no file was handed over");
     // Everything the log made under its folder went through the owner.
-    let made = seal.files();
+    let mut made = Vec::new();
+    let mut folders = vec![seal.dir()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if std::fs::symlink_metadata(&path).unwrap().is_dir() {
+                folders.push(path);
+            } else {
+                made.push(path);
+            }
+        }
+    }
+    assert!(!made.is_empty(), "the log made no file");
     for file in made.iter().filter(|p| p.is_file()) {
         use std::os::unix::fs::MetadataExt as _;
         let id = std::fs::metadata(file).unwrap().ino();

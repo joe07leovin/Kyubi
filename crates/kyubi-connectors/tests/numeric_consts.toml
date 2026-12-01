@@ -902,6 +902,11 @@ file = "kyubi-fs/src/free_space.rs"
 reason = "write buffer of the free-space probe, not a limit: the probe writes exactly its bounded size (one batch, within disk.resume_margin_bytes) whatever the buffer"
 
 [[accepted]]
+name = "READ_WORDS"
+file = "kyubi-fs/src/windows.rs"
+reason = "size of the buffer one folder read fills, not a limit: a listing reads run after run until the folder ends, whatever the buffer"
+
+[[accepted]]
 name = "CHARS"
 file = "kyubi-security/src/people/code.rs"
 reason = "format: a reset code is 16 characters of a 32-symbol alphabet, 80 bits (the design's code, not a limit)"

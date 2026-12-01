@@ -73,21 +73,8 @@ impl Seal for WalSeal {
 }
 
 impl OfflineLog for WalSeal {
-    fn files(&self) -> Vec<PathBuf> {
-        let mut found = Vec::new();
-        let mut pending = vec![self.dir.clone()];
-        while let Some(dir) = pending.pop() {
-            found.push(dir.clone());
-            for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    pending.push(path);
-                } else {
-                    found.push(path);
-                }
-            }
-        }
-        found
+    fn dir(&self) -> PathBuf {
+        self.dir.clone()
     }
 
     fn close(&self) -> Result<(), SealError> {

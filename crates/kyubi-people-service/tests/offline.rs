@@ -15,25 +15,31 @@ use kyubi_security::local::unix::{Expect, Server, account_name, call, own_uid};
 use kyubi_security::people::Policy;
 use kyubi_security::people::port::PeoplePort as _;
 use std::num::NonZeroU32;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-/// The access log as the offline path holds it, over the in-memory seal. Its files are what
-/// `files` names (a test names a file of another owner to fail the ownership check); a seal
-/// after close is refused, as the real log's is.
+/// The access log as the offline path holds it, over the in-memory seal. Its folder is
+/// `access-log` in the state folder (made when the log opens); `after_seal` runs on that folder
+/// after each seal (a test plants a link there); a seal after close is refused, as the real
+/// log's is.
 struct MemLog<'a> {
     seal: &'a MemorySeal,
-    files: &'a (dyn Fn() -> Vec<PathBuf> + Sync),
+    dir: PathBuf,
+    after_seal: &'a AfterSeal,
     closed: AtomicBool,
 }
+
+type AfterSeal = dyn Fn(&Path) + Sync;
 
 impl Seal for MemLog<'_> {
     fn seal(&self, change: &kyubi_security::people::PeopleChange) -> Result<u64, SealError> {
         if self.closed.load(Ordering::SeqCst) {
             return Err(SealError("closed".into()));
         }
-        self.seal.seal(change)
+        let sealed = self.seal.seal(change)?;
+        (self.after_seal)(&self.dir);
+        Ok(sealed)
     }
     fn last(&self) -> Result<Option<kyubi_security::people::PeopleChange>, SealError> {
         self.seal.last()
@@ -41,8 +47,8 @@ impl Seal for MemLog<'_> {
 }
 
 impl OfflineLog for MemLog<'_> {
-    fn files(&self) -> Vec<PathBuf> {
-        (self.files)()
+    fn dir(&self) -> PathBuf {
+        self.dir.clone()
     }
     fn close(&self) -> Result<(), SealError> {
         self.closed.store(true, Ordering::SeqCst);
@@ -59,7 +65,7 @@ fn run_offline(
     seal: &MemorySeal,
     account: &str,
     identity: &Identity,
-    files: &(dyn Fn() -> Vec<PathBuf> + Sync),
+    after_seal: &AfterSeal,
     opened: &AtomicUsize,
     request: &Request,
     now: i64,
@@ -69,9 +75,12 @@ fn run_offline(
     }
     let open = |_: &kyubi_fs::Account| {
         opened.fetch_add(1, Ordering::SeqCst);
+        let log = dir.join("access-log");
+        std::fs::create_dir_all(&log).map_err(|e| SealError(e.to_string()))?;
         boxed(MemLog {
             seal,
-            files,
+            dir: log,
+            after_seal,
             closed: AtomicBool::new(false),
         })
     };
@@ -154,7 +163,7 @@ fn an_offline_reset_seals_gives_every_file_to_the_account_and_the_service_then_s
 {
     let (dir, seal) = prepared();
     let account = account_name(own_uid());
-    let log_files = || vec![dir.path().join("people.json")];
+    let log_files = |log: &Path| std::fs::write(log.join("segment"), b"x").expect("segment");
     let opened = AtomicUsize::new(0);
     let offline = |request: &Request, now: i64| {
         run_offline(
@@ -204,7 +213,7 @@ fn a_running_service_holds_the_lease_so_the_offline_path_is_refused_and_nothing_
     .expect("started");
     let account = account_name(own_uid());
     let before = tree(dir.path());
-    let none = || Vec::new();
+    let none = |_: &Path| {};
     let opened = AtomicUsize::new(0);
     let offline = |request: &Request, now: i64| {
         run_offline(
@@ -231,7 +240,7 @@ fn an_account_that_cannot_be_resolved_changes_nothing_at_all() {
     let (dir, seal) = prepared();
     let before = tree(dir.path());
     let sealed_before = seal.records().len();
-    let none = || Vec::new();
+    let none = |_: &Path| {};
     let opened = AtomicUsize::new(0);
     let offline = |request: &Request, now: i64| {
         run_offline(
@@ -261,7 +270,7 @@ fn a_failed_ownership_restore_leaves_no_file_at_a_live_name_and_the_store_unchan
     let (dir, seal) = prepared();
     let before = std::fs::read(dir.path().join("people.json")).expect("store");
     let sealed_before = seal.records().len();
-    let none = || Vec::new();
+    let none = |_: &Path| {};
     let opened = AtomicUsize::new(0);
     let offline = |request: &Request, now: i64| {
         run_offline(
@@ -293,82 +302,133 @@ fn a_failed_ownership_restore_leaves_no_file_at_a_live_name_and_the_store_unchan
     );
 }
 
-/// A file of another owner the current user cannot give away: root's /etc/hostname. None when
-/// the test runs as root (root can give files to anyone) or there is no such file.
-fn foreign() -> Option<PathBuf> {
-    let path = PathBuf::from("/etc/hostname");
-    (own_uid() != 0 && path.exists()).then_some(path)
+/// The account a hostile test gives to: as root, "nobody", so a target outside the folder that
+/// changed owner is seen (it is root's); otherwise the current account, and the refusal itself
+/// is what is checked.
+fn hostile_account() -> String {
+    if own_uid() == 0 {
+        "nobody".to_owned()
+    } else {
+        account_name(own_uid())
+    }
 }
 
-#[test]
-fn a_log_file_that_is_not_the_accounts_after_open_is_refused_before_anything_is_sealed() {
-    let Some(foreign) = foreign() else { return };
+/// A folder outside the state folder with a file in it, both root's when the test runs as root.
+fn outside() -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::tempdir().expect("outside");
+    let secret = temp.path().join("secret");
+    std::fs::write(&secret, b"not the account's").expect("secret");
+    (temp, secret)
+}
+
+fn untouched(path: &Path) {
+    use std::os::unix::fs::MetadataExt as _;
+    let m = std::fs::metadata(path).expect("examined");
+    if own_uid() == 0 {
+        assert_eq!(m.uid(), 0, "{} changed owner", path.display());
+    }
+}
+
+/// A link planted before the command runs: refused before anything is sealed, the store as it
+/// was, and the link's target never given to the account.
+fn refused_before_the_seal(plant: impl Fn(&Path, &Path)) {
     let (dir, seal) = prepared();
+    let (_outside, secret) = outside();
     let before = std::fs::read(dir.path().join("people.json")).expect("store");
     let sealed_before = seal.records().len();
-    let account = account_name(own_uid());
-    let log_files = move || vec![foreign.clone()];
+    let account = hostile_account();
+    plant(&dir.path().join("access-log"), &secret);
+    let none = |_: &Path| {};
     let opened = AtomicUsize::new(0);
-    let offline = |request: &Request, now: i64| {
-        run_offline(
-            dir.path(),
-            &seal,
-            &account,
-            &me,
-            &log_files,
-            &opened,
-            request,
-            now,
-        )
+    let result = run_offline(
+        dir.path(),
+        &seal,
+        &account,
+        &me,
+        &none,
+        &opened,
+        &reset("Anna"),
+        NOW + 2,
+    );
+    let Err(OfflineError::Refused(refused)) = result else {
+        panic!("not refused: {result:?}");
     };
-    assert!(matches!(
-        offline(&reset("Anna"), NOW + 2),
-        Err(OfflineError::NotOwned(_))
-    ));
+    assert!(matches!(refused.why, kyubi_fs::Why::Link), "{refused}");
     assert_eq!(seal.records().len(), sealed_before, "nothing sealed");
     assert_eq!(
         std::fs::read(dir.path().join("people.json")).expect("store"),
         before,
         "nothing committed"
     );
-    assert!(!dir.path().join("people.json.next").exists());
+    untouched(&secret);
+    untouched(secret.parent().expect("outside"));
 }
 
 #[test]
-fn a_file_that_is_not_the_accounts_after_the_seal_and_close_leaves_the_store_as_it_was() {
-    let Some(foreign) = foreign() else { return };
+fn a_planted_link_to_a_folder_in_the_log_is_refused_and_its_target_keeps_its_owner() {
+    refused_before_the_seal(|log, secret| {
+        std::fs::create_dir_all(log).expect("log");
+        std::os::unix::fs::symlink(secret.parent().expect("outside"), log.join("planted"))
+            .expect("link");
+    });
+}
+
+#[test]
+fn a_planted_link_to_a_file_deeper_in_the_log_is_refused_and_its_target_keeps_its_owner() {
+    refused_before_the_seal(|log, secret| {
+        std::fs::create_dir_all(log.join("sub")).expect("log");
+        std::os::unix::fs::symlink(secret, log.join("sub").join("segment")).expect("link");
+    });
+}
+
+#[test]
+fn a_log_folder_that_is_itself_a_link_is_refused_and_its_target_keeps_its_owner() {
+    refused_before_the_seal(|log, secret| {
+        std::os::unix::fs::symlink(secret.parent().expect("outside"), log).expect("link");
+    });
+}
+
+#[test]
+fn a_store_file_that_is_a_link_is_refused_and_its_target_keeps_its_owner() {
+    refused_before_the_seal(|log, secret| {
+        let next = log.parent().expect("state").join("people.json.next");
+        std::os::unix::fs::symlink(secret, next).expect("link");
+    });
+}
+
+#[test]
+fn a_link_planted_after_the_seal_leaves_the_store_as_it_was_and_says_sign_in_will_be_held() {
     let (dir, seal) = prepared();
+    let (_outside, secret) = outside();
     let before = std::fs::read(dir.path().join("people.json")).expect("store");
     let sealed_before = seal.records().len();
-    let account = account_name(own_uid());
-    // The log's files are the account's until the record is sealed; then one is not.
-    let log_files = {
-        let seal = seal.clone();
-        move || {
-            if seal.records().len() > sealed_before {
-                vec![foreign.clone()]
-            } else {
-                Vec::new()
-            }
-        }
+    let account = hostile_account();
+    // The log's folder is plain until the record is sealed; then a link is planted in it.
+    let target = secret.clone();
+    let plant = move |log: &Path| {
+        std::os::unix::fs::symlink(&target, log.join("planted")).expect("link");
     };
     let opened = AtomicUsize::new(0);
-    let offline = |request: &Request, now: i64| {
-        run_offline(
-            dir.path(),
-            &seal,
-            &account,
-            &me,
-            &log_files,
-            &opened,
-            request,
-            now,
-        )
+    let result = run_offline(
+        dir.path(),
+        &seal,
+        &account,
+        &me,
+        &plant,
+        &opened,
+        &reset("Anna"),
+        NOW + 2,
+    );
+    let Err(error @ OfflineError::NotOwned(_)) = result else {
+        panic!("not refused after the seal: {result:?}");
     };
-    assert!(matches!(
-        offline(&reset("Anna"), NOW + 2),
-        Err(OfflineError::NotOwned(_))
-    ));
+    let said = error.to_string();
+    assert!(said.contains("planted"), "{said}");
+    assert!(
+        said.contains("password sign-in will be held when Kyubi next starts"),
+        "{said}"
+    );
+    assert!(said.contains("run the same command again"), "{said}");
     assert_eq!(
         seal.records().len(),
         sealed_before + 1,
@@ -380,6 +440,7 @@ fn a_file_that_is_not_the_accounts_after_the_seal_and_close_leaves_the_store_as_
         "a change whose files are not the account's was committed"
     );
     assert!(!dir.path().join("people.json.next").exists());
+    untouched(&secret);
 }
 
 #[test]
@@ -388,7 +449,7 @@ fn not_root_is_refused_before_the_log_is_opened_or_anything_is_touched() {
     let before = tree(dir.path());
     let no: &dyn Fn() -> Result<Peer, kyubi_security::local::ChannelError> =
         &|| Err(kyubi_security::local::ChannelError::NotAllowed);
-    let none = || Vec::new();
+    let none = |_: &Path| {};
     let opened = AtomicUsize::new(0);
     let offline = |request: &Request, now: i64| {
         run_offline(
@@ -418,7 +479,7 @@ fn not_root_is_refused_before_the_log_is_opened_or_anything_is_touched() {
 fn a_list_opens_no_log() {
     let (dir, seal) = prepared();
     let account = account_name(own_uid());
-    let none = || Vec::new();
+    let none = |_: &Path| {};
     let opened = AtomicUsize::new(0);
     let reply = run_offline(
         dir.path(),

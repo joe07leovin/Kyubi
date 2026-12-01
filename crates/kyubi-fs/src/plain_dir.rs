@@ -61,6 +61,14 @@ pub fn stands_for_another_path(
 pub struct PlainDir(imp::PlainDir);
 
 impl PlainDir {
+    pub(crate) fn from_inner(inner: imp::PlainDir) -> Self {
+        Self(inner)
+    }
+
+    pub(crate) fn inner(&self) -> &imp::PlainDir {
+        &self.0
+    }
+
     /// Open the plain folder at `path`. `None` when there is none: it is gone, is not a folder,
     /// or is a link (the last component of the path is never followed).
     ///
