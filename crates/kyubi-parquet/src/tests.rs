@@ -7,8 +7,7 @@
 use std::{collections::BTreeMap, num::NonZeroUsize, ops::Range};
 
 use arrow_array::{
-    Array, BinaryArray, Int8Array, RecordBatch, StringArray, TimestampMillisecondArray,
-    UInt64Array,
+    Array, BinaryArray, Int8Array, RecordBatch, StringArray, TimestampMillisecondArray, UInt64Array,
 };
 use arrow_schema::{DataType, TimeUnit};
 use kyubi_clr::{
@@ -158,7 +157,10 @@ async fn each_table_with_rows_is_one_file_of_the_profile_columns() {
     let format = column::<StringArray>(&readings[0], "kyubi_format").value(0);
     assert_eq!(format, shipped_format("readable-row").unwrap());
     let gaps = read(&memory.files["gaps"]);
-    assert_eq!(column::<UInt64Array>(&gaps[0], "kyubi_position").value(0), 4);
+    assert_eq!(
+        column::<UInt64Array>(&gaps[0], "kyubi_position").value(0),
+        4
+    );
 }
 
 /// A row profile with one column of every column type, each taking its own value kind.
@@ -326,7 +328,10 @@ async fn every_column_type_round_trips_to_its_arrow_type() {
     let all = &batches[0];
     // Each value in its own column, exactly; the others of its row stay null.
     assert_eq!(column::<Int8Array>(all, "v_i8").value(1), i8::MIN);
-    assert_eq!(column::<Int8Array>(all, "v_i8").null_count(), values.len() - 1);
+    assert_eq!(
+        column::<Int8Array>(all, "v_i8").null_count(),
+        values.len() - 1
+    );
     assert_eq!(column::<UInt64Array>(all, "v_u64").value(8), u64::MAX);
     assert_eq!(column::<StringArray>(all, "v_text").value(11), "text");
     assert_eq!(column::<BinaryArray>(all, "v_bytes").value(12), [0, 255]);
@@ -338,14 +343,10 @@ async fn every_column_type_round_trips_to_its_arrow_type() {
 #[tokio::test]
 async fn a_profile_naming_another_parquet_type_is_refused() {
     let shipped = shipped_profile("readable-row").unwrap();
-    let text = shipped.replace(
-        "u64 = \"INT64 (INTEGER(64, false))\"",
-        "u64 = \"INT64\"",
-    );
+    let text = shipped.replace("u64 = \"INT64 (INTEGER(64, false))\"", "u64 = \"INT64\"");
     assert_ne!(text, shipped, "the fixture changes the profile");
     let writer = Writer::load(&shipped_formats().unwrap(), &text).unwrap();
-    let (store, range) =
-        sealed(records(&matrix::readings(&sample_log(), &[Typed::U64(1)]))).await;
+    let (store, range) = sealed(records(&matrix::readings(&sample_log(), &[Typed::U64(1)]))).await;
     let mut memory = Memory::default();
     let result = write_range_with(&store, range, rows(1), writer, &mut memory).await;
     assert!(
@@ -427,14 +428,16 @@ async fn a_long_range_is_written_in_bounded_row_groups() {
     let values: Vec<Typed> = (0..count)
         .map(|n| Typed::I64(i64::try_from(n).unwrap()))
         .collect();
-    let (exported, memory) = export(records(&matrix::readings(&sample_log(), &values)), batch).await;
+    let (exported, memory) =
+        export(records(&matrix::readings(&sample_log(), &values)), batch).await;
     assert_eq!(
         exported.tables,
         [("readings".to_owned(), u64::try_from(count).unwrap())]
     );
-    let builder =
-        ParquetRecordBatchReaderBuilder::try_new(bytes::Bytes::from(memory.files["readings"].clone()))
-            .unwrap();
+    let builder = ParquetRecordBatchReaderBuilder::try_new(bytes::Bytes::from(
+        memory.files["readings"].clone(),
+    ))
+    .unwrap();
     let groups = builder.metadata().row_groups();
     assert_eq!(groups.len(), count.div_ceil(batch));
     assert!(
@@ -446,12 +449,14 @@ async fn a_long_range_is_written_in_bounded_row_groups() {
 
 #[tokio::test]
 async fn text_holding_nul_is_a_recorded_loss_not_a_failure() {
+    // The same readings with and without NUL: the one value the target's text cannot hold is
+    // one more value written as no value (the other losses are the fixture's missing context).
+    let clean = [Typed::Utf8("ab".into()), Typed::Utf8("ok".into())];
+    let (without, _) = export(records(&matrix::readings(&sample_log(), &clean)), 8).await;
     let values = [Typed::Utf8("a\0b".into()), Typed::Utf8("ok".into())];
-    let (exported, memory) =
-        export(records(&matrix::readings(&sample_log(), &values)), 8).await;
-    let lost = exported.lost.unwrap();
-    assert_eq!((lost.values, lost.at), (1, 1));
-    assert_eq!(lost.field, "value_text");
+    let (exported, memory) = export(records(&matrix::readings(&sample_log(), &values)), 8).await;
+    let counted = |e: &Exported| e.lost.as_ref().map_or(0, |l| l.values);
+    assert_eq!(counted(&exported), counted(&without) + 1);
     let readings = read(&memory.files["readings"]);
     let text = column::<StringArray>(&readings[0], "value_text");
     assert!(text.is_null(0));

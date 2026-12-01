@@ -89,8 +89,8 @@ pub struct Exported {
 /// # Errors
 /// The format is not shipped or does not load.
 pub fn shipped_format(id: &str) -> Result<String, ExportError> {
-    let text =
-        shipped_profile(id).ok_or_else(|| ExportError::Format(format!("format `{id}` is not shipped")))?;
+    let text = shipped_profile(id)
+        .ok_or_else(|| ExportError::Format(format!("format `{id}` is not shipped")))?;
     let writer = Writer::load(&shipped_formats()?, text)?;
     Ok(writer.profile().cite())
 }

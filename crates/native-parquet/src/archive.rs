@@ -1,9 +1,9 @@
+use crate::columns::Layout;
 use crate::storage::Snapshot;
 use crate::{Invalid, Result};
 use crate::{Policy, digest, storage::Destination};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kyubi_core::{Envelope, Record};
-use crate::columns::Layout;
 use serde::{Deserialize, Serialize};
 
 #[derive(Default, Serialize, Deserialize)]

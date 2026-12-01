@@ -39,10 +39,7 @@ pub(crate) fn export(
         )
     })?;
     let encrypted = kyubi_collector::at_rest::encrypts();
-    let mut files = Files {
-        claimed,
-        encrypted,
-    };
+    let mut files = Files { claimed, encrypted };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;

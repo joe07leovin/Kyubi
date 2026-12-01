@@ -306,8 +306,8 @@ fn array(column: ColumnType, index: usize, rows: &[TypedRow]) -> Result<ArrayRef
         ColumnType::F64 => Arc::new(Float64Array::from(cells!(F64, v => *v))),
         ColumnType::Text => Arc::new(StringArray::from_iter(cells!(Text, v => v.as_str()))),
         ColumnType::Bytes => Arc::new(BinaryArray::from_iter(cells!(Bytes, v => v.as_slice()))),
-        ColumnType::TimeMs => Arc::new(
-            TimestampMillisecondArray::from(cells!(TimeMs, v => *v)).with_timezone(UTC),
-        ),
+        ColumnType::TimeMs => {
+            Arc::new(TimestampMillisecondArray::from(cells!(TimeMs, v => *v)).with_timezone(UTC))
+        }
     })
 }

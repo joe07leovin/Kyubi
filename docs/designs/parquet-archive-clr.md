@@ -264,8 +264,8 @@ v1 files stay plain Parquet that any reader opens; the offline check keeps readi
 - `crates/native-parquet/src/archive.rs`: `Manifest`, `Part`, `Pending` (10-34), `finish_pending`
   (71), `window` (96), `deliver` (105), replay check (136-164), empty-archive rule (181), oversize
   error (231). Rewritten around the ledger; v1 reading moves to a new `v1.rs`.
-- `crates/native-parquet/src/part.rs`: `encode` and `verifies` on `kyubi_presentation::arrow`'s
-  `numeric_batch`. Replaced by an encoder from `TypedRow` cells to Arrow by `[native.parquet]`,
+- `crates/native-parquet/src/part.rs`: `encode` and `verifies` on `numeric_batch` of the package's own
+  `columns.rs` (moved from `kyubi_presentation::arrow`). Replaced by an encoder from `TypedRow` cells to Arrow by `[native.parquet]`,
   plus the ledger and `_raw` encoders.
 - `crates/native-parquet/src/lib.rs`: `mapped_layout`, the `mapping_lines` setting, `Native`
   backend. Takes a `Writer` under one `format` setting, as native-influxdb does on hole-60-rest

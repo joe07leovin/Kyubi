@@ -646,7 +646,10 @@ mod tests {
         // Nothing under its final name before publishing.
         assert!(!dir.join("readings.parquet").exists());
         new.publish().unwrap();
-        assert_eq!(std::fs::read(dir.join("readings.parquet")).unwrap(), b"rows");
+        assert_eq!(
+            std::fs::read(dir.join("readings.parquet")).unwrap(),
+            b"rows"
+        );
         assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
 
         // Dropped unpublished: the directory and what was staged are gone.

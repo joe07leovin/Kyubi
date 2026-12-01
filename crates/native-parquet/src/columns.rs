@@ -77,15 +77,6 @@ impl<'a> Values<'a> {
     }
 }
 
-/// Project envelopes into one typed batch using the reviewed column layout.
-pub fn batch(
-    log: &str,
-    envelopes: &[Envelope],
-    layout: &Layout,
-) -> Result<RecordBatch, arrow_schema::ArrowError> {
-    project(log, envelopes, layout, false)
-}
-
 /// Present exactly representable integers in the numeric mapping column as well as their native column.
 pub fn numeric_batch(
     log: &str,
@@ -237,13 +228,6 @@ impl Default for Layout {
     }
 }
 impl Layout {
-    /// Validate a site document before creating any output.
-    pub fn from_document(text: &str) -> Result<Self, String> {
-        let layout: Self =
-            toml::from_str(text).map_err(|e| format!("Invalid export layout: {e}"))?;
-        layout.validate()?;
-        Ok(layout)
-    }
     /// Require exactly the supported slots and distinct usable physical names.
     pub fn validate(&self) -> Result<(), String> {
         self.quality.validate().map_err(|error| error.to_string())?;
@@ -304,7 +288,7 @@ mod layout_tests {
             }),
         );
         layout.validate().unwrap();
-        let projected = batch("fixture/raw", &[record], &layout).unwrap();
+        let projected = project("fixture/raw", &[record], &layout, false).unwrap();
         let column = projected
             .column_by_name("condition")
             .unwrap()

@@ -108,7 +108,12 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
     assert_eq!(
         std::fs::read_dir(temp.path())
             .unwrap()
-            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".tmp"))
+            .filter(|e| e
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp"))
             .count(),
         0
     );

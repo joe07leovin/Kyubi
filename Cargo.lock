@@ -3642,10 +3642,14 @@ dependencies = [
 name = "kyubi-parquet"
 version = "0.1.0"
 dependencies = [
+ "arrow-array",
+ "arrow-schema",
+ "bytes",
+ "kyubi-clr",
  "kyubi-core",
- "kyubi-presentation",
  "parquet",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -3696,8 +3700,6 @@ dependencies = [
 name = "kyubi-presentation"
 version = "0.1.0"
 dependencies = [
- "arrow-array",
- "arrow-schema",
  "kyubi-core",
  "serde",
  "thiserror 2.0.21",
@@ -3857,13 +3859,10 @@ dependencies = [
  "clap",
  "kyubi-base",
  "kyubi-collector",
- "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-parquet",
- "kyubi-presentation",
  "tokio",
- "toml",
 ]
 
 [[package]]
@@ -5093,6 +5092,7 @@ name = "native-parquet"
 version = "0.1.0"
 dependencies = [
  "arrow-array",
+ "arrow-schema",
  "async-trait",
  "base64 0.22.1",
  "bytes",
