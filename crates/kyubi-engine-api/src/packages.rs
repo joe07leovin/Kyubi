@@ -29,6 +29,46 @@ pub struct BundledPackageView {
     pub installed: bool,
 }
 
+/// Which way a package's data moves, as its card says (never derived from its group or tags):
+/// read in, sent out, both, or neither (a scanner). The one reader of a card's `direction`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CardDirection {
+    /// Reads from systems.
+    In,
+    /// Sends to systems.
+    Out,
+    /// Reads and sends.
+    Both,
+    /// Neither (a scanner).
+    Other,
+}
+
+impl CardDirection {
+    /// Whether the package sends data out.
+    #[must_use]
+    pub fn sends(self) -> bool {
+        matches!(self, Self::Out | Self::Both)
+    }
+}
+
+impl CardDirection {
+    /// Every direction, in the order `config/card-directions.toml` lists them.
+    pub const ALL: [Self; 4] = [Self::In, Self::Out, Self::Both, Self::Other];
+
+    /// The word a card and the installers use for it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::In => "in",
+            Self::Out => "out",
+            Self::Both => "both",
+            Self::Other => "other",
+        }
+    }
+}
+
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InstallOutcome {
@@ -65,4 +105,26 @@ pub struct PackagesView {
     pub installing: bool,
     /// Each package of the last install since the engine started, with its result.
     pub last: Vec<InstallResultView>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CardDirection;
+
+    #[test]
+    fn the_card_directions_are_the_ones_the_installers_read() {
+        #[derive(serde::Deserialize)]
+        struct File {
+            directions: Vec<String>,
+        }
+        let file: File = toml::from_str(include_str!("../../../config/card-directions.toml"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let words: Vec<&str> = CardDirection::ALL.iter().map(|d| d.word()).collect();
+        assert_eq!(file.directions, words);
+        for word in &file.directions {
+            let read: CardDirection = serde_json::from_value(serde_json::json!(word))
+                .unwrap_or_else(|e| panic!("{word}: {e}"));
+            assert_eq!(read.word(), word);
+        }
+    }
 }

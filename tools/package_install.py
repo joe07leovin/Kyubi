@@ -387,11 +387,16 @@ def adapter_choices(catalogue: Path | None, profile_keys: list[str]) -> list[dic
     return choices
 
 
-ADAPTER_GROUPS = [("in", "Reads from the plant and business systems"),
-                  ("out", "Sends to other systems"),
-                  ("both", "Reads from and sends to other systems"),
-                  ("other", "Other")]
-DIRECTIONS = tuple(group for group, _ in ADAPTER_GROUPS)
+# The directions are listed once, in config/card-directions.toml (a Rust test checks the enum
+# against it); only the headings are here.
+DIRECTIONS = tuple(tomllib.loads((ROOT / "config" / "card-directions.toml").read_text(encoding="utf-8"))["directions"])
+_HEADINGS = {"in": "Reads from the plant and business systems",
+             "out": "Sends to other systems",
+             "both": "Reads from and sends to other systems",
+             "other": "Other"}
+if set(_HEADINGS) != set(DIRECTIONS):
+    raise SystemExit("package_install: config/card-directions.toml and the adapter headings disagree")
+ADAPTER_GROUPS = [(direction, _HEADINGS[direction]) for direction in DIRECTIONS]
 
 
 def nsis_adapters(choices: list[dict], role_keys: list[str]) -> str:

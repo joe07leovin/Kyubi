@@ -3283,6 +3283,10 @@ impl Plant {
         } else {
             Self::claim_site_ask(&mut state, ask.as_ref(), &edit)?;
             let applied = (|| -> Result<Progress, Error> {
+                #[cfg(test)]
+                if tests_fail_after_claim::get() {
+                    return Err(Error::Unavailable);
+                }
                 if matches!(
                     edit,
                     SetupEdit::SourceContractLine { .. }
@@ -3464,6 +3468,22 @@ impl Plant {
     }
 }
 
+/// Test hook: makes an apply fail after its Ask item was claimed.
+#[cfg(test)]
+mod tests_fail_after_claim {
+    use std::cell::Cell;
+
+    thread_local!(static FAIL: Cell<bool> = const { Cell::new(false) });
+
+    pub(super) fn get() -> bool {
+        FAIL.with(Cell::get)
+    }
+
+    pub(super) fn set(on: bool) {
+        FAIL.with(|f| f.set(on));
+    }
+}
+
 /// The simulated plant's card tags, from its data file.
 fn fake_group(reads: bool) -> String {
     #[derive(serde::Deserialize)]
@@ -3556,6 +3576,27 @@ mod site_ask_tests {
             )
             .unwrap();
         plant.progress(&alice(), &job).unwrap()
+    }
+
+    #[test]
+    fn an_ask_edit_whose_apply_fails_after_it_was_claimed_is_given_back() {
+        let plant = plant();
+        let job = plant.site_ask_start(&alice(), "call it \"East\"").unwrap();
+        let digest = review(&plant, Some(&job), "East").unwrap();
+        tests_fail_after_claim::set(true);
+        let failed = plant.setup_apply(
+            &alice(),
+            &Apply {
+                digest,
+                approvals: vec![],
+                signature: None,
+            },
+        );
+        tests_fail_after_claim::set(false);
+        assert_eq!(failed.err(), Some(Error::Unavailable));
+        // The item was given back: the same edit is reviewed and applied.
+        let again = review(&plant, Some(&job), "East").unwrap();
+        assert!(matches!(apply(&plant, again), Progress::Complete { .. }));
     }
 
     #[test]

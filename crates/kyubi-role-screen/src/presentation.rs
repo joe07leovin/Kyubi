@@ -35,10 +35,10 @@ struct File {
     /// The group the catalogue files the package under (Machines, Business): one short phrase.
     #[serde(default)]
     group: Option<String>,
-    /// Which way the package moves data; read by the installer, not shown here. A value that is
-    /// not `in`, `out`, `both` or `other` makes the card unreadable.
-    #[serde(default, rename = "direction")]
-    _direction: Option<kyubi_engine_api::CardDirection>,
+    /// Which way the package moves data; read by the installer, not shown here. A card without
+    /// it, or with a value that is not `in`, `out`, `both` or `other`, is unreadable.
+    #[serde(rename = "direction")]
+    _direction: kyubi_engine_api::CardDirection,
     /// The package's name as people say it ("MQTT"); the cards show it, ids only in details.
     #[serde(default)]
     title: Option<String>,
@@ -99,50 +99,34 @@ pub(crate) fn checked(
     group: Option<String>,
     limits: Limits,
 ) -> Result<api::Presentation, &'static str> {
-    let file = File {
-        icon,
-        tags,
-        group,
-        _direction: None,
-        title: None,
-        description: None,
-        suggested_for: Vec::new(),
-        _packages: None,
-        _profile: None,
-        _edge_schema: None,
-        _target: None,
-    };
-    if file.icon.len() > limits.paths.get() {
+    if icon.len() > limits.paths.get() {
         return Err("more icon paths than icon_paths");
     }
-    if file
-        .icon
+    if icon
         .iter()
         .any(|d| d.len() > limits.path_bytes.get() || !safe_path(d))
     {
         return Err("an icon path is not plain path data or is too long");
     }
-    if file.tags.len() > limits.tags.get() {
+    if tags.len() > limits.tags.get() {
         return Err("more tags than tags");
     }
-    if file
-        .tags
+    if tags
         .iter()
         .any(|t| !safe_tag(t, limits.tag_chars.get()))
     {
         return Err("a tag is not a short plain word");
     }
-    if file
-        .group
+    if group
         .as_deref()
         .is_some_and(|g| !safe_tag(g, limits.tag_chars.get()))
     {
         return Err("the group is not a short plain phrase");
     }
     Ok(api::Presentation {
-        icon: file.icon,
-        tags: file.tags,
-        group: file.group,
+        icon,
+        tags,
+        group,
     })
 }
 
@@ -339,6 +323,17 @@ pub(crate) fn all(
 mod tests {
     use super::*;
 
+    /// A card as shipped names its direction; the tests that are about other fields do too.
+    fn check(text: &str, limits: Limits) -> Result<api::Presentation, &'static str> {
+        if text.contains("direction") {
+            super::check(text, limits)
+        } else {
+            super::check(&format!("direction = \"in\"
+{text}"), limits)
+        }
+    }
+
+
     fn limits() -> Limits {
         let n = |v| NonZeroUsize::new(v).unwrap_or(NonZeroUsize::MIN);
         Limits {
@@ -378,6 +373,13 @@ mod tests {
             "group = 1",
         ] {
             assert!(check(bad, limits()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_card_without_a_direction_is_refused() {
+        for text in ["tags = [\"Poll\"]", "", "direction = \"\""] {
+            assert_eq!(super::check(text, limits()), Err("not a card file"), "{text:?}");
         }
     }
 

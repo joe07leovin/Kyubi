@@ -303,6 +303,11 @@ class Adapters(unittest.TestCase):
             self.assertIn(direction, package_install.DIRECTIONS, key)
         self.assertEqual({c["key"]: c["group"] for c in self.choices()}, said)
 
+    def test_the_installers_directions_are_the_one_shared_list(self):
+        listed = tomllib.loads((ROOT / "config" / "card-directions.toml").read_text(encoding="utf-8"))["directions"]
+        self.assertEqual(list(package_install.DIRECTIONS), listed)
+        self.assertEqual([group for group, _ in package_install.ADAPTER_GROUPS], listed)
+
     def test_a_card_without_a_valid_direction_is_refused_by_the_installer(self):
         for line, said in (("", "None"), ('direction = "sideways"\n', "'sideways'"), ("direction = 1\n", "1")):
             with self.assertRaises(SystemExit) as refused:

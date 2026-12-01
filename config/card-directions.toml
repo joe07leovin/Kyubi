@@ -1,0 +1,3 @@
+# Which way a package's data moves, as its connectors/*/card.toml says. The one list: the
+# installers (tools/package_install.py) read it, and a Rust test checks CardDirection against it.
+directions = ["in", "out", "both", "other"]
