@@ -1366,6 +1366,29 @@ pub enum Direction {
     Out,
 }
 
+/// Which way a package's data moves, as its card says (never derived from its group or tags):
+/// read in, sent out, both, or neither (a scanner). The one reader of a card's `direction`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CardDirection {
+    /// Reads from systems.
+    In,
+    /// Sends to systems.
+    Out,
+    /// Reads and sends.
+    Both,
+    /// Neither (a scanner).
+    Other,
+}
+
+impl CardDirection {
+    /// Whether the package sends data out.
+    #[must_use]
+    pub fn sends(self) -> bool {
+        matches!(self, Self::Out | Self::Both)
+    }
+}
+
 /// One source or output in the draft, on an installed package. Secret fields hold only the
 /// store's reference in `values`; the value itself never enters the draft.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -9,7 +9,7 @@ use std::{
     borrow::Cow,
     collections::BTreeSet,
     path::Path,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 /// The whole-site Ask jobs this engine issued and the edits already applied from them: the one
@@ -46,15 +46,15 @@ impl SiteAsks {
             return Err(Error::Refused(Reason::SetupValueInvalid));
         }
         let key = Self::key(job, edit)?;
-        if self
-            .spent
-            .lock()
-            .map_err(|_| Error::Unavailable)?
-            .contains(&key)
-        {
+        if self.ledger().contains(&key) {
             return Err(Error::Conflict);
         }
         Ok(())
+    }
+
+    /// A lock a panic poisoned still holds a valid set, so the guard is recovered.
+    fn ledger(&self) -> MutexGuard<'_, BTreeSet<(String, String)>> {
+        self.spent.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The job and the plan item the edit answers, not the edit's own ids or spacing.
@@ -73,7 +73,7 @@ impl SiteAsks {
     ) -> Result<(), Error> {
         self.check(caller, job, edit)?;
         let key = Self::key(job, edit)?;
-        let mut spent = self.spent.lock().map_err(|_| Error::Unavailable)?;
+        let mut spent = self.ledger();
         spent.retain(|(id, _)| self.drafts.holds(id));
         if !spent.insert(key) {
             return Err(Error::Conflict);
@@ -85,10 +85,7 @@ impl SiteAsks {
     /// set, so the guard is recovered and the item is released, never skipped.
     pub(crate) fn release(&self, job: &JobHandle, edit: &SetupEdit) {
         if let Ok(key) = Self::key(job, edit) {
-            self.spent
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&key);
+            self.ledger().remove(&key);
         }
     }
 }
@@ -393,5 +390,26 @@ mod tests {
             held.is_empty(),
             "release skipped on a poisoned lock: {held:?}"
         );
+    }
+
+    #[test]
+    fn a_lock_a_panic_poisoned_still_checks_spends_and_releases() {
+        let (asks, job) = asked(site_plan());
+        let me = alice();
+        let edit = add(Direction::In, "press-1", "reader");
+        let held = Arc::new(asks);
+        let poisoner = Arc::clone(&held);
+        let panicked = std::thread::spawn(move || {
+            let _guard = poisoner.spent.lock().unwrap();
+            panic!("poison the ledger");
+        })
+        .join();
+        assert!(panicked.is_err());
+        assert!(held.spent.is_poisoned());
+        assert_eq!(held.check(&me, &job, &edit), Ok(()));
+        assert_eq!(held.spend(&me, &job, &edit), Ok(()));
+        assert_eq!(held.check(&me, &job, &edit), Err(Error::Conflict));
+        held.release(&job, &edit);
+        assert_eq!(held.check(&me, &job, &edit), Ok(()));
     }
 }

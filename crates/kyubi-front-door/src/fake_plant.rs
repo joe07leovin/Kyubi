@@ -3269,23 +3269,9 @@ impl Plant {
             .ok_or(Error::UnknownReview)?;
         let from_ask = ask.is_some();
         let person = caller.person.as_ref().ok_or(Error::Unauthorized)?;
-        // The Ask job's proposal is taken once, as it is applied.
+        // The Ask job's proposal is checked now and taken once it is going to be applied.
         let claimed = match &ask {
-            Some(job) => Self::check_site_ask(&state, caller, job, &edit).and_then(|()| {
-                let held: BTreeSet<String> = state
-                    .site_ask_spent
-                    .iter()
-                    .map(|(id, _)| id.clone())
-                    .filter(|id| Self::site_ask_held(&state, id))
-                    .collect();
-                state.site_ask_spent.retain(|(id, _)| held.contains(id));
-                let item =
-                    SitePlan::item(&edit).ok_or(Error::Refused(Reason::SetupValueInvalid))?;
-                state
-                    .site_ask_spent
-                    .insert((job.id.as_str().to_owned(), item));
-                Ok(())
-            }),
+            Some(job) => Self::check_site_ask(&state, caller, job, &edit),
             None => Ok(()),
         };
         let progress = if let Err(error) = claimed {
@@ -3294,7 +3280,10 @@ impl Plant {
             Progress::Failed {
                 error: Error::Conflict,
             }
-        } else if matches!(
+        } else {
+            Self::claim_site_ask(&mut state, ask.as_ref(), &edit)?;
+            let applied = (|| -> Result<Progress, Error> {
+            if matches!(
             edit,
             SetupEdit::SourceContractLine { .. }
                 | SetupEdit::SourceContractLines { .. }
@@ -3307,8 +3296,8 @@ impl Plant {
                 .source_contracts
                 .edit(&items, &pattern, &edit, person.as_str())
             {
-                Ok(()) => Progress::Complete { result: None },
-                Err(error) => Progress::Failed { error },
+                Ok(()) => Ok(Progress::Complete { result: None }),
+                Err(error) => Ok(Progress::Failed { error }),
             }
         } else {
             state.setup = match &edit {
@@ -3417,12 +3406,49 @@ impl Plant {
                     next
                 }
             };
-            Progress::Complete { result: None }
+            Ok(Progress::Complete { result: None })
+            }
+            })();
+            // A proposal that was not applied is not spent.
+            if !matches!(applied, Ok(Progress::Complete { .. })) {
+                Self::release_site_ask(&mut state, ask.as_ref(), &edit);
+            }
+            applied?
         };
         let id = Name::new(format!("simulated-change-{}", state.next_job))?;
         state.next_job += 1;
         state.jobs.insert(id.clone(), (caller.clone(), progress));
         Ok(JobHandle { id })
+    }
+
+    /// Take the Ask proposal's item, dropping items of jobs no longer held.
+    fn claim_site_ask(
+        state: &mut State,
+        ask: Option<&JobHandle>,
+        edit: &SetupEdit,
+    ) -> Result<(), Error> {
+        let Some(job) = ask else { return Ok(()) };
+        let held: BTreeSet<String> = state
+            .site_ask_spent
+            .iter()
+            .map(|(id, _)| id.clone())
+            .filter(|id| Self::site_ask_held(state, id))
+            .collect();
+        state.site_ask_spent.retain(|(id, _)| held.contains(id));
+        let item = SitePlan::item(edit).ok_or(Error::Refused(Reason::SetupValueInvalid))?;
+        state
+            .site_ask_spent
+            .insert((job.id.as_str().to_owned(), item));
+        Ok(())
+    }
+
+    /// Give the item back when the edit was not applied.
+    fn release_site_ask(state: &mut State, ask: Option<&JobHandle>, edit: &SetupEdit) {
+        if let (Some(job), Some(item)) = (ask, SitePlan::item(edit)) {
+            state
+                .site_ask_spent
+                .remove(&(job.id.as_str().to_owned(), item));
+        }
     }
 
     pub(crate) fn progress(&self, caller: &Caller, job: &JobHandle) -> Option<Progress> {
@@ -3466,4 +3492,87 @@ fn trend_limits() -> toml::Table {
         .ok()
         .and_then(|t| t.get("limits").and_then(toml::Value::as_table).cloned())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod site_ask_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use std::num::{NonZeroU64, NonZeroUsize};
+
+    fn plant() -> Plant {
+        Plant::new(PlantSettings {
+            at_ms: 1_800_000_000_000,
+            refresh_ms: NonZeroU64::new(1000).unwrap(),
+            page_items: NonZeroUsize::new(100).unwrap(),
+            stale_after_ms: NonZeroU64::new(60_000).unwrap(),
+            change_wait_ms: NonZeroU64::new(1000).unwrap(),
+            card_values: NonZeroUsize::new(12).unwrap(),
+            notice_ms: NonZeroU64::new(8000).unwrap(),
+            confirm_tags: NonZeroUsize::new(100).unwrap(),
+            review_ms: NonZeroU64::new(60_000).unwrap(),
+            unsure_tags: NonZeroUsize::new(8).unwrap(),
+            jobs: NonZeroUsize::new(16).unwrap(),
+            cell_bytes: NonZeroUsize::new(256).unwrap(),
+        })
+    }
+
+    fn alice() -> Caller {
+        Caller {
+            person: Some(Name::new("alice").unwrap()),
+            role: Some(Name::new("operator").unwrap()),
+        }
+    }
+
+    fn review(plant: &Plant, ask: Option<&JobHandle>, name: &str) -> Result<Digest, Error> {
+        let digest = Plant::setup_view(&plant.state.lock().unwrap()).unwrap();
+        let change = SetupChange {
+            ask: ask.cloned(),
+            resource: SetupResource::Draft,
+            candidate: Artifact {
+                id: Name::new("setup-draft").unwrap(),
+                digest,
+            },
+            edit: Some(SetupEdit::SiteName { name: name.into() }),
+        };
+        match plant.setup_review(&alice(), &change)? {
+            ReviewResult::Ready(review) => Ok(review.digest),
+            _ => Err(Error::Unavailable),
+        }
+    }
+
+    fn apply(plant: &Plant, digest: Digest) -> Progress {
+        let job = plant
+            .setup_apply(
+                &alice(),
+                &Apply {
+                    digest,
+                    approvals: vec![],
+                    signature: None,
+                },
+            )
+            .unwrap();
+        plant.progress(&alice(), &job).unwrap()
+    }
+
+    #[test]
+    fn a_stale_ask_edit_is_not_spent_and_can_be_applied_again() {
+        let plant = plant();
+        let job = plant.site_ask_start(&alice(), "call it \"East\"").unwrap();
+        let stale = review(&plant, Some(&job), "East").unwrap();
+        // Another edit changes the draft after the review was made.
+        let other = review(&plant, None, "Other").unwrap();
+        assert!(matches!(apply(&plant, other), Progress::Complete { .. }));
+        assert!(matches!(
+            apply(&plant, stale),
+            Progress::Failed {
+                error: Error::Conflict
+            }
+        ));
+        // The proposal was not spent: the same edit is reviewed and applied again.
+        let again = review(&plant, Some(&job), "East").unwrap();
+        assert!(matches!(apply(&plant, again), Progress::Complete { .. }));
+        // Applied once: now it is spent.
+        assert_eq!(review(&plant, Some(&job), "East"), Err(Error::Conflict));
+    }
 }

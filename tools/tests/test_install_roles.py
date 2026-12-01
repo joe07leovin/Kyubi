@@ -304,15 +304,26 @@ class Adapters(unittest.TestCase):
         self.assertEqual({c["key"]: c["group"] for c in self.choices()}, said)
 
     def test_a_card_without_a_valid_direction_is_refused_by_the_installer(self):
-        for line in ("", 'direction = "sideways"\n', "direction = 1\n"):
-            root = Path(tempfile.mkdtemp())
-            (root / "connectors" / "native-x").mkdir(parents=True)
-            (root / "connectors" / "native-x" / "card.toml").write_text(
-                'title = "X"\ntags = ["Plant"]\n' + line
-                + '[[packages]]\nname = "native-x"\nid = "kyubi-x"\n', encoding="utf-8")
-            with mock.patch.object(package_install, "ROOT", root):
-                with self.assertRaises(SystemExit):
-                    package_install.adapter_choices(None, self.keys)
+        for line, said in (("", "None"), ('direction = "sideways"\n', "'sideways'"), ("direction = 1\n", "1")):
+            with self.assertRaises(SystemExit) as refused:
+                self.adapter_choices_from_card(line)
+            message = str(refused.exception)
+            self.assertIn("direction must be one of " + ", ".join(package_install.DIRECTIONS), message)
+            self.assertTrue(message.endswith(f", not {said}"), message)
+
+    def test_a_card_with_a_valid_direction_is_accepted_and_filed_there(self):
+        for direction in package_install.DIRECTIONS:
+            choices = self.adapter_choices_from_card(f'direction = "{direction}"\n')
+            self.assertEqual([(c["key"], c["group"]) for c in choices], [("native-x", direction)])
+
+    def adapter_choices_from_card(self, line):
+        root = Path(tempfile.mkdtemp())
+        (root / "connectors" / "native-x").mkdir(parents=True)
+        (root / "connectors" / "native-x" / "card.toml").write_text(
+            'title = "X"\ntags = ["Plant"]\n' + line
+            + '[[packages]]\nname = "native-x"\nid = "kyubi-x"\n', encoding="utf-8")
+        with mock.patch.object(package_install, "ROOT", root):
+            return package_install.adapter_choices(None, self.keys)
 
     def test_only_what_the_build_ships_is_offered(self):
         choices = self.choices(["native-opcua", "native-mqtt-json"])

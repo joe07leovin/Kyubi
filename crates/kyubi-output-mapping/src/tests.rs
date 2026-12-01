@@ -24,8 +24,7 @@ fn all_groups(central: &Central) -> BTreeSet<String> {
 fn outputs() -> Vec<String> {
     #[derive(serde::Deserialize)]
     struct Shown {
-        #[serde(default)]
-        direction: String,
+        direction: kyubi_engine_api::CardDirection,
         edge_schema: Option<String>,
     }
     let mut folders = Vec::new();
@@ -34,8 +33,9 @@ fn outputs() -> Vec<String> {
         let Ok(text) = std::fs::read_to_string(entry.path().join("card.toml")) else {
             continue;
         };
-        let shown: Shown = toml::from_str(&text).unwrap();
-        if shown.edge_schema.is_some() && matches!(shown.direction.as_str(), "out" | "both") {
+        let shown: Shown = toml::from_str(&text)
+            .unwrap_or_else(|e| panic!("{}: card direction: {e}", entry.path().display()));
+        if shown.edge_schema.is_some() && shown.direction.sends() {
             folders.push(entry.file_name().to_string_lossy().into_owned());
         }
     }
@@ -593,4 +593,20 @@ fn export_is_schema_only_and_refuses_site_words() {
     let leaky = text.replace("{site}/{area}", "Porto Plant/{area}");
     let refused = export(&leaky, &words, &central, &settings).unwrap_err().0;
     assert!(refused.contains("Porto Plant") && refused.contains("schemas only"));
+}
+
+#[test]
+fn a_card_direction_that_is_missing_or_unknown_is_not_read() {
+    use kyubi_engine_api::CardDirection;
+    #[derive(Debug, serde::Deserialize)]
+    struct Shown {
+        direction: CardDirection,
+    }
+    assert_eq!(
+        toml::from_str::<Shown>("direction = \"both\"").unwrap().direction,
+        CardDirection::Both
+    );
+    for text in ["", "direction = \"sideways\"", "direction = 1"] {
+        assert!(toml::from_str::<Shown>(text).is_err(), "{text:?}");
+    }
 }

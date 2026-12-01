@@ -25,17 +25,6 @@ pub(crate) struct Limits {
     pub tag_chars: NonZeroUsize,
 }
 
-/// Which way a package's data moves, as its card says (never derived from its group or tags):
-/// read in, sent out, both, or neither (a scanner).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Direction {
-    In,
-    Out,
-    Both,
-    Other,
-}
-
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -49,7 +38,7 @@ struct File {
     /// Which way the package moves data; read by the installer, not shown here. A value that is
     /// not `in`, `out`, `both` or `other` makes the card unreadable.
     #[serde(default, rename = "direction")]
-    _direction: Option<Direction>,
+    _direction: Option<kyubi_engine_api::CardDirection>,
     /// The package's name as people say it ("MQTT"); the cards show it, ids only in details.
     #[serde(default)]
     title: Option<String>,
