@@ -157,12 +157,15 @@ async fn enrol(
     };
     let pem = Identity::certificate_to_pem(&certificate).unwrap();
     let client_key = box_identity.private_key_pem().unwrap();
-    let mut client_pem = zeroize::Zeroizing::new(pem.clone());
-    client_pem.push_str(&client_key);
     let box_client = reqwest::Client::builder()
+        .tls_backend_preconfigured(
+            kyubi_protocol::http_client_config(
+                kyubi_protocol::HttpTrust::Pem(&[ca_bytes.to_vec()]),
+                Some((pem.as_bytes(), client_key.as_bytes())),
+            )
+            .unwrap(),
+        )
         .no_proxy()
-        .tls_certs_only(reqwest::Certificate::from_pem_bundle(ca_bytes).unwrap())
-        .identity(reqwest::Identity::from_pem(client_pem.as_bytes()).unwrap())
         .build()
         .unwrap();
     let certificate_path = directory.join(format!("box-{}.pem", log.0.edge.as_str()));
@@ -348,8 +351,14 @@ impl Installed {
             .await
             .unwrap();
         let admin = reqwest::Client::builder()
+            .tls_backend_preconfigured(
+                kyubi_protocol::http_client_config(
+                    kyubi_protocol::HttpTrust::Pem(std::slice::from_ref(&ca_bytes)),
+                    None,
+                )
+                .unwrap(),
+            )
             .no_proxy()
-            .tls_certs_only(reqwest::Certificate::from_pem_bundle(&ca_bytes).unwrap())
             .build()
             .unwrap();
         let installation = Arc::new(installation);
@@ -541,15 +550,20 @@ async fn tls_forgery_cross_site_revocation_and_oversized_body_are_refused() {
         .unwrap();
     assert_eq!(unauthenticated.status(), reqwest::StatusCode::UNAUTHORIZED);
     let forged = identity("CN=forged", false, false, None);
-    let mut forged_pem = zeroize::Zeroizing::new(forged.certificate_pem().unwrap());
-    forged_pem.push_str(&forged.private_key_pem().unwrap());
+    let forged_certificate = forged.certificate_pem().unwrap();
+    let forged_key = zeroize::Zeroizing::new(forged.private_key_pem().unwrap());
     let ca = tokio::fs::read(fixture.directory.path().join("ca.pem"))
         .await
         .unwrap();
     let forged_client = reqwest::Client::builder()
+        .tls_backend_preconfigured(
+            kyubi_protocol::http_client_config(
+                kyubi_protocol::HttpTrust::Pem(std::slice::from_ref(&ca)),
+                Some((forged_certificate.as_bytes(), forged_key.as_bytes())),
+            )
+            .unwrap(),
+        )
         .no_proxy()
-        .tls_certs_only(reqwest::Certificate::from_pem_bundle(&ca).unwrap())
-        .identity(reqwest::Identity::from_pem(forged_pem.as_bytes()).unwrap())
         .build()
         .unwrap();
     assert!(

@@ -14,6 +14,7 @@ kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-business.workspace = true
 kyubi-security.workspace = true
+kyubi-protocol.workspace = true
 kyubi-fs.workspace = true
 kyubi-core.workspace = true
 kyubi-process.workspace = true
@@ -25,7 +26,7 @@ regex.workspace = true
 tempfile = { workspace = true, optional = true }
 reqwest.workspace = true
 rusqlite.workspace = true
-tokio = { workspace = true, features = ["net", "io-util", "time", "sync", "rt", "process"] }
+tokio.workspace = true
 tokio-util.workspace = true
 
 [build-dependencies]

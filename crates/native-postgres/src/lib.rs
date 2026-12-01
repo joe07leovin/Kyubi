@@ -48,6 +48,22 @@ impl Connect for Postgres {
         Self::open_session(s, c, Some(&plan.version_query)).await
     }
 }
+/// The TLS connector every connection uses: rustls with the ring provider, trusting the operating
+/// system's store and, for a private authority, also the given PEM roots (the TLS proofs).
+///
+/// # Errors
+/// The roots are not usable PEM, or the system certificate verifier cannot start.
+pub fn tls_connector(
+    extra_roots: &[Vec<u8>],
+) -> Result<tokio_postgres_rustls::MakeRustlsConnect, String> {
+    let trust = if extra_roots.is_empty() {
+        kyubi_protocol::HttpTrust::Platform
+    } else {
+        kyubi_protocol::HttpTrust::PlatformPlus(extra_roots)
+    };
+    kyubi_protocol::client_config(trust, None).map(tokio_postgres_rustls::MakeRustlsConnect::new)
+}
+
 impl Postgres {
     async fn open_session(
         s: &SetupDraft,
@@ -70,9 +86,8 @@ impl Postgres {
         }
         let (client, task) = if s.values["tls"] == "required" {
             config.ssl_mode(tokio_postgres::config::SslMode::Require);
-            let tls = native_tls::TlsConnector::new().map_err(failure)?;
             let (client, connection) = config
-                .connect(postgres_native_tls::MakeTlsConnector::new(tls))
+                .connect(tls_connector(&[]).map_err(failure)?)
                 .await
                 .map_err(failure)?;
             (

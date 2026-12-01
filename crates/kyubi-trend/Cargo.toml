@@ -16,7 +16,7 @@ toml.workspace = true
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-fs.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

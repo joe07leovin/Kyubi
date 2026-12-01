@@ -22,14 +22,14 @@ serde_json.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
 getrandom = { version = "0.4", features = ["sys_rng"] }
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio.workspace = true
 tracing.workspace = true
 [dev-dependencies]
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 toml.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio.workspace = true
 [lints.rust]
 unsafe_code = "forbid"
 

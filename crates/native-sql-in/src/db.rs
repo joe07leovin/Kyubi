@@ -141,10 +141,10 @@ mod postgres {
         };
         let (client, task) = if t.tls {
             config.ssl_mode(tokio_postgres::config::SslMode::Require);
-            let tls =
-                native_tls::TlsConnector::new().map_err(|e| DbError::Connect(e.to_string()))?;
+            let tls = kyubi_protocol::client_config(kyubi_protocol::HttpTrust::Platform, None)
+                .map_err(DbError::Connect)?;
             let (client, connection) = config
-                .connect(postgres_native_tls::MakeTlsConnector::new(tls))
+                .connect(tokio_postgres_rustls::MakeRustlsConnect::new(tls))
                 .await
                 .map_err(connect)?;
             (client, tokio::spawn(async move { drop(connection.await) }))

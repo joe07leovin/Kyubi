@@ -8,7 +8,7 @@ publish.workspace = true
 
 [dependencies]
 zeroize.workspace = true
-tokio = { workspace = true, features = ["process", "sync", "rt", "io-util", "net", "time", "macros"] }
+tokio.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -17,7 +17,7 @@ kyubi-fs.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio.workspace = true
 
 # No missing_docs: a doc stays only where it says what the code cannot (comment audit 2026-11-30).
 [lints.rust]

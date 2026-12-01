@@ -23,7 +23,7 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["net", "io-util", "io-std", "time"] }
+tokio.workspace = true
 
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
@@ -35,7 +35,7 @@ kyubi-security.workspace = true
 kyubi-wal.workspace = true
 futures-util.workspace = true
 kyubi-source-process = { workspace = true, features = ["test-support"] }
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio.workspace = true
 
 [lints]
 workspace = true

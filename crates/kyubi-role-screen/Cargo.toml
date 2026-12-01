@@ -55,7 +55,7 @@ getrandom = { version = "0.4", features = ["sys_rng"] }
 ring = "0.17"
 base64 = "0.22"
 toml.workspace = true
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
+tokio.workspace = true
 tokio-util.workspace = true
 
 [dev-dependencies]
@@ -68,7 +68,7 @@ kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-wal = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 x509-cert.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "test-util"] }
+tokio = { workspace = true, features = ["test-util"] }
 
 # No missing_docs: a doc stays only where it says what the code cannot (comment audit 2026-11-30).
 [lints.rust]

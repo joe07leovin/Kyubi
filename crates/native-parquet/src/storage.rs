@@ -165,6 +165,10 @@ impl Destination {
             format!("{path}/{directory}")
         };
         let client = Client::builder()
+            .tls_backend_preconfigured(kyubi_protocol::http_client_config(
+                kyubi_protocol::HttpTrust::Platform,
+                None,
+            )?)
             .redirect(reqwest::redirect::Policy::none())
             .timeout(timeout)
             .build()?;

@@ -20,17 +20,25 @@ pub fn endpoint(value: &str) -> Result<reqwest::Url, Error> {
 pub fn client(
     policy: &kyubi_adapter_contract::adapter_sink::DeliveryPolicy,
 ) -> Result<reqwest::Client, Error> {
-    builder(policy).build().map_err(Error::cause)
+    builder(policy)?.build().map_err(Error::cause)
 }
 /// Capture HTTP timeout and redirect policy before adding package-owned authentication.
+/// The TLS configuration is the shared one (ring, system trust); a caller that trusts other
+/// roots, or presents a client certificate, replaces it with `tls_backend_preconfigured`.
+///
+/// # Errors
+/// The system certificate verifier cannot start.
 pub fn builder(
     policy: &kyubi_adapter_contract::adapter_sink::DeliveryPolicy,
-) -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
+) -> Result<reqwest::ClientBuilder, Error> {
+    let tls = kyubi_protocol::http_client_config(kyubi_protocol::HttpTrust::Platform, None)
+        .map_err(|e| Error::cause(std::io::Error::other(e)))?;
+    Ok(reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_millis(
             policy.ack_timeout_ms.get(),
-        ))
+        )))
 }
 /// Require an actual final 2xx confirmation, not a transport queue receipt.
 pub async fn confirmed(request: reqwest::RequestBuilder) -> Result<(), Error> {

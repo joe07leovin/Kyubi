@@ -108,28 +108,34 @@ unicode-width = "=0.2.0"
 crossterm = "0.28"
 # MQTT client for Kokonoe's MQTT face (ADR 0014, ADR 0018); TLS via rustls,
 # one broker-facing adapter behind the KokonoeTransport port.
-rumqttc = { version = "0.25", default-features = false, features = ["use-rustls"] }
+rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider"] }
 axum = "=0.8.9"
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+# One crypto provider, ring, named per client (docs/designs/build-footprint.md step 2); never the process default.
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+# The operating system trust store for HTTP clients; the version reqwest already locks.
+rustls-platform-verifier = "=0.7.1"
+# PostgreSQL TLS over rustls: ring, the system trust store through kyubi-protocol; SCRAM channel binding is proved in native-postgres.
+tokio-postgres-rustls = { version = "=0.14.0", default-features = false, features = ["ring"] }
 # Exact pin: the connector works around this version's behaviour (ADR 0008).
 async-opcua-types = { version = "=0.19.0", default-features = false }
-async-opcua = { version = "=0.19.0", default-features = false }
+async-opcua = { version = "=0.19.0", default-features = false, features = ["client"] }
 anyhow = "1"
 # Sparkplug B protobuf (Kokonoe step 7, ADR 0018); protox and prost-reflect are
 # test-only, to check the encoding against the vendored sparkplug_b.proto.
 prost = "0.14"
 protox = "0.10"
-prost-reflect = "0.16"
+prost-reflect = { version = "0.16", features = ["serde"] }
 async-trait = "0.1"
 # Tests only: async-opcua's secure channel takes chunks as `Bytes`.
 bytes = "1"
 cargo_metadata = "0.23"
-clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "env"] }
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "env", "string"] }
 crc32c = "0.6"
 csv = "1"
 nix = { version = "0.31", default-features = false, features = ["fs"] }
 futures-core = { version = "0.3", default-features = false, features = ["alloc"] }
-futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "sink"] }
 proptest = "1"
 regex = "1"
 # Tests only: certificates with validity to the second, which async-opcua's
@@ -143,20 +149,20 @@ zeroize = "=1.9.1"
 jsonschema = { version = "0.60", default-features = false }
 serde_json = { version = "1", features = ["raw_value"] }
 # Rust-owned, bounded business GET transport. No default proxy/cookie/compression features.
-reqwest = { version = "=0.13.5", default-features = false, features = ["rustls"] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "json", "stream", "query"] }
 # Native recovery of the existing local SQLite business outbox; no DB server.
-rusqlite = { version = "=0.41.1", features = ["bundled", "limits"] }
+rusqlite = { version = "=0.41.1", features = ["bundled", "limits", "hooks"] }
 sha2 = "0.11"
 tempfile = "3"
 tracing = "0.1"
 tracing-core = "0.1"
-tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std", "fmt", "ansi"] }
 thiserror = "2"
 toml = "1"
 trybuild = "1"
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { version = "1", features = ["macros", "rt", "time", "io-util", "process", "rt-multi-thread", "net", "signal", "sync", "io-std", "fs"] }
 x509-cert = { version = "0.3", features = ["builder"] }
-tokio-util = { version = "0.7", default-features = false }
+tokio-util = { version = "0.7", default-features = false, features = ["codec", "compat"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

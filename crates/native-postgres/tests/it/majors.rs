@@ -12,7 +12,7 @@ use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
-fn bin_dirs() -> Vec<PathBuf> {
+pub(crate) fn bin_dirs() -> Vec<PathBuf> {
     if let Some(list) = std::env::var_os("KYUBI_POSTGRES_BIN_DIRS") {
         return std::env::split_paths(&list).collect();
     }
@@ -27,7 +27,7 @@ fn bin_dirs() -> Vec<PathBuf> {
     found
 }
 
-struct Server(Child);
+pub(crate) struct Server(Child);
 impl Drop for Server {
     fn drop(&mut self) {
         drop(self.0.stdin.take());
@@ -35,7 +35,7 @@ impl Drop for Server {
     }
 }
 
-fn start(bin: &std::path::Path) -> (Server, u16) {
+pub(crate) fn start(bin: &std::path::Path, ssl_dir: Option<&std::path::Path>) -> (Server, u16) {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -50,6 +50,7 @@ fn start(bin: &std::path::Path) -> (Server, u16) {
         .arg(script)
         .arg(bin)
         .arg(port.to_string())
+        .args(ssl_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -144,7 +145,7 @@ enum Held {
 async fn every_installed_major_opens_and_stores_sealed_records() {
     let mut servers: Vec<(String, Held, u16)> = Vec::new();
     for bin in bin_dirs() {
-        let (server, port) = start(&bin);
+        let (server, port) = start(&bin, None);
         servers.push((bin.display().to_string(), Held::Local(server), port));
     }
     for image in images() {

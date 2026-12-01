@@ -28,13 +28,14 @@ kyubi-output-mapping = { workspace = true, optional = true }
 kyubi-core.workspace = true
 kyubi-security.workspace = true
 kyubi-process.workspace = true
+kyubi-protocol.workspace = true
 kyubi-http-authorization = { path = "../kyubi-http-authorization" }
-axum = "0.8"
+axum.workspace = true
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "service"] }
 tower = { version = "0.5", features = ["util"] }
 tracing.workspace = true
-tokio = { workspace = true, features = ["net", "time", "sync", "macros", "rt-multi-thread", "io-util", "signal"] }
+tokio.workspace = true
 tokio-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -53,7 +54,7 @@ kyubi-data-sql.workspace = true
 kyubi-schema-choices.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 async-trait.workspace = true
-reqwest = { workspace = true, features = ["json"] }
+reqwest.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 [lints.rust]

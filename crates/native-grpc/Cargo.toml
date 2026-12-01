@@ -27,10 +27,10 @@ kyubi-write-process.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-clr = { path = "../kyubi-clr" }
 futures-util.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio.workspace = true
 prost-types = "0.14"
 prost.workspace = true
-prost-reflect = { workspace = true, features = ["serde"] }
+prost-reflect.workspace = true
 protox.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -57,4 +57,4 @@ anyhow.workspace = true
 tonic-health = "0.14"
 tokio-stream = { version = "0.1", features = ["net"] }
 tonic-reflection = { version = "0.14", features = ["server"] }
-tokio = { workspace = true, features = ["io-util", "net", "sync", "time", "rt-multi-thread"] }
+tokio.workspace = true

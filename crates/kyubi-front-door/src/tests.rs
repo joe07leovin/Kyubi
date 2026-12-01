@@ -211,7 +211,13 @@ impl Live {
     }
 }
 fn client() -> reqwest::Client {
-    reqwest::Client::builder().no_proxy().build().unwrap()
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(
+            kyubi_protocol::http_client_config(kyubi_protocol::HttpTrust::Platform, None).unwrap(),
+        )
+        .no_proxy()
+        .build()
+        .unwrap()
 }
 async fn wait_for(mut condition: impl FnMut() -> bool) {
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
@@ -711,9 +717,9 @@ fn certificate() -> (String, String, Vec<u8>) {
 #[tokio::test]
 async fn real_tls_requires_the_pinned_fixture_certificate_and_still_requires_login() {
     let dir = tempfile::tempdir().unwrap();
-    let (certificate, key, der) = certificate();
+    let (certificate, key, _der) = certificate();
     let cert_path = dir.path().join("public.pem");
-    std::fs::write(&cert_path, certificate).unwrap();
+    std::fs::write(&cert_path, &certificate).unwrap();
     let mut cfg = settings();
     cfg.tls = Some(settings::Tls {
         client_ca: None,
@@ -725,8 +731,14 @@ async fn real_tls_requires_the_pinned_fixture_certificate_and_still_requires_log
     let engine = engine();
     let live = Live::new(cfg, engine.clone(), &secrets).await;
     let client = reqwest::Client::builder()
+        .tls_backend_preconfigured(
+            kyubi_protocol::http_client_config(
+                kyubi_protocol::HttpTrust::PlatformPlus(&[certificate.as_bytes().to_vec()]),
+                None,
+            )
+            .unwrap(),
+        )
         .no_proxy()
-        .add_root_certificate(reqwest::Certificate::from_der(&der).unwrap())
         .build()
         .unwrap();
     let url = format!("https://{}/health", live.address);

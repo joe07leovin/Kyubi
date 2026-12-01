@@ -52,10 +52,51 @@ class Stale(unittest.TestCase):
         self.assertEqual(self.found("a.ps1", f"cargo_exact alarms::child_probe --locked -p many {T} main"), [])
 
 
+NL = chr(10)
+
+
+def lines(*rows):
+    return NL.join(rows) + NL
+
+
+class Pinned(unittest.TestCase):
+    WORKSPACE = lines('tokio = { version = "1", features = ["rt"] }', 'kyubi-core = { path = "crates/kyubi-core" }')
+
+    def tree(self, crate):
+        import shutil
+        import tempfile
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "Cargo.toml").write_text("[workspace.dependencies]" + NL + self.WORKSPACE, encoding="utf-8")
+        (root / "crates/x").mkdir(parents=True)
+        (root / "crates/x/Cargo.toml").write_text(crate, encoding="utf-8")
+        return root
+
+    def test_a_crate_that_adds_a_feature_or_pins_its_own_copy_is_named(self):
+        for dependency in ('tokio = { workspace = true, features = ["net"] }', 'tokio = "1"',
+                           'tokio = { workspace = true, default-features = false }'):
+            root = self.tree(lines("[dependencies]", dependency))
+            self.assertEqual(len(footprint.pinned_feature_violations(root)), 1, dependency)
+
+    def test_the_one_allowance_is_test_util_on_tokio_in_dev_and_in_test_support(self):
+        root = self.tree(lines("[dependencies]", "tokio.workspace = true",
+                               'kyubi-core = { workspace = true, features = ["test-support"] }',
+                               "[dev-dependencies]", 'tokio = { workspace = true, features = ["test-util"] }',
+                               "[features]", 'test-support = ["tokio/test-util"]'))
+        self.assertEqual(footprint.pinned_feature_violations(root), [])
+        root = self.tree(lines("[dependencies]", 'tokio = { workspace = true, features = ["test-util"] }'))
+        self.assertEqual(len(footprint.pinned_feature_violations(root)), 1)
+        root = self.tree(lines("[dependencies]", "tokio.workspace = true", "[features]", 'other = ["tokio/test-util"]'))
+        self.assertEqual(len(footprint.pinned_feature_violations(root)), 1)
+
+
 class Shipped(unittest.TestCase):
     def test_the_record_names_its_measures(self):
         record = json.loads(footprint.RECORD.read_text(encoding="utf-8"))
         self.assertLessEqual(record["integration_executables"], record["test_link_targets"])
+
+    def test_the_shipped_manifests_have_one_feature_set_per_dependency(self):
+        self.assertEqual(footprint.pinned_feature_violations(), [])
 
 
 if __name__ == "__main__":

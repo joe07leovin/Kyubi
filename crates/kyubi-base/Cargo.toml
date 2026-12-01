@@ -29,7 +29,7 @@ kyubi-fs.workspace = true
 kyubi-sandbox.workspace = true
 kyubi-security.workspace = true
 anyhow.workspace = true
-clap = { workspace = true, features = ["string"] }
+clap.workspace = true
 futures-core.workspace = true
 kyubi-core.workspace = true
 kyubi-config.workspace = true
@@ -44,11 +44,11 @@ kyubi-sink-process.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "signal", "time", "sync", "process", "io-util"] }
+tokio.workspace = true
 tokio-util.workspace = true
 toml.workspace = true
 tracing.workspace = true
-tracing-subscriber = { workspace = true, features = ["fmt", "ansi"] }
+tracing-subscriber.workspace = true
 comfy-table.workspace = true
 termtree.workspace = true
 indicatif.workspace = true
@@ -66,7 +66,7 @@ crossterm.workspace = true
 proptest.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "test-util"] }
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints.rust]
 unsafe_code = "forbid"

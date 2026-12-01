@@ -129,16 +129,19 @@ impl K8sLease {
                 "the Lease's namespace and name must be DNS names".into(),
             ));
         }
-        let mut builder = reqwest::Client::builder()
+        let trust = settings
+            .ca_pem
+            .as_ref()
+            .map_or(kyubi_protocol::HttpTrust::Platform, |ca| {
+                kyubi_protocol::HttpTrust::Pem(std::slice::from_ref(ca))
+            });
+        let tls = kyubi_protocol::http_client_config(trust, None)
+            .map_err(|e| WitnessError::Refused(format!("the API server's CA: {e}")))?;
+        let client = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
             .no_proxy()
             .timeout(settings.call)
-            .redirect(reqwest::redirect::Policy::none());
-        if let Some(ca) = &settings.ca_pem {
-            let certificates = reqwest::Certificate::from_pem_bundle(ca)
-                .map_err(|e| WitnessError::Refused(format!("the API server's CA: {e}")))?;
-            builder = builder.tls_certs_only(certificates);
-        }
-        let client = builder
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| WitnessError::Refused(e.to_string()))?;
         Ok(Self {

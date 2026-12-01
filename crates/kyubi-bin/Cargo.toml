@@ -95,7 +95,7 @@ kyubi-wal = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "test-util"] }
+tokio = { workspace = true, features = ["test-util"] }
 toml.workspace = true
 
 [lints.rust]

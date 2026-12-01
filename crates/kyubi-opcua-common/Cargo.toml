@@ -18,7 +18,7 @@ native-sdk = [
 
 [dependencies]
 kyubi-adapter-contract = { workspace = true, optional = true }
-async-opcua = { workspace = true, features = ["client"], optional = true }
+async-opcua = { workspace = true, optional = true }
 kyubi-core = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 toml = { workspace = true, optional = true }

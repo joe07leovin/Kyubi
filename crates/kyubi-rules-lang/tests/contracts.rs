@@ -357,7 +357,7 @@ fn review_canonical_numbers_empty_defaults_and_property_order() {
             .expect("canonical"),
         absent
     );
-    // Run also with --features canonical-order-test: the input map then preserves
+    // Run also with --features serde_json/preserve_order: the input map then preserves
     // this reversed order, while the writer must still follow schema properties.
     fn reversed(v: &mut serde_json::Value) {
         match v {

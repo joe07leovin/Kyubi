@@ -6,3 +6,5 @@ mod conformance;
 mod contract_walk;
 #[path = "it/majors.rs"]
 mod majors;
+#[path = "it/tls_walk.rs"]
+mod tls_walk;

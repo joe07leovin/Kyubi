@@ -14,7 +14,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio.workspace = true
 futures-util.workspace = true
 
 [lints.rust]

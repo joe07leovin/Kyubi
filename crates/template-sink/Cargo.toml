@@ -25,9 +25,9 @@ async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
-tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thread"] }
-tokio-util = { workspace = true, features = ["codec"] }
-futures-util = { workspace = true, features = ["sink"] }
+tokio.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
 [dev-dependencies]
 kyubi-config.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }

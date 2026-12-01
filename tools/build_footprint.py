@@ -15,6 +15,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RECORD = ROOT / "tools/build-footprint.json"
@@ -138,6 +139,55 @@ def stale_targets(packages: list[dict], files: list[tuple[str, str]]) -> list[st
     return problems
 
 
+DEP_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
+
+
+def manifest_dependencies(manifest: dict):
+    """(section, name, spec) for every dependency, target-specific ones included."""
+    for section in DEP_SECTIONS:
+        for name, spec in manifest.get(section, {}).items():
+            yield section, name, spec
+    for table in manifest.get("target", {}).values():
+        for section in DEP_SECTIONS:
+            for name, spec in table.get(section, {}).items():
+                yield section, name, spec
+
+
+def pinned_feature_violations(root: pathlib.Path = ROOT) -> list[str]:
+    """One feature set per dependency: the workspace entry names the union, crates add nothing.
+
+    Every third-party entry of [workspace.dependencies] is used as `x.workspace = true`, with
+    exactly one allowance: `test-util` on tokio, in [dev-dependencies] or in a `test-support`
+    feature of the crate. No other exception.
+    """
+    pinned = {name for name, spec in tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+              ["workspace"]["dependencies"].items() if not (isinstance(spec, dict) and "path" in spec)}
+    problems = []
+    for manifest_path in sorted(root.glob("crates/*/Cargo.toml")):
+        manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+        where = manifest_path.relative_to(root).as_posix()
+        for section, name, spec in manifest_dependencies(manifest):
+            if name not in pinned:
+                continue
+            if not (isinstance(spec, dict) and spec.get("workspace")):
+                problems.append(f"{where}: {name} is pinned in the workspace; write `{name}.workspace = true`")
+                continue
+            extra = set(spec.get("features", []))
+            if name == "tokio" and section == "dev-dependencies":
+                extra -= {"test-util"}
+            if extra:
+                problems.append(f"{where}: {name} adds features {sorted(extra)}; add them to the workspace entry")
+            if spec.get("default-features") is not None:
+                problems.append(f"{where}: {name} sets default-features beside the workspace entry")
+        for feature, members in manifest.get("features", {}).items():
+            for member in members:
+                crate, _, flag = member.partition("/")
+                crate = crate.rstrip("?")
+                if crate in pinned and flag and not (crate == "tokio" and flag == "test-util" and feature == "test-support"):
+                    problems.append(f"{where}: feature {feature} switches on {member}; only tokio/test-util in test-support is allowed")
+    return problems
+
+
 def measure() -> dict:
     packages = metadata()
     count = link_targets(packages)
@@ -157,6 +207,7 @@ def check() -> list[str]:
         elif now[key] < recorded[key]:
             print(f"build footprint: {key} is {now[key]}, below the recorded {recorded[key]}; lower it in {RECORD.name}")
     failures += stale_targets(packages, tracked_text())
+    failures += pinned_feature_violations()
     return failures
 
 

@@ -28,7 +28,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 toml.workspace = true
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "io-std"] }
+tokio.workspace = true
 
 [dev-dependencies]
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
@@ -40,7 +40,7 @@ tempfile.workspace = true
 # Test only: the loopback broker fixture.
 native-mqtt-in = { path = "../native-mqtt-in" }
 rumqttc.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time"] }
+tokio.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

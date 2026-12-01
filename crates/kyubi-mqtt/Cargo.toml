@@ -47,7 +47,7 @@ kyubi-security.workspace = true
 kyubi-core.workspace = true
 kyubi-payload.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-std", "io-util", "net"] }
+tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
@@ -56,7 +56,7 @@ kyubi-context-contract = { workspace = true, features = ["test-support"] }
 prost.workspace = true
 # Test only: our own Sparkplug output read back through the source package.
 native-mqtt-in = { path = "../native-mqtt-in" }
-tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+tokio-rustls.workspace = true
 kyubi-mapping-csv.workspace = true
 kyubi-mapping-xlsx.workspace = true
 rust_xlsxwriter.workspace = true
@@ -67,7 +67,7 @@ protox.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-wal = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "test-util"] }
+tokio = { workspace = true, features = ["test-util"] }
 
 [build-dependencies]
 toml.workspace = true

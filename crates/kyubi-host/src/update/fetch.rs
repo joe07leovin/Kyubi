@@ -57,7 +57,10 @@ pub fn fetch(
     match source {
         Source::Folder(folder) => Ok(ReleaseFolder::local(folder.clone())),
         Source::Https(base) => {
+            let tls = kyubi_protocol::http_client_config(kyubi_protocol::HttpTrust::Platform, None)
+                .map_err(|e| anyhow::anyhow!(e))?;
             let client = reqwest::Client::builder()
+                .tls_backend_preconfigured(tls)
                 .https_only(true)
                 .connect_timeout(std::time::Duration::from_millis(
                     settings.fetch.connect_ms.get(),

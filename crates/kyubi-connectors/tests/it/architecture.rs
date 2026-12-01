@@ -611,6 +611,9 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             // The lease frame contract a witness package serves to the write gateway (audit
             // N02), as the command contract is for write packages.
             "kyubi-lease-contract",
+            // The one TLS configuration (ring, system trust) every HTTP and database client is
+            // built with; it is itself held to leaf dependencies by its own test below.
+            PROTOCOL,
         ]
         .map(str::to_owned),
     );

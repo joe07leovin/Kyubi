@@ -30,7 +30,7 @@ one space after each root colon, JSON flow values, and one LF per field. Open na
 settings, bindings and action parameters) sort by UTF-8 bytes explicitly. Integer fields
 refuse float text, quantities use shortest numeric text plus the canonical UCUM code, and
 durations use only `s`, `m`, `h`, `d`. Empty optional containers are omitted after shape checking; unknown keys are always refused. JSON flow values are YAML.
-The `canonical-order-test` feature repeats the contract tests with serde_json `preserve_order`.
+Running `cargo test -p kyubi-rules-lang --features serde_json/preserve_order` repeats the contract tests with serde_json `preserve_order` (a command-line feature, so no manifest carries a second serde_json feature set).
 Explicit `sort: reading` and `act: final` disappear, as do comments; absent optional keys
 are never manufactured. The statement-view contract uses one keyword plus a JSON value
 per line, with `rule`, `take`, and `do` for `id`, `inputs`, and `actions`.

@@ -252,13 +252,14 @@ impl Native {
             let key = credentials
                 .get("client_key")
                 .ok_or(Error::Refused("missing private-key credential"))?;
-            let mut pem = zeroize::Zeroizing::new(certificate.bytes().to_vec());
-            pem.extend_from_slice(b"\n");
-            pem.extend_from_slice(key.expose().as_bytes());
-            let identity = reqwest::Identity::from_pem(&pem)?;
+            let tls = kyubi_protocol::http_client_config(
+                kyubi_protocol::HttpTrust::Pem(&[ca.bytes().to_vec()]),
+                Some((certificate.bytes(), key.expose().as_bytes())),
+            )
+            .map_err(|_| Error::Refused("the TLS roots or client certificate are not usable"))?;
             let client = kyubi_http_sink::builder(&policy)
-                .tls_certs_only(reqwest::Certificate::from_pem_bundle(ca.bytes())?)
-                .identity(identity)
+                .map_err(|_| Error::Refused("the system certificate verifier cannot start"))?
+                .tls_backend_preconfigured(tls)
                 .build()?;
             Ok(Session {
                 client,

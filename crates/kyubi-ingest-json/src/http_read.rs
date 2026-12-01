@@ -191,12 +191,10 @@ impl HttpReadTransport {
             value.set_sensitive(true);
             headers.insert(name, value);
         }
-        let mut builder = Client::builder()
+        let builder = Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
-            .tls_version_min(reqwest::tls::Version::TLS_1_2)
-            .tls_sslkeylogfile(false)
             .referer(false)
             .no_gzip()
             .no_brotli()
@@ -219,20 +217,14 @@ impl HttpReadTransport {
                     .to_vec(),
             ]),
         };
-        if let Some(roots) = roots {
-            if roots.is_empty() {
-                return Err(bad());
-            }
-            let mut certificates = Vec::new();
-            for pem in roots {
-                let parsed = reqwest::Certificate::from_pem_bundle(&pem).map_err(|_| bad())?;
-                if parsed.is_empty() {
-                    return Err(bad());
-                }
-                certificates.extend(parsed);
-            }
-            builder = builder.tls_certs_only(certificates);
-        }
+        let trust = match &roots {
+            Some(roots) if roots.is_empty() => return Err(bad()),
+            Some(roots) => kyubi_protocol::HttpTrust::Pem(roots),
+            None => kyubi_protocol::HttpTrust::Platform,
+        };
+        let builder = builder.tls_backend_preconfigured(
+            kyubi_protocol::http_client_config(trust, None).map_err(|_| bad())?,
+        );
         let read_body = match config.read_body {
             None => None,
             // GET carries no body; a declared body needs a policy budget and

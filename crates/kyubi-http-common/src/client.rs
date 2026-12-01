@@ -306,7 +306,30 @@ impl Client {
                 attempt.follow()
             }
         });
-        let mut builder = reqwest::Client::builder()
+        let trust = match &config.trust {
+            Trust::System => kyubi_protocol::HttpTrust::Platform,
+            Trust::Pem(pem) => kyubi_protocol::HttpTrust::Pem(std::slice::from_ref(pem)),
+        };
+        let mtls_pem = match &config.mtls {
+            Some(mtls) => {
+                let (certificate, key) = mtls.material(secrets)?;
+                Some((
+                    zeroize::Zeroizing::new(certificate.expose().as_bytes().to_vec()),
+                    zeroize::Zeroizing::new(key.expose().as_bytes().to_vec()),
+                ))
+            }
+            None => None,
+        };
+        let tls = kyubi_protocol::http_client_config(
+            trust,
+            mtls_pem.as_ref().map(|(c, k)| (c.as_slice(), k.as_slice())),
+        )
+        .map_err(|_| match config.trust {
+            Trust::Pem(_) => Error::Config("the trusted roots are not PEM certificates"),
+            Trust::System => Error::Config("the client certificate or key is not usable"),
+        })?;
+        let builder = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
             .no_proxy()
             .redirect(if max_redirects == 0 {
                 reqwest::redirect::Policy::none()
@@ -314,8 +337,6 @@ impl Client {
                 redirect
             })
             .retry(reqwest::retry::never())
-            .tls_version_min(reqwest::tls::Version::TLS_1_2)
-            .tls_sslkeylogfile(false)
             .referer(false)
             .no_gzip()
             .no_brotli()
@@ -324,25 +345,6 @@ impl Client {
             .pool_max_idle_per_host(limits.max_in_flight.get())
             .connect_timeout(Duration::from_millis(limits.connect_timeout_ms.get()))
             .timeout(Duration::from_millis(limits.timeout_ms.get()));
-        if let Trust::Pem(pem) = &config.trust {
-            let roots = reqwest::Certificate::from_pem_bundle(pem)
-                .map_err(|_| Error::Config("the trusted roots are not PEM certificates"))?;
-            if roots.is_empty() {
-                return Err(Error::Config("the trusted roots are empty"));
-            }
-            builder = builder.tls_certs_only(roots);
-        }
-        if let Some(mtls) = &config.mtls {
-            let (certificate, key) = mtls.material(secrets)?;
-            let pem = zeroize::Zeroizing::new(
-                [certificate.expose(), "\n", key.expose()]
-                    .concat()
-                    .into_bytes(),
-            );
-            let identity = reqwest::Identity::from_pem(&pem)
-                .map_err(|_| Error::Config("the client certificate or key is not usable"))?;
-            builder = builder.identity(identity);
-        }
         let http = builder
             .build()
             .map_err(|_| Error::Config("the HTTP client cannot be built"))?;

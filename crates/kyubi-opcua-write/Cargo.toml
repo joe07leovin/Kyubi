@@ -15,14 +15,14 @@ kyubi-package.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-command-contract.workspace = true
 futures-core.workspace = true
-async-opcua = { workspace = true, features = ["client"] }
+async-opcua.workspace = true
 kyubi-core.workspace = true
 kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
 kyubi-write-process.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "io-std"] }
+tokio.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
@@ -31,7 +31,7 @@ kyubi-write-process = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-config = { workspace = true, features = ["test-support"] }
 kyubi-process.workspace = true
-tokio = { workspace = true, features = ["net", "test-util", "macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["test-util"] }
 proptest.workspace = true
 tempfile.workspace = true
 

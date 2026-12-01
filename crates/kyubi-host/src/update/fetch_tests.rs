@@ -280,7 +280,14 @@ fn bounded_run(
             &base,
             &places,
             &settings,
-            reqwest::Client::builder().no_proxy().build().unwrap(),
+            reqwest::Client::builder()
+                .tls_backend_preconfigured(
+                    kyubi_protocol::http_client_config(kyubi_protocol::HttpTrust::Platform, None)
+                        .unwrap(),
+                )
+                .no_proxy()
+                .build()
+                .unwrap(),
             storage,
         );
         let _ = send.send(result);

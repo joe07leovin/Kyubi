@@ -163,7 +163,10 @@ impl HttpDrafter {
                 None
             }
         };
+        let tls = kyubi_protocol::http_client_config(kyubi_protocol::HttpTrust::Platform, None)
+            .map_err(|_| Failure::Unavailable)?;
         let client = Client::builder()
+            .tls_backend_preconfigured(tls)
             .resolve("localhost", std::net::SocketAddr::from(([127, 0, 0, 1], 0)))
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())

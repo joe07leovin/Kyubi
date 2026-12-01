@@ -26,10 +26,10 @@ async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
-tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thread"] }
-futures-util = { workspace = true, features = ["sink"] }
+tokio.workspace = true
+futures-util.workspace = true
 tiberius = { version = "0.13", default-features = false, features = ["tds73", "rustls"] }
-tokio-util = { workspace = true, features = ["codec", "compat"] }
+tokio-util.workspace = true
 [dev-dependencies]
 kyubi-sql-sink = { path = "../kyubi-sql-sink", features = ["test-support"] }
 kyubi-config.workspace = true

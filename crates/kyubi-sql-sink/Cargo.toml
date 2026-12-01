@@ -15,7 +15,7 @@ kyubi-adapter-contract.workspace = true
 thiserror.workspace = true
 kyubi-context-contract.workspace = true
 sha2.workspace = true
-regex = "1"
+regex.workspace = true
 tempfile = { workspace = true, optional = true }
 kyubi-security = { workspace = true, optional = true }
 kyubi-wal = { workspace = true, optional = true }
@@ -27,7 +27,7 @@ async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
-tokio = { workspace = true, features = ["net", "io-util", "process", "io-std", "rt-multi-thread"] }
+tokio.workspace = true
 [dev-dependencies]
 kyubi-observation-contract = { workspace = true, features = ["test-support"] }
 kyubi-context.workspace = true

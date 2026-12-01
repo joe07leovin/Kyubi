@@ -21,7 +21,7 @@ rustix = { version = "1.1.6", features = ["param"] }
 [dev-dependencies]
 tempfile.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio.workspace = true
 async-trait.workspace = true
 
 # No missing_docs: a doc stays only where it says what the code cannot (comment audit 2026-11-30).
