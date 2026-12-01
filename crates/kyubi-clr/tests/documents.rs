@@ -108,7 +108,9 @@ fn what_the_documents_cannot_hold_is_refused() {
     // A group the layout keeps single that holds two rows: the set is refused, not cut.
     let mut single = layout();
     single.groups.get_mut("points").unwrap().single = true;
-    let batch = writer(single).documents(std::slice::from_ref(&set)).unwrap();
+    let batch = writer(single)
+        .documents(std::slice::from_ref(&set))
+        .unwrap();
     let (_, why) = batch.refused.unwrap();
     assert!(why.contains("single"), "{why}");
     assert!(batch.items.is_empty());
@@ -118,7 +120,11 @@ fn what_the_documents_cannot_hold_is_refused() {
     assert!(Writer::shipped(FORMAT).unwrap().laid_out(broken).is_err());
     // An asset identity no MQTT topic can hold is refused.
     let mut wild = with_points(0);
-    let asset = wild.things.iter_mut().find(|t| t.entity == "asset").unwrap();
+    let asset = wild
+        .things
+        .iter_mut()
+        .find(|t| t.entity == "asset")
+        .unwrap();
     let old = asset.id.clone();
     asset.id = "tank/+".into();
     for t in &mut wild.things {

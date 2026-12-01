@@ -485,9 +485,10 @@ mod tests {
             topic: String,
             body: String,
         }
-        let before: Vec<Before> =
-            serde_json::from_str(include_str!("../tests/fixtures/context-documents-before.json"))
-                .unwrap();
+        let before: Vec<Before> = serde_json::from_str(include_str!(
+            "../tests/fixtures/context-documents-before.json"
+        ))
+        .unwrap();
         let log = kyubi_core::testing::sample_log();
         let evidence = kyubi_context_contract::testing::evidence();
         let open = |e: &Envelope| e.open::<Snapshot>().unwrap().unwrap();
