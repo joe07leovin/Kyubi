@@ -66,10 +66,72 @@ kyubi-output-contract (C_out) is a single leaf crate with zero workspace depende
 - (owner-approved) **Sealed is finished bytes.** The host calls `Envelope::to_wire` (kyubi-core envelope.rs) in kyubi-sink-translate and sends `Sealed { bytes, site, hash }`: the finished wire bytes, the record's sealed site and its hash (sealed-link checks the reply's `Confirmed { sequence, hash }` against it). sealed-link never sees an Envelope and links no kyubi-core.
 - (owner-approved) **No exemptions for outputs.** The `carries = "sealed-records"` and `carries = "no-model-data"` manifest keys and every output entry in `crates/kyubi-connectors/tests/model_bytes_reasons.toml` are deleted. sealed-link and template-sink pass the graph guard like every other output; template-sink becomes a Message template on the Bytes family.
 
-- (owner-approved) **Moved in from kyubi-adapter-contract.** `::sink` takes the delivery types of adapter_sink.rs (Request, Operation, Outcome, Reply, Lost, Capability, Declaration, DeliveryPolicy, MappedLine, DescribedField, DescribedSource, ArrivedItem, PreviewItem, PreviewPiece); `::setup` takes connection_setup.rs whole; `::versions` takes adapter_versions.rs except the carry code (section 4.5); the delivery-position types (Bookmark, StartPoint, and a plain `Position(u64)` and `OutputLog(String)` in place of kyubi_core SeqId and LogId) move in too. kyubi-adapter-contract re-exports them, so host callers are unchanged.
+- (owner-approved) **Moved in from kyubi-adapter-contract.** `::sink` takes the delivery types of adapter_sink.rs (Request, Operation, Outcome, Reply, Capability, Declaration, DeliveryPolicy, MappedLine, DescribedField, DescribedSource, ArrivedItem, PreviewItem, PreviewPiece), with Operation and Outcome rewritten for sink-v2 (section 3.2); `::setup` takes connection_setup.rs whole, with `SetupError::Failed`'s source made plain (section 3.2); `::versions` takes adapter_versions.rs except the carry code (section 4.5); the delivery-position types (Bookmark, StartPoint, and a plain `Position(u64)` and `OutputLog(String)` in place of kyubi_core SeqId and LogId) move in too. kyubi-adapter-contract re-exports them. (owner-approved) The host callers change with the wire messages; section 3.2 lists them.
+- (owner-approved) **Not moved, not on the wire.** `OldLayout`, `Opened` and the envelope helpers beside them (`is_opened`, `host_wire`, `in_force_wire`, `decode_in_force`, `opened_of`, `with_opened`, `to_delivery`, `decode_delivery`, `decode_chain`, `decode_batch`; adapter_sink.rs:477-677), `MappingRow` and `KeptInForce` stay host-side in kyubi-adapter-contract: each names kyubi_core Envelope, SeqId or ChannelId. `Lost` is new in C_out (section 3.2); origin/main's adapter_sink.rs has no `Lost`.
 - **Table-shape types.** ModelSchema and the column descriptors are fully defined as plain data types in kyubi-output-contract.
 - **Wire and format versioning (CLR scope).** kyubi-output-contract includes `::versions` for protocol negotiation (sink-v2) and format version stamps. All output formats start at version 1.
 - **Single-contract rule (Phase 2 alignment).** When the parked inbound cutover (source-v5) begins, kyubi-output-contract widens into one shared zero-dependency crate (kyubi-wire-contract), adding `::source` alongside `::sink`, `::setup` and `::versions`. There will never be a separate kyubi-input-contract or a shared parent crate.
+
+### 3.2 Protocol sink-v2 (`CONTRACT = "sink-v2"`, `VERSION = 2`)
+(owner-approved) Every type below is plain data in kyubi-output-contract::sink (String, u64, bytes, Vec, Option and each other); none names a kyubi-core type. `Position` and `OutputLog` are the section 3 types. Request and Reply keep their shape (`version`, `request_id`, `operation` / `outcome`).
+
+(owner-approved) **Deliver.**
+```
+Deliver   { through: Position, packets: Vec<Packet>, window: Option<NonZeroUsize> }   // (owner-approved)
+Packet    { at: Position, form: Form }                                                // (owner-approved)
+Form      = Message(Message) | TypedRow(TypedRow) | MetricList(MetricList) | Sealed(Sealed)  // (owner-approved)
+Message   { bytes, content_type, route, attributes }                                  // (owner-approved) Bytes family
+TypedRow  { table, shape, cells: Vec<RowCell>, audit, schema: Option<ModelSchema> }   // (owner-approved) Row family
+MetricList{ metrics: Vec<Metric>, audit, snapshot: Option<Snapshot> }                 // (owner-approved) Metrics family
+Snapshot  { id: String, basis: Position, metrics: Vec<Metric> }                       // (owner-approved)
+Sealed    { bytes, site, hash }                                                       // (owner-approved) Sealed family
+```
+- (owner-approved) `through` is the last record of the run; `at` only increases within `packets`, and every `at` is at most `through`. A record the host confirms itself (not sent) or sets aside (refused by the CLR) has no packet.
+- (owner-approved) `window` is today's in-flight window (adapter_sink.rs:195-196), sent only to a package declaring `Capability::Window`.
+- (owner-approved) Deliver no longer carries `envelopes`, `old_layouts`, `opened`, `contract`, `lines` or `in_force` (adapter_sink.rs:190-222). The host has already applied the lines, the contract and the record in force when it translated, so the packets are finished. Where a target stores the contract name, the host puts it in a cell or attribute.
+- (owner-approved) **TypedRow carries its ModelSchema.** `schema` is present on the first TypedRow of each table in every Deliver, absent on the rest of that table in the same Deliver. So every Deliver is self-contained: a retry is byte-identical, and a package restarted mid-run gets the schema with the next batch, with no reconnect. A schema change (a re-signed contract, a new mapped field) reaches the package with the next batch the same way. RowCell keeps today's name, column type, role and cell (kyubi-clr output.rs:2274) plus `field: Option<String>`, the mapped field label for "Will send". The CLR's own losses (`TypedRow.losses`, `MetricList.losses`, output.rs:2299, :2395) stay host-side.
+- (owner-approved) **The Metrics form carries the optional Snapshot**, matching the four-family table (3.1). Only `MetricList` has a `snapshot` field; no other form can carry one. `snapshot` is present only for an output whose format declares one. The package applies it before that packet's metrics. `id` is a hash of the template and point state and `basis` is the log position it reflects; the same id on a retry is a no-op, so a retry emits no extra NBIRTH or bdSeq change. A package that cannot apply a Snapshot answers `Failed`, never `Refused`.
+
+(owner-approved) **Delivered and Refused.**
+```
+Delivered { through: Position, window: Option<NonZeroUsize>, lost: Vec<Lost> }  // (owner-approved)
+Lost      { at: Position, reason: String }                                      // (owner-approved)
+Refused   { at: Position, reason: String }                                      // (owner-approved)
+```
+- (owner-approved) `Delivered.through` echoes the request's `through` once every packet is confirmed by the target. `window` is the window actually used, as today.
+- (owner-approved) `lost` names packets the package confirmed but the target knowingly did not keep (wire-level losses only). Each `at` must be a packet's `at` in the batch; the host logs each once and counts them. The host counts the CLR's own losses from what it translated.
+- (owner-approved) `Refused { at }` names the `at` of a packet in the batch the target will never accept: every packet before it was confirmed, nothing after it was sent. `reason` is today's one credential-redacted line (adapter_sink.rs:293), unchanged. The host translates the prefix before `at` again, commits it, sets `at` aside and moves on.
+- (owner-approved) The host answers Protocol for a `through` that does not echo the request, or an `at` (Refused or Lost) that is not a packet of the batch.
+
+(owner-approved) **Render replaces Preview.**
+```
+Render   { packets: Vec<Packet>, limit: NonZeroUsize }        // (owner-approved)
+Rendered { items: Vec<PreviewItem>, more: u64 }              // (owner-approved)
+```
+- (owner-approved) Render takes the same packets Deliver would take for a few recent records (a MetricList with its Snapshot renders the birth too) and sends nothing. Rendered keeps today's Previewed body (adapter_sink.rs:311-317): one PreviewItem per request, row, line or message, each a `place` (secrets masked) and `pieces: Vec<PreviewPiece>`, at most `limit` items, `more` the items beyond the limit. Each PreviewPiece names the RowCell's `field` that produced it. Render carries no lines, `old_layouts` or `opened` (adapter_sink.rs:244-259).
+- (owner-approved) `Capability::Preview` is renamed `Render`. `Capability::Mapped` is removed: every package now writes from host-applied lines.
+
+(owner-approved) **Open.**
+```
+Open { log: OutputLog, settings: SetupDraft, fields: Vec<DescribedField> }  // (owner-approved)
+```
+- (owner-approved) Open no longer carries `mappings: Vec<MappingRow>` (adapter_sink.rs:187). MappingRow stays host-side. `fields` are the plain mapped field names (DescribedField: name, native, source) the package needs for setup and validation at open, for example the columns a SQL output creates or checks before the first write.
+- (owner-approved) Open's `fields` are only the initial set. Section 4.1 still holds: existing-field checks stay per request. Each TypedRow names its cells and, per Deliver, carries its ModelSchema, so the package checks the fields of each request against what the target holds, and a schema change arrives with the next TypedRow and ModelSchema, with no reopen and no reconnect.
+- (owner-approved) **Describe still gets its current lines per request**, unchanged: `Describe { only, lines: Vec<MappedLine> }` (adapter_sink.rs:225-234). The host sends the current signed lines with each Describe, as kyubi-sink-process lib.rs:969 does today, so a re-signed contract reaches Describe without a reopen. Arrived, PeerVersions, Validate, Maintain and Close do not change.
+
+(owner-approved) **Host-only inputs stay off the wire.** `old_layouts`, `opened` and `in_force` (adapter_sink.rs:189-259) and the `OldLayout` and `Opened` types are deleted from the protocol. The host still uses them, before translating: kyubi-sink-translate reads old-layout envelopes by their record length, takes the at-rest-opened inner record in place of the sealed one, and seeds the writer with the record in force on resume (lib.rs:224, :1502). None of them is in the C_out move list (section 3).
+
+(owner-approved) **Setup error made plain.** connection_setup.rs:31 `source: kyubi_core::AdapterError` (a `Box<dyn Error + Send + Sync>`, kyubi-core error.rs:206) becomes `source: ErrorText`, a plain contract error in kyubi-output-contract::setup:
+```
+ErrorText { kind: String, message: String }   // (owner-approved) implements Display and std::error::Error
+```
+- (owner-approved) The host converts with From: kyubi-output-contract implements `From<Box<dyn std::error::Error + Send + Sync>> for ErrorText` over std types only (kind `"failed"`, message the source's text), so the host's `kyubi_core::AdapterError` converts with `.into()` and no kyubi-core name reaches C_out. The way back is std's own `From<E: Error> for Box<dyn Error + Send + Sync>`. `ErrorText::new(kind, message)` sets another kind. A host-side From impl from kyubi-core's alias is not possible (orphan rule: both types are foreign there).
+- (owner-approved) `SetupError::Failed { message, source }` keeps its fields and `#[source]`, so `error.source()` still gives the underlying text (kyubi-adapter-contract tests/it/typed_errors.rs:105). The 25 `SetupError::Failed` sites on origin/main (kyubi-collector, kyubi-config, kyubi-ingest-json, kyubi-opcua-common, kyubi-mqtt settings.rs, connection_setup.rs:745 and its tests/it/typed_errors.rs) change `Box::new(source)` to `source.into()` or `ErrorText::new(..)`.
+
+(owner-approved) **Host-side callers that change.** "Host callers are unchanged" no longer holds:
+- (owner-approved) kyubi-sink-process src/lib.rs: preview (:571-598, Preview to Render over translated packets), `open_session` (:744, Open with `fields`), `deliver_run` (:839-871, Deliver from translated packets; Delivered with `lost`), the in-force handling (:224, :1502, :1772, :1985, now fed to the translator), and its test frames (:1516, :1554).
+- (owner-approved) kyubi-sink-process src/server.rs (`serve`, `Backend`; moves to kyubi-output-runtime, section 5.2): Backend takes `open(log, settings, fields, credentials)`, `deliver(packets)`, `render(packets, limit)`; it no longer decodes envelopes or takes `contract`, `lines` or `resume`. tests/it/server.rs follows.
+- (owner-approved) Tests built on the envelope frames move host-side or are rewritten on packets: kyubi-adapter-contract tests/it/opened_delivery.rs, kyubi-bin tests/it/output_agrees.rs (:376-459) and old_site_delivery.rs, kyubi-collector src/at_rest_tests.rs (:490-551), native-webhook tests/it/typed_readings.rs (:125-130), kyubi-kafka src/tests.rs (:52).
 
 ## 4. Transport-specific boundaries and exceptions
 ### 4.1 SQL outputs (Postgres, MySQL, SQL Server)
