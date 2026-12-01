@@ -1,5 +1,9 @@
 # Embeddings and the vector output
 
+> (owner-approved) Delivery superseded by clr-boundary.md: the package receives finished packets from the host and never calls kyubi_clr.
+>
+> (owner-approved) What changes here: the vector output receives TypedRow packets with their ModelSchema; the row profile over `Shape` is applied host-side in kyubi-sink-translate, and the package only maps cells to its target's fields.
+
 Status: design, revision 2, 2026-12-01. Owner decision 2026-12-01: an embedding engine and a
 vector-database output are in M1. Tech design only; no code here. Language: Rust (the fixture
 generator exception and the reference-vector question are in "Owner decisions"). Measured on

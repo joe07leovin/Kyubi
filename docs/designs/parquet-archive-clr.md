@@ -1,5 +1,7 @@
 # Parquet archive on the CLR writer (hole 60, Parquet piece)
 
+> (owner-approved) Superseded in part by clr-boundary.md: delivery, the raw copy and the ledger are replaced; see §4.3.
+
 Status: design, revised after critique (2026-11-30), for a second critique before build.
 Language: Rust (no web work). Read with `runtime-architecture.md`, `output-tables.md`,
 `context/formats/README.md` and `telemetry.md` (hole 80, retention).

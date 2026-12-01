@@ -1,5 +1,9 @@
 # Document-store output (hole 60 acceptance test)
 
+> (owner-approved) Delivery superseded by clr-boundary.md: the package receives finished packets from the host and never calls kyubi_clr.
+>
+> (owner-approved) What changes here: the package holds no `Writer`; it receives TypedRow packets with their ModelSchema, maps each cell to BSON and answers Delivered or Refused, and the host commits after Delivered and records the CLR's losses.
+
 Status: design, 2026-12-01. Builds on the CLR writer in `main-work/hole-60-rest`
 (`kyubi_clr::writer::Writer`, `output::TypedRow`, `output::Audit`, the `readable-row` profile).
 Language: Rust. No code here.

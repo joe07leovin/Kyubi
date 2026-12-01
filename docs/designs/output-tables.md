@@ -1,5 +1,9 @@
 # Output tables: one drawing (hole 42)
 
+> (owner-approved) Delivery superseded by clr-boundary.md: the package receives finished packets from the host and never calls kyubi_clr.
+>
+> (owner-approved) What changes here: a schema-bound target receives kyubi-output-contract's TypedRow with its ModelSchema (clr-boundary.md §3.4), drawn once host-side from the edge schema, in place of `kyubi_clr::output::TypedRow`.
+
 Found on the plant 2026-11-29: the database output paused on the contract its own set-up
 signed ("contract broken: `reading.quality` was text, is now integer"). The table was drawn
 twice: once in the package's layout (what it creates), once in the edge schema (what the
