@@ -43,7 +43,7 @@ Today every output package links kyubi-clr and kyubi-core so it can translate se
 | Concern | Owner | Notes |
 |---|---|---|
 | Sealed WAL Envelopes, plant model (kyubi-core), ontology, context | Host | Never crosses the wire boundary. |
-| Mapping resolution, unit conversion, LabelInForce text, Sparkplug field filtering | Host (kyubi-sink-translate) | Runs inside `kyubi_clr::writer::Writer`. |
+| Mapping resolution, unit conversion, LabelInForce text, Sparkplug field filtering | Host (kyubi-sink-translate) | Runs inside `kyubi_clr::writer::Writer`. (owner-approved) The field filter is generic: kyubi-clr applies whatever path filter the host data configures and never names Sparkplug (section 4.4). |
 | Committed writer state and byte-identical retries | Host | Retries replay from committed host writer state. |
 | Transport sessions, reconnects, backoff, batching | Output package | Protocol-specific lifecycle stays in the package. |
 | Vendor wire syntax (SQL types, InfluxDB line protocol, Parquet columns, Sparkplug protobuf) | Output package | No vendor syntax on the output side of kyubi-clr. |
@@ -58,7 +58,7 @@ kyubi-output-contract (C_out) is a single leaf crate with zero workspace depende
 |---|---|---|---|---|
 | Bytes | `Message { bytes, content_type, route, attributes }` | Render the finished payload from the sealed WAL | Deliver over a broker, HTTP or an API | Kafka, MQTT JSON, webhook, notify, template-sink, write-suggest, outbound ERP/CMMS/CRM |
 | Row | `TypedRow` (Cell scalars, plain table-shape ModelSchema, LabelInForce text) | Resolve the schema, fields and label text | Map to native SQL types, InfluxDB line protocol or Parquet columns; manage DB label numbering | Postgres, MySQL, SQL Server, InfluxDB, Parquet archive |
-| Metrics | `MetricList` (+ optional Snapshot) | Apply the Sparkplug field filter; resolve metrics | Encode Sparkplug B protobuf; manage session state | MQTT Sparkplug (kyubi-mqtt) |
+| Metrics | `MetricList` (+ optional Snapshot) | Apply the Sparkplug field filter; resolve metrics. (owner-approved) The filter is the generic host-side path filter of section 4.4. | Encode Sparkplug B protobuf; manage session state | MQTT Sparkplug (kyubi-mqtt) |
 | Sealed | Opaque wire Envelope bytes + site | Pass the sealed wire bytes | Forward the sealed stream | sealed-link |
 
 - (owner-approved) **Sealed is finished bytes.** The host calls `Envelope::to_wire` (kyubi-core envelope.rs) in kyubi-sink-translate and sends `Sealed { bytes, site, hash }`: the finished wire bytes, the record's sealed site and its hash (sealed-link checks the reply's `Confirmed { sequence, hash }` against it). sealed-link never sees an Envelope and links no kyubi-core.
@@ -77,9 +77,9 @@ kyubi-output-contract (C_out) is a single leaf crate with zero workspace depende
 
 ### 4.2 InfluxDB (native-influxdb) and the temporary reader exception
 - native-influxdb owns line-protocol encoding (`encode_all`) and the "Will send" field-name previews.
-- **Temporary read-only exception.** The InfluxDB line-protocol reader stays in kyubi-clr, read-only, only because native-telegraf-in and native-mqtt-in still depend on a core type until Phase 2 (source-v5). Until then:
+- (owner-approved) **Temporary read-only exception.** The InfluxDB line-protocol reader stays in kyubi-clr, read-only, because two input packages call it directly on origin/main (95991332c): native-telegraf-in (`kyubi_clr::influx_line::parse` and `point_key`, in lib.rs and language.rs) and native-mqtt-in (`kyubi_clr::influx_line::LineProtocol::load`, language.rs:188). Inputs are out of scope until Phase 2 (source-v5), which moves them off kyubi-clr and deletes the reader. Until then:
   - `proof::check` uses a read-only branch.
-  - The native-mqtt-in influx-line tests switch from calling `encode_all` to literal line-protocol samples.
+  - (owner-approved) No input test changes. No native-mqtt-in test calls native-influxdb's `encode_all`: native-mqtt-in does not depend on native-influxdb, and its only `encode_all` is its own Sparkplug encoder (sparkplug_in.rs:774, defined at :798).
   - One workspace-level round-trip test feeds native-influxdb's encoder output into kyubi-clr's reader, so the syntax cannot drift before the reader is deleted in Phase 2.
 
 ### 4.3 Parquet (export and archive)
@@ -89,6 +89,9 @@ kyubi-output-contract (C_out) is a single leaf crate with zero workspace depende
 ### 4.4 Sparkplug (kyubi-mqtt)
 - Field filtering (`context/edge/sparkplug-paths.toml`) moves into the host (kyubi-clr).
 - The Sparkplug output package embeds no plant-context files. It transmits only the MetricList and Snapshot frames the host supplies.
+- (owner-approved) **Host-owned, generic filter.** The path list stays host data in `context/edge/`, keyed by the output's card data, not by the name Sparkplug. On origin/main the card already says `edge_schema = "sparkplug-paths"` (connectors/native-mqtt-sparkplug/card.toml:17), and the host's edge library loads schemas by that id (kyubi-output-mapping edge.rs; kyubi-collector source_contracts.rs:109).
+- (owner-approved) kyubi-sink-translate reads the card's `edge_schema`, loads that schema from the host library and hands its fields with a `from` part to kyubi-clr as a plain path filter. kyubi-clr applies any configured path filter the same way and never names Sparkplug. An output with no edge schema gets no filter.
+- (owner-approved) No output package declares, embeds or receives the path list. kyubi-mqtt's `sparkplug_writes` (package.rs:153 `include_str!`) is deleted. sparkplug-paths.toml stays in context/edge/ as host data and keeps its id, since the card already keys it as data. This satisfies rules.md 8 and the no-embedded-host-data scan (section 6).
 
 ### 4.5 Host configuration
 - `contract_carries` and the host settings (`config/setting-carries.toml`) stay strictly on Kyubi's side. They never move into kyubi-output-contract or any output package.
@@ -113,7 +116,7 @@ The workspace cargo metadata shows which shared helpers used by outputs transiti
 |---|---|---|
 | kyubi-protocol | Linked kyubi-core directly and via kyubi-security | Drop kyubi-core; replace kyubi-security with kyubi-cert. |
 | kyubi-http-sink | Reached kyubi-core for payload and model types | Rewrite against C_out and R_out. |
-| kyubi-sparkplug | (owner-approved) Links kyubi-core directly for one type (lib.rs:7 `use kyubi_core::PayloadEncoding`); embeds no file. The embed is in kyubi-mqtt: package.rs:153 `include_str!`s context/edge/sparkplug-paths.toml for the field filter | (owner-approved) kyubi-sparkplug drops kyubi-core and takes Encoding from C_out (MetricList, Encoding). kyubi-mqtt drops the `include_str!`; the filter moves to the host (section 4.4). kyubi-sparkplug stays shared with native-mqtt-in, kyubi-sparkplug-write, kyubi-gateway and kyubi-clr. |
+| kyubi-sparkplug | (owner-approved) Links kyubi-core directly for one type (lib.rs:7 `use kyubi_core::PayloadEncoding`); embeds no file. The embed is in kyubi-mqtt: package.rs:153 `include_str!`s context/edge/sparkplug-paths.toml for the field filter | (owner-approved) kyubi-sparkplug drops kyubi-core and takes Encoding from C_out (MetricList, Encoding). kyubi-mqtt drops the `include_str!`; the filter moves to the host (section 4.4). (owner-approved) The host applies it as a generic path filter keyed by the card's `edge_schema`; no output package holds it. kyubi-sparkplug stays shared with native-mqtt-in, kyubi-sparkplug-write, kyubi-gateway and kyubi-clr. |
 | kyubi-sql-sink | Reached kyubi-core for row and schema types | Rewrite against C_out (TypedRow, ModelSchema). |
 | (owner-approved) kyubi-adapter-contract | Every output; depends on kyubi-core and kyubi-observation-contract | Setup, versions and delivery-position types go to kyubi-output-contract (section 3); the carry code stays here untouched (section 4.5); the rest (AdapterManifest, MappingRow, the source and write sides, the position and set-aside stores) stays host-side. |
 | (owner-approved) kyubi-sink-process | Every output; depends on kyubi-core, kyubi-config, kyubi-wal, kyubi-rules-contract, kyubi-context-contract | Package halves go to kyubi-output-runtime: `server::{serve, Backend}`, `Error`, `data`, `preview`, `sent`, `ledger`. Host halves stay in kyubi-sink-process: ProcessSink, FilePositions, supervise, refusal, adapt, conformance. `package::{manifest, NativeArtifact, enable_*}` leave the package binary: the packaging tool builds the manifest host-side. |
@@ -139,11 +142,12 @@ The workspace cargo metadata shows which shared helpers used by outputs transiti
   - closure(pkg) ∩ M = ∅.
 - (owner-approved) **Dev-dependencies count.** closure(pkg) starts from the output crate's normal, build and dev dependencies, then follows normal and build dependencies onward. A test inside an output crate (unit or `tests/`) that needs kyubi-core, sealed Envelopes or host conformance kits trips the guard. Such tests move to the host side (kyubi-sink-process's conformance half or a host integration test crate that runs the package binary by path) or are removed. Package tests use only C_out frames.
 - (owner-approved) **Markers (one step of the cutover).** Every output sets `[package.metadata.kyubi] kind = "output"` in its own Cargo.toml; kyubi-core sets `log_root = true`; kyubi-output-contract sets `contract = "output"`; kyubi-output-runtime sets `runtime = "output"`; kyubi-sink-process sets `host = "output"`. The guard names no crate; it finds every anchor by its marker.
-- (owner-approved) **Marker completeness (`every_output_declares_kind`).** (owner) Every crate that implements or registers as an output must declare `kind = "output"`, so a new output cannot skip the guard by forgetting the marker. The set is derived from data, not a list. A crate implements or registers as an output if any of these holds:
-  - (owner-approved) it is `package = true` and its manifest names the crate marked `runtime = "output"` (helpers on the runtime that are not `package = true`, such as kyubi-http-sink, are not outputs; they sit inside each output's closure, so the graph guard still reaches them);
-  - (owner-approved) a `connectors/*/card.toml` with `direction = "out"` names it in a `[[packages]] crate =` entry;
-  - (owner-approved) it is a `package = true` crate in kyubi-bin's dependencies (normal or dev, read from `cargo metadata`) whose own dependencies include the crate marked `runtime = "output"` or the crate marked `host = "output"`.
-  - (owner-approved) The test fails if any of the three sources finds nothing, or if a card names a crate that is not in the workspace.
+- (owner-approved) **Marker completeness (`every_output_declares_kind`).** (owner) Every crate that implements or registers as an output must declare `kind = "output"`, so a new output cannot skip the guard by forgetting the marker. The set is derived from data, not a list.
+  - (owner-approved) An output is a `package = true` crate whose Cargo.toml names the crate marked `runtime = "output"` AND that a `connectors/*/card.toml` with `direction = "out"` names in a `[[packages]] crate =` entry. Both must hold.
+  - (owner-approved) Helper packages without a card are not outputs. kyubi-http-sink is `package = true` on origin/main (its `[package.metadata.kyubi]`) and will name the runtime, but no card names it, so it is excluded. It sits inside each output's closure, so the graph guard still reaches it.
+  - (owner-approved) The test fails if it finds no output, or if a card names a crate that is not in the workspace.
+- (owner-approved) **Wired outputs are complete (`every_wired_output_has_card`), a separate assertion.** Every `package = true` crate in kyubi-bin's dependencies (normal or dev, read from `cargo metadata`) whose own dependencies include the crate marked `runtime = "output"` or the crate marked `host = "output"` must declare `kind = "output"` and be named by a `direction = "out"` card. So a real output cannot skip the guard by forgetting its card.
+  - (owner-approved) On origin/main the outputs reach kyubi-bin as dev-dependencies (kyubi-kafka, kyubi-mqtt, native-influxdb, native-parquet, native-postgres, native-webhook). kyubi-sql-sink is there too but is not `package = true`. The test fails if it finds no wired output.
 - (owner-approved) **Old guards deleted and replaced by the graph guard.** Whichever of these is on main when sink-v2 lands: `kafka_and_webhook_send_only_what_the_clr_writer_builds` (on main, crates/kyubi-connectors/tests/it/architecture.rs); and, from main-work/hole-60-rest, `message_outputs_send_only_what_the_clr_writer_builds`, the output half of `nothing_but_the_clr_writer_builds_bytes_from_the_model`, `crates/kyubi-connectors/tests/clr_pending.toml`, the `carries` manifest key and the output entries of `model_bytes_reasons.toml`. The non-output half (screen answers, input adapters and rules state declaring `model-bytes`) stays.
 - **Compile-fail doctests.** kyubi-output-contract and kyubi-output-runtime each include a `compile_fail` doctest that attempts `use kyubi_core::Envelope;`.
 - **No embedded host data.** A static scan fails CI if any crate with `kind = "output"`, `contract = "output"` or `runtime = "output"` embeds or references files from `context/` or `config/`. This catches sparkplug-paths.toml, setting-carries.toml and the like.
@@ -164,6 +168,7 @@ The workspace cargo metadata shows which shared helpers used by outputs transiti
   - Embedding a `context/` or `config/` file in an output package, C_out or R_out fails the static scan.
 - **InfluxDB cross-boundary round trip:** a workspace integration test encodes via native-influxdb and parses via kyubi-clr's read-only line reader.
 - **Hostile input and framing:** unit and property tests on C_out and R_out cover oversize frames, invalid Cell depth and malformed payloads.
+- (owner-approved) **Hostile input on the Row family:** label text, schema (table and column) names and cell text bound for SQL, InfluxDB or Parquet carry quotes, semicolons, comment markers, newlines, NUL and line-protocol separators (comma, space, equals). Each is always a bound parameter or escaped by the package's own encoder, never spliced into a statement or line; the test reads back exactly the text sent. Text over the configured size limit is refused before the target is called.
 - (owner-approved) **Delivery guarantee under test:** nothing is lost, and retries replay the exact committed batch (at-least-once with byte-identical retries, deduplicated where the target supports it). No test asserts zero duplicates.
 - (owner-approved) **Load (rules.md 14):** a sustained source rate above what the target accepts, per wire family. The host either keeps up or applies backpressure to the source (bounded queues, the WAL holds the rest), and memory stays bounded. Every sealed record arrives at the target; none is dropped.
 - (owner-approved) **Failure mid-batch (rules.md 14):**
@@ -171,6 +176,7 @@ The workspace cargo metadata shows which shared helpers used by outputs transiti
   - (owner-approved) The package hangs mid-batch (no reply): the host's deadline fires, it stops the package and replays the same batch; nothing past the committed position is marked sent.
   - (owner-approved) The target fails mid-batch (refuses, disconnects, or confirms only part): the batch is retried byte-identical; rows already written are deduplicated where the target supports it, otherwise they may repeat; nothing is lost.
   - (owner-approved) The target hangs mid-batch: the package's own deadline fires, reports the batch not confirmed, and the host replays it as above.
+  - (owner-approved) Each case is logged once: one log line per failure, not one per row or per retry; the test counts the lines.
 
 ## Appendix: work parked as separate designs
 - **Phase 2, inbound cutover (source-v5):** mirrors sink-v2 in reverse. It:
