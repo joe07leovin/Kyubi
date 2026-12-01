@@ -332,3 +332,89 @@ mod lock_tests {
         );
     }
 }
+
+/// Gives a file just made to whoever must own it afterwards (the offline `kyubi people` change
+/// is made by root or an elevated Administrator, and the service account must be able to
+/// append and rename what it leaves). The default does nothing.
+pub trait FileOwner: Send + Sync {
+    /// Hand `path` over; an error makes the creation fail.
+    ///
+    /// # Errors
+    /// The file cannot be given away.
+    fn own(&self, path: &Path) -> io::Result<()>;
+}
+
+/// The operating system's files, each handed to a [`FileOwner`] as it is made: a file made
+/// under a temporary name is given away before it is renamed into place; one made in place
+/// is given away on creation. The log's format and writer are the same as with [`OsStorage`].
+pub struct OwnedStorage {
+    owner: std::sync::Arc<dyn FileOwner>,
+}
+
+impl OwnedStorage {
+    pub fn new(owner: std::sync::Arc<dyn FileOwner>) -> Self {
+        Self { owner }
+    }
+}
+
+impl Storage for OwnedStorage {
+    fn remembered(&self) -> bool {
+        true
+    }
+
+    fn create_new(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
+        let file = OsStorage.create_new(path)?;
+        if let Err(e) = self.owner.own(path) {
+            let _ = std::fs::remove_file(path);
+            return Err(e);
+        }
+        Ok(file)
+    }
+
+    fn open_rw(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
+        OsStorage.open_rw(path)
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.owner.own(from)?;
+        OsStorage.rename(from, to)
+    }
+
+    fn remove_file(&self, path: &Path) -> io::Result<()> {
+        OsStorage.remove_file(path)
+    }
+
+    fn sync_dir(&self, dir: &Path) -> io::Result<()> {
+        OsStorage.sync_dir(dir)
+    }
+
+    fn open_read(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
+        OsStorage.open_read(path)
+    }
+
+    fn create_dir_all(&self, dir: &Path) -> io::Result<()> {
+        let existed = dir.exists();
+        OsStorage.create_dir_all(dir)?;
+        if !existed {
+            self.owner.own(dir)?;
+        }
+        Ok(())
+    }
+
+    fn list_dir(&self, dir: &Path) -> io::Result<Vec<String>> {
+        OsStorage.list_dir(dir)
+    }
+
+    fn lock_exclusive(&self, path: &Path) -> io::Result<Box<dyn LockGuard>> {
+        let existed = path.exists();
+        let guard = OsStorage.lock_exclusive(path)?;
+        if !existed {
+            self.owner.own(path)?;
+        }
+        Ok(guard)
+    }
+
+    fn filesystem(&self, dir: &Path) -> io::Result<String> {
+        OsStorage.filesystem(dir)
+    }
+}

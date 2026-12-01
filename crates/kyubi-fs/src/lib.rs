@@ -202,6 +202,12 @@ pub fn create_dir_durable(dir: &Path) -> io::Result<()> {
 #[allow(unsafe_code)]
 mod windows;
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod windows_account;
+
+mod account;
+pub use account::{Account, give_to, owned_by};
 pub mod calendar;
 pub mod free_space;
 pub mod hex;
@@ -370,19 +376,26 @@ pub fn create_temporary(path: &Path) -> io::Result<(std::path::PathBuf, std::fs:
 /// rename it over `path`, then flush the folder, so a failure or a crash leaves the old file or
 /// the new one, never a mix. Every file save in Kyubi goes through here (architecture test).
 pub fn save(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    publish(path, bytes, Publish::Durable)
+    publish(path, bytes, Publish::Durable, None)
 }
 
 /// [`save`] for a file only its owner may read: the temporary is owner-only before the bytes
 /// are written, so they are never readable by others, not even for a moment.
 pub fn save_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    publish(path, bytes, Publish::Private)
+    publish(path, bytes, Publish::Private, None)
+}
+
+/// [`save_private`] for a change made by root or an elevated Administrator on behalf of a service
+/// account: the temporary is given to `account` before it is renamed into place, so no file is
+/// ever at its live name owned by the wrong account.
+pub fn save_private_for(path: &Path, bytes: &[u8], account: &Account) -> io::Result<()> {
+    publish(path, bytes, Publish::Private, Some(account))
 }
 
 /// Replace `path` atomically without flushing: for a file rebuilt from the log or the run when
 /// lost (a status snapshot, a hint). A crash may leave the old file, never a mix.
 pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    publish(path, bytes, Publish::Replace)
+    publish(path, bytes, Publish::Replace, None)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -392,7 +405,7 @@ enum Publish {
     Replace,
 }
 
-fn publish(path: &Path, bytes: &[u8], how: Publish) -> io::Result<()> {
+fn publish(path: &Path, bytes: &[u8], how: Publish, give: Option<&Account>) -> io::Result<()> {
     use std::io::Write as _;
     let (temporary, mut file) = create_temporary(path)?;
     let written = (if how == Publish::Private {
@@ -410,6 +423,7 @@ fn publish(path: &Path, bytes: &[u8], how: Publish) -> io::Result<()> {
     });
     drop(file);
     written
+        .and_then(|()| give.map_or(Ok(()), |account| give_to(&temporary, account)))
         .and_then(|()| rename(&temporary, path))
         .inspect_err(|_| {
             let _ = std::fs::remove_file(&temporary);

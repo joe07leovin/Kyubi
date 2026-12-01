@@ -10,7 +10,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     MOVEFILE_WRITE_THROUGH, MoveFileExW,
 };
 
-fn wide(path: &Path) -> io::Result<Vec<u16>> {
+pub(super) fn wide(path: &Path) -> io::Result<Vec<u16>> {
     // Win32 APIs do not all opt into long paths merely because Rust file I/O
     // does. Resolve relative components before adding the extended-length prefix;
     // unlike canonicalize this also works for a not-yet-published destination.
