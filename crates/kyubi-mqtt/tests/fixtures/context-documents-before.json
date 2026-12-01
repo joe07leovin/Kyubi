@@ -1,0 +1,98 @@
+[
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":null,\"label\":\"2\",\"level\":\"line\"},\"id\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[{\"edition\":null,\"entity\":\"part\",\"fields\":{\"child\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"parent\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\"},\"id\":\"fe85c47fdf2131ab51edafd6520d8963950bd426ce94a6adecb07bd4508d3cc1\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"points\":[],\"sequence\":1,\"site\":\"pbg-salts-edge01\",\"valid_from\":1000,\"version\":\"approved-a\"}",
+    "selection": "all",
+    "set": 0,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":\"vessel\",\"label\":\"tank\",\"level\":\"asset\"},\"id\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"label\":\"temperature\",\"measure\":\"temperature\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"sequence\":1,\"site\":\"pbg-salts-edge01\",\"valid_from\":1000,\"version\":\"approved-a\"}",
+    "selection": "all",
+    "set": 0,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":null,\"label\":\"2\",\"level\":\"line\"},\"id\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[{\"edition\":null,\"entity\":\"part\",\"fields\":{\"child\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"parent\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\"},\"id\":\"fe85c47fdf2131ab51edafd6520d8963950bd426ce94a6adecb07bd4508d3cc1\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"points\":[],\"sequence\":2,\"site\":\"pbg-salts-edge01\",\"valid_from\":2000,\"version\":\"approved-b\"}",
+    "selection": "all",
+    "set": 1,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":\"vessel\",\"label\":\"tank\",\"level\":\"asset\"},\"id\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"label\":\"temperature\",\"measure\":\"temperature\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":1000,\"valid_to\":2000,\"version\":\"approved-a\"}],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"label\":\"temperature\",\"measure\":\"pressure\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":2000,\"valid_to\":null,\"version\":\"approved-b\"}],\"sequence\":2,\"site\":\"pbg-salts-edge01\",\"valid_from\":2000,\"version\":\"approved-b\"}",
+    "selection": "all",
+    "set": 1,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":\"vessel\",\"label\":\"tank\",\"level\":\"asset\"},\"id\":\"Tank 1/ä%~\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"Tank 1/ä%~\",\"label\":\"temperature\",\"measure\":\"temperature\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"sequence\":3,\"site\":\"pbg-salts-edge01\",\"valid_from\":1000,\"version\":\"approved-a\"}",
+    "selection": "all",
+    "set": 2,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/Tank 1/ä%~"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":null,\"label\":\"2\",\"level\":\"line\"},\"id\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[{\"edition\":null,\"entity\":\"part\",\"fields\":{\"child\":\"Tank 1/ä%~\",\"parent\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\"},\"id\":\"fe85c47fdf2131ab51edafd6520d8963950bd426ce94a6adecb07bd4508d3cc1\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"points\":[],\"sequence\":3,\"site\":\"pbg-salts-edge01\",\"valid_from\":1000,\"version\":\"approved-a\"}",
+    "selection": "all",
+    "set": 2,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":\"vessel\",\"label\":\"tank\",\"level\":\"asset\"},\"id\":\"Tank 1/ä%~\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"Tank 1/ä%~\",\"label\":\"temperature\",\"measure\":\"temperature\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"sequence\":4,\"site\":\"pbg-salts-edge01\",\"valid_from\":3000,\"version\":\"approved-c\"}",
+    "selection": "all",
+    "set": 3,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/Tank 1/ä%~"
+  },
+  {
+    "body": "{\"asset\":null,\"closed\":[{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":null,\"label\":\"2\",\"level\":\"line\"},\"id\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\",\"valid_from\":1000,\"valid_to\":3000,\"version\":\"approved-a\"},{\"edition\":null,\"entity\":\"part\",\"fields\":{\"child\":\"Tank 1/ä%~\",\"parent\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\"},\"id\":\"fe85c47fdf2131ab51edafd6520d8963950bd426ce94a6adecb07bd4508d3cc1\",\"valid_from\":1000,\"valid_to\":3000,\"version\":\"approved-a\"}],\"deleted\":true,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[],\"sequence\":4,\"site\":\"pbg-salts-edge01\",\"valid_from\":3000,\"version\":\"approved-c\"}",
+    "selection": "all",
+    "set": 3,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":null,\"label\":\"2\",\"level\":\"line\"},\"id\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[{\"edition\":null,\"entity\":\"part\",\"fields\":{\"child\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"parent\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\"},\"id\":\"fe85c47fdf2131ab51edafd6520d8963950bd426ce94a6adecb07bd4508d3cc1\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"points\":[],\"sequence\":1,\"site\":\"pbg-salts-edge01\",\"valid_from\":1000,\"version\":\"approved-a\"}",
+    "selection": "point",
+    "set": 0,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":\"vessel\",\"label\":\"tank\",\"level\":\"asset\"},\"id\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"label\":\"temperature\",\"measure\":\"temperature\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"sequence\":1,\"site\":\"pbg-salts-edge01\",\"valid_from\":1000,\"version\":\"approved-a\"}",
+    "selection": "point",
+    "set": 0,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":null,\"label\":\"2\",\"level\":\"line\"},\"id\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[{\"edition\":null,\"entity\":\"part\",\"fields\":{\"child\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"parent\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\"},\"id\":\"fe85c47fdf2131ab51edafd6520d8963950bd426ce94a6adecb07bd4508d3cc1\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"points\":[],\"sequence\":2,\"site\":\"pbg-salts-edge01\",\"valid_from\":2000,\"version\":\"approved-b\"}",
+    "selection": "point",
+    "set": 1,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":\"vessel\",\"label\":\"tank\",\"level\":\"asset\"},\"id\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"label\":\"temperature\",\"measure\":\"temperature\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":1000,\"valid_to\":2000,\"version\":\"approved-a\"}],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab\",\"label\":\"temperature\",\"measure\":\"pressure\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":2000,\"valid_to\":null,\"version\":\"approved-b\"}],\"sequence\":2,\"site\":\"pbg-salts-edge01\",\"valid_from\":2000,\"version\":\"approved-b\"}",
+    "selection": "point",
+    "set": 1,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/bcf29e215155231e16f6e9a0b65648b03ac5cd8e90f5ef112a14d3aa674bf2ab"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":\"vessel\",\"label\":\"tank\",\"level\":\"asset\"},\"id\":\"Tank 1/ä%~\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"Tank 1/ä%~\",\"label\":\"temperature\",\"measure\":\"temperature\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"sequence\":3,\"site\":\"pbg-salts-edge01\",\"valid_from\":1000,\"version\":\"approved-a\"}",
+    "selection": "point",
+    "set": 2,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/Tank 1/ä%~"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":null,\"label\":\"2\",\"level\":\"line\"},\"id\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[{\"edition\":null,\"entity\":\"part\",\"fields\":{\"child\":\"Tank 1/ä%~\",\"parent\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\"},\"id\":\"fe85c47fdf2131ab51edafd6520d8963950bd426ce94a6adecb07bd4508d3cc1\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"points\":[],\"sequence\":3,\"site\":\"pbg-salts-edge01\",\"valid_from\":1000,\"version\":\"approved-a\"}",
+    "selection": "point",
+    "set": 2,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285"
+  },
+  {
+    "body": "{\"asset\":{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":\"vessel\",\"label\":\"tank\",\"level\":\"asset\"},\"id\":\"Tank 1/ä%~\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"},\"closed\":[],\"deleted\":false,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[{\"edition\":null,\"entity\":\"point\",\"fields\":{\"asset\":\"Tank 1/ä%~\",\"label\":\"temperature\",\"measure\":\"temperature\",\"sort\":null,\"unit\":\"Cel\"},\"id\":\"f91fcb37b4bb064bd93ea26b48c76cf9d673dbe6e1129b1870597ed55cc855a4\",\"valid_from\":1000,\"valid_to\":null,\"version\":\"approved-a\"}],\"sequence\":4,\"site\":\"pbg-salts-edge01\",\"valid_from\":3000,\"version\":\"approved-c\"}",
+    "selection": "point",
+    "set": 3,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/Tank 1/ä%~"
+  },
+  {
+    "body": "{\"asset\":null,\"closed\":[{\"edition\":null,\"entity\":\"asset\",\"fields\":{\"kind\":null,\"label\":\"2\",\"level\":\"line\"},\"id\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\",\"valid_from\":1000,\"valid_to\":3000,\"version\":\"approved-a\"},{\"edition\":null,\"entity\":\"part\",\"fields\":{\"child\":\"Tank 1/ä%~\",\"parent\":\"baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285\"},\"id\":\"fe85c47fdf2131ab51edafd6520d8963950bd426ce94a6adecb07bd4508d3cc1\",\"valid_from\":1000,\"valid_to\":3000,\"version\":\"approved-a\"}],\"deleted\":true,\"log\":\"ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4\",\"parts\":[],\"points\":[],\"sequence\":4,\"site\":\"pbg-salts-edge01\",\"valid_from\":3000,\"version\":\"approved-c\"}",
+    "selection": "point",
+    "set": 3,
+    "topic": "kyubi/context/ace545b10fdc2f331a10b5fe0ba80adc28e9817c7df1a1d9555691042022f2c4/baa2348a8fcfc700218866a81763f018c42bb394b401bbe719b66f07cc6db285"
+  }
+]

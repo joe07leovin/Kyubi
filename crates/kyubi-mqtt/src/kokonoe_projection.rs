@@ -470,7 +470,7 @@ mod tests {
 
     /// A context set goes out as one retained message per asset, each on exactly the topic the
     /// rule before the CLR writer published it on (the layout render that lived in
-    /// `kyubi_sink_context`, whose output is kept as `tests/data/context-documents-before.json`):
+    /// `kyubi_sink_context`, whose output is kept as `tests/fixtures/context-documents-before.json`):
     /// the log's genesis and the asset's identity as it is (a space, a `/`, a `%`, a non-ASCII
     /// letter), a removed asset too, under the output's selection or none. Beside Sparkplug the
     /// documents themselves are the CLR's too (`context-documents`), byte for byte what the old
@@ -486,7 +486,7 @@ mod tests {
             body: String,
         }
         let before: Vec<Before> =
-            serde_json::from_str(include_str!("../tests/data/context-documents-before.json"))
+            serde_json::from_str(include_str!("../tests/fixtures/context-documents-before.json"))
                 .unwrap();
         let log = kyubi_core::testing::sample_log();
         let evidence = kyubi_context_contract::testing::evidence();

@@ -171,7 +171,6 @@ impl Layout {
             sparkplug.validate()?;
         }
         if let Some(context) = &self.context {
-            crate::TopicRoot::new(&context.root).map_err(|e| e.to_string())?;
             context.validate().map_err(|e| e.to_string())?;
             if self
                 .keys
