@@ -1215,6 +1215,7 @@ fn fifth_machine_on_a_branch_gets_its_own_column_and_pipe_from_the_pump() {
 fn fuxa_freshness_follows_each_generated_signal_timestamp() {
     let mut model = demo();
     model.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    model.outputs = Some(renamed_readings_roles());
     let (_, files) = pack("fuxa-process").generate(&model, 1, limits()).unwrap();
     let set = tempfile::tempdir().unwrap();
     for name in ["freshness.js", "site.json"] {
