@@ -535,6 +535,41 @@ async fn installed_link_mtls_confirmation_outage_and_reconnect_keep_exact_eviden
     fixture.service.shutdown().await.unwrap();
 }
 #[tokio::test(flavor = "multi_thread")]
+async fn the_shared_http_builder_trusts_exactly_the_private_authority_it_is_given() {
+    let fixture = Installed::new().await;
+    let policy = fixture.policy();
+    let ca = tokio::fs::read(fixture.directory.path().join("ca.pem"))
+        .await
+        .unwrap();
+    let trusting = kyubi_http_sink::builder(
+        &policy,
+        kyubi_protocol::http_client_config(
+            kyubi_protocol::HttpTrust::Pem(std::slice::from_ref(&ca)),
+            None,
+        )
+        .unwrap(),
+    )
+    .no_proxy()
+    .build()
+    .unwrap();
+    // The private authority is trusted, so the handshake completes and the server answers
+    // that no client certificate was presented.
+    assert_eq!(
+        trusting.post(&fixture.endpoint).body("{}").send().await.unwrap().status(),
+        reqwest::StatusCode::UNAUTHORIZED
+    );
+    let stranger = identity("CN=stranger", true, false, None);
+    let other = stranger.certificate_pem().unwrap().into_bytes();
+    let distrusting = kyubi_http_sink::builder(
+        &policy,
+        kyubi_protocol::http_client_config(kyubi_protocol::HttpTrust::Pem(&[other]), None).unwrap(),
+    )
+    .no_proxy()
+    .build()
+    .unwrap();
+    assert!(distrusting.post(&fixture.endpoint).body("{}").send().await.is_err());
+}
+#[tokio::test(flavor = "multi_thread")]
 async fn tls_forgery_cross_site_revocation_and_oversized_body_are_refused() {
     let fixture = Installed::new().await;
     let request = Request::Hello {

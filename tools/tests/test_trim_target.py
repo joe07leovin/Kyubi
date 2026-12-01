@@ -1,5 +1,6 @@
 """Idle build-cache cap: only disposable artifacts are removed, never a real target."""
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+import json
 import io
 import os
 from pathlib import Path
@@ -45,6 +46,17 @@ class CacheCap(unittest.TestCase):
             self.assertEqual([p.name for p in CLI["targets_to_trim"]({})], ["slot-1", "slot-2"])
             with self.assertRaises(ValueError):
                 CLI["targets_to_trim"]({"CARGO_TARGET_DIR": str(slots / "other")})
+
+    def test_a_host_with_no_slot_folders_trims_nothing_and_succeeds(self):
+        slots = Path(self.temp.name) / "empty-slots"
+        slots.mkdir()
+        host = {"slots_dir": str(slots), "concurrent_builds": 2}
+        with patch.dict(CLI["BUDGET"], {"host_settings": lambda env: host}):
+            self.assertEqual(CLI["targets_to_trim"]({}), [])
+            with patch.dict(os.environ, {}, clear=False), redirect_stdout(io.StringIO()) as out:
+                os.environ.pop("CARGO_TARGET_DIR", None)
+                self.assertEqual(CLI["main"](["--dry-run"]), 0)
+            self.assertEqual(json.loads(out.getvalue()), [])
 
     def test_over_cap_removes_oldest_deps_to_keep_and_preserves_all_other_output(self):
         old = self.artifact("old", used=1)

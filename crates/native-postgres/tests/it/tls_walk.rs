@@ -126,20 +126,60 @@ async fn a_private_authority_scram_channel_binding_refusal_and_plain_text_behave
             .is_err(),
         "(c) a different authority's root does not vouch for it"
     );
-    // (d) disable: no TLS is sent, and the server sees none.
-    let (client, connection) = config(port, SslMode::Disable, ChannelBinding::Disable)
-        .connect(tokio_postgres::NoTls)
+    // (d) the adapter's own tls="disabled" path: no TLS is sent, and the server sees none.
+    let mut settings = native_postgres::DOCUMENTS
+        .declaration()
+        .unwrap()
+        .initial_draft()
+        .unwrap();
+    settings.values.insert("host".into(), "127.0.0.1".into());
+    settings.values.insert("port".into(), port.to_string());
+    settings.values.insert("database".into(), "example".into());
+    settings.values.insert("tls".into(), "disabled".into());
+    let mut credentials = kyubi_credentials::CredentialValues::new();
+    for (field, value) in [("username", "owner"), ("password", "owner-pass")] {
+        credentials.insert(
+            field.into(),
+            kyubi_credentials::SecretValue::new(
+                value.into(),
+                std::num::NonZeroUsize::new(256).unwrap(),
+            )
+            .unwrap(),
+        );
+    }
+    let mut sink =
+        kyubi_sql_sink::Sql::<native_postgres::Postgres>::new(&native_postgres::DOCUMENTS);
+    sink.open(
+        kyubi_core::testing::sample_log(),
+        settings,
+        vec![],
+        credentials,
+    )
+    .await
+    .unwrap();
+    // Watch from a TLS session of our own; the adapter's session is every other one.
+    let (client, connection) = config(port, SslMode::Require, ChannelBinding::Disable)
+        .connect(native_postgres::tls_connector(&authority_pem).unwrap())
         .await
         .unwrap();
     let task = tokio::spawn(connection);
     let row = client
         .query_one(
-            "select exists (select 1 from pg_stat_ssl where pid = pg_backend_pid() and ssl)",
+            "select count(*), count(*) filter (where s.ssl) from pg_stat_ssl s              join pg_stat_activity a using (pid)              where a.datname = 'example' and a.usename = 'owner' and s.pid <> pg_backend_pid()",
             &[],
         )
         .await
         .unwrap();
-    assert!(!row.get::<_, bool>(0), "(d) sslmode=disable carries no TLS");
+    assert!(
+        row.get::<_, i64>(0) >= 1,
+        "(d) the adapter's session is open on the server"
+    );
+    assert_eq!(
+        row.get::<_, i64>(1),
+        0,
+        "(d) tls=disabled through the adapter carries no TLS"
+    );
+    sink.close().await.unwrap();
     drop(client);
     task.await.unwrap().unwrap();
     drop(server);

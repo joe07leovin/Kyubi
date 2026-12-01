@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -88,6 +90,32 @@ class Pinned(unittest.TestCase):
         self.assertEqual(len(footprint.pinned_feature_violations(root)), 1)
         root = self.tree(lines("[dependencies]", "tokio.workspace = true", "[features]", 'other = ["tokio/test-util"]'))
         self.assertEqual(len(footprint.pinned_feature_violations(root)), 1)
+
+
+class Guard(unittest.TestCase):
+    def run_with(self, returncode, stderr, stdout=""):
+        result = subprocess.CompletedProcess([], returncode, stdout=stdout, stderr=stderr)
+        return patch.object(footprint, "tree", return_value=result)
+
+    def test_a_provider_the_graph_does_not_contain_is_not_a_violation(self):
+        message = "error: package ID specification `aws-lc-rs` did not match any packages"
+        with self.run_with(101, message):
+            self.assertEqual(footprint.provider_violations([{"name": "a"}], {"aws-lc-rs": None}), [])
+
+    def test_a_bad_spec_or_broken_graph_fails_instead_of_passing(self):
+        for message in ("error: invalid package ID specification: `!!`", "error: failed to load manifest",
+                        "error: no matching package named `x` found", ""):
+            with self.run_with(101, message):
+                with self.assertRaises(RuntimeError):
+                    footprint.provider_violations([{"name": "a"}], {"!!": None})
+
+    def test_a_failing_per_package_tree_fails_too(self):
+        calls = [subprocess.CompletedProcess([], 0, stdout="a v1.0.0
+", stderr=""),
+                 subprocess.CompletedProcess([], 101, stdout="", stderr="error: could not resolve")]
+        with patch.object(footprint, "tree", side_effect=calls):
+            with self.assertRaises(RuntimeError):
+                footprint.provider_violations([{"name": "a"}], {"ring": None})
 
 
 class Shipped(unittest.TestCase):

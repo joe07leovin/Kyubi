@@ -257,10 +257,7 @@ impl Native {
                 Some((certificate.bytes(), key.expose().as_bytes())),
             )
             .map_err(|_| Error::Refused("the TLS roots or client certificate are not usable"))?;
-            let client = kyubi_http_sink::builder(&policy)
-                .map_err(|_| Error::Refused("the system certificate verifier cannot start"))?
-                .tls_backend_preconfigured(tls)
-                .build()?;
+            let client = kyubi_http_sink::builder(&policy, tls).build()?;
             Ok(Session {
                 client,
                 endpoint: endpoint(&captured)?,

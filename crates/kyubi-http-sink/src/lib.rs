@@ -13,32 +13,32 @@ pub fn endpoint(value: &str) -> Result<reqwest::Url, Error> {
     }
     Ok(url)
 }
-/// Verified TLS, bounded operation deadline, and no redirect credential forwarding.
+/// Verified TLS (ring, the operating system's trust), bounded operation deadline, and no redirect
+/// credential forwarding.
 ///
 /// # Errors
-/// Returns client construction failures with their transport cause.
+/// The system certificate verifier cannot start, or client construction fails.
 pub fn client(
     policy: &kyubi_adapter_contract::adapter_sink::DeliveryPolicy,
 ) -> Result<reqwest::Client, Error> {
-    builder(policy)?.build().map_err(Error::cause)
-}
-/// Capture HTTP timeout and redirect policy before adding package-owned authentication.
-/// The TLS configuration is the shared one (ring, system trust); a caller that trusts other
-/// roots, or presents a client certificate, replaces it with `tls_backend_preconfigured`.
-///
-/// # Errors
-/// The system certificate verifier cannot start.
-pub fn builder(
-    policy: &kyubi_adapter_contract::adapter_sink::DeliveryPolicy,
-) -> Result<reqwest::ClientBuilder, Error> {
     let tls = kyubi_protocol::http_client_config(kyubi_protocol::HttpTrust::Platform, None)
         .map_err(|e| Error::cause(std::io::Error::other(e)))?;
-    Ok(reqwest::Client::builder()
+    builder(policy, tls).build().map_err(Error::cause)
+}
+/// Capture HTTP timeout and redirect policy around the caller's TLS configuration, before adding
+/// package-owned authentication. The caller owns trust: a private authority or a client
+/// certificate is built with `kyubi_protocol::http_client_config` and handed in, so no other
+/// verifier is started.
+pub fn builder(
+    policy: &kyubi_adapter_contract::adapter_sink::DeliveryPolicy,
+    tls: rustls::ClientConfig,
+) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
         .tls_backend_preconfigured(tls)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_millis(
             policy.ack_timeout_ms.get(),
-        )))
+        ))
 }
 /// Require an actual final 2xx confirmation, not a transport queue receipt.
 pub async fn confirmed(request: reqwest::RequestBuilder) -> Result<(), Error> {

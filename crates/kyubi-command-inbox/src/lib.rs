@@ -134,7 +134,7 @@ fn private(folder: &Path) -> Result<(), String> {
 
 /// What one look at the folder found.
 enum Found {
-    Command(PathBuf, Delivery),
+    Command(PathBuf, Box<Delivery>),
     Nothing,
     Down,
 }
@@ -160,13 +160,13 @@ impl Transport {
                 Some(command) => {
                     return Found::Command(
                         path,
-                        Delivery {
+                        Box::new(Delivery {
                             actor: command.actor,
                             action: command.action,
                             retained: false,
                             payload: command.body.to_string().into_bytes(),
                             assertion: command.assertion,
-                        },
+                        }),
                     );
                 }
                 None => self.set_aside(&path),
@@ -213,7 +213,7 @@ impl IntakeTransport for Transport {
                 match self.look() {
                     Found::Command(path, delivery) => {
                         self.taken = Some(path);
-                        return IntakeReply::Delivery(delivery);
+                        return IntakeReply::Delivery(*delivery);
                     }
                     Found::Nothing => tokio::time::sleep(self.poll).await,
                     Found::Down => {

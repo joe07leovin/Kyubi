@@ -53,6 +53,29 @@ def host_triple(env):
     raise RuntimeError("Cannot read the host triple from rustc -vV")
 
 
+def find_tool(name, env, host):
+    """A tool on PATH, else in the host's tool_dirs (tools/build-budget.toml); None when absent."""
+    folders = [str(Path(folder).expanduser()) for folder in host.get("tool_dirs", [])]
+    return shutil.which(name, path=os.pathsep.join([env.get("PATH") or "", *folders]))
+
+
+def linker_shim(chosen, env, host):
+    """gcc runs -fuse-ld=NAME as ld.NAME, found on PATH or in a -B folder. A linker that is only
+    in tool_dirs (e.g. mold, which has no ld.mold) gets a folder with that name linked to it."""
+    wanted = "ld." + chosen
+    if shutil.which(wanted, path=env.get("PATH")):
+        return None
+    binary = find_tool(LINKER_BINARY[chosen], env, host)
+    folder = Path("~/.cache/kyubi-linkers").expanduser() / chosen
+    folder.mkdir(parents=True, exist_ok=True)
+    link = folder / wanted
+    if link.is_symlink() and os.readlink(link) != binary:
+        link.unlink()
+    if not link.is_symlink():
+        link.symlink_to(binary)
+    return folder
+
+
 def host_environment(env, host):
     """The build host's settings (tools/build-budget.toml [hosts.*]), only in the environment."""
     if not host:
@@ -62,14 +85,19 @@ def host_environment(env, host):
         env["CARGO_BUILD_JOBS"] = str(host["jobs"])
     if linux and host.get("linker"):
         order = [host["linker"]] + [name for name in BUDGET["LINKERS"] if name != host["linker"]]
-        chosen = next((name for name in order if shutil.which(LINKER_BINARY[name], path=env.get("PATH"))), None)
-        if chosen:
-            flags = [f"-Clink-arg=-fuse-ld={chosen}"]
-            if "link_threads" in host:
-                flags.append("-Clink-arg=-Wl," + LINKER_THREADS[chosen].format(host["link_threads"]))
-            variable = "CARGO_TARGET_" + host_triple(env).upper().replace("-", "_") + "_RUSTFLAGS"
-            env[variable] = " ".join(filter(None, [env.get(variable), *flags]))
-            print(f"OK linker {chosen} ({variable})", flush=True)
+        chosen = next((name for name in order if find_tool(LINKER_BINARY[name], env, host)), None)
+        if not chosen:
+            raise RuntimeError(f"Missing build tool: the linker {host['linker']} (or lld) for host {host.get('name', '?')}: "
+                               "install it, or list its folder in tool_dirs of tools/build-budget.toml")
+        flags = [f"-Clink-arg=-fuse-ld={chosen}"]
+        shim = linker_shim(chosen, env, host)
+        if shim:
+            flags.insert(0, f"-Clink-arg=-B{shim}")
+        if "link_threads" in host:
+            flags.append("-Clink-arg=-Wl," + LINKER_THREADS[chosen].format(host["link_threads"]))
+        variable = "CARGO_TARGET_" + host_triple(env).upper().replace("-", "_") + "_RUSTFLAGS"
+        env[variable] = " ".join(filter(None, [env.get(variable), *flags]))
+        print(f"OK linker {chosen} ({variable})", flush=True)
     if linux and host.get("split_debuginfo"):
         env["CARGO_PROFILE_DEV_SPLIT_DEBUGINFO"] = host["split_debuginfo"]
     if host.get("sccache_dir"):
@@ -160,7 +188,10 @@ def environment(require_java=False, docker=False):
     host_environment(env, host)
     # sccache shares compiled dependencies between worktrees and runs when it is installed;
     # without it nothing changes and nothing is said (build diet).
-    sccache = shutil.which("sccache", path=env.get("PATH"))
+    sccache = find_tool("sccache", env, host)
+    if host.get("sccache_dir") and not sccache and not env.get("RUSTC_WRAPPER"):
+        raise RuntimeError(f"Missing build tool: sccache for host {host.get('name', '?')}: install it, or list its "
+                           "folder in tool_dirs of tools/build-budget.toml")
     if sccache and not env.get("RUSTC_WRAPPER"):
         env["RUSTC_WRAPPER"] = sccache
     if docker:

@@ -49,6 +49,7 @@ parallel_steps = ["fmt", "clippy"]
 #   slots_dir         where the warm build folders live; omitted: one folder, the default target
 #   split_debuginfo   dev profile split-debuginfo, Linux only
 #   sccache_dir, sccache_gb   this host's own compile cache (the hosts differ in architecture)
+#   tool_dirs         folders searched, after PATH, for the linker and sccache (not put on PATH)
 #   open_files        file descriptors a build needs (sccache and the linker hold many)
 [hosts.server]
 linker = "mold"
@@ -56,6 +57,7 @@ link_threads = 3
 jobs = 6
 concurrent_builds = 2
 slots_dir = "~/kyubi-target"
+tool_dirs = ["~/tools/bin"]
 split_debuginfo = "unpacked"
 sccache_dir = "~/.cache/kyubi-sccache"
 sccache_gb = 20

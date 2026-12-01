@@ -16,5 +16,6 @@ kyubi-core.workspace = true
 kyubi-sink-process.workspace = true
 kyubi-protocol.workspace = true
 reqwest.workspace = true
+rustls.workspace = true
 [lints]
 workspace = true

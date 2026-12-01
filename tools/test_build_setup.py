@@ -72,7 +72,7 @@ class BuildSetup(unittest.TestCase):
                 "sccache_dir": "~/c", "sccache_gb": 20}
         env = {"PATH": "x"}
         triple = SimpleNamespace(stdout="host: x86_64-unknown-linux-gnu\n", returncode=0)
-        with patch.object(setup["sys"], "platform", "linux"), patch("subprocess.run", return_value=triple),              patch("shutil.which", side_effect=lambda name, path=None: "/bin/" + name if name == "mold" else None):
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {"HOME": home}),                 patch.object(setup["sys"], "platform", "linux"), patch("subprocess.run", return_value=triple),                 patch("shutil.which", side_effect=lambda name, path=None: "/bin/" + name if name in ("mold", "ld.mold") else None):
             setup["host_environment"](env, host)
         flags = env["CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"]
         self.assertIn("-fuse-ld=mold", flags)
@@ -84,6 +84,33 @@ class BuildSetup(unittest.TestCase):
             with patch.object(setup["sys"], "platform", platform):
                 setup["host_environment"](other, host)
             self.assertFalse([key for key in other if key.endswith("RUSTFLAGS") or "SPLIT" in key], platform)
+
+    @unittest.skipIf(os.name == "nt", "Linux linker and POSIX file limits")
+    def test_a_linker_and_sccache_outside_path_are_found_in_tool_dirs_or_the_build_fails(self):
+        setup = runpy.run_path(str(SCRIPT))
+        triple = SimpleNamespace(stdout="host: x86_64-unknown-linux-gnu
+", returncode=0)
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {"HOME": home}):
+            tools = Path(home) / "tools/bin"
+            tools.mkdir(parents=True)
+            for name in ("mold", "sccache"):
+                (tools / name).write_text("#!/bin/sh
+")
+                (tools / name).chmod(0o755)
+            host = {"name": "t", "linker": "mold", "tool_dirs": ["~/tools/bin"], "sccache_dir": "~/c"}
+            env = {"PATH": "/nonexistent"}
+            with patch.object(setup["sys"], "platform", "linux"), patch("subprocess.run", return_value=triple):
+                setup["host_environment"](env, host)
+            flags = env["CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"]
+            shim = Path(home) / ".cache/kyubi-linkers/mold"
+            self.assertIn(f"-Clink-arg=-B{shim}", flags)
+            self.assertEqual(os.readlink(shim / "ld.mold"), str(tools / "mold"))
+            self.assertEqual(setup["find_tool"]("sccache", env, host), str(tools / "sccache"))
+            # Without the folder named, the linker is missing and the build says so.
+            for broken in ({**host, "tool_dirs": []}, {**host, "tool_dirs": ["~/nowhere"]}):
+                with patch.object(setup["sys"], "platform", "linux"), patch("subprocess.run", return_value=triple):
+                    with self.assertRaisesRegex(RuntimeError, "Missing build tool: the linker"):
+                        setup["host_environment"]({"PATH": "/nonexistent"}, broken)
 
     @unittest.skipIf(os.name == "nt", "flock slots")
     def test_two_slots_hold_two_builds_and_a_third_waits_then_fails(self):

@@ -34,7 +34,8 @@ def settings(path: pathlib.Path = SETTINGS_FILE) -> dict:
 
 
 HOST_KEYS = {"linker": str, "link_threads": int, "jobs": int, "concurrent_builds": int, "slots_dir": str,
-             "split_debuginfo": str, "sccache_dir": str, "sccache_gb": (int, float), "open_files": int}
+             "split_debuginfo": str, "sccache_dir": str, "sccache_gb": (int, float), "open_files": int,
+             "tool_dirs": list}
 LINKERS = ("mold", "lld")
 MIN_OPEN_FILES = 8192
 
@@ -53,6 +54,8 @@ def host_settings(env: dict | None = None, path: pathlib.Path = SETTINGS_FILE) -
     for key, value in table.items():
         if key not in HOST_KEYS or not isinstance(value, HOST_KEYS[key]) or isinstance(value, bool):
             raise ValueError(f"{path.name}: hosts.{name}.{key} is not a valid host setting")
+    if not all(isinstance(item, str) and item for item in table.get("tool_dirs", [])):
+        raise ValueError(f"{path.name}: hosts.{name}.tool_dirs is a list of folders")
     if table.get("linker", "mold") not in LINKERS:
         raise ValueError(f"{path.name}: hosts.{name}.linker is one of {LINKERS}")
     for key in ("link_threads", "jobs", "concurrent_builds", "sccache_gb"):

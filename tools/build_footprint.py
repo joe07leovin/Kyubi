@@ -213,6 +213,20 @@ def built_duplicates() -> int:
 PROVIDERS = {"aws-lc-rs": "tiberius", "native-tls": None, "openssl-sys": "rdkafka-sys"}
 
 
+NOT_REACHED = "did not match any packages"
+
+
+def reached(result: subprocess.CompletedProcess, what: str) -> bool:
+    """Whether a `cargo tree -i` found its target. Cargo reports a package the graph does not
+    contain as "did not match any packages"; that alone means "not reached". Any other failure
+    (a bad spec, an unresolvable graph, no cargo) is an error, never a pass."""
+    if not result.returncode:
+        return True
+    if NOT_REACHED in result.stderr:
+        return False
+    raise RuntimeError(f"cargo tree failed for {what}: " + result.stderr.strip())
+
+
 def provider_violations(packages: list[dict], allowed: dict[str, str | None] | None = None) -> list[str]:
     """One crypto stack per built crate: ring. aws-lc-rs only in a crate that builds tiberius (its
     rustls feature takes tokio-rustls with default features and runs aws-lc for TDS), OpenSSL only
@@ -227,12 +241,12 @@ def provider_violations(packages: list[dict], allowed: dict[str, str | None] | N
         # The workspace as a whole reaches a superset of what any one crate reaches, so only the
         # crates named there are resolved alone.
         whole = tree("--workspace", "-e", "normal,build", "-i", provider, "--prefix", "none")
-        if whole.returncode:
+        if not reached(whole, provider):
             continue
         reaching = sorted({line.split()[0] for line in whole.stdout.splitlines() if line.strip()} & names)
         for package in reaching:
             result = tree("-p", package, "-e", "normal,build", "-i", provider, "--prefix", "depth")
-            if result.returncode:
+            if not reached(result, f"{package} -> {provider}"):
                 continue  # the package does not reach it
             names_here = {m.group(2) for m in (re.match(r"^(\d+)(\S+) v", line) for line in result.stdout.splitlines()) if m}
             if owner is not None and owner in names_here:
