@@ -163,9 +163,13 @@ impl Application {
     }
     /// Open the first-run wizard and password sign-in (when the settings name `admin_role`).
     #[must_use]
-    pub fn with_first_run(mut self, first_run: Arc<kyubi_security::first_run::FirstRun>) -> Self {
+    pub fn with_first_run(
+        mut self,
+        first_run: Arc<kyubi_security::first_run::FirstRun>,
+        people: Arc<dyn kyubi_security::people::port::PeoplePort>,
+    ) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.first_run = Some(Arc::new(crate::first_run::Door::new(first_run)));
+            shared.first_run = Some(Arc::new(crate::first_run::Door::new(first_run, people)));
         }
         self
     }
@@ -193,6 +197,12 @@ impl Application {
     }
 }
 /// Listener ownership is separate from engine ownership. Dropping it aborts only door I/O.
+/// The first run and the people store, as the front door is given them.
+pub type FirstRunPorts = (
+    Arc<kyubi_security::first_run::FirstRun>,
+    Arc<dyn kyubi_security::people::port::PeoplePort>,
+);
+
 pub struct Server {
     application: Application,
     listener: TcpListener,
@@ -218,15 +228,15 @@ impl Server {
         settings: Settings,
         engine: Engine,
         provider: Arc<dyn CredentialProvider>,
-        first_run: Option<Arc<kyubi_security::first_run::FirstRun>>,
+        first_run: Option<FirstRunPorts>,
     ) -> Result<Self, StartError> {
         settings.validate()?;
         if engine.link.is_some() && settings.tls.as_ref().is_none_or(|t| t.client_ca.is_none()) {
             return Err(StartError::LinkEncryption);
         }
         let mut application = Application::new(settings.clone(), engine, provider.as_ref())?;
-        if let Some(first_run) = first_run {
-            application = application.with_first_run(first_run);
+        if let Some((first_run, people)) = first_run {
+            application = application.with_first_run(first_run, people);
         }
         let captured = settings.clone();
         let tls =
@@ -259,6 +269,11 @@ impl Server {
             let socket = tokio::select! {biased;()=&mut shutdown=>break,_ = tasks.join_next(),if !tasks.is_empty()=>continue,result=self.listener.accept()=>result.map_err(StartError::Listener)?.0};
             let shared = self.application.shared.clone();
             let router = self.application.router();
+            let address = socket
+                .peer_addr()
+                .map(|a| a.ip().to_string())
+                .unwrap_or_default();
+            let router = router.layer(axum::Extension(crate::first_run::PeerAddr(address)));
             let tls = self.tls.clone();
             shared
                 .io_tasks

@@ -210,10 +210,36 @@ fn host(settings: &Settings, config: &Path, logs: &Path) -> anyhow::Result<()> {
     if let Some(alarm) = alarm {
         line(&format!("alarm: {alarm}"));
     }
+    // The local channel of `kyubi people`: made here, by the process the service manager
+    // started, as the first instance of its name, and handed to the one child. A name some
+    // other process already holds is a refusal to start, never a spoof.
+    let pipe = match kyubi_security::local::windows::Pipe::create(
+        kyubi_security::local::windows::SERVICE_PIPE,
+        true,
+    ) {
+        Ok(pipe) => pipe,
+        Err(error) => {
+            line(&format!(
+                "the local channel {} cannot be made ({error}): another process may hold the name; not starting",
+                kyubi_security::local::windows::SERVICE_PIPE
+            ));
+            manager.set_service_status(report(ServiceState::Stopped, 1, Duration::ZERO))?;
+            return Ok(());
+        }
+    };
+    if let Err(error) = kyubi_security::local::windows::harden_process() {
+        line(&format!(
+            "the host could not close its memory to its own account: {error}"
+        ));
+    }
     let mut child = match Command::new(&program)
         .arg("run")
         .arg("--config")
         .arg(config)
+        .env(
+            kyubi_security::local::windows::HANDLE_ENV,
+            pipe.handle_text(),
+        )
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -227,6 +253,10 @@ fn host(settings: &Settings, config: &Path, logs: &Path) -> anyhow::Result<()> {
             return Ok(());
         }
     };
+    // The child has it; nothing the host starts later can inherit it.
+    if let Err(error) = pipe.not_inheritable() {
+        line(&format!("the channel's handle stays inheritable: {error}"));
+    }
     line(&format!(
         "started `kyubi run --config {}` as process {}",
         config.display(),

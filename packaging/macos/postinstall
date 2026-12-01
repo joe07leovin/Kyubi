@@ -59,6 +59,9 @@ for folder in "{data}" "{data}/raw" "{settings}" "{logs}" "{program}/update"; do
     install -d -m 0750 -o {user} -g {user} "$folder"
 done
 rm -f "{program}/update/state.json"
+# The local channel's folder: root's, so a package under the service's account cannot put a
+# socket of its own in it.
+install -d -m 0755 -o root -g wheel "{local}"
 kyubi_write_role "$KYUBI_CHOSEN" "{program}/install.toml"
 if [ ! -e "{settings}/kyubi.toml" ]; then
     id=$(scutil --get LocalHostName 2>/dev/null || hostname -s)

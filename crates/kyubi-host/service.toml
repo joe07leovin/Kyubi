@@ -34,3 +34,6 @@ label = "io.kyubi.kyubi"
 user = "_kyubi"
 daemons = "/Library/LaunchDaemons"
 newsyslog = "/etc/newsyslog.d"
+# The local channel of `kyubi people`, made by launchd as root; its folder is made root-owned by
+# the pkg (packaging/macos/postinstall).
+local_socket = "/Library/Application Support/Kyubi/local/people.sock"

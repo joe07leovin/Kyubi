@@ -7,4 +7,5 @@ case "$1" in
 esac
 if [ -d /run/systemd/system ]; then
     systemctl disable --now {name}.service >/dev/null || true
+    systemctl disable --now {name}-local.socket >/dev/null || true
 fi

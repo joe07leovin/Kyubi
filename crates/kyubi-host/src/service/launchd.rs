@@ -120,6 +120,7 @@ impl Launchd {
         Ok(TEMPLATE
             .replace("{label}", &xml(&l.label))
             .replace("{user}", &xml(&l.user))
+            .replace("{local_socket}", &xml(&l.local_socket))
             .replace("{program}", &text(program)?)
             .replace("{config}", &text(config)?)
             .replace("{log}", &xml(&posix(logs, &settings.logs.file_name)?))

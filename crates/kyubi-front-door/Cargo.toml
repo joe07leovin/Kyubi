@@ -46,6 +46,7 @@ zeroize.workspace = true
 toml.workspace = true
 thiserror.workspace = true
 [dev-dependencies]
+kyubi-people-service.workspace = true
 # Disposable fixture public-key extraction; signing/verification still uses ring.
 rsa.workspace = true
 kyubi-output-mapping.workspace = true

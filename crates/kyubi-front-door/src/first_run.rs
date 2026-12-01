@@ -21,20 +21,32 @@ use axum::{
 };
 use kyubi_engine_api::{Caller, Name};
 use kyubi_security::first_run::{FirstRun, FirstRunError, Step};
+use kyubi_security::people::port::{PeoplePort, SignedIn};
+use kyubi_security::people::store::PeopleError;
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 use std::sync::{Arc, Mutex};
 use subtle::ConstantTimeEq as _;
 
 pub(crate) fn is_route(path: &str) -> bool {
-    path == "/v1/login" || path == "/v1/first-run" || path.starts_with("/v1/first-run/")
+    path == "/v1/login"
+        || path == "/v1/people/redeem"
+        || path == "/v1/first-run"
+        || path.starts_with("/v1/first-run/")
 }
 
 struct Session {
     hash: [u8; 32],
     caller: Caller,
     until_ms: u64,
+    /// Whose session it is, and the count of what ends their sessions when it was opened.
+    name: String,
+    epoch: u64,
 }
+
+/// The address of the peer of a connection, as a word: what the sign-in limits key on.
+#[derive(Debug, Clone)]
+pub(crate) struct PeerAddr(pub(crate) String);
 
 /// One package the first run offers: what its card says, and whether it is ticked.
 #[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
@@ -73,13 +85,15 @@ pub trait Plugins: Send + Sync {
 /// The first run and the sessions it and sign-in hand out.
 pub(crate) struct Door {
     first_run: Arc<FirstRun>,
+    people: Arc<dyn PeoplePort>,
     sessions: Mutex<Vec<Session>>,
 }
 
 impl Door {
-    pub(crate) fn new(first_run: Arc<FirstRun>) -> Self {
+    pub(crate) fn new(first_run: Arc<FirstRun>, people: Arc<dyn PeoplePort>) -> Self {
         Self {
             first_run,
+            people,
             sessions: Mutex::new(Vec::new()),
         }
     }
@@ -98,15 +112,16 @@ impl Door {
         let hash: [u8; 32] = Sha256::digest(token.as_bytes()).into();
         let mut sessions = self.sessions.lock().ok()?;
         sessions.retain(|s| s.until_ms > now_ms);
-        sessions
-            .iter()
-            .find(|s| bool::from(s.hash.ct_eq(&hash)))
-            .map(|s| s.caller.clone())
+        let found = sessions.iter().find(|s| bool::from(s.hash.ct_eq(&hash)))?;
+        // A reset, a redeem or a disable ends the sessions the person had before it.
+        self.people
+            .live(&found.name, found.epoch)
+            .then(|| found.caller.clone())
     }
 
     fn open(
         &self,
-        caller: Caller,
+        who: &SignedIn,
         now_ms: u64,
         most: usize,
         last_ms: u64,
@@ -123,8 +138,10 @@ impl Door {
         }
         sessions.push(Session {
             hash,
-            caller,
+            caller: caller_of(who)?,
             until_ms: now_ms.saturating_add(last_ms),
+            name: who.name.clone(),
+            epoch: who.epoch,
         });
         Ok(token)
     }
@@ -133,6 +150,7 @@ impl Door {
 /// A refusal as the browser sees it: a status and a word, never a code, password or key.
 enum Refused {
     Step(FirstRunError),
+    People(PeopleError),
     Request,
     Unauthorized,
     NotHere,
@@ -154,8 +172,25 @@ impl IntoResponse for Refused {
                     FirstRunError::BadPassword => (StatusCode::BAD_REQUEST, "bad_password"),
                     FirstRunError::NotYet => (StatusCode::CONFLICT, "not_yet"),
                     FirstRunError::NotStored => (StatusCode::BAD_REQUEST, "not_stored"),
-                    FirstRunError::WrongSignIn => (StatusCode::UNAUTHORIZED, "wrong_sign_in"),
                     FirstRunError::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+                };
+                (status, word, e.to_string())
+            }
+            Self::People(e) => {
+                let (status, word) = match e {
+                    PeopleError::WrongSignIn => (StatusCode::UNAUTHORIZED, "wrong_sign_in"),
+                    PeopleError::CodeNotRight => (StatusCode::UNAUTHORIZED, "code_not_right"),
+                    PeopleError::CodeExpired => (StatusCode::GONE, "code_expired"),
+                    PeopleError::CodeUsed => (StatusCode::GONE, "code_used"),
+                    PeopleError::CodeEnded => (StatusCode::GONE, "code_ended"),
+                    PeopleError::BadPassword(_) => (StatusCode::BAD_REQUEST, "bad_password"),
+                    PeopleError::Wait(_) => (StatusCode::TOO_MANY_REQUESTS, "locked"),
+                    PeopleError::AddressLimit => (StatusCode::TOO_MANY_REQUESTS, "too_many_tries"),
+                    PeopleError::BoxLimit => (StatusCode::TOO_MANY_REQUESTS, "too_many_codes"),
+                    PeopleError::Busy => (StatusCode::TOO_MANY_REQUESTS, "busy"),
+                    PeopleError::Disabled => (StatusCode::FORBIDDEN, "disabled"),
+                    PeopleError::StoreChanged => (StatusCode::SERVICE_UNAVAILABLE, "store_changed"),
+                    _ => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
                 };
                 (status, word, e.to_string())
             }
@@ -196,6 +231,13 @@ struct AdminBody {
 #[serde(deny_unknown_fields)]
 struct FinishBody {
     stored: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RedeemBody {
+    code: String,
+    password: String,
 }
 
 #[derive(Deserialize)]
@@ -243,6 +285,10 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
     }
     let now = shared.clock.now_ms();
     let session = door.caller(request.headers(), now);
+    let address = request
+        .extensions()
+        .get::<PeerAddr>()
+        .map_or_else(|| "unknown".to_owned(), |a| a.0.clone());
     let limit = shared.settings.limits.body_bytes.get();
     let body = match to_bytes(request.into_body(), limit).await {
         Ok(body) => body,
@@ -265,7 +311,13 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
                 let name = run
                     .create_admin(&b.code, &b.name, &b.password, wall_ms())
                     .map_err(Refused::Step)?;
-                let token = door.open(admin(&name, &role)?, now, most, last_ms)?;
+                // The admin moves into the people store, and signs in from there.
+                let who = door
+                    .people
+                    .adopt_first_admin(role.as_str(), wall_ms())
+                    .map_err(Refused::People)?
+                    .ok_or(Refused::Unavailable)?;
+                let token = door.open(&who, now, most, last_ms)?;
                 Ok(json(serde_json::json!({"token": token, "name": name})))
             }
             // The same key until finish, so reading it again (a reload, a second browser) is safe:
@@ -289,11 +341,22 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
             }
             (Method::POST, "/v1/login") => {
                 let b: LoginBody = serde_json::from_slice(&body).map_err(|_| Refused::Request)?;
-                let name = run
-                    .sign_in(&b.name, &b.password, wall_ms())
-                    .map_err(Refused::Step)?;
-                let token = door.open(admin(&name, &role)?, now, most, last_ms)?;
-                Ok(json(serde_json::json!({"token": token, "name": name})))
+                let who = door
+                    .people
+                    .sign_in(&b.name, &b.password, &address, wall_ms())
+                    .map_err(Refused::People)?;
+                let token = door.open(&who, now, most, last_ms)?;
+                Ok(json(serde_json::json!({"token": token, "name": who.name})))
+            }
+            // A reset link or code, spent: the person sets their own password and is signed in.
+            (Method::POST, "/v1/people/redeem") => {
+                let b: RedeemBody = serde_json::from_slice(&body).map_err(|_| Refused::Request)?;
+                let who = door
+                    .people
+                    .redeem(&b.code, &b.password, &address, wall_ms())
+                    .map_err(Refused::People)?;
+                let token = door.open(&who, now, most, last_ms)?;
+                Ok(json(serde_json::json!({"token": token, "name": who.name})))
             }
             _ => Err(Refused::NotHere),
         }
@@ -305,20 +368,10 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
     }
 }
 
-/// The admin as a caller: the person's name as an identifier, the configured admin role.
-fn admin(name: &str, role: &Name) -> Result<Caller, Refused> {
-    let id: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
+/// The person as a caller: their caller id and role, from the people store.
+fn caller_of(who: &SignedIn) -> Result<Caller, Refused> {
     Ok(Caller {
-        person: Some(Name::new(format!("admin.{id}")).map_err(|_| Refused::Unavailable)?),
-        role: Some(role.clone()),
+        person: Some(Name::new(who.caller.clone()).map_err(|_| Refused::Unavailable)?),
+        role: Some(Name::new(who.role.clone()).map_err(|_| Refused::Unavailable)?),
     })
 }

@@ -653,7 +653,7 @@ fn prepare(
 
 /// Seals every access decision in the `<edge>/access` log, in order, on its own thread.
 struct AccessLog {
-    queue: Mutex<Option<mpsc::SyncSender<AccessEntry>>>,
+    queue: Mutex<Option<mpsc::SyncSender<QueuedRecord>>>,
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// Ends (its sender is dropped) once the log is closed: a test waits for that event, not for
     /// being the one whose drop closes it (another thread may hold the ports a moment longer).
@@ -664,8 +664,22 @@ struct AccessLog {
 /// An access decision on its way to the access log, with who waits for it to be sealed.
 type AccessEntry = (AccessAudit, Option<tokio::sync::oneshot::Sender<bool>>);
 
+/// What the access log's thread seals: an access decision, or a change to who can sign in (its
+/// position is sent back, for the command to print).
+enum QueuedRecord {
+    Access(AccessEntry),
+    People(
+        kyubi_security::people::PeopleChange,
+        mpsc::Sender<Option<u64>>,
+    ),
+}
+
 impl AccessLog {
     fn send(&self, entry: AccessEntry) -> Result<(), api::Error> {
+        self.queue_record(QueuedRecord::Access(entry))
+    }
+
+    fn queue_record(&self, entry: QueuedRecord) -> Result<(), api::Error> {
         self.queue
             .lock()
             .map_err(|_| api::Error::AuditUnavailable)?
@@ -708,10 +722,7 @@ impl AccessLog {
         ))
         .build()
         .map_err(|e| anyhow!("{e}"))?;
-        let (queue, entries) = mpsc::sync_channel::<(
-            AccessAudit,
-            Option<tokio::sync::oneshot::Sender<bool>>,
-        )>(capacity);
+        let (queue, entries) = mpsc::sync_channel::<QueuedRecord>(capacity);
         let (opened, ready) = mpsc::sync_channel(1);
         let (closing, closed) = mpsc::channel::<()>();
         let thread = std::thread::Builder::new()
@@ -734,16 +745,34 @@ impl AccessLog {
                         }
                     };
                     let _ = opened.send(Ok(()));
-                    while let Ok((entry, done)) = entries.recv() {
-                        let sealed = match Record::of(&entry) {
-                            Ok(record) => wal.append(vec![record]).await.is_ok(),
-                            Err(_) => false,
-                        };
-                        if !sealed {
-                            tracing::warn!("an access record could not be sealed");
-                        }
-                        if let Some(done) = done {
-                            let _ = done.send(sealed);
+                    while let Ok(queued) = entries.recv() {
+                        match queued {
+                            QueuedRecord::Access((entry, done)) => {
+                                let sealed = match Record::of(&entry) {
+                                    Ok(record) => wal.append(vec![record]).await.is_ok(),
+                                    Err(_) => false,
+                                };
+                                if !sealed {
+                                    tracing::warn!("an access record could not be sealed");
+                                }
+                                if let Some(done) = done {
+                                    let _ = done.send(sealed);
+                                }
+                            }
+                            QueuedRecord::People(change, done) => {
+                                let position = match Record::of(&change) {
+                                    Ok(record) => wal
+                                        .append(vec![record])
+                                        .await
+                                        .ok()
+                                        .and_then(|rows| rows.last().map(|r| r.id().get())),
+                                    Err(_) => None,
+                                };
+                                if position.is_none() {
+                                    tracing::warn!("a people record could not be sealed");
+                                }
+                                let _ = done.send(position);
+                            }
                         }
                     }
                     let _ = wal.close().await;
@@ -1146,6 +1175,16 @@ pub(crate) struct Ports {
 }
 
 impl Ports {
+    /// Seal one change to who can sign in, in the access log, and say where it went. Waits
+    /// for the log: a change whose record is not sealed is not made.
+    pub(crate) fn seal_people(&self, change: &kyubi_security::people::PeopleChange) -> Option<u64> {
+        let (done, wait) = mpsc::channel();
+        self.access
+            .queue_record(QueuedRecord::People(change.clone(), done))
+            .ok()?;
+        wait.recv().ok().flatten()
+    }
+
     /// Start the latest-reading follower and the access log for this configuration.
     ///
     /// # Errors

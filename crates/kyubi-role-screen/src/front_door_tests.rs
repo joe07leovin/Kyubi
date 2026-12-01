@@ -5945,7 +5945,19 @@ fn with_jobs(config: &Path, jobs: usize) {
 }
 
 /// Keep the normal submission path, but let this fixture decide when audit sealing answers.
-fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, mpsc::Receiver<AccessEntry>) {
+/// The held access queue, read as access decisions.
+struct Held(mpsc::Receiver<QueuedRecord>);
+
+impl Held {
+    fn try_recv(&self) -> Result<AccessEntry, mpsc::TryRecvError> {
+        match self.0.try_recv()? {
+            QueuedRecord::Access(entry) => Ok(entry),
+            QueuedRecord::People(..) => panic!("a people record in an access test"),
+        }
+    }
+}
+
+fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, Held) {
     let capacity = Screens::load(config).unwrap().jobs.get();
     let mut entries = None;
     let door = Ports::start_with_access(
@@ -5964,7 +5976,7 @@ fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, mpsc::Receiver<AccessEnt
         || {},
     )
     .unwrap();
-    (door, entries.unwrap())
+    (door, Held(entries.unwrap()))
 }
 
 async fn poll_submission_to_pending<T>(
@@ -6663,3 +6675,89 @@ fn a_site_exception_becomes_a_site_rule_with_its_origin_and_the_standard_never_s
 
 #[path = "front_door_document_search_tests.rs"]
 mod document_search_tests;
+
+/// The owners the program passes every log reader (kyubi-bin names them in one place).
+fn people_owners() -> kyubi_core::KindOwners {
+    Arc::new(kyubi_security::owners())
+}
+
+fn a_change(account: &str, version: u64) -> kyubi_security::people::PeopleChange {
+    kyubi_security::people::PeopleChange {
+        at_ms: 1_800_000_000_000,
+        account: account.to_owned(),
+        action: kyubi_security::people::Action::Disabled,
+        by: kyubi_security::people::By::BoxLocal {
+            os_account: "root".into(),
+            os_id: "0".into(),
+            how: "channel".into(),
+        },
+        store_version: version,
+        store_digest: "ab".repeat(32),
+    }
+}
+
+#[test]
+fn people_records_are_sealed_through_the_access_log_thread_and_the_last_one_reads_back() {
+    use kyubi_people_service::seal::Seal as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let closed = ports.access.closed().unwrap();
+    let seal = crate::people::PortsSeal {
+        ports,
+        config: config.clone(),
+        owners: people_owners(),
+    };
+    assert_eq!(seal.last().unwrap(), None, "nothing sealed yet");
+    let first = seal.seal(&a_change("Ana", 1)).unwrap();
+    let second = seal.seal(&a_change("Rui", 2)).unwrap();
+    assert!(second > first, "{first} then {second}");
+    // A reader sees what is durable: the log is closed when its owner goes, as at a stop.
+    drop(seal);
+    closed.recv_timeout(Duration::from_secs(20)).unwrap_err();
+    assert_eq!(
+        crate::people::last_people_change(&config, &people_owners()).unwrap(),
+        Some(a_change("Rui", 2))
+    );
+}
+
+#[test]
+fn the_offline_seal_opens_the_access_log_itself_and_hands_every_file_it_makes_to_the_owner() {
+    use kyubi_people_service::seal::Seal as _;
+    // Files are told apart by identity (a file made under a temporary name and renamed is the
+    // same file): what was handed over, as the files it was.
+    struct Counting(std::sync::Mutex<Vec<(u64, PathBuf)>>);
+    impl kyubi_wal::FileOwner for Counting {
+        fn own(&self, path: &Path) -> std::io::Result<()> {
+            use std::os::unix::fs::MetadataExt as _;
+            let id = std::fs::metadata(path)?.ino();
+            self.0.lock().unwrap().push((id, path.to_owned()));
+            Ok(())
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let owner = Arc::new(Counting(Default::default()));
+    let seal = crate::people::OfflineSeal::open(&config, &people_owners(), owner.clone()).unwrap();
+    let position = seal.seal(&a_change("Ana", 1)).unwrap();
+    assert!(position >= 1);
+    seal.close();
+    assert_eq!(seal.last().unwrap(), Some(a_change("Ana", 1)));
+    let handed = owner.0.lock().unwrap().clone();
+    assert!(!handed.is_empty(), "no file was handed over");
+    // Everything the log made under its folder went through the owner.
+    let made = seal.files();
+    for file in made.iter().filter(|p| p.is_file()) {
+        use std::os::unix::fs::MetadataExt as _;
+        let id = std::fs::metadata(file).unwrap().ino();
+        assert!(
+            handed.iter().any(|(handed_id, _)| *handed_id == id),
+            "{} was not handed over",
+            file.display()
+        );
+    }
+    // A reader that finds the log afterwards (the service starting) sees the record.
+    let reopened = crate::people::OfflineSeal::open(&config, &people_owners(), owner).unwrap();
+    assert_eq!(reopened.last().unwrap(), Some(a_change("Ana", 1)));
+    reopened.close();
+}

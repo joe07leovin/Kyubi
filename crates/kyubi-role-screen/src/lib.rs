@@ -11,6 +11,9 @@ mod front_door_ask;
 mod front_door_data;
 mod front_door_documents;
 mod language_table;
+mod people;
+#[cfg(windows)]
+mod people_windows;
 mod site_name;
 /// The confined child that reads untrusted documents (workbooks, PLC programs) for the
 /// document engine, started by the program before anything else.
@@ -46,12 +49,14 @@ impl Role for Screen {
         vec![Arc::new(backend.clone()), Arc::new(Door { backend })]
     }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
-        vec![Box::new(Group::new(first_run::run).behaviour(|_| {
-            Behaviour {
-                workspace: false,
-                ..Behaviour::default()
-            }
-        }))]
+        let no_workspace = |_: &str| Behaviour {
+            workspace: false,
+            ..Behaviour::default()
+        };
+        vec![
+            Box::new(Group::new(first_run::run).behaviour(no_workspace)),
+            Box::new(Group::new(people::run).behaviour(no_workspace)),
+        ]
     }
 }
 
@@ -149,11 +154,32 @@ impl Start for Prepared {
                 Ok(None) => {}
                 Err(why) => tracing::warn!("asking the data is off: {why}"),
             }
+            // Who can sign in: the people store, owned by the people service, with the first
+            // admin carried over from the first run.
+            let channel_stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let first_run_ports: Option<kyubi_front_door::FirstRunPorts> =
+                match (&wizard, &self.settings.admin_role) {
+                    (Some(wizard), Some(role)) => {
+                        let people = people::start_service(
+                            &self.config,
+                            ports.clone(),
+                            self.context.owners.clone(),
+                            wizard.clone(),
+                            role.as_str(),
+                            channel_stop.clone(),
+                        )?;
+                        Some((
+                            wizard.clone(),
+                            people as Arc<dyn kyubi_security::people::port::PeoplePort>,
+                        ))
+                    }
+                    _ => None,
+                };
             let server = kyubi_front_door::Server::bind_with(
                 self.settings,
                 engine,
                 self.credentials,
-                wizard,
+                first_run_ports,
             )
             .await
             .map_err(|e| anyhow!("cannot start: {e}"))?;
@@ -186,10 +212,12 @@ impl Start for Prepared {
                 .map_err(|e| anyhow!("cannot start: {e}"))?;
             println!("Web front door: http://{address}/");
             Ok(Box::pin(async move {
-                server
+                let served = server
                     .serve(stop.cancelled_owned())
                     .await
-                    .map_err(|e| anyhow!("{e}"))
+                    .map_err(|e| anyhow!("{e}"));
+                channel_stop.store(true, std::sync::atomic::Ordering::Release);
+                served
             }) as BoxFuture<()>)
         })
     }

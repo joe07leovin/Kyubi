@@ -1,0 +1,19 @@
+# The local channel of `kyubi people`: made by systemd, as root, so the service can tell who
+# calls it and `kyubi people` can tell the server is the service and not a package running under
+# the service's account (docs/designs/sign-in-recovery.md, section 3). Rendered from
+# packaging/places.toml by tools/package_install.py.
+[Unit]
+Description={summary}: local channel
+Documentation=file://{docs}/install.md
+
+[Socket]
+ListenStream=/run/{name}-local/people.sock
+SocketUser=root
+SocketGroup=root
+SocketMode=0600
+DirectoryMode=0755
+Service={name}.service
+Accept=no
+
+[Install]
+WantedBy=sockets.target

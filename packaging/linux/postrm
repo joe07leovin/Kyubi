@@ -13,6 +13,7 @@ case "$1" in
         if { [ "$1" = purge ] || [ "$1" = 0 ]; } && [ "${KYUBI_DELETE_DATA:-}" = 1 ]; then
             if [ -d /run/systemd/system ]; then
                 systemctl stop {name}.service >/dev/null 2>&1 || true
+                systemctl stop {name}-local.socket >/dev/null 2>&1 || true
             fi
             # Whatever still runs as the account (a program started by hand, an adapter left
             # behind) is stopped first, or the account cannot be deleted.

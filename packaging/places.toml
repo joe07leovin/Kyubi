@@ -59,6 +59,9 @@ command = "/usr/local/bin/kyubi"
 data = "/Library/Application Support/Kyubi/data"
 settings = "/Library/Application Support/Kyubi/config"
 logs = "/Library/Logs/Kyubi"
+# The folder of the local channel (`kyubi people`), root-owned; launchd makes the socket in it
+# (crates/kyubi-host/service.toml [launchd] local_socket).
+local = "/Library/Application Support/Kyubi/local"
 # The service account: hidden, no login, owns only the data, settings and logs.
 user = "_kyubi"
 # The pkg's identifiers.

@@ -61,6 +61,8 @@ if [ -d /run/systemd/system ]; then
     systemctl daemon-reload >/dev/null || true
     # Enabled to start with the machine; a role with screens starts now, for the browser
     # set-up; otherwise it starts once a source is set up (install.md).
+    systemctl enable {name}-local.socket >/dev/null || true
+    systemctl start {name}-local.socket >/dev/null || true
     systemctl enable {name}.service >/dev/null || true
     if [ -n "$browser" ]; then
         systemctl restart {name}.service >/dev/null || true

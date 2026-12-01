@@ -18,7 +18,7 @@ mod web;
 mod wire;
 pub use first_run::{PluginCard, Plugins};
 pub use limiter::Clock;
-pub use server::{Application, Engine, Server, Usage};
+pub use server::{Application, Engine, FirstRunPorts, Server, Usage};
 pub use wire::look_json;
 
 /// Explicit simulator/test support, with no real engine wiring.

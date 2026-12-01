@@ -287,7 +287,7 @@ fn wait(config: &Path, seconds: u64) -> anyhow::Result<()> {
 }
 
 /// A front door bound to every address is asked on this computer's loopback.
-fn local(bind: SocketAddr) -> SocketAddr {
+pub(crate) fn local(bind: SocketAddr) -> SocketAddr {
     if bind.ip().is_unspecified() {
         let ip: std::net::IpAddr = if bind.is_ipv4() {
             std::net::Ipv4Addr::LOCALHOST.into()

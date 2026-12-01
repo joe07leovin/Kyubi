@@ -112,6 +112,9 @@ pub struct LaunchdSettings {
     pub daemons: String,
     /// The folder of newsyslog rotation files.
     pub newsyslog: String,
+    /// The local channel of `kyubi people`: the socket launchd makes (its folder is made by the
+    /// pkg, root-owned).
+    pub local_socket: String,
 }
 
 /// How the service is registered and stopped.
