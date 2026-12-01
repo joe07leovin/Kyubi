@@ -1,0 +1,357 @@
+//! The offline path and the local channel, as the current user (the tests are not root: the
+//! account the files are given to is the current one, and "nobody" is the account the current
+//! user cannot give files to, which stands in for any failed ownership restore).
+#![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use kyubi_people_service::offline::{Offline, OfflineError};
+use kyubi_people_service::protocol::Reply;
+use kyubi_people_service::{MemorySeal, PeopleService, Request, Setup};
+use kyubi_security::first_run::FirstRun;
+use kyubi_security::keys::StoreKeys;
+use kyubi_security::local::Peer;
+use kyubi_security::local::unix::{Expect, Server, account_name, call, own_uid};
+use kyubi_security::people::Policy;
+use kyubi_security::people::port::PeoplePort as _;
+use std::num::NonZeroU32;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+const NOW: i64 = 1_800_000_000_000;
+const OLD: &str = "correct horse battery";
+
+fn rounds(n: u32) -> NonZeroU32 {
+    NonZeroU32::new(n).expect("nonzero")
+}
+
+fn first_run(dir: &std::path::Path) -> Arc<FirstRun> {
+    let keys = Arc::new(StoreKeys::with_rounds(dir.join("store"), rounds(1)));
+    let first = Arc::new(FirstRun::with_rounds(dir, keys, rounds(2)));
+    let code = first.new_code(NOW).expect("code");
+    first.create_admin(&code, "Anna", OLD, NOW).expect("admin");
+    first
+}
+
+fn setup(dir: &std::path::Path, seal: Arc<MemorySeal>, first: Arc<FirstRun>) -> Setup {
+    Setup {
+        dir: dir.to_path_buf(),
+        policy: Policy::default(),
+        seal,
+        first_run: Some(first),
+        admin_role: Some("operator".into()),
+        rounds: rounds(2),
+    }
+}
+
+fn me() -> Result<Peer, kyubi_security::local::ChannelError> {
+    Ok(Peer {
+        os_id: own_uid().to_string(),
+        os_account: account_name(own_uid()),
+    })
+}
+
+fn tree(dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    let mut all: Vec<_> = std::fs::read_dir(dir)
+        .expect("dir")
+        .map(|e| {
+            let e = e.expect("entry");
+            (
+                e.file_name().to_string_lossy().into_owned(),
+                std::fs::read(e.path()).unwrap_or_default(),
+            )
+        })
+        .collect();
+    all.sort();
+    all
+}
+
+fn reset(name: &str) -> Request {
+    Request::Reset {
+        name: name.into(),
+        drop_keys: false,
+    }
+}
+
+/// A service started once so the first admin is carried over, then stopped.
+fn prepared() -> (tempfile::TempDir, Arc<MemorySeal>) {
+    let dir = tempfile::tempdir().expect("dir");
+    let seal = Arc::new(MemorySeal::default());
+    let first = first_run(dir.path());
+    drop(PeopleService::start(setup(dir.path(), seal.clone(), first), NOW).expect("started"));
+    (dir, seal)
+}
+
+#[test]
+fn an_offline_reset_seals_gives_every_file_to_the_account_and_the_service_then_signs_the_person_in()
+{
+    let (dir, seal) = prepared();
+    let account = account_name(own_uid());
+    let log_files = || vec![dir.path().join("people.json")];
+    let offline = Offline {
+        dir: dir.path(),
+        policy: Policy::default(),
+        seal: seal.as_ref(),
+        account: &account,
+        identity: &me,
+        log_files: &log_files,
+    };
+    let Reply::Reset { code, .. } = offline.run(&reset("Anna"), NOW + 5).expect("reset") else {
+        panic!("not a reset");
+    };
+    assert!(!dir.path().join("people.json.next").exists());
+    let service = PeopleService::start(
+        setup(dir.path(), seal.clone(), first_run_again(dir.path())),
+        NOW + 6,
+    )
+    .expect("started");
+    let signed = service
+        .redeem(&code, "another good password", "a", NOW + 7)
+        .expect("redeemed");
+    assert_eq!(signed.name, "Anna");
+    let last = seal.records().into_iter().rev().nth(1).expect("record");
+    assert!(matches!(
+        last.by,
+        kyubi_security::people::By::BoxLocal { ref how, .. } if how == "offline"
+    ));
+}
+
+/// The first run already finished its admin in `prepared`; a second handle on it reads that.
+fn first_run_again(dir: &std::path::Path) -> Arc<FirstRun> {
+    let keys = Arc::new(StoreKeys::with_rounds(dir.join("store"), rounds(1)));
+    Arc::new(FirstRun::with_rounds(dir, keys, rounds(2)))
+}
+
+#[test]
+fn a_running_service_holds_the_lease_so_the_offline_path_is_refused_and_nothing_is_written() {
+    let (dir, seal) = prepared();
+    let service = PeopleService::start(
+        setup(dir.path(), seal.clone(), first_run_again(dir.path())),
+        NOW + 1,
+    )
+    .expect("started");
+    let account = account_name(own_uid());
+    let before = tree(dir.path());
+    let none = || Vec::new();
+    let offline = Offline {
+        dir: dir.path(),
+        policy: Policy::default(),
+        seal: seal.as_ref(),
+        account: &account,
+        identity: &me,
+        log_files: &none,
+    };
+    assert!(matches!(
+        offline.run(&reset("Anna"), NOW + 2),
+        Err(OfflineError::ServiceRunning)
+    ));
+    assert_eq!(tree(dir.path()), before);
+    drop(service);
+}
+
+#[test]
+fn an_account_that_cannot_be_resolved_changes_nothing_at_all() {
+    let (dir, seal) = prepared();
+    let before = tree(dir.path());
+    let sealed_before = seal.records().len();
+    let none = || Vec::new();
+    let offline = Offline {
+        dir: dir.path(),
+        policy: Policy::default(),
+        seal: seal.as_ref(),
+        account: "kyubi-no-such-account-xyz",
+        identity: &me,
+        log_files: &none,
+    };
+    assert!(matches!(
+        offline.run(&reset("Anna"), NOW + 2),
+        Err(OfflineError::NoAccount(..))
+    ));
+    assert_eq!(tree(dir.path()), before, "byte for byte");
+    assert_eq!(seal.records().len(), sealed_before);
+}
+
+#[test]
+fn a_failed_ownership_restore_leaves_no_file_at_a_live_name_and_the_store_unchanged() {
+    if own_uid() == 0 {
+        return; // root can give files to anyone: this failure cannot be made as root
+    }
+    let (dir, seal) = prepared();
+    let before = std::fs::read(dir.path().join("people.json")).expect("store");
+    let sealed_before = seal.records().len();
+    let none = || Vec::new();
+    let offline = Offline {
+        dir: dir.path(),
+        policy: Policy::default(),
+        seal: seal.as_ref(),
+        account: "nobody",
+        identity: &me,
+        log_files: &none,
+    };
+    let result = offline.run(&reset("Anna"), NOW + 2);
+    assert!(result.is_err() || matches!(result, Ok(Reply::Refused(_))));
+    assert_eq!(
+        std::fs::read(dir.path().join("people.json")).expect("store"),
+        before
+    );
+    assert_eq!(seal.records().len(), sealed_before, "nothing sealed");
+    assert!(!dir.path().join("people.json.next").exists());
+    assert!(
+        std::fs::read_dir(dir.path()).expect("dir").all(|e| !e
+            .expect("e")
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".tmp")),
+        "no temporary file is left behind"
+    );
+}
+
+#[test]
+fn a_touched_file_that_is_not_the_accounts_makes_the_change_count_as_not_done() {
+    let (dir, seal) = prepared();
+    let account = account_name(own_uid());
+    // A file owned by someone else: /etc/hostname is root's (or the test is root and skips).
+    if own_uid() == 0 {
+        return;
+    }
+    let foreign = std::path::PathBuf::from("/etc/hostname");
+    if !foreign.exists() {
+        return;
+    }
+    let log_files = move || vec![foreign.clone()];
+    let offline = Offline {
+        dir: dir.path(),
+        policy: Policy::default(),
+        seal: seal.as_ref(),
+        account: &account,
+        identity: &me,
+        log_files: &log_files,
+    };
+    assert!(matches!(
+        offline.run(&reset("Anna"), NOW + 2),
+        Err(OfflineError::NotOwned(_))
+    ));
+}
+
+#[test]
+fn not_root_is_refused_before_anything_is_touched() {
+    let (dir, seal) = prepared();
+    let before = tree(dir.path());
+    let no: &dyn Fn() -> Result<Peer, kyubi_security::local::ChannelError> =
+        &|| Err(kyubi_security::local::ChannelError::NotAllowed);
+    let none = || Vec::new();
+    let offline = Offline {
+        dir: dir.path(),
+        policy: Policy::default(),
+        seal: seal.as_ref(),
+        account: "nobody",
+        identity: no,
+        log_files: &none,
+    };
+    assert!(matches!(
+        offline.run(&reset("Anna"), NOW),
+        Err(OfflineError::NotAllowed(_))
+    ));
+    assert_eq!(tree(dir.path()), before);
+}
+
+#[test]
+fn the_channel_carries_a_list_and_a_reset_to_the_service_and_a_forged_server_gets_nothing() {
+    let (dir, seal) = prepared();
+    let service = Arc::new(
+        PeopleService::start(
+            setup(dir.path(), seal.clone(), first_run_again(dir.path())),
+            NOW + 1,
+        )
+        .expect("started"),
+    );
+    let sock_dir = tempfile::tempdir().expect("sock dir");
+    let folder = sock_dir.path().join("local");
+    std::fs::create_dir(&folder).expect("folder");
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    }
+    let socket = folder.join("people.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bind");
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread = {
+        let (service, stop) = (service.clone(), stop.clone());
+        std::thread::spawn(move || {
+            // Allowed: the current user stands in for root.
+            let policy = service.policy();
+            let server = Server {
+                listener,
+                allowed: vec![own_uid()],
+                frame_bytes: policy.frame_bytes,
+                deadline: std::time::Duration::from_secs(2),
+            };
+            let _ = server.run(&stop, &|peer, bytes| {
+                kyubi_people_service::serve::handle(&service, peer, bytes)
+            });
+        })
+    };
+    let expect = Expect {
+        uid: own_uid(),
+        owner_checks: true,
+    };
+    let ask = |request: &str| {
+        call(
+            &socket,
+            expect,
+            request.as_bytes(),
+            4096,
+            std::time::Duration::from_secs(2),
+        )
+        .expect("answered")
+    };
+    let list: Reply = serde_json::from_slice(&ask(r#"{"request":"list"}"#)).expect("reply");
+    assert!(matches!(list, Reply::List { ref rows, .. } if rows.len() == 1));
+    let reset: Reply =
+        serde_json::from_slice(&ask(r#"{"request":"reset","name":"Anna"}"#)).expect("reply");
+    let Reply::Reset { code, .. } = reset else {
+        panic!("not a reset");
+    };
+    let last = seal.records().pop().expect("sealed");
+    assert!(matches!(
+        last.by,
+        kyubi_security::people::By::BoxLocal { ref how, ref os_id, .. }
+            if how == "channel" && *os_id == own_uid().to_string()
+    ));
+    // The request cannot name its own origin: an extra field is refused, nothing is done.
+    let forged: Reply = serde_json::from_slice(&ask(
+        r#"{"request":"reset","name":"Anna","by":{"by":"person","caller":"admin.x","how":"key"}}"#,
+    ))
+    .expect("reply");
+    assert!(matches!(forged, Reply::Refused(_)));
+    let garbage: Reply = serde_json::from_slice(&ask("not json")).expect("reply");
+    assert!(matches!(garbage, Reply::Refused(_)));
+    let wall = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis(),
+    )
+    .expect("ms");
+    assert!(
+        service
+            .redeem(&code, "yet another password", "a", wall)
+            .is_ok()
+    );
+    // A server that is not the expected account's is refused before any request is sent.
+    let wrong = Expect {
+        uid: own_uid().wrapping_add(1),
+        owner_checks: true,
+    };
+    assert!(
+        call(
+            &socket,
+            wrong,
+            b"{}",
+            4096,
+            std::time::Duration::from_secs(1)
+        )
+        .is_err()
+    );
+    stop.store(true, Ordering::SeqCst);
+    thread.join().expect("thread");
+}

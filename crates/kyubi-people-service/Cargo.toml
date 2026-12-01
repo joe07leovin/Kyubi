@@ -1,0 +1,25 @@
+[package]
+name = "kyubi-people-service"
+description = "The owner of the people store: request handling on the local channel, the offline path with the file lease, seal-then-save, the start-up digest check and crash re-apply. No HTTP, no clap, no collector; the access log comes in through the Seal port."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-security.workspace = true
+kyubi-fs.workspace = true
+kyubi-wal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
