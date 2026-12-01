@@ -2434,6 +2434,51 @@ fn type_fields(items: &[syn::Item], out: &mut BTreeMap<String, BTreeSet<String>>
     }
 }
 
+/// The names `file` brings in from the CLR by a `use` (`use kyubi_clr::output::{Cell, ..}`).
+fn clr_names(file: &syn::File) -> BTreeSet<String> {
+    fn walk(tree: &syn::UseTree, from_clr: bool, out: &mut BTreeSet<String>) {
+        match tree {
+            syn::UseTree::Path(p) => walk(&p.tree, from_clr || p.ident == "kyubi_clr", out),
+            syn::UseTree::Name(n) if from_clr => {
+                out.insert(n.ident.to_string());
+            }
+            syn::UseTree::Rename(r) if from_clr => {
+                out.insert(r.rename.to_string());
+            }
+            syn::UseTree::Group(g) => {
+                for item in &g.items {
+                    walk(item, from_clr, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    struct Uses(BTreeSet<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Uses {
+        fn visit_item_use(&mut self, node: &'ast syn::ItemUse) {
+            walk(&node.tree, false, &mut self.0);
+        }
+    }
+    let mut uses = Uses(BTreeSet::new());
+    syn::visit::Visit::visit_file(&mut uses, file);
+    uses.0
+}
+
+/// Whether code spells a path through the CLR (`kyubi_clr::output::Property`).
+fn spells_clr(sig: &syn::Signature, block: &syn::Block) -> bool {
+    struct Spells(bool);
+    impl<'ast> syn::visit::Visit<'ast> for Spells {
+        fn visit_path(&mut self, path: &'ast syn::Path) {
+            self.0 |= path.segments.first().is_some_and(|s| s.ident == "kyubi_clr");
+            syn::visit::visit_path(self, path);
+        }
+    }
+    let mut spells = Spells(false);
+    syn::visit::Visit::visit_signature(&mut spells, sig);
+    syn::visit::Visit::visit_block(&mut spells, block);
+    spells.0
+}
+
 /// Whether code names one of `types`: an identifier or a macro's token.
 fn names_any(types: &BTreeSet<String>, sig: &syn::Signature, block: &syn::Block) -> bool {
     struct Names<'a>(&'a BTreeSet<String>, bool);
@@ -2580,27 +2625,13 @@ fn codec_builds(package: &Package, file: &syn::File) -> Vec<String> {
             }
         }
     }
-    static CONVERTS: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
     let (codec_package, content) = sparkplug_codec();
     if package.name.as_str() == CLR || package.name.as_str() == codec_package.as_str() {
         return Vec::new();
     }
-    // A CLR type no other crate spells the same: naming one is converting the writer's form.
-    let converts = CONVERTS.get_or_init(|| {
-        let meta = metadata();
-        let mut elsewhere = BTreeSet::new();
-        for other in meta.workspace_packages() {
-            if other.name.as_str() == CLR {
-                continue;
-            }
-            for (_, text) in package_sources(other) {
-                if let Ok(parsed) = syn::parse_file(&text) {
-                    public_types(&parsed.items, &mut elsewhere);
-                }
-            }
-        }
-        clr_types().difference(&elsewhere).cloned().collect()
-    });
+    // The CLR's types as this file names them: brought in from the CLR by a `use`, or spelt by a
+    // path through it. Naming one is converting the writer's form.
+    let converts = clr_names(file);
     let sparkplug = depends_on(package, codec_package);
     let arrow_file = uses_arrow(file);
     let value_is_model = imports_model_value(file);
@@ -2621,7 +2652,10 @@ fn codec_builds(package: &Package, file: &syn::File) -> Vec<String> {
                 syn::visit::Visit::visit_block(n, block);
             })
         };
-        if builds.properties && (!names_any(converts, sig, block) || names(read_model_types())) {
+        if builds.properties
+            && (!(names_any(&converts, sig, block) || spells_clr(sig, block))
+                || names(read_model_types()))
+        {
             found.push(format!(
                 "fn {name} builds Sparkplug properties or templates outside the writer"
             ));
@@ -2900,6 +2934,14 @@ fn the_model_bytes_guard_catches_sparkplug_and_arrow_built_from_the_model() {
                 .to_owned(),
             "properties",
         ),
+        // A type spelt as a CLR form is but brought in from elsewhere (another crate's
+        // `TemplateKind`) converts nothing.
+        (
+            "use kyubi_engine_api::views::TemplateKind;
+fn definition(k: &TemplateKind) -> TemplateValue { TemplateValue { version: None, template_ref: None, is_definition: true, metrics: Vec::new() } }"
+                .to_owned(),
+            "properties",
+        ),
         // A property built from the read model, even beside a CLR type.
         (
             "fn f(c: &Cell, s: &Snapshot) -> PropertyValue { PropertyValue::String(Some(s.version.clone())) }"
@@ -2938,8 +2980,12 @@ fn the_model_bytes_guard_catches_sparkplug_and_arrow_built_from_the_model() {
     }
     for code in [
         // The codec half of the writer's metric list.
-        "fn metric(list: &MetricList) -> Metric { Metric { properties: vec![Property { key: list.name(), value: PropertyValue::Int32(Some(1)) }], ..base() } }".to_owned(),
-        "fn property(cell: &Cell) -> PropertyValue { PropertyValue::String(cell.text()) }".to_owned(),
+        "use kyubi_clr::output::MetricList;
+fn metric(list: &MetricList) -> Metric { Metric { properties: vec![Property { key: list.name(), value: PropertyValue::Int32(Some(1)) }], ..base() } }".to_owned(),
+        "use kyubi_clr::output::{Cell, TemplateKind};
+fn property(cell: &Cell) -> PropertyValue { PropertyValue::String(cell.text()) }
+fn definition(k: &TemplateKind) -> TemplateValue { TemplateValue { version: Some(k.version().to_owned()), template_ref: None, is_definition: true, metrics: Vec::new() } }".to_owned(),
+        "fn properties(p: &[kyubi_clr::output::Property]) -> Vec<Property> { p.iter().map(|p| Property { key: p.name().to_owned(), value: PropertyValue::Boolean(None) }).collect() }".to_owned(),
         // The session's own metric.
         "fn bd_seq(b: u64) -> Metric { Metric { value: Some(MetricValue::UInt64(b)), ..base() } }".to_owned(),
         // Arrow of the writer's typed rows.
