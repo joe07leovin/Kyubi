@@ -7,9 +7,6 @@ rust-version.workspace = true
 publish.workspace = true
 [package.metadata.kyubi]
 package = true
-# The files where this output builds what it sends: each takes the CLR writer's forms and builds
-# no body or row itself (crates/kyubi-connectors/tests/architecture.rs).
-encodes = ["src/lib.rs"]
 [[bin]]
 name = "native-webhook"
 path = "src/main.rs"

@@ -1551,17 +1551,72 @@ fn the_protocol_guard_finds_a_planted_protocol_and_skips_comments_and_tests() {
     }
 }
 
-/// What one message transport's encoding file calls: the CLR writer's messages (`messages`,
-/// `messages_from`), and any body it builds itself (a readings layout's `reading_body` or
-/// `object`, `Row::from_envelope`, `kyubi_payload::encode`, or a `serde_json` writer). Read from
-/// the parsed code, so a comment naming them does not count.
-#[derive(Default)]
-struct MessageCalls {
-    shared: bool,
-    own: Vec<String>,
+/// The CLR writer's entry points that build what an output sends: every public method of
+/// `kyubi_clr::writer::Writer` that returns a `Batch` (`messages`, `messages_from`, `bodies`,
+/// `rows`, `metrics`, `metrics_from` today). Read from the writer's own parsed code, never listed
+/// here, so an entry point added to the writer counts the day it is added.
+fn writer_entry_points(meta: &Metadata) -> BTreeSet<String> {
+    /// Whether a type names `Batch` anywhere (`Result<Batch<T>, Error>`).
+    #[derive(Default)]
+    struct NamesBatch(bool);
+    impl<'ast> syn::visit::Visit<'ast> for NamesBatch {
+        fn visit_path_segment(&mut self, segment: &'ast syn::PathSegment) {
+            self.0 |= segment.ident == "Batch";
+            syn::visit::visit_path_segment(self, segment);
+        }
+    }
+    let path = meta.workspace_root.join("crates/kyubi-clr/src/writer.rs");
+    let file = syn::parse_file(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let mut entries = BTreeSet::new();
+    for item in &file.items {
+        let syn::Item::Impl(block) = item else {
+            continue;
+        };
+        let writer = matches!(&*block.self_ty, syn::Type::Path(t)
+            if t.path.segments.last().is_some_and(|s| s.ident == "Writer"));
+        if !writer || block.trait_.is_some() {
+            continue;
+        }
+        for member in &block.items {
+            let syn::ImplItem::Fn(method) = member else {
+                continue;
+            };
+            let mut returns = NamesBatch::default();
+            if let syn::ReturnType::Type(_, ty) = &method.sig.output {
+                syn::visit::Visit::visit_type(&mut returns, ty);
+            }
+            if matches!(method.vis, syn::Visibility::Public(_)) && returns.0 {
+                entries.insert(method.sig.ident.to_string());
+            }
+        }
+    }
+    entries
 }
 
-impl<'ast> syn::visit::Visit<'ast> for MessageCalls {
+/// What one shipped source file of an output calls or names, read from the parsed code (so a
+/// comment naming them does not count): the CLR writer's entry points ([`writer_entry_points`]),
+/// any model encoder it runs itself (a readings layout's `reading_body` or `object`,
+/// `Row::from_envelope`, `kyubi_payload::encode`), any JSON body it writes (`serde_json::to_*`,
+/// `json!`), the model's value type (`Typed`), and a sealed record handed on whole
+/// (`Envelope::to_bytes`, `to_wire`).
+///
+/// Two readings keep it about what is sent. A JSON writer counts only inside a function that takes
+/// the model (`Envelope` or `Typed` in its signature): the same call that saves an output's own
+/// settings or a request file is not a wire body. A model encoder counts when another crate
+/// defines it; one the package defines itself (`defined`: the SQL sink's own record row) is that
+/// package's own table drawing, held apart by the SQL-internals guard.
+struct MessageCalls<'a> {
+    entries: &'a BTreeSet<String>,
+    defined: &'a BTreeSet<String>,
+    in_model_fn: bool,
+    shared: bool,
+    own: Vec<String>,
+    json: Vec<String>,
+    model: bool,
+    sealed: bool,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for MessageCalls<'_> {
     // Test code builds what it compares against; only the shipped code is held to the rule.
     fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
         let test = node.attrs.iter().any(|a| {
@@ -1571,13 +1626,24 @@ impl<'ast> syn::visit::Visit<'ast> for MessageCalls {
             syn::visit::visit_item_mod(self, node);
         }
     }
+    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+        let before = std::mem::replace(&mut self.in_model_fn, takes_model(&node.sig));
+        syn::visit::visit_item_fn(self, node);
+        self.in_model_fn = before;
+    }
+    fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
+        let before = std::mem::replace(&mut self.in_model_fn, takes_model(&node.sig));
+        syn::visit::visit_impl_item_fn(self, node);
+        self.in_model_fn = before;
+    }
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
-        match node.method.to_string().as_str() {
-            // The CLR writer's three forms: messages, typed rows, metric lists.
-            "messages" | "messages_from" | "rows" | "metrics" => self.shared = true,
-            own @ ("reading_body" | "reading_body_of" | "object") => {
-                self.own.push(format!(".{own}(..)"));
+        let method = node.method.to_string();
+        match method.as_str() {
+            "reading_body" | "reading_body_of" | "object" if !self.defined.contains(&method) => {
+                self.own.push(format!(".{method}(..)"));
             }
+            "to_bytes" | "to_wire" => self.sealed = true,
+            _ if self.entries.contains(&method) => self.shared = true,
             _ => {}
         }
         syn::visit::visit_expr_method_call(self, node);
@@ -1592,22 +1658,111 @@ impl<'ast> syn::visit::Visit<'ast> for MessageCalls {
                 .collect();
             let last = names.last().map_or("", String::as_str);
             let first = names.first().map_or("", String::as_str);
-            if last == "from_envelope" && names.iter().any(|n| n == "Row")
-                || first == "serde_json" && last.starts_with("to_")
+            if last == "from_envelope"
+                && names.iter().any(|n| n == "Row")
+                && !self.defined.contains(last)
                 || first == "kyubi_payload" && last.starts_with("encode")
             {
                 self.own.push(names.join("::"));
+            } else if first == "serde_json" && last.starts_with("to_") {
+                if self.in_model_fn {
+                    self.json.push(names.join("::"));
+                }
+            } else if names.len() > 1 && self.entries.contains(last) {
+                // `Writer::messages(&w, ..)`: the same entry point called as a path.
+                self.shared = true;
             }
         }
         syn::visit::visit_expr_call(self, node);
     }
+    fn visit_path(&mut self, path: &'ast syn::Path) {
+        if path
+            .segments
+            .last()
+            .is_some_and(|s| s.ident == "to_wire" || s.ident == "to_bytes")
+        {
+            self.sealed = true;
+        }
+        syn::visit::visit_path(self, path);
+    }
+    fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+        self.model |= ident == "Typed";
+    }
+    fn visit_macro(&mut self, node: &'ast syn::Macro) {
+        if node.path.segments.last().is_some_and(|s| s.ident == "json") && self.in_model_fn {
+            self.json.push("json!".to_owned());
+        }
+        // A sealed record handed on inside a macro's body (`json!({"evidence": e.to_bytes()})`).
+        let body = node.tokens.to_string();
+        self.sealed |= body.contains("to_bytes") || body.contains("to_wire");
+        // A call inside `vec![..]`, `format!(..)` and the like is a call.
+        if let Ok(args) = node.parse_body_with(
+            syn::punctuated::Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated,
+        ) {
+            for arg in &args {
+                syn::visit::Visit::visit_expr(self, arg);
+            }
+        }
+        syn::visit::visit_macro(self, node);
+    }
 }
 
-impl MessageCalls {
-    fn read(text: &str) -> Self {
-        let mut calls = Self::default();
-        syn::visit::Visit::visit_file(&mut calls, &syn::parse_file(text).unwrap());
-        calls
+/// Whether a function takes the model: `Envelope` or `Typed` named in its signature.
+fn takes_model(sig: &syn::Signature) -> bool {
+    #[derive(Default)]
+    struct Names(bool);
+    impl<'ast> syn::visit::Visit<'ast> for Names {
+        fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+            self.0 |= ident == "Envelope" || ident == "Typed";
+        }
+    }
+    let mut names = Names::default();
+    syn::visit::Visit::visit_signature(&mut names, sig);
+    names.0
+}
+
+/// The names of the functions the given source texts define: what a package's own code can call
+/// without another crate's builder.
+fn defined_functions<'a>(texts: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
+    #[derive(Default)]
+    struct Defs(BTreeSet<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Defs {
+        fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+            self.0.insert(node.sig.ident.to_string());
+            syn::visit::visit_item_fn(self, node);
+        }
+        fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
+            self.0.insert(node.sig.ident.to_string());
+            syn::visit::visit_impl_item_fn(self, node);
+        }
+    }
+    let mut defs = Defs::default();
+    for text in texts {
+        if let Ok(file) = syn::parse_file(text) {
+            syn::visit::Visit::visit_file(&mut defs, &file);
+        }
+    }
+    defs.0
+}
+
+impl<'a> MessageCalls<'a> {
+    fn read(
+        text: &str,
+        entries: &'a BTreeSet<String>,
+        defined: &'a BTreeSet<String>,
+    ) -> Result<Self, syn::Error> {
+        let mut calls = Self {
+            entries,
+            defined,
+            in_model_fn: false,
+            shared: false,
+            own: Vec::new(),
+            json: Vec::new(),
+            model: false,
+            sealed: false,
+        };
+        syn::visit::Visit::visit_file(&mut calls, &syn::parse_file(text)?);
+        Ok(calls)
     }
 }
 
@@ -1629,85 +1784,190 @@ fn implements_output_backend(package: &Package) -> bool {
         }))
     };
     depends_on(package, "kyubi-sink-process")
-        && package_files(package)
+        && package_sources(package)
             .iter()
             .any(|(_, text)| syn::parse_file(text).is_ok_and(|file| file.items.iter().any(backend)))
 }
 
-/// The outputs on the CLR: every package whose shipped code implements the output host's backend
-/// and depends on the CLR (`kyubi-clr`). Found from the workspace, never listed, so an output
-/// added later is held to the rule the day it is added.
-fn clr_outputs<'a>(packages: impl IntoIterator<Item = &'a Package>) -> Vec<&'a Package> {
+/// Every output of the workspace: each package whose shipped code implements the output host's
+/// backend, whether or not it is on the CLR yet. Found from the workspace, never listed, so an
+/// output added later is held to the rule the day it is added.
+fn outputs<'a>(packages: impl IntoIterator<Item = &'a Package>) -> Vec<&'a Package> {
     packages
         .into_iter()
-        .filter(|p| depends_on(p, "kyubi-clr") && implements_output_backend(p))
+        .filter(|p| implements_output_backend(p))
         .collect()
 }
 
-/// What `package` (an output on the CLR) breaks of the rule. It names, in its own manifest, the
-/// files where it builds what it sends (`[package.metadata.kyubi] encodes`: each takes the CLR
-/// writer's forms) and the files that hand them on (`sends`); none of them builds a body or row
-/// itself ([`MessageCalls`]). An output that names no file it encodes in is a fault too.
-fn clr_output_faults(package: &Package) -> Vec<String> {
+/// What an output that is not on the CLR carries instead, declared in its own manifest
+/// (`[package.metadata.kyubi] carries`): `sealed-records` (the log layer's records, forwarded
+/// whole) or `no-model-data` (it sends no model data: a command, a notice). Each reason is
+/// checked against the code by [`clr_output_faults`].
+fn carries(package: &Package) -> Option<&str> {
+    package.metadata["kyubi"]["carries"].as_str()
+}
+
+/// Outputs whose CLR port is on another branch that merges later (`tests/clr_pending.toml`,
+/// package -> branch). Data, not code. An entry whose output has since reached the CLR is a fault,
+/// so the file empties as the branches merge.
+fn clr_pending() -> BTreeMap<String, String> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/clr_pending.toml");
+    let table: toml::Table = std::fs::read_to_string(path).unwrap().parse().unwrap();
+    table
+        .get("pending")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            let text = |key: &str| {
+                entry[key]
+                    .as_str()
+                    .filter(|t| !t.trim().is_empty())
+                    .unwrap_or_else(|| panic!("clr_pending.toml entry without a {key}: {entry}"))
+                    .to_owned()
+            };
+            (text("package"), text("branch"))
+        })
+        .collect()
+}
+
+/// What `package` (an output) breaks of the rule that every output builds its wire bodies through
+/// the CLR writer. Every shipped source file of the output is read, none picked by the package:
+/// none builds a body or row itself, and at least one calls a writer entry point
+/// ([`writer_entry_points`]). An output that sends no model data says so (`carries`) and the code
+/// has to bear it out; one pending on another branch is named in `pending`.
+fn clr_output_faults(
+    package: &Package,
+    entries: &BTreeSet<String>,
+    pending: &BTreeMap<String, String>,
+) -> Vec<String> {
     let name = &package.name;
-    let root = package.manifest_path.parent().unwrap().to_owned();
-    let files = |key: &str| -> Vec<String> {
-        package.metadata["kyubi"][key]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|f| f.as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let (encodes, sends) = (files("encodes"), files("sends"));
     let mut faults = Vec::new();
-    if encodes.is_empty() {
-        faults.push(format!(
-            "{name} is an output on the CLR and names no file it encodes in \
-             ([package.metadata.kyubi] encodes)"
-        ));
+    let mut files = Vec::new();
+    let sources = package_sources(package);
+    let defined = defined_functions(sources.iter().map(|(_, text)| text.as_str()));
+    for (file, text) in &sources {
+        match MessageCalls::read(text, entries, &defined) {
+            Ok(calls) => files.push((file.clone(), calls)),
+            Err(e) => faults.push(format!("{name} {} does not parse: {e}", file.display())),
+        }
     }
-    for (file, encoding) in encodes
-        .iter()
-        .map(|f| (f, true))
-        .chain(sends.iter().map(|f| (f, false)))
-    {
-        let Ok(text) = std::fs::read_to_string(root.join(file)) else {
-            faults.push(format!("{name} names {file}, which is not there"));
-            continue;
-        };
-        let calls = MessageCalls::read(&text);
-        if !calls.own.is_empty() {
+    let shared = files.iter().any(|(_, c)| c.shared);
+    let sealed = files.iter().any(|(_, c)| c.sealed);
+    let model = files.iter().any(|(_, c)| c.model);
+    // What the files build themselves: model encoders, and with `json` the JSON bodies too.
+    let built = |json: bool| -> Vec<String> {
+        let mut found = Vec::new();
+        for (file, calls) in &files {
+            let own = calls.own.iter();
+            let bodies = calls.json.iter().filter(|_| json);
+            found.extend(own.chain(bodies).map(|f| format!("{} {f}", file.display())));
+        }
+        found
+    };
+    let declared = carries(package);
+    if let Some(branch) = pending.get(name.as_str()) {
+        if declared.is_some() {
             faults.push(format!(
-                "{name} {file} builds a readings body itself: {:?}",
-                calls.own
+                "{name} is pending on {branch} and declares carries"
             ));
         }
-        if encoding && !calls.shared {
+        if shared {
             faults.push(format!(
-                "{name} {file} does not send what the CLR writer builds"
+                "{name} sends through the CLR writer now: remove it from clr_pending.toml \
+                 ({branch} has merged)"
             ));
         }
+        return faults;
+    }
+    match declared {
+        None => {
+            if !depends_on(package, "kyubi-clr") {
+                faults.push(format!(
+                    "{name} is an output and builds no wire body through kyubi_clr::writer \
+                     (it does not depend on kyubi-clr, declares no `carries`, and is not pending)"
+                ));
+            } else if !shared {
+                faults.push(format!(
+                    "{name} is an output and calls no CLR writer entry point {entries:?}"
+                ));
+            }
+            let own = built(true);
+            if !own.is_empty() {
+                faults.push(format!("{name} builds a body itself: {own:?}"));
+            }
+        }
+        Some(reason @ ("sealed-records" | "no-model-data")) => {
+            let own = built(false);
+            if !own.is_empty() {
+                faults.push(format!(
+                    "{name} declares carries = \"{reason}\" and builds a model body itself: {own:?}"
+                ));
+            }
+            if model {
+                faults.push(format!(
+                    "{name} declares carries = \"{reason}\" and names the model's value type"
+                ));
+            }
+            if reason == "sealed-records" && !sealed {
+                faults.push(format!(
+                    "{name} declares carries = \"sealed-records\" and forwards no sealed record \
+                     (Envelope::to_bytes or to_wire)"
+                ));
+            }
+            if reason == "no-model-data" && sealed {
+                faults.push(format!(
+                    "{name} declares carries = \"no-model-data\" and forwards sealed records"
+                ));
+            }
+        }
+        Some(other) => faults.push(format!("{name} declares an unknown carries = \"{other}\"")),
     }
     faults
 }
 
-/// Every output on the CLR (Kafka, the webhook, MQTT JSON, InfluxDB and the SQL outputs today,
-/// found from the workspace) sends only what the CLR writer builds
-/// (`kyubi_clr::writer::Writer::messages`, `rows`, `metrics`, hole 60): each file it encodes in
-/// calls it, and none builds a body or row itself ([`MessageCalls`]).
+/// Every output of the workspace (found from its code, not listed) builds its wire bodies
+/// through the CLR writer (`kyubi_clr::writer::Writer`, hole 60): all its shipped files are read,
+/// none builds a body or row itself, and one calls a writer entry point. The exceptions are data:
+/// an output whose CLR port is on another branch (`tests/clr_pending.toml`), and one that forwards
+/// sealed records whole or sends no model data (`carries` in its manifest), which the guard checks
+/// against the code. A pending or `carries` entry on a package that is no output is a fault.
 #[test]
 fn message_outputs_send_only_what_the_clr_writer_builds() {
     let meta = metadata();
-    let outputs = clr_outputs(meta.workspace_packages());
+    let found = outputs(meta.workspace_packages());
     assert!(
-        outputs.len() >= 5,
-        "the outputs on the CLR are found from the workspace: {:?}",
-        outputs.iter().map(|p| &p.name).collect::<Vec<_>>()
+        found.len() >= 10,
+        "the outputs are found from the workspace: {:?}",
+        found.iter().map(|p| &p.name).collect::<Vec<_>>()
     );
-    let faults: Vec<String> = outputs.into_iter().flat_map(clr_output_faults).collect();
+    let (entries, pending) = (writer_entry_points(&meta), clr_pending());
+    for entry in [
+        "messages",
+        "messages_from",
+        "rows",
+        "metrics",
+        "metrics_from",
+    ] {
+        assert!(entries.contains(entry), "{entry} not in {entries:?}");
+    }
+    let mut faults: Vec<String> = found
+        .iter()
+        .flat_map(|p| clr_output_faults(p, &entries, &pending))
+        .collect();
+    for name in pending.keys() {
+        if !found.iter().any(|p| p.name == name) {
+            faults.push(format!("clr_pending.toml names {name}, which is no output"));
+        }
+    }
+    for package in meta.workspace_packages() {
+        if carries(package).is_some() && !found.iter().any(|p| p.name == package.name) {
+            faults.push(format!(
+                "{} declares carries and is no output",
+                package.name
+            ));
+        }
+    }
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
@@ -1729,77 +1989,195 @@ fn planted(
     serde_json::from_value(package).unwrap()
 }
 
-/// A new output on the CLR, never listed anywhere, is found and held to the rule: one that names
-/// no file it encodes in, and one whose named file builds a body itself, are both faults; the
-/// same output sending what the writer builds is not. (The guard listed its outputs by hand; a
-/// planted one went past it.)
+/// A new output, never listed anywhere, is found and held to the rule. An output with no CLR, one
+/// that builds a body in a file nothing names, one pending on a branch that has merged, and one
+/// that declares a reason its code does not bear out are all faults; the same output sending what
+/// the writer builds (through `metrics_from` as through `messages`) is not.
 #[test]
-fn a_new_output_on_the_clr_is_found_and_held_to_the_rule() {
+fn a_new_output_is_found_and_held_to_the_rule() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
+    let entries = writer_entry_points(&meta);
+    let none = BTreeMap::new();
     let dir = tempfile::tempdir().unwrap();
     let backend = "struct P; impl kyubi_sink_process::server::Backend for P {}\n";
-    let unnamed = planted(
-        ws["native-webhook"],
-        dir.path(),
-        serde_json::json!({"kyubi": {"package": true}}),
-        &format!("{backend}fn send(e: &E) -> Vec<u8> {{ serde_json::to_vec(&e).unwrap() }}"),
-    );
-    assert_eq!(clr_outputs([&unnamed]).len(), 1, "a new output is found");
+    let count = std::cell::Cell::new(0);
+    let on = |metadata: serde_json::Value, code: &str| {
+        count.set(count.get() + 1);
+        let code = format!("{backend}{code}");
+        let at = dir.path().join(format!("p{}", count.get()));
+        planted(ws["native-webhook"], &at, metadata, &code)
+    };
+    let faults = |p: &Package| clr_output_faults(p, &entries, &none);
+    let plain = || serde_json::json!({"kyubi": {"package": true}});
+
+    // An output with no CLR: no dependency, no entry point called.
+    let mut no_clr = on(plain(), "fn send(e: &E) -> Vec<u8> { e.bytes() }");
+    no_clr.dependencies.retain(|d| d.name != "kyubi-clr");
+    assert_eq!(outputs([&no_clr]).len(), 1, "a new output is found");
     assert!(
-        clr_output_faults(&unnamed)
+        faults(&no_clr)
             .iter()
-            .any(|f| f.contains("names no file it encodes in"))
+            .any(|f| f.contains("builds no wire body"))
     );
-    let named = planted(
-        ws["native-webhook"],
-        dir.path(),
-        serde_json::json!({"kyubi": {"package": true, "encodes": ["src/lib.rs"]}}),
-        &format!("{backend}fn send(e: &E) -> Vec<u8> {{ serde_json::to_vec(&e).unwrap() }}"),
+    // On the CLR but never calling it.
+    let idle = on(plain(), "fn send(e: &E) -> Vec<u8> { e.bytes() }");
+    assert!(
+        faults(&idle)
+            .iter()
+            .any(|f| f.contains("calls no CLR writer entry point"))
+    );
+
+    // A body built in a file no manifest names.
+    let clean = on(plain(), "fn send(w: &W, e: &[E]) { w.messages(e); }");
+    assert!(faults(&clean).is_empty(), "{:?}", faults(&clean));
+    let extra = clean
+        .manifest_path
+        .parent()
+        .unwrap()
+        .join("src/extra.rs")
+        .into_std_path_buf();
+    std::fs::write(
+        &extra,
+        "fn side(e: &Envelope) -> Vec<u8> { serde_json::to_vec(&e).unwrap() }",
+    )
+    .unwrap();
+    assert!(
+        faults(&clean)
+            .iter()
+            .any(|f| f.contains("extra.rs") && f.contains("builds a body"))
+    );
+    std::fs::write(&extra, "fn side(e: &Envelope) { let _ = json!({}); }").unwrap();
+    assert!(faults(&clean).iter().any(|f| f.contains("json!")));
+    std::fs::remove_file(&extra).unwrap();
+
+    // Every writer entry point counts, `metrics_from` among them.
+    for call in [
+        "w.metrics_from(r, e)",
+        "w.rows(e)",
+        "w.metrics(e)",
+        "w.messages_from(r, e)",
+    ] {
+        let output = on(
+            plain(),
+            &format!("fn send(w: &W, r: R, e: &[E]) {{ {call}; }}"),
+        );
+        assert!(faults(&output).is_empty(), "{call}: {:?}", faults(&output));
+    }
+    let output = on(
+        plain(),
+        "fn send(w: &W, e: &[E]) { w.reading_body(e); w.metrics_from(e); }",
+    );
+    assert!(faults(&output).iter().any(|f| f.contains("reading_body")));
+
+    // A pending output is skipped until the branch merges.
+    let pending = BTreeMap::from([("planted-package".to_owned(), "other".to_owned())]);
+    let waiting = on(plain(), "fn send(e: &E) -> Vec<u8> { e.bytes() }");
+    assert!(clr_output_faults(&waiting, &entries, &pending).is_empty());
+    assert!(
+        clr_output_faults(&clean, &entries, &pending)
+            .iter()
+            .any(|f| f.contains("has merged"))
+    );
+
+    // A declared reason has to hold.
+    let sealed = serde_json::json!({"kyubi": {"package": true, "carries": "sealed-records"}});
+    let held = on(sealed.clone(), "fn send(e: &E) { e.to_bytes(); }");
+    assert!(faults(&held).is_empty(), "{:?}", faults(&held));
+    let forwards_nothing = on(sealed.clone(), "fn send(e: &E) {}");
+    assert!(
+        faults(&forwards_nothing)
+            .iter()
+            .any(|f| f.contains("forwards no sealed record"))
+    );
+    let encodes = on(
+        sealed,
+        "fn send(e: &E) { e.to_bytes(); kyubi_payload::encode(e); }",
     );
     assert!(
-        clr_output_faults(&named)
+        faults(&encodes)
             .iter()
-            .any(|f| f.contains("builds a readings body itself"))
+            .any(|f| f.contains("builds a model body"))
     );
-    let clean = planted(
-        ws["native-webhook"],
-        dir.path(),
-        serde_json::json!({"kyubi": {"package": true, "encodes": ["src/lib.rs"]}}),
-        &format!("{backend}fn send(w: &W, e: &[E]) {{ w.messages(e); }}"),
+    let silent = serde_json::json!({"kyubi": {"package": true, "carries": "no-model-data"}});
+    let notice = on(
+        silent.clone(),
+        "fn send(m: &str) { let _ = serde_json::json!({\"text\": m}); }",
     );
-    assert!(clr_output_faults(&clean).is_empty());
-    // A package that is no output is not held to it.
+    assert!(faults(&notice).is_empty(), "{:?}", faults(&notice));
+    let typed = on(silent.clone(), "fn send(v: &Typed) {}");
+    assert!(faults(&typed).iter().any(|f| f.contains("value type")));
+    let forwarding = on(silent, "fn send(e: &E) { e.to_wire(); }");
+    assert!(
+        faults(&forwarding)
+            .iter()
+            .any(|f| f.contains("forwards sealed records"))
+    );
+    let unknown = on(
+        serde_json::json!({"kyubi": {"package": true, "carries": "whatever"}}),
+        "fn f() {}",
+    );
+    assert!(
+        faults(&unknown)
+            .iter()
+            .any(|f| f.contains("unknown carries"))
+    );
+
+    // A package that is no output is not an output.
     let library = planted(
         ws["native-webhook"],
         dir.path(),
         serde_json::json!({}),
         "fn f() {}",
     );
-    assert!(clr_outputs([&library]).is_empty());
+    assert!(outputs([&library]).is_empty());
 }
 
 /// The message-output guard is red on a planted encoder and green on the writer's call.
 #[test]
 fn the_message_output_guard_catches_a_planted_encoder() {
+    let meta = metadata();
+    let entries = writer_entry_points(&meta);
+    let defined = BTreeSet::new();
+    let read = |text: &str| MessageCalls::read(text, &entries, &defined).unwrap();
     for planted in [
-        "fn f(e: &E) -> Vec<u8> { serde_json::to_vec(&body(e)).unwrap() }",
         "fn f(e: &E) -> M { kyubi_payload::encode(&l, e, &i, &s) }",
         "fn f(e: &E) -> R { kyubi_sql_sink::Row::from_envelope(e) }",
         "fn f(l: &L, e: &E) -> B { l.reading_body(e) }",
     ] {
-        assert!(!MessageCalls::read(planted).own.is_empty(), "{planted}");
+        assert!(!read(planted).own.is_empty(), "{planted}");
     }
-    let clean = MessageCalls::read(
-        "fn f(w: &W, r: R, e: &[E]) { w.messages_from(r, e); } #[cfg(test)] mod t { fn g() { serde_json::to_vec(&1).unwrap(); } }",
-    );
-    assert!(clean.shared && clean.own.is_empty());
+    for planted in [
+        "fn f(e: &Envelope) -> Vec<u8> { serde_json::to_vec(&body(e)).unwrap() }",
+        "fn f(e: &Envelope) -> serde_json::Value { serde_json::json!({\"a\": 1}) }",
+    ] {
+        assert!(!read(planted).json.is_empty(), "{planted}");
+    }
+    for call in [
+        "w.messages_from(r, e)",
+        "w.metrics_from(r, e)",
+        "w.rows(e)",
+        "vec![w.bodies(e)]",
+    ] {
+        let clean = read(&format!(
+            "fn f(w: &W, r: R, e: &[E]) {{ {call}; }} \
+             #[cfg(test)] mod t {{ fn g() {{ serde_json::to_vec(&1).unwrap(); }} }}"
+        ));
+        assert!(
+            clean.shared && clean.own.is_empty() && clean.json.is_empty(),
+            "{call}"
+        );
+    }
+    // The same writers in a function that takes no model are not a body on the wire; a model
+    // encoder the package defines itself is its own record row.
+    let setting = read("fn f(s: &S) -> Vec<u8> { serde_json::to_vec(s).unwrap() }");
+    assert!(setting.json.is_empty() && setting.own.is_empty());
+    let own = BTreeSet::from(["from_envelope".to_owned()]);
+    let record = MessageCalls::read("fn f(e: &E) { Row::from_envelope(e); }", &entries, &own);
+    assert!(record.unwrap().own.is_empty());
     // A comment naming them is not a call.
-    assert!(
-        MessageCalls::read("/// serde_json::to_vec\nfn f() {}")
-            .own
-            .is_empty()
-    );
+    let comment = read("/// serde_json::to_vec and w.messages()\nfn f() {}");
+    assert!(comment.own.is_empty() && comment.json.is_empty() && !comment.shared);
 }
 
 /// The SQL target's own table drawing (`kyubi_sql_sink::layout`, `kyubi_sql_sink::mapped`) and
@@ -3373,6 +3751,22 @@ fn production_text(package: &Package) -> Vec<String> {
 
 /// [`production_text`], each with its file.
 fn package_files(package: &Package) -> Vec<(std::path::PathBuf, String)> {
+    package_sources(package)
+        .into_iter()
+        .map(|(f, text)| {
+            // A trailing `#[cfg(test)]` module is test code.
+            let text = match text.find("#[cfg(test)]") {
+                Some(at) => text[..at].to_owned(),
+                None => text,
+            };
+            (f, text)
+        })
+        .collect()
+}
+
+/// Every shipped (non-test) source file of `package`, whole: test modules are left to the reader
+/// to skip by their `#[cfg(test)]`, so code after one is still read.
+fn package_sources(package: &Package) -> Vec<(std::path::PathBuf, String)> {
     let mut files = Vec::new();
     let src = package.manifest_path.parent().unwrap().join("src");
     if src.exists() {
@@ -3388,11 +3782,6 @@ fn package_files(package: &Package) -> Vec<(std::path::PathBuf, String)> {
         })
         .map(|f| {
             let text = std::fs::read_to_string(&f).unwrap();
-            // A trailing `#[cfg(test)]` module is test code.
-            let text = match text.find("#[cfg(test)]") {
-                Some(at) => text[..at].to_owned(),
-                None => text,
-            };
             (f, text)
         })
         .collect()

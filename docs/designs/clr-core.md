@@ -57,3 +57,28 @@ listener/receipt lifecycle and prepares an optional reviewed profile once per co
 Default collectors, site-owned SQL mapping and MQTT/Sparkplug publication keep their
 existing paths. Installing a profile decoder does not implicitly migrate a collector
 to the new ordered host seam; MQTT/Sparkplug languages remain the following lane.
+
+## Outputs and the guard
+
+Every output sends only what the CLR writer builds. The guard
+(`crates/kyubi-connectors/tests/architecture.rs`, `message_outputs_send_only_what_the_clr_writer_builds`)
+works from the workspace, not from lists:
+
+- An output is any package whose shipped code implements the sink host's `Backend`.
+- The writer entry points are read from `kyubi_clr::writer`: every public `Writer` method that returns a
+  `Batch` (`messages`, `messages_from`, `bodies`, `rows`, `metrics`, `metrics_from`). A new one counts at once.
+- Every shipped (non-test) source file of an output is scanned. None builds a body itself (a layout's
+  `reading_body`, `Row::from_envelope`, `kyubi_payload::encode`, `serde_json::to_*`, `json!`), and one calls
+  an entry point. A package names no files.
+  A JSON writer counts only inside a function that takes the model (`Envelope` or `Typed` in its signature),
+  so saving a setting or a request file is not a body on the wire. A model encoder the package defines itself
+  (the SQL sink's own record row) is that package's own table drawing, which the SQL-internals guard holds apart.
+- An output that is not on the CLR says why in its package metadata, `carries = "sealed-records"` (the log
+  layer's records forwarded whole: `Envelope::to_bytes` or `to_wire`) or `carries = "no-model-data"` (a notice
+  or a command). The guard checks the code: no model encoder, no `Typed`, and the forwarding present or absent
+  to match. Today: `template-sink` and `sealed-link` carry sealed records; `native-notify` and
+  `native-write-suggest` carry no model data.
+- An output whose CLR port is on a branch that has not merged is listed in
+  `crates/kyubi-connectors/tests/clr_pending.toml` (Parquet, `main-work/parquet-clr`). The guard fails when
+  such an output starts sending through the writer, so the entry goes in the merge that lands the port.
+

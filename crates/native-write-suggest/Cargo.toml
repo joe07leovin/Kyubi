@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 [package.metadata.kyubi]
 package = true
+# Not on the CLR writer: Leaves a write suggestion in the gateway inbox: a command a person approves; no model data. The architecture guard checks the code bears this out.
+carries = "no-model-data"
 [[bin]]
 name = "native-write-suggest"
 path = "src/main.rs"

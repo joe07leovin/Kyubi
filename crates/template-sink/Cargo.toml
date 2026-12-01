@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 [package.metadata.kyubi]
 package = true
+# Not on the CLR writer: Forwards the log layer's sealed records whole (Envelope::to_bytes). The architecture guard checks the code bears this out.
+carries = "sealed-records"
 [[bin]]
 name = "template-sink"
 path = "src/main.rs"

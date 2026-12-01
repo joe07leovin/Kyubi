@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 [package.metadata.kyubi]
 package = true
+# Not on the CLR writer: Forwards the log layer's sealed records whole to the peer site (Envelope::to_wire). The architecture guard checks the code bears this out.
+carries = "sealed-records"
 [dependencies]
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true

@@ -1,0 +1,6 @@
+# Outputs whose CLR port is on another branch that merges later. The architecture guard skips
+# them until then and fails once the output sends through the CLR writer, so remove the entry
+# in the merge that lands the port. Parquet: docs/designs/parquet-archive-clr.md.
+[[pending]]
+package = "native-parquet"
+branch = "main-work/parquet-clr"
