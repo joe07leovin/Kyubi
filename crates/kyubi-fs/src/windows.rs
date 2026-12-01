@@ -298,15 +298,17 @@ const READ_WORDS: usize = 8 * 1024;
 
 /// Rights every folder handle is opened with: listing, and reading the attribute tag the check
 /// below needs (`GetFileInformationByHandleEx` with `FileAttributeTagInfo` fails without it).
-const FOLDER_ACCESS: u32 = windows_sys::Win32::Storage::FileSystem::FILE_LIST_DIRECTORY
-    | windows_sys::Win32::Storage::FileSystem::FILE_READ_ATTRIBUTES;
+fn folder_access() -> u32 {
+    use windows_sys::Win32::Storage::FileSystem::{FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES};
+    FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES
+}
 
 pub(super) fn open(path: &Path) -> io::Result<Option<PlainDir>> {
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     };
     let file = match std::fs::OpenOptions::new()
-        .access_mode(FOLDER_ACCESS)
+        .access_mode(folder_access())
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
         .open(path)
@@ -403,7 +405,7 @@ impl PlainDir {
         let status = unsafe {
             NtCreateFile(
                 &mut handle,
-                FOLDER_ACCESS | SYNCHRONIZE,
+                folder_access() | SYNCHRONIZE,
                 &attributes,
                 &mut status_block,
                 std::ptr::null(),
