@@ -2296,31 +2296,6 @@ fn message_outputs_send_only_what_the_clr_writer_builds() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// Packages that are not outputs and still build bytes from the model themselves (package ->
-/// why, in words; `tests/model_bytes_pending.toml`). Data, not code: the file shrinks as each
-/// moves its bytes behind the CLR writer, and an entry whose package builds none is a fault.
-fn model_bytes_pending() -> BTreeMap<String, String> {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/model_bytes_pending.toml");
-    let table: toml::Table = std::fs::read_to_string(path).unwrap().parse().unwrap();
-    table
-        .get("pending")
-        .and_then(toml::Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|entry| {
-            let text = |key: &str| {
-                entry[key]
-                    .as_str()
-                    .filter(|t| !t.trim().is_empty())
-                    .unwrap_or_else(|| panic!("model_bytes_pending.toml entry without a {key}"))
-                    .to_owned()
-            };
-            (text("package"), text("why"))
-        })
-        .collect()
-}
-
 /// Whether `package` defines the model: the packages whose own records are the sealed form
 /// (they serialise them to seal them), and the CLR writer, the one place the model becomes
 /// anything else. Read from the code: an `impl RecordKind`, the core's `Record`, the CLR.
@@ -2347,8 +2322,214 @@ fn model_byte_calls(
             }
             Err(e) => broken.push(format!("{} does not parse: {e}", file.display())),
         }
+        if let Ok(parsed) = syn::parse_file(&text) {
+            own.extend(
+                codec_builds(package, &parsed)
+                    .into_iter()
+                    .map(|f| format!("{} {f}", file.display())),
+            );
+        }
     }
     (own, json, broken)
+}
+
+/// The public types of the CLR: its record, its forms and their parts (`TypedRow`, `Cell`,
+/// `MetricList`, ...). A function that names one converts what the writer built.
+fn clr_types() -> &'static BTreeSet<String> {
+    static TYPES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    TYPES.get_or_init(|| {
+        let meta = metadata();
+        let ws = workspace_packages(&meta);
+        let mut out = BTreeSet::new();
+        for (_, text) in package_sources(ws[CLR]) {
+            if let Ok(parsed) = syn::parse_file(&text) {
+                public_types(&parsed.items, &mut out);
+            }
+        }
+        out
+    })
+}
+
+/// [`model_types`] without the CLR's own types: the model as it is read (the log's records, the
+/// readings, the context sets), which only the writer turns into anything for the wire.
+fn read_model_types() -> &'static BTreeSet<String> {
+    static TYPES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    TYPES.get_or_init(|| model_types().difference(clr_types()).cloned().collect())
+}
+
+/// [`data_types`] without the CLR's own types: the readings and context sets themselves.
+fn read_data_types() -> &'static BTreeSet<String> {
+    static TYPES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    TYPES.get_or_init(|| data_types().difference(clr_types()).cloned().collect())
+}
+
+/// The Sparkplug codec, read from the workspace: the package whose code defines the
+/// specification's template and property values (`TemplateValue`, `PropertyValue`), and every
+/// public type it defines (its metrics, payloads, datatypes).
+fn sparkplug_codec() -> &'static (String, BTreeSet<String>) {
+    static CODEC: std::sync::OnceLock<(String, BTreeSet<String>)> = std::sync::OnceLock::new();
+    CODEC.get_or_init(|| {
+        let meta = metadata();
+        let mut found = Vec::new();
+        for package in meta.workspace_packages() {
+            let mut types = BTreeSet::new();
+            for (_, text) in package_sources(package) {
+                if let Ok(parsed) = syn::parse_file(&text) {
+                    public_types(&parsed.items, &mut types);
+                }
+            }
+            if types.contains("TemplateValue") && types.contains("PropertyValue") {
+                found.push((package.name.to_string(), types));
+            }
+        }
+        assert_eq!(found.len(), 1, "exactly one package is the Sparkplug codec");
+        found.remove(0)
+    })
+}
+
+/// What one function builds for a codec: Sparkplug properties or templates (a `Property` or
+/// `TemplateValue` struct literal, a `PropertyValue::<V>(..)`), any Sparkplug codec value (a
+/// struct literal of one of its types or a call through one, `DataType::of(..)`,
+/// `MetricValue::Int64(..)`), and Arrow record building (`RecordBatch`, `ArrowWriter`, an Arrow
+/// array or builder) in a file that uses an Arrow or Parquet crate.
+struct CodecBuilds {
+    codec: &'static BTreeSet<String>,
+    arrow_file: bool,
+    properties: bool,
+    sparkplug: bool,
+    arrow: bool,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for CodecBuilds {
+    fn visit_expr_struct(&mut self, node: &'ast syn::ExprStruct) {
+        if let Some(last) = node.path.segments.last().map(|s| s.ident.to_string()) {
+            self.properties |= last == "Property" || last == "TemplateValue";
+            self.sparkplug |= self.codec.contains(&last);
+        }
+        syn::visit::visit_expr_struct(self, node);
+    }
+    fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(path) = &*node.func {
+            let names: Vec<String> = path
+                .path
+                .segments
+                .iter()
+                .map(|s| s.ident.to_string())
+                .collect();
+            if names.len() > 1 {
+                self.properties |= names[names.len() - 2] == "PropertyValue";
+                self.sparkplug |= names[..names.len() - 1]
+                    .iter()
+                    .any(|n| self.codec.contains(n));
+            }
+        }
+        syn::visit::visit_expr_call(self, node);
+    }
+    fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+        let name = ident.to_string();
+        self.arrow |= self.arrow_file
+            && (name == "RecordBatch"
+                || name == "ArrowWriter"
+                || name.ends_with("Array")
+                || name.ends_with("ArrayRef")
+                || name.ends_with("Builder"));
+    }
+}
+
+/// Whether a file uses an Arrow or Parquet crate (a path that starts with one).
+fn uses_arrow(file: &syn::File) -> bool {
+    struct Uses(bool);
+    impl<'ast> syn::visit::Visit<'ast> for Uses {
+        fn visit_path(&mut self, path: &'ast syn::Path) {
+            if let Some(first) = path.segments.first() {
+                let name = first.ident.to_string();
+                self.0 |= name.starts_with("arrow") || name == "parquet";
+            }
+            syn::visit::visit_path(self, path);
+        }
+        fn visit_use_path(&mut self, path: &'ast syn::UsePath) {
+            let name = path.ident.to_string();
+            self.0 |= name.starts_with("arrow") || name == "parquet";
+            syn::visit::visit_use_path(self, path);
+        }
+    }
+    let mut uses = Uses(false);
+    syn::visit::Visit::visit_file(&mut uses, file);
+    uses.0
+}
+
+/// Each function of `file` (shipped code only) that builds a codec's form from the model outside
+/// the CLR writer (hole 60: B8, B9 and B11):
+/// - Sparkplug properties or templates built in a function that does not convert the writer's
+///   form (names no CLR type) or that names the read model (a log record, a reading, a context
+///   set): the engineering properties, the point identity, template definitions and instances;
+/// - any Sparkplug codec value built in a function that names a reading or a context set (the
+///   template model built from the sealed set);
+/// - Arrow records built in a function that names the read model (a Parquet file of readings).
+///
+/// The CLR and the codec itself (its own conversions between its forms) are not read.
+fn codec_builds(package: &Package, file: &syn::File) -> Vec<String> {
+    fn walk(items: &[syn::Item], judge: &mut dyn FnMut(&syn::Ident, &syn::Signature, &syn::Block)) {
+        for item in items {
+            match item {
+                syn::Item::Fn(f) if !test_only(&f.attrs) => judge(&f.sig.ident, &f.sig, &f.block),
+                syn::Item::Impl(i) if !test_only(&i.attrs) => {
+                    for member in &i.items {
+                        if let syn::ImplItem::Fn(f) = member
+                            && !test_only(&f.attrs)
+                        {
+                            judge(&f.sig.ident, &f.sig, &f.block);
+                        }
+                    }
+                }
+                syn::Item::Mod(m) if !test_only(&m.attrs) => {
+                    if let Some((_, inner)) = &m.content {
+                        walk(inner, judge);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let (codec_package, codec) = sparkplug_codec();
+    if package.name.as_str() == CLR || package.name.as_str() == codec_package.as_str() {
+        return Vec::new();
+    }
+    let arrow_file = uses_arrow(file);
+    let value_is_model = imports_model_value(file);
+    let mut found = Vec::new();
+    let mut judge = |name: &syn::Ident, sig: &syn::Signature, block: &syn::Block| {
+        let mut builds = CodecBuilds {
+            codec,
+            arrow_file,
+            properties: false,
+            sparkplug: false,
+            arrow: false,
+        };
+        syn::visit::Visit::visit_signature(&mut builds, sig);
+        syn::visit::Visit::visit_block(&mut builds, block);
+        let names = |types: &'static BTreeSet<String>| {
+            NamesModel::in_code(types, value_is_model, |n| {
+                syn::visit::Visit::visit_signature(n, sig);
+                syn::visit::Visit::visit_block(n, block);
+            })
+        };
+        if builds.properties && (!names(clr_types()) || names(read_model_types())) {
+            found.push(format!(
+                "fn {name} builds Sparkplug properties or templates outside the writer"
+            ));
+        }
+        if builds.sparkplug && names(read_data_types()) {
+            found.push(format!(
+                "fn {name} builds Sparkplug metrics from a reading or a context set"
+            ));
+        }
+        if builds.arrow && names(read_model_types()) {
+            found.push(format!("fn {name} builds Arrow records from the model"));
+        }
+    };
+    walk(&file.items, &mut judge);
+    found
 }
 
 /// What `package`'s shipped code builds from the model outside the CLR writer: a model encoder
@@ -2457,56 +2638,34 @@ fn model_bytes_reason_faults(
     faults
 }
 
-/// What a package's `found` faults mean against the pending file: a package that builds bytes
-/// from the model is a fault unless it is pending (and then it is not an output, which the
-/// output guard holds to the rule with no exception), and a pending entry that builds none is a
-/// fault, so the file only shrinks.
-fn model_bytes_verdict(
-    package: &Package,
-    found: &[String],
-    pending: &BTreeMap<String, String>,
-    is_output: bool,
-) -> Option<String> {
-    let name = &package.name;
-    match (found.is_empty(), pending.contains_key(name.as_str())) {
-        (false, false) => Some(format!(
-            "{name} builds bytes from the model itself: {found:?}"
-        )),
-        (true, true) => Some(format!(
-            "{name} is in model_bytes_pending.toml and builds none from the model: remove it"
-        )),
-        (_, true) if is_output => Some(format!(
-            "{name} is an output: it is held to the output guard, never pending"
-        )),
-        _ => None,
-    }
+/// What a package's `found` faults mean: any byte it builds from the model itself is a fault.
+/// Nothing is pending: a package moves its bytes behind the CLR writer or, when they stay
+/// inside Kyubi, declares why in its own data ([`model_bytes_reason`]).
+fn model_bytes_verdict(package: &Package, found: &[String]) -> Option<String> {
+    (!found.is_empty()).then(|| {
+        format!(
+            "{} builds bytes from the model itself: {found:?}",
+            package.name
+        )
+    })
 }
 
 /// Every workspace package that writes the model out (found from its code, never listed: an
-/// output, the context publication crate, the export command, whatever a later hole adds) builds
-/// no bytes from it; the CLR writer does. The packages that build some today are named in
-/// `tests/model_bytes_pending.toml` with why, and the file only shrinks.
+/// output, the context publication, the Sparkplug templates, the export command, whatever a later
+/// hole adds) builds no bytes from it; the CLR writer does: no JSON, no model encoder, no
+/// Sparkplug metric or property, no Arrow record. A package whose model bytes stay inside Kyubi
+/// says why in its own data, and the guard checks that reason against its code. Nothing is
+/// pending: there is no list of exceptions (`tests/model_bytes_pending.toml` is gone for good).
 #[test]
 fn nothing_but_the_clr_writer_builds_bytes_from_the_model() {
     let meta = metadata();
     let entries = writer_entry_points(&meta);
-    let pending = model_bytes_pending();
     let reasons = model_bytes_reasons();
     // An output whose CLR port is on another branch is held to the rule when that merges.
     let waiting = clr_pending();
-    let found_outputs: BTreeSet<_> = outputs(meta.workspace_packages())
-        .iter()
-        .map(|p| p.name.to_string())
-        .collect();
     let mut faults = Vec::new();
     for package in meta.workspace_packages() {
         if let Some(reason) = model_bytes_reason(package) {
-            if pending.contains_key(package.name.as_str()) {
-                faults.push(format!(
-                    "{} is in model_bytes_pending.toml and declares model-bytes",
-                    package.name
-                ));
-            }
             faults.extend(model_bytes_reason_faults(
                 package, reason, &reasons, &entries,
             ));
@@ -2516,27 +2675,19 @@ fn nothing_but_the_clr_writer_builds_bytes_from_the_model() {
             continue;
         }
         let found = model_byte_faults(package, &entries);
-        faults.extend(model_bytes_verdict(
-            package,
-            &found,
-            &pending,
-            found_outputs.contains(package.name.as_str()),
-        ));
+        faults.extend(model_bytes_verdict(package, &found));
     }
-    for name in pending.keys() {
-        if !meta.workspace_packages().iter().any(|p| p.name == *name) {
-            faults.push(format!(
-                "model_bytes_pending.toml names {name}, which is no package"
-            ));
-        }
+    let pending =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/model_bytes_pending.toml");
+    if pending.exists() {
+        faults.push("tests/model_bytes_pending.toml is back: nothing is pending".to_owned());
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
 /// The widened guard is red on each shape of a planted violation, in a package that is no output:
 /// a context set's JSON body, a row's JSON, a model encoder run directly, and the same code in
-/// test code or in a function that names no model is not. A pending entry is quiet only while
-/// the package still builds the bytes.
+/// test code or in a function that names no model is not.
 #[test]
 fn the_model_bytes_guard_catches_a_violation_in_any_package() {
     let meta = metadata();
@@ -2584,13 +2735,106 @@ fn the_model_bytes_guard_catches_a_violation_in_any_package() {
     let bad = on("fn f(s: &Snapshot) -> Vec<u8> { serde_json::to_vec(s).unwrap() }");
     let clean = on("fn f() {}");
     let found = model_byte_faults(&bad, &entries);
-    let none = BTreeMap::new();
-    let pending = BTreeMap::from([("planted-package".to_owned(), "why".to_owned())]);
-    assert!(model_bytes_verdict(&bad, &found, &none, false).is_some());
-    assert!(model_bytes_verdict(&bad, &found, &pending, false).is_none());
-    assert!(model_bytes_verdict(&bad, &found, &pending, true).is_some());
-    assert!(model_bytes_verdict(&clean, &[], &pending, false).is_some());
-    assert!(model_bytes_verdict(&clean, &[], &none, false).is_none());
+    assert!(model_bytes_verdict(&bad, &found).is_some());
+    assert!(model_bytes_verdict(&clean, &model_byte_faults(&clean, &entries)).is_none());
+}
+
+/// The codec kinds of the guard (hole 60: B8, B9, B11) are red on each planted violation and quiet
+/// on the conversions the writer's forms need: Sparkplug engineering properties and the point
+/// identity built from a point's facts, template definitions and instances, a template model built
+/// from the sealed context set, Arrow records built from the log's readings; and not the session's
+/// own metrics (bdSeq), a metric list or typed rows the writer built, a file that uses no Arrow
+/// crate, or test code.
+#[test]
+fn the_model_bytes_guard_catches_sparkplug_and_arrow_built_from_the_model() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let entries = writer_entry_points(&meta);
+    let dir = tempfile::tempdir().unwrap();
+    let count = std::cell::Cell::new(0);
+    let on = |code: &str| {
+        count.set(count.get() + 1);
+        let at = dir.path().join(format!("c{}", count.get()));
+        planted(
+            ws["native-webhook"],
+            &at,
+            serde_json::json!({"kyubi": {"package": true}}),
+            code,
+        )
+    };
+    let arrow = "use arrow_array::{ArrayRef, Float64Array, RecordBatch};\n";
+    for (code, kind) in [
+        // B9: the engineering properties of a point's facts.
+        (
+            "fn engineering(k: &Keys, f: &Engineering) -> Vec<Property> { vec![Property { key: k.unit.clone(), value: PropertyValue::String(f.unit.clone()) }] }"
+                .to_owned(),
+            "properties",
+        ),
+        // B9: the point identity.
+        (
+            "fn identify(m: &mut Metric, c: ChannelId) { m.properties.push(prop(\"pointId\", PropertyValue::String(Some(c.to_string())))) }"
+                .to_owned(),
+            "properties",
+        ),
+        // B8: a template definition in a birth.
+        (
+            "fn births(model: &Model) -> MetricValue { MetricValue::Template(TemplateValue { version: None, template_ref: None, is_definition: true, metrics: Vec::new() }) }"
+                .to_owned(),
+            "properties",
+        ),
+        // A property built from the read model, even beside a CLR type.
+        (
+            "fn f(c: &Cell, s: &Snapshot) -> PropertyValue { PropertyValue::String(Some(s.version.clone())) }"
+                .to_owned(),
+            "properties",
+        ),
+        // B8: the template model built from the sealed set.
+        (
+            "fn build(s: &Snapshot, e: PayloadEncoding) -> Vec<DataType> { s.things.iter().map(|_| DataType::of(e)).collect() }"
+                .to_owned(),
+            "Sparkplug metrics",
+        ),
+        (
+            "fn kinds(t: &Thing) -> Metric { Metric { name: Some(t.id.clone()), ..base() } }"
+                .to_owned(),
+            "Sparkplug metrics",
+        ),
+        // B11: Arrow records of the log's readings.
+        (
+            format!("{arrow}fn batch(e: &[Envelope]) -> RecordBatch {{ RecordBatch::try_from_iter(e.iter().map(column)).unwrap() }}"),
+            "Arrow",
+        ),
+        (
+            format!("{arrow}fn column(r: &RawReading) -> ArrayRef {{ std::sync::Arc::new(Float64Array::from(vec![r.t_wall.get() as f64])) }}"),
+            "Arrow",
+        ),
+        (
+            format!("{arrow}fn values(v: ScalarValue) -> Float64Array {{ Float64Array::from(vec![v.as_f64()]) }}"),
+            "Arrow",
+        ),
+    ] {
+        let found = model_byte_faults(&on(&code), &entries);
+        assert!(
+            found.iter().any(|f| f.contains(kind)),
+            "not caught as {kind}: {code}: {found:?}"
+        );
+    }
+    for code in [
+        // The codec half of the writer's metric list.
+        "fn metric(list: &MetricList) -> Metric { Metric { properties: vec![Property { key: list.name(), value: PropertyValue::Int32(Some(1)) }], ..base() } }".to_owned(),
+        "fn property(cell: &Cell) -> PropertyValue { PropertyValue::String(cell.text()) }".to_owned(),
+        // The session's own metric.
+        "fn bd_seq(b: u64) -> Metric { Metric { value: Some(MetricValue::UInt64(b)), ..base() } }".to_owned(),
+        // Arrow of the writer's typed rows.
+        format!("{arrow}fn batch(rows: &[TypedRow]) -> RecordBatch {{ RecordBatch::try_from_iter(rows.iter().map(column)).unwrap() }}"),
+        // No Arrow crate in the file: a type of its own.
+        "fn f(e: &Envelope) -> LocalArray { LocalArray::new(e.id()) }".to_owned(),
+        // Test code.
+        "#[cfg(test)] fn identify(m: &mut Metric, c: ChannelId) { m.properties.push(prop(\"pointId\", PropertyValue::String(Some(c.to_string())))) }".to_owned(),
+    ] {
+        let found = model_byte_faults(&on(&code), &entries);
+        assert!(found.is_empty(), "wrongly caught: {code}: {found:?}");
+    }
 }
 
 /// A declared reason is checked against the code, not trusted: each rule is red on its planted

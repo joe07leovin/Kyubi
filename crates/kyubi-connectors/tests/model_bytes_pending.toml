@@ -1,9 +1,0 @@
-# Packages that are not outputs and still build bytes from the model themselves, each with why.
-# The widened architecture guard (`nothing_but_the_clr_writer_builds_bytes_from_the_model`) finds
-# them from the workspace's code; this file only shrinks: a package that moves its bytes behind
-# the CLR writer is removed here, and an entry whose package builds none is a fault.
-
-[[pending]]
-package = "kyubi-sink-context"
-why = "B7: the context publication (publication.rs render_at_site) builds the layout-driven JSON context topics from the sealed context set; the MQTT output's `context_layout` path sends them. Not yet behind the CLR writer."
-
