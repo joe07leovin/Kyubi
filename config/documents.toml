@@ -76,3 +76,13 @@ name_bytes = 128
 # name, until a person moves it. {document} is the document's name. Which levels are the
 # site's and which one is the machine come from the schema pack, never from here.
 group = "{document}"
+
+# The media type a file attached to an Ask question is read as, by the ending of its name. A
+# file with any other ending is refused. The media types must also be in ask-setup.toml
+# [uploads] media_types to be taken. The real engine and the simulator read this one table.
+[attach_media_types]
+".txt" = "text/plain"
+".log" = "text/plain"
+".csv" = "text/csv"
+".md" = "text/markdown"
+".markdown" = "text/markdown"

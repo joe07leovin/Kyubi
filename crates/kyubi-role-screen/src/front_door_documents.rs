@@ -305,22 +305,6 @@ struct Attached {
     name: String,
 }
 
-/// The media type a kept file is read as, from the ending of its name: the text types Ask
-/// accepts (the site's `[uploads] media_types` decide which are taken); any other text file is
-/// plain text.
-fn media_type_of(name: &str) -> &'static str {
-    const BY_ENDING: [(&str, &str); 3] = [
-        (".csv", "text/csv"),
-        (".md", "text/markdown"),
-        (".markdown", "text/markdown"),
-    ];
-    let lower = name.to_ascii_lowercase();
-    BY_ENDING
-        .iter()
-        .find(|(ending, _)| lower.ends_with(ending))
-        .map_or("text/plain", |(_, media)| media)
-}
-
 /// What an attached file's read from the store says to the asker: a file larger than the limit
 /// is over budget, a disk that could not be read is its own refusal in plain words.
 fn attach_error(e: kyubi_documents::store::StoreError) -> api::Error {
@@ -455,6 +439,12 @@ pub(crate) struct DocumentSide {
     /// starts the engine again waits for that event (test only).
     #[cfg(test)]
     closed: std::sync::Mutex<Option<mpsc::Receiver<()>>>,
+    /// Each version's digest, sent once the engine has sealed it and it is kept (test only): a
+    /// test waits for that event, never for time.
+    #[cfg(test)]
+    sealed_tx: std::sync::Mutex<mpsc::Sender<String>>,
+    #[cfg(test)]
+    sealed: std::sync::Mutex<Option<mpsc::Receiver<String>>>,
     /// Largest document kept.
     document_bytes: usize,
     /// The configuration, for the site's data keys at each upload.
@@ -585,6 +575,8 @@ impl DocumentSide {
         };
         let (seal, seals) = seal_channel(&settings);
         let (closing, closed) = mpsc::channel::<()>();
+        #[cfg(test)]
+        let (sealed_tx, sealed) = mpsc::channel::<String>();
         #[cfg(not(test))]
         drop(closed);
         let side = Arc::new(Self {
@@ -613,6 +605,10 @@ impl DocumentSide {
             gone: std::sync::Mutex::new(std::collections::VecDeque::new()),
             #[cfg(test)]
             closed: std::sync::Mutex::new(Some(closed)),
+            #[cfg(test)]
+            sealed_tx: std::sync::Mutex::new(sealed_tx),
+            #[cfg(test)]
+            sealed: std::sync::Mutex::new(Some(sealed)),
             now,
             batch,
             waits: std::sync::Mutex::new(std::collections::BTreeMap::new()),
@@ -657,6 +653,10 @@ impl DocumentSide {
                                     }
                                     if let Ok(mut shared) = side.shared.write() {
                                         shared.index.add(&new.version, &new.passages);
+                                    }
+                                    #[cfg(test)]
+                                    if let Ok(sent) = side.sealed_tx.lock() {
+                                        let _ = sent.send(new.version.clone());
                                     }
                                 }
                                 Err(why) => {
@@ -932,7 +932,14 @@ impl DocumentSide {
             .store
             .get_bounded(&ring, version, max_bytes)
             .map_err(attach_error)?;
-        let media_type = media_type_of(&name).to_owned();
+        let endings = self
+            .settings
+            .attach_media()
+            .map_err(|_| api::Error::Unavailable)?;
+        // An ending the table does not list is refused, never read as plain text.
+        let media_type = kyubi_documents::settings::attach_media_type(&name, &endings)
+            .ok_or(api::Error::Refused(api::Reason::UploadTypeNotAllowed))?
+            .to_owned();
         Ok(kyubi_base::role::AskDocument {
             name,
             media_type,
@@ -1258,6 +1265,12 @@ impl DocumentSide {
     #[cfg(test)]
     pub(crate) fn closed(&self) -> Option<mpsc::Receiver<()>> {
         self.closed.lock().ok()?.take()
+    }
+
+    /// The event of each version being sealed (test only), taken once.
+    #[cfg(test)]
+    pub(crate) fn seal_events(&self) -> Option<mpsc::Receiver<String>> {
+        self.sealed.lock().ok()?.take()
     }
 
     /// Where a kept version is proposed to be filed, among the model's `targets`.
@@ -1973,13 +1986,18 @@ mod attach_tests {
     use kyubi_documents::store::StoreError;
 
     #[test]
-    fn a_file_keeps_its_own_type_from_its_name() {
-        assert_eq!(media_type_of("levels.csv"), "text/csv");
-        assert_eq!(media_type_of("LEVELS.CSV"), "text/csv");
-        assert_eq!(media_type_of("notes.md"), "text/markdown");
-        assert_eq!(media_type_of("notes.markdown"), "text/markdown");
-        assert_eq!(media_type_of("pumps.txt"), "text/plain");
-        assert_eq!(media_type_of("shift.log"), "text/plain");
+    fn a_file_keeps_its_own_type_from_its_name_and_an_unlisted_ending_has_none() {
+        let table = Settings::shipped().unwrap().attach_media().unwrap();
+        let of = |name: &str| kyubi_documents::settings::attach_media_type(name, &table);
+        assert_eq!(of("levels.csv"), Some("text/csv"));
+        assert_eq!(of("LEVELS.CSV"), Some("text/csv"));
+        assert_eq!(of("notes.md"), Some("text/markdown"));
+        assert_eq!(of("notes.markdown"), Some("text/markdown"));
+        assert_eq!(of("pumps.txt"), Some("text/plain"));
+        assert_eq!(of("shift.log"), Some("text/plain"));
+        assert_eq!(of("plan.svg"), None);
+        assert_eq!(of("plant.xml"), None);
+        assert_eq!(of("noending"), None);
     }
 
     #[test]

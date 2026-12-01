@@ -252,6 +252,15 @@ impl AskSim {
                 if bytes.len() > self.uploads.max_bytes {
                     return Err(Error::Budget);
                 }
+                // The engine's check: the ending names a type the table lists and Ask takes.
+                let endings = kyubi_documents::settings::Settings::shipped()
+                    .and_then(|settings| settings.attach_media())
+                    .map_err(|_| Error::Unavailable)?;
+                let taken = kyubi_documents::settings::attach_media_type(name, &endings)
+                    .is_some_and(|media| self.uploads.media_types.iter().any(|t| t == media));
+                if !taken {
+                    return Err(Error::Refused(Reason::UploadTypeNotAllowed));
+                }
                 std::str::from_utf8(bytes).map_err(|_| Error::InvalidRequest)?;
                 Ok(name.clone())
             })
@@ -396,5 +405,38 @@ mod tests {
             ..upload("a.txt", "a")
         };
         assert_eq!(sim.keep_document(said).err(), Some(Error::InvalidRequest));
+    }
+
+    #[test]
+    fn a_file_ending_the_table_does_not_list_is_refused_as_the_engine_refuses_it() {
+        let sim = AskSim::new(0, 1024, 10, 10).unwrap();
+        let caller = Caller::anonymous();
+        let ask = |name: &str, text: &str| {
+            // A kind is said, so the file is kept; only its ending is in question.
+            let file = DocumentUpload {
+                kind: Some("logbook".into()),
+                ..upload(name, text)
+            };
+            sim.keep_document(file).unwrap();
+            AskSentence {
+                sentence: "Flag a hot pump".into(),
+                attachments: vec![digest(text.as_bytes())],
+            }
+        };
+        for (name, text) in [
+            ("plan.svg", "<svg/>"),
+            ("plant.xml", "<plant/>"),
+            ("noending", "x"),
+        ] {
+            assert_eq!(
+                sim.start_rule(&caller, ask(name, text)).err(),
+                Some(Error::Refused(Reason::UploadTypeNotAllowed)),
+                "{name}"
+            );
+        }
+        assert!(
+            sim.start_rule(&caller, ask("pumps.txt", "pump 1 hot"))
+                .is_ok()
+        );
     }
 }

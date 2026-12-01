@@ -311,6 +311,7 @@ fn an_attachment_is_an_uploaded_text_document_read_by_its_version_within_the_bou
         Some(api::Error::Refused(api::Reason::NoDataKeys))
     );
     ask_setup::data_keys(&config);
+    let sealed = ports.documents.seal_events().unwrap();
     let kept = run(ports.upload(&alice, upload("pumps.txt", text.as_bytes()))).unwrap();
     let big = run(ports.upload(&alice, upload("big.txt", "x".repeat(max + 1).as_bytes()))).unwrap();
     let attached = |version: &str| ports.documents.attached(version, max);
@@ -320,14 +321,12 @@ fn an_attachment_is_an_uploaded_text_document_read_by_its_version_within_the_bou
         (first.name.as_str(), first.text.as_str()),
         ("pumps.txt", text)
     );
-    let receipt = kyubi_collector::state::dir(&config)
-        .join("documents-uploads")
-        .join(format!("{}.json", kept.version));
-    let sealed = (0..600).any(|_| {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        !receipt.exists()
-    });
-    assert!(sealed, "the attachment was never sealed");
+    // Sealed when the engine says so: no waiting on the clock.
+    while sealed
+        .recv()
+        .expect("the engine ended before it sealed the attachment")
+        != kept.version
+    {}
     assert_eq!(attached(&kept.version).unwrap(), first);
     assert_eq!(attached(&"ab".repeat(32)).err(), Some(api::Error::NotFound));
     assert_eq!(attached(&big.version).err(), Some(api::Error::Budget));
@@ -368,4 +367,47 @@ fn an_attached_csv_and_markdown_file_keep_their_type() {
     assert_eq!(media(&csv), "text/csv");
     assert_eq!(media(&markdown), "text/markdown");
     assert_eq!(media(&plain), "text/plain");
+}
+
+#[test]
+fn an_attached_text_file_with_an_ending_the_table_does_not_list_is_refused() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    ask_setup::data_keys(&config);
+    let max = usize::try_from(setup(&ports).upload_bytes).unwrap();
+    let alice = person("alice");
+    let keep = |name: &str, text: &str| {
+        let file = api::DocumentUpload {
+            name: name.into(),
+            // A kind is said, so the file is kept; only its ending is in question.
+            kind: Some("logbook".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(text.as_bytes()),
+        };
+        run(ports.upload(&alice, file)).unwrap().version
+    };
+    for (name, text) in [
+        ("plan.svg", "<svg/>"),
+        ("plant.xml", "<plant/>"),
+        ("noending", "x"),
+    ] {
+        let version = keep(name, text);
+        assert_eq!(
+            ports.documents.attached(&version, max).err(),
+            Some(api::Error::Refused(api::Reason::UploadTypeNotAllowed)),
+            "{name}"
+        );
+    }
+    let listed = keep(
+        "pumps.txt",
+        "Pump 1 trips above 80 C.
+",
+    );
+    assert_eq!(
+        ports.documents.attached(&listed, max).unwrap().media_type,
+        "text/plain"
+    );
 }

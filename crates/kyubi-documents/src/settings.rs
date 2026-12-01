@@ -86,6 +86,11 @@ pub struct Settings {
     /// site's copy written before this key shows up to `findings`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub findings_shown: Option<std::num::NonZeroUsize>,
+    /// The media type a file attached to an Ask question is read as, by the ending of its name
+    /// (`".csv" = "text/csv"`); a file with any other ending is refused. A site's copy written
+    /// before this table takes the shipped one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attach_media_types: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// The bounds and the default place of declared items (`[declared]`).
@@ -112,6 +117,9 @@ impl Settings {
         let shipped = Self::parse(include_str!("../../../config/documents.toml"))?;
         if shipped.seal_retry_first_ms.is_none() || shipped.seal_retry_max_ms.is_none() {
             return Err("the shipped settings name the seal retry waits".into());
+        }
+        if shipped.attach_media_types.is_none() {
+            return Err("the shipped settings name the attachable file endings".into());
         }
         if shipped.declared.is_none() {
             return Err("the shipped settings name the declared items' bounds".into());
@@ -176,6 +184,20 @@ impl Settings {
         }
     }
 
+    /// The media type of each file ending an Ask question may carry: this copy's table, else the
+    /// shipped one. The engine and the simulator read it the same way.
+    ///
+    /// # Errors
+    /// The shipped settings are not valid (a build fault).
+    pub fn attach_media(&self) -> Result<std::collections::BTreeMap<String, String>, String> {
+        match &self.attach_media_types {
+            Some(own) => Ok(own.clone()),
+            None => Self::shipped()?
+                .attach_media_types
+                .ok_or_else(|| "the shipped settings name the attachable file endings".into()),
+        }
+    }
+
     /// Settings from a file's text.
     ///
     /// # Errors
@@ -200,6 +222,15 @@ impl Settings {
         {
             return Err("declared: name_bytes is above zero and group is not empty".into());
         }
+        if let Some(table) = &settings.attach_media_types
+            && table.iter().any(|(ending, media)| {
+                !ending.starts_with('.') || ending.len() < 2 || media.is_empty()
+            })
+        {
+            return Err(
+                "attach_media_types: each ending starts with a dot and names a type".into(),
+            );
+        }
         if crate::index::embedder(&settings).is_none() {
             return Err(format!("embedding: no model named {}", settings.embedding));
         }
@@ -221,6 +252,22 @@ impl Settings {
             Err(e) => Err(format!("{}: {e}", path.display())),
         }
     }
+}
+
+/// The media type a file is read as when attached to an Ask question, from the ending of its
+/// name (any case; the longest ending that matches), or `None` when no ending of the table
+/// fits: such a file is refused, never read as plain text.
+#[must_use]
+pub fn attach_media_type<'a>(
+    name: &str,
+    endings: &'a std::collections::BTreeMap<String, String>,
+) -> Option<&'a str> {
+    let lower = name.to_ascii_lowercase();
+    endings
+        .iter()
+        .filter(|(ending, _)| lower.ends_with(&ending.to_ascii_lowercase()))
+        .max_by_key(|(ending, _)| ending.len())
+        .map(|(_, media)| media.as_str())
 }
 
 #[cfg(test)]
