@@ -104,12 +104,16 @@ fn a_confirmed_feeds_link_is_a_row_of_the_flow_table_and_an_undeclared_one_is_no
     let tables = layout.project(&snapshot.schema).unwrap().context;
     let table = tables.iter().find(|t| t.entity == "flow").unwrap();
     assert_eq!(table.references["upstream"], "asset");
-    let documents =
-        kyubi_sql_sink::context_layout::documents(&tables, "fixture", &snapshot).unwrap();
-    let held = documents[&table.document].as_array().unwrap();
+    // The format writes the link as one model row of the flow type, holding both ends.
+    let model = kyubi_clr::writer::matrix::model_of("readable-row@6", &snapshot).unwrap();
+    let held: Vec<_> = model
+        .current()
+        .iter()
+        .filter(|m| m.entity() == table.entity)
+        .collect();
     assert_eq!(held.len(), 1);
-    let text = serde_json::to_string(&held[0]).unwrap();
-    assert!(text.contains(&pump) && text.contains(&tank), "{text}");
+    assert_eq!(held[0].text("upstream"), Some(pump.as_str()));
+    assert_eq!(held[0].text("downstream"), Some(tank.as_str()));
 }
 
 /// Words every SQL dialect reserves; a column named so breaks a SQL output's table.

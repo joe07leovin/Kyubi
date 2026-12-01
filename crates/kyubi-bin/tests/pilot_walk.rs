@@ -3,7 +3,7 @@
 //!
 //! 1. a real PostgreSQL server (connectors/native-postgres/real_server.py);
 //! 2. the installed PostgreSQL output with the plant's settings (`model = "tables"`,
-//!    `format = "readable-row@5"`), opened by its real package backend;
+//!    `format = "readable-row@6"`), opened by its real package backend;
 //! 3. its contract made as the set-up sign makes it (the package's card names its edge schema,
 //!    Kyubi proposes the contract, it is kept where the host reads it), then read back by the
 //!    host's own check (`kyubi_collector::output_contracts::check` and `newer`);
@@ -38,7 +38,7 @@ use std::sync::Arc;
 /// The output's id on the plant.
 const OUTPUT: &str = "test-db";
 /// The format the plant's settings name: what the output writes and its contract pins.
-const FORMAT: &str = "readable-row@5";
+const FORMAT: &str = "readable-row@6";
 
 struct Server(Child);
 impl Drop for Server {

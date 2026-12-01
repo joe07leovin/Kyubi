@@ -537,7 +537,7 @@ mod tests {
             }))
             .unwrap()
         };
-        let record = format_record(&compat("sql-row@5"), None).unwrap().unwrap();
+        let record = format_record(&compat("sql-row@6"), None).unwrap().unwrap();
         let writes: Writes = Ok(Some(pin_of(&record)));
         let mut contract =
             Contract::propose("pinned-db", schema, &central, None).pinning(writes.clone().unwrap());
@@ -559,14 +559,14 @@ mod tests {
             "{why}"
         );
         // The output now writes another format than the one signed.
-        let other = format_record(&compat("readable-row@5"), None)
+        let other = format_record(&compat("readable-row@6"), None)
             .unwrap()
             .unwrap();
         let why = signed_check(&contract, &Ok(Some(pin_of(&other))))
             .check(&fields)
             .unwrap_err();
         assert!(
-            why.contains("format digest") && why.contains("readable-row@5"),
+            why.contains("format digest") && why.contains("readable-row@6"),
             "{why}"
         );
         // Signed on another edge-schema fingerprint (its fields changed under one version).

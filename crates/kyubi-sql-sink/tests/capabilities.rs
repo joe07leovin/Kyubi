@@ -32,7 +32,7 @@ fn layout() -> Layout {
 }
 /// The shipped PostgreSQL format's writer, open on the sample log.
 fn writer() -> kyubi_clr::writer::Writer {
-    let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@5").unwrap();
+    let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@6").unwrap();
     writer.open(kyubi_core::testing::sample_log());
     writer
 }

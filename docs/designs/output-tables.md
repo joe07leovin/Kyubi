@@ -44,7 +44,7 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
 
 ## Measures by number (thesaurus)
 
-The measure is carried by the format itself (`readable-row@5`, `sql-row@5`), written only by the
+The measure is carried by the format itself (`readable-row@6`, `sql-row@6`), written only by the
 CLR writer like every other cell (owner decision, hole 60; context/formats/README.md):
 
 - **Every reading row holds its measure.** `measure_concept` (the meaning's permanent number),
@@ -75,8 +75,8 @@ CLR writer like every other cell (owner decision, hole 60; context/formats/READM
 - **Version 4 rows stay as they are.** Rows written under `readable-row@4` or `sql-row@4` (and
   any `{table}_readings`, `{table}_labels` or `{table}_migrations` an earlier version made) are
   never altered, filled or rewritten: no ALTER, no UPDATE. They stay readable where they are; a
-  saved `format` of version 4 is carried to version 5 once, as a recorded upgrade, and new rows go
-  to the version 5 tables.
+  saved `format` of version 4 or 5 is carried to version 6 once, as a recorded upgrade, and new rows
+  go to the version 6 tables. Version 6 also writes the plant model's rows (`model_field`s).
 - **A site-owned database** holds the labels table already, made by the site from the statement
   the output names when it refuses to open, as every other table of the format.
 
@@ -119,7 +119,7 @@ the output resumes from its bookmark once the new mapping is signed.
 ## Rows from the CLR (hole 60)
 
 PostgreSQL, TimescaleDB, MySQL, MariaDB and SQL Server write only these rows (hole 60): one
-`format` setting (`readable-row@5` or `sql-row@5`), one table per profile table named
+`format` setting (`readable-row@6` or `sql-row@6`), one table per profile table named
 `<table>_<profile table>_v<version>` (`crates/kyubi-sql-sink/rows.toml`), keyed by the record's
 log and position, the audit set as columns before the cells, each cell of the target's own type.
 A new format version writes new tables; the old ones and every row in them stay as they are. The

@@ -1,6 +1,24 @@
 //! Execute shared SQL statements in an independent database, including custom identifiers.
 #![allow(clippy::unwrap_used)]
 use kyubi_sql_sink::{Row, context_layout, layout::Layout, profile::SqlPlan, rows::RowTables};
+
+/// The plant model's rows of each context set among `evidence`, as the shipped format writes
+/// them, by position.
+fn models(
+    evidence: &[kyubi_core::Envelope],
+) -> std::collections::BTreeMap<kyubi_core::SeqId, kyubi_clr::output::ModelSet> {
+    let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@6").unwrap();
+    writer.open(kyubi_core::testing::sample_log());
+    writer.model(evidence).unwrap().items.into_iter().collect()
+}
+
+/// The row of the record at `at`, carrying the model rows the format writes of it.
+fn row_at(log: &kyubi_core::LogId, evidence: &[kyubi_core::Envelope], at: usize) -> Row {
+    kyubi_clr::record::Identity::of(log, &evidence[at])
+        .map(Row::new)
+        .unwrap()
+        .with_model(models(evidence).remove(&evidence[at].id()))
+}
 #[test]
 fn context_remap_replay_and_point_time_join_are_layout_independent() {
     let mut plan: SqlPlan =
@@ -59,7 +77,7 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
                 .map(|q| (q, vec![]))
                 .collect();
         // The readings are the rows the shipped format writes, in the table drawn from it.
-        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@5").unwrap();
+        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@6").unwrap();
         writer.open(log.clone());
         let batch = writer.rows(&evidence).unwrap();
         let tables = RowTables::new(writer.profile(), "postgresql", &plan, "fixture").unwrap();
@@ -78,11 +96,13 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
                 table.history = mode;
             }
         }
+        let written = models(&evidence);
         for _ in 0..2 {
             for envelope in &evidence {
                 let row = kyubi_clr::record::Identity::of(&log, envelope)
                     .map(Row::new)
-                    .unwrap();
+                    .unwrap()
+                    .with_model(written.get(&envelope.id()).cloned());
                 sql.extend(
                     context_layout::statements(&layout, "fixture", &plan, &row)
                         .unwrap()
@@ -158,22 +178,15 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
             "{}",
             String::from_utf8_lossy(&result.stderr)
         );
-        let last = kyubi_clr::record::Identity::of(&log, &evidence[3])
-            .map(Row::new)
-            .unwrap();
-        let snapshot = last.context.as_ref().unwrap();
-        let documents = context_layout::documents(
-            &layout.project(&snapshot.schema).unwrap().context,
-            &last.log,
-            snapshot,
-        )
-        .unwrap();
+        // The set at position 4 closed the point's first meaning at 2000, as the format wrote it.
+        let last = row_at(&log, &evidence, 3);
         assert!(
-            documents[&points.document]
-                .as_array()
+            last.model
+                .as_ref()
                 .unwrap()
+                .closed()
                 .iter()
-                .any(|r| r[p("valid_to")] == 2000)
+                .any(|r| r.entity() == "point" && r.valid_to() == Some(2000))
         );
     }
 }
@@ -211,9 +224,7 @@ fn site_owned_history_modes_never_create_or_delete_tables() {
                 .unwrap()
                 .is_empty()
         );
-        let row = kyubi_clr::record::Identity::of(&log, &evidence[3])
-            .map(Row::new)
-            .unwrap();
+        let row = row_at(&log, &evidence, 3);
         let statements = context_layout::statements(&layout, "fixture", &plan, &row).unwrap();
         assert!(statements.iter().all(|(sql, _)| !sql.starts_with("DELETE")
             && !sql.starts_with("CREATE")
@@ -279,17 +290,17 @@ fn wide_site_selection_requires_named_denormalization_and_uses_declared_referenc
     context_layout::validate(&layout).unwrap();
     let log = kyubi_core::testing::sample_log();
     let evidence = kyubi_context_contract::testing::evidence();
-    let row = kyubi_clr::record::Identity::of(&log, &evidence[0])
-        .map(Row::new)
-        .unwrap();
-    let snapshot = row.context.as_ref().unwrap();
-    let object = context_layout::documents(
-        &layout.project(&snapshot.schema).unwrap().context,
-        &row.log,
-        snapshot,
-    )
-    .unwrap();
-    assert_eq!(object["points"][0]["equipment_tag"], "tank");
+    let row = row_at(&log, &evidence, 0);
+    // The reference's attribute reaches the member as a cell the format resolved.
+    let reached = row
+        .model
+        .as_ref()
+        .unwrap()
+        .current()
+        .iter()
+        .find(|m| m.entity() == "point")
+        .and_then(|m| m.reached("asset.label"));
+    assert_eq!(reached, Some(&kyubi_clr::output::Cell::Text("tank".into())));
     let plan: SqlPlan =
         toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
     let sql = context_layout::statements(&layout, "fixture", &plan, &row).unwrap();

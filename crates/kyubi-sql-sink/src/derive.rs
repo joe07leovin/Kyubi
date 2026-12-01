@@ -37,10 +37,7 @@ pub struct Derivation {
 }
 /// An entity's shape digest, as table names carry it (the policy's number of characters).
 pub(crate) fn shape(definition: &Definition, policy: &Derivation) -> Result<String, Error> {
-    use sha2::{Digest, Sha256};
-    let digest = kyubi_fs::hex::encode(&Sha256::digest(
-        serde_json::to_vec(definition).map_err(crate::failure)?,
-    ));
+    let digest = kyubi_clr::output::shape_digest(definition).map_err(crate::failure)?;
     Ok(digest
         .get(..policy.shape_chars.get())
         .ok_or_else(|| Error::Detail("Shape digest length exceeds digest".into()))?

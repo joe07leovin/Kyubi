@@ -5,9 +5,8 @@ use crate::{
     layout::Layout,
     profile::{SqlPlan, render},
 };
-use kyubi_context_contract::context_rows::{Projection, Snapshot};
+use kyubi_clr::output::{ModelRow, ModelSet};
 use serde::Deserialize;
-use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 /// How a site-owned table represents changes. Managed tables retain their existing behavior.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -228,87 +227,24 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
     }
     Ok(())
 }
-fn signature(row: &Projection) -> Result<String, Error> {
-    use sha2::{Digest, Sha256};
-    Ok(kyubi_fs::hex::encode(&Sha256::digest(
-        serde_json::to_vec(&row.fields).map_err(crate::failure)?,
-    )))
-}
-fn values(log: &str, row: &Projection) -> Result<BTreeMap<String, Value>, Error> {
-    let mut values: BTreeMap<_, _> = row
-        .fields
-        .iter()
-        .map(|(k, v)| (k.clone(), json!(v)))
-        .collect();
-    values.extend(BTreeMap::from([
-        ("log".into(), json!(log)),
-        ("id".into(), json!(row.id)),
-        ("version".into(), json!(row.version)),
-        ("edition".into(), json!(row.edition)),
-        ("valid_from".into(), json!(row.valid_from)),
-        ("valid_to".into(), json!(row.valid_to)),
-        ("signature".into(), json!(signature(row)?)),
-    ]));
-    Ok(values)
-}
-fn selected_values(
-    table: &Table,
-    log: &str,
-    row: &Projection,
-    snapshot: &Snapshot,
-) -> Result<BTreeMap<String, Value>, Error> {
-    let mut result = values(log, row)?;
-    for role in table.columns.keys().filter(|role| role.contains('.')) {
-        let (reference, attribute) = role.split_once('.').ok_or(Error::Protocol)?;
-        let target = snapshot
-            .schema
-            .get(&row.entity)
-            .and_then(|d| d.references.get(reference))
-            .and_then(|target| snapshot.schema.get(target));
-        if !target.is_some_and(|definition| definition.attributes.contains_key(attribute)) {
-            return Err(Error::Detail(format!(
+/// What `member` holds for a column's role, as the value bound for it: a metadata or attribute
+/// cell, or a merged selector (`reference.attribute`) the member's type declares. The CLR
+/// resolved every cell; nothing here reads the context set.
+pub(crate) fn selected(table: &Table, member: &ModelRow, role: &str) -> Result<Param, Error> {
+    if role.contains('.') {
+        let cell = member.reached(role).ok_or_else(|| {
+            Error::Detail(format!(
                 "Table {}: unknown merged selector {role}",
                 table.table
-            )));
-        }
-        result.insert(
-            role.clone(),
-            json!(crate::site_mapping::attribute(role, row, snapshot)),
-        );
+            ))
+        })?;
+        return Ok(crate::rows::param(cell));
     }
-    Ok(result)
+    Ok(member.cell(role).map_or(Param::Null, crate::rows::param))
 }
-/// Current and closed rows in the same layout-selected document shape.
-pub fn documents(
-    tables: &[Table],
-    log: &str,
-    snapshot: &Snapshot,
-) -> Result<Map<String, Value>, Error> {
-    snapshot
-        .validate()
-        .map_err(|error| Error::Detail(error.to_string()))?;
-    let mut rows = snapshot.rows();
-    rows.extend(snapshot.closed.clone());
-    let mut output = Map::new();
-    for table in tables {
-        let mut objects = Vec::new();
-        for row in rows.iter().filter(|r| r.entity == table.entity) {
-            let values = selected_values(table, log, row, snapshot)?;
-            let object: Map<_, _> = table
-                .columns
-                .iter()
-                .map(|(role, name)| {
-                    Ok((
-                        name.clone(),
-                        values.get(role).cloned().ok_or(Error::Protocol)?,
-                    ))
-                })
-                .collect::<Result<_, Error>>()?;
-            objects.push(Value::Object(object));
-        }
-        output.insert(table.document.clone(), Value::Array(objects));
-    }
-    Ok(output)
+/// What a metadata role holds (an id, a version).
+fn text_of(member: &ModelRow, role: &str) -> Param {
+    member.cell(role).map_or(Param::Null, crate::rows::param)
 }
 /// Render dialect-owned creation statements without making a network request.
 pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String>, Error> {
@@ -397,7 +333,7 @@ pub fn statements(
     plan: &SqlPlan,
     row: &Row,
 ) -> Result<Vec<(String, Vec<Param>)>, Error> {
-    let Some(snapshot) = &row.context else {
+    let Some(model) = &row.model else {
         return Ok(vec![]);
     };
     if plan.context_prepare.is_none() {
@@ -405,18 +341,15 @@ pub fn statements(
             "SQL profile has no temporal context support".into(),
         ));
     }
-    snapshot
-        .validate()
-        .map_err(|error| Error::Detail(error.to_string()))?;
-    let mut statements = identity_rows(layout, base, plan, &row.log, snapshot)?;
+    let mut statements = identity_rows(layout, base, plan, &row.log, model)?;
     for table in &layout.context {
         let name = table.name(base)?;
         if table.existing
             && table.history != History::CloseByUpdate
-            && snapshot
-                .closed
+            && model
+                .closed()
                 .iter()
-                .any(|r| r.entity == table.entity && r.valid_to == Some(r.valid_from))
+                .any(|r| r.entity() == table.entity && r.valid_to() == Some(r.valid_from()))
             && !table.columns.contains_key("sequence")
         {
             return Err(Error::Detail(format!(
@@ -424,23 +357,19 @@ pub fn statements(
             )));
         }
         let expression =
-            |role: &str, member: &Projection, b: &mut Binder<'_>| -> Result<String, Error> {
+            |role: &str, member: &ModelRow, b: &mut Binder<'_>| -> Result<String, Error> {
                 if role == "sequence" {
                     return b.value(Param::Unsigned(
                         row.position.parse().map_err(crate::failure)?,
                     ));
                 }
                 if let Some(lookup) = table.lookups.get(role) {
-                    return lookup.expression(lookup.input(member, snapshot)?, b);
+                    return lookup.expression(lookup.input(member)?, b);
                 }
-                let value = selected_values(table, &row.log, member, snapshot)?
-                    .get(role)
-                    .cloned()
-                    .unwrap_or(Value::Null);
-                b.value(Param::from_value(value, false)?)
+                b.value(selected(table, member, role)?)
             };
         let predicate =
-            |keys: &[String], member: &Projection, b: &mut Binder<'_>| -> Result<String, Error> {
+            |keys: &[String], member: &ModelRow, b: &mut Binder<'_>| -> Result<String, Error> {
                 keys.iter()
                     .map(|role| {
                         Ok(format!(
@@ -457,9 +386,9 @@ pub fn statements(
             .filter(|k| table.columns.contains_key(*k))
             .map(str::to_owned)
             .collect();
-        let members = members(table, snapshot)?;
-        for closed in snapshot.closed.iter().filter(|r| r.entity == table.entity) {
-            let end = closed.valid_to.ok_or(Error::Protocol)?;
+        let members = members(table, model)?;
+        for closed in model.closed().iter().filter(|r| r.entity() == table.entity) {
+            let end = closed.valid_to().ok_or(Error::Protocol)?;
             if table.existing && table.history == History::AppendOnly {
                 continue;
             } else {
@@ -476,7 +405,7 @@ pub fn statements(
                     if let Some(version) = table.columns.get("version") {
                         filter.push_str(&format!(
                             " AND {version}={}",
-                            b.value(Param::Text(closed.version.clone()))?
+                            b.value(text_of(closed, "version"))?
                         ));
                     }
                     if let Some(sequence) = table.columns.get("sequence") {
@@ -489,7 +418,7 @@ pub fn statements(
                     }
                 }
                 let from = table.key("valid_from")?;
-                let start = b.value(Param::Integer(closed.valid_from))?;
+                let start = b.value(Param::Integer(closed.valid_from()))?;
                 let repeated = b.value(Param::Integer(end))?;
                 statements.push((format!("UPDATE {name} SET {to}={end_value} WHERE {filter} AND {from}={start} AND ({to} IS NULL OR {to}={repeated})"),b.params));
             }
@@ -508,7 +437,7 @@ pub fn statements(
                     .join(",");
                 let filter = predicate(&identity, member, &mut b)?;
                 let from = table.key("valid_from")?;
-                let time = b.value(Param::Integer(member.valid_from))?;
+                let time = b.value(Param::Integer(member.valid_from()))?;
                 let guard = if let Some(sequence) = table.columns.get("sequence") {
                     let next = b.value(Param::Unsigned(
                         row.position.parse().map_err(crate::failure)?,
@@ -548,29 +477,27 @@ pub fn statements(
     Ok(statements)
 }
 
-fn members(table: &Table, snapshot: &Snapshot) -> Result<Vec<Projection>, Error> {
-    let mut members: Vec<_> = snapshot
-        .rows()
-        .into_iter()
-        .filter(|row| row.entity == table.entity)
+fn members(table: &Table, model: &ModelSet) -> Result<Vec<ModelRow>, Error> {
+    let mut members: Vec<_> = model
+        .current()
+        .iter()
+        .filter(|row| row.entity() == table.entity)
+        .cloned()
         .collect();
     if table.existing && table.history == History::AppendOnly {
-        for closed in snapshot
-            .closed
+        for closed in model
+            .closed()
             .iter()
-            .filter(|row| row.entity == table.entity)
+            .filter(|row| row.entity() == table.entity)
         {
-            if !members.iter().any(|member| member.id == closed.id) {
+            if !members.iter().any(|member| member.id() == closed.id()) {
                 table.key("valid_to").map_err(|_| {
                     Error::Detail(format!(
                         "Table {}: append-only removal requires a valid_to tombstone column",
                         table.table
                     ))
                 })?;
-                let mut tombstone = closed.clone();
-                tombstone.valid_from = closed.valid_to.ok_or(Error::Protocol)?;
-                tombstone.version = snapshot.version.clone();
-                members.push(tombstone);
+                members.push(closed.removed(model.version()).ok_or(Error::Protocol)?);
             }
         }
     }
@@ -585,43 +512,39 @@ pub fn confirmations(
     plan: &SqlPlan,
     row: &Row,
 ) -> Result<Vec<(String, Vec<Param>)>, Error> {
-    let Some(snapshot) = &row.context else {
+    let Some(model) = &row.model else {
         return Ok(vec![]);
     };
     let mut queries = Vec::new();
     for table in layout.context.iter().filter(|t| t.existing) {
-        let mut selected = members(table, snapshot)?;
+        let mut chosen = members(table, model)?;
         if table.history != History::AppendOnly {
-            selected.extend(
-                snapshot
-                    .closed
+            chosen.extend(
+                model
+                    .closed()
                     .iter()
-                    .filter(|r| r.entity == table.entity)
+                    .filter(|r| r.entity() == table.entity)
                     .cloned(),
             );
         }
-        for member in &selected {
-            let values = selected_values(table, &row.log, member, snapshot)?;
+        for member in &chosen {
             let mut binder = Binder::new(plan);
             let mut filters = Vec::new();
             let mut identity = Vec::new();
             for (role, column) in &table.columns {
-                if role == "sequence" || (role == "valid_to" && member.valid_to.is_none()) {
+                if role == "sequence" || (role == "valid_to" && member.valid_to().is_none()) {
                     continue;
                 }
-                let value = values.get(role).cloned().unwrap_or(Value::Null);
                 let filter = if let Some(lookup) = table.lookups.get(role) {
                     format!(
                         "{column}={}",
-                        lookup.expression(lookup.input(member, snapshot)?, &mut binder)?
+                        lookup.expression(lookup.input(member)?, &mut binder)?
                     )
-                } else if value.is_null() {
-                    format!("{column} IS NULL")
                 } else {
-                    format!(
-                        "{column}={}",
-                        binder.value(Param::from_value(value, false)?)?
-                    )
+                    match selected(table, member, role)? {
+                        Param::Null => format!("{column} IS NULL"),
+                        value => format!("{column}={}", binder.value(value)?),
+                    }
                 };
                 if ["log", "id"].contains(&role.as_str()) {
                     identity.push(filter.clone());
@@ -630,7 +553,7 @@ pub fn confirmations(
             }
             let mut filter = filters.join(" AND ");
             if table.history == History::CurrentState {
-                let time = binder.value(Param::Integer(member.valid_from))?;
+                let time = binder.value(Param::Integer(member.valid_from()))?;
                 let from = table.key("valid_from")?;
                 let newer = if let Some(sequence) = table.columns.get("sequence") {
                     let position = binder.value(Param::Unsigned(
@@ -871,7 +794,7 @@ fn identity_rows(
     base: &str,
     plan: &SqlPlan,
     log: &str,
-    snapshot: &Snapshot,
+    model: &ModelSet,
 ) -> Result<Vec<(String, Vec<Param>)>, Error> {
     let links = foreign_keys(layout, base, plan)?;
     if links.identities.is_empty() || links.links.is_empty() {
@@ -879,28 +802,27 @@ fn identity_rows(
     }
     let mut ids: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for table in layout.context.iter().filter(|t| !t.existing) {
-        let rows = members(table, snapshot)?.into_iter().chain(
-            snapshot
-                .closed
+        let rows = members(table, model)?.into_iter().chain(
+            model
+                .closed()
                 .iter()
-                .filter(|r| r.entity == table.entity)
+                .filter(|r| r.entity() == table.entity)
                 .cloned(),
         );
         for row in rows {
             if links.identities.contains_key(&table.entity) {
                 ids.entry(table.entity.as_str())
                     .or_default()
-                    .insert(row.id.clone());
+                    .insert(row.id().to_owned());
             }
-            let values = selected_values(table, log, &row, snapshot)?;
             for (role, target) in &table.references {
                 if !links.identities.contains_key(target) {
                     continue;
                 }
-                if let Some(Value::String(id)) = values.get(role)
+                if let Param::Text(id) = selected(table, &row, role)?
                     && !id.is_empty()
                 {
-                    ids.entry(target.as_str()).or_default().insert(id.clone());
+                    ids.entry(target.as_str()).or_default().insert(id);
                 }
             }
         }

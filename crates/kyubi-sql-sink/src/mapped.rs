@@ -107,67 +107,8 @@ pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Res
 /// Preview pieces: the same renderer's output, each part marked with the line whose column
 /// produced it ("Will send"). Nothing here renders anything of its own.
 pub mod preview {
-    use crate::{Error, Row};
-    use kyubi_adapter_contract::adapter_sink::{PreviewItem, PreviewPiece};
+    use kyubi_adapter_contract::adapter_sink::PreviewPiece;
     use kyubi_sink_process::preview::push;
-
-    /// The items for the readings among `envelopes`, newest first, at most `limit`, and how
-    /// many more they would make. A context snapshot is left out: only a renderer that writes
-    /// one shows it (see [`all`]).
-    ///
-    /// # Errors
-    /// A record cannot become a row, or the renderer refuses it.
-    pub fn each<F>(
-        log: &kyubi_core::LogId,
-        site_name: Option<&str>,
-        envelopes: &[kyubi_core::Envelope],
-        limit: std::num::NonZeroUsize,
-        mut render: F,
-    ) -> Result<(Vec<PreviewItem>, u64), Error>
-    where
-        F: FnMut(&Row) -> Result<PreviewItem, Error>,
-    {
-        all(log, site_name, envelopes, limit, |row| {
-            if row.context.is_some() {
-                Ok(Vec::new())
-            } else {
-                render(row).map(|item| vec![item])
-            }
-        })
-    }
-
-    /// Every item `render` makes for `envelopes` (newest first; one record may make several:
-    /// a context snapshot writes many tables), at most `limit` kept and the rest counted.
-    ///
-    /// # Errors
-    /// A record cannot become a row, or the renderer refuses it.
-    pub fn all<F>(
-        log: &kyubi_core::LogId,
-        site_name: Option<&str>,
-        envelopes: &[kyubi_core::Envelope],
-        limit: std::num::NonZeroUsize,
-        mut render: F,
-    ) -> Result<(Vec<PreviewItem>, u64), Error>
-    where
-        F: FnMut(&Row) -> Result<Vec<PreviewItem>, Error>,
-    {
-        let mut items = Vec::new();
-        let mut more = 0u64;
-        for envelope in envelopes.iter().rev() {
-            let row = kyubi_clr::record::Identity::of(log, envelope)
-                .map(Row::new)
-                .map_err(|e| Error::Detail(e.to_string()))?
-                .named(site_name);
-            for item in render(&row)? {
-                if items.len() < limit.get() {
-                    items.push(item);
-                } else {
-                    more = more.saturating_add(1);
-                }
-            }
-        }
-        Ok((items, more))
-    }
 
     /// A statement as the delivery sends it, laid out for a person: a new line before each
     /// clause word outside quoted text, the table's name marked with the line that names it.

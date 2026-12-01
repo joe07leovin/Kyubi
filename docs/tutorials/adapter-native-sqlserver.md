@@ -19,12 +19,12 @@ The plain query used against the sample is:
 
 ```sql
 SELECT point, source_time_ms, value_i64, quality, log_id, position
-FROM kyubi.dbo.kyubi_evidence_readings_v5
+FROM kyubi.dbo.kyubi_evidence_readings_v6
 WHERE point=N'temperature' AND source_time_ms BETWEEN 1700000000000 AND 1700000001000
 ORDER BY source_time_ms;
 ```
 
-The query check returns temperature values 21, 22 and 23 with distinct evidence positions. It prints `PASS: one point over a time range returns typed values; replay keeps 3 evidence and 3 readable rows`. Log and position identify the exact original bytes. The setup's `format` is `sql-row@5`: the `_v5` in each table's name is the format's version, so a later version writes new tables and leaves these, and every row in them, as they are; a saved version 4 `format` is carried to version 5 once, and the version 4 tables keep their rows. Each reading row holds its measure (`measure_concept`, `measure_label`, `measure_label_source`), and each label once in `kyubi_evidence_labels_v5`, numbered and dated when it took effect. A record kind the format does not send (a check result, a settings change) keeps only its evidence; "Will send" shows it with why. A saved `payload_shape` or `layout` from an earlier version is carried over once, as a recorded upgrade.
+The query check returns temperature values 21, 22 and 23 with distinct evidence positions. It prints `PASS: one point over a time range returns typed values; replay keeps 3 evidence and 3 readable rows`. Log and position identify the exact original bytes. The setup's `format` is `sql-row@6`: the `_v6` in each table's name is the format's version, so a later version writes new tables and leaves these, and every row in them, as they are; a saved version 4 `format` is carried to version 5 once, and the version 4 tables keep their rows. Each reading row holds its measure (`measure_concept`, `measure_label`, `measure_label_source`), and each label once in `kyubi_evidence_labels_v6`, numbered and dated when it took effect. A record kind the format does not send (a check result, a settings change) keeps only its evidence; "Will send" shows it with why. A saved `payload_shape` or `layout` from an earlier version is carried over once, as a recorded upgrade.
 
 Source time stays NULL when absent; observation time is a separate field. Asset, semantic kind, measure, unit and sort are not fields in the delivered raw record, so this adapter does not invent them. Record-kind codes remain available. Each value lands in the column of its kind (`value_i64`, `value_u64`, `value_f64`, `value_bool`, `value_text`, `value_bytes`), never narrowed; a value the database cannot hold (NaN where it has none, text with NUL in PostgreSQL) is written as no value and recorded as a loss, and stays exact in the evidence.
 

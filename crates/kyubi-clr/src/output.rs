@@ -103,6 +103,9 @@ use sha2::{Digest, Sha256};
 use crate::Error;
 use crate::seal::Typed;
 
+mod model;
+pub use model::{ModelRow, ModelSet, encode_model, shape_digest};
+
 /// The value a sealed payload holds, read back exactly: the inverse of [`crate::seal::seal`].
 /// Every payload encoding reads back, the JSON and opaque-bytes kinds included.
 ///
@@ -772,9 +775,37 @@ pub enum Part {
     LabelsVersion,
     /// When a label row's label took effect: its sealed label-in-force time.
     LabelSince,
+    /// A plant-model row's log (`model_field`s only).
+    ModelLog,
+    /// A plant-model row's thing identity.
+    ModelId,
+    /// The revision that introduced a plant-model row's meaning.
+    ModelVersion,
+    /// A plant-model row's edition slot, when it has one.
+    ModelEdition,
+    /// A plant-model row's inclusive start.
+    ModelValidFrom,
+    /// A plant-model row's exclusive end; no value while it holds.
+    ModelValidTo,
+    /// A digest of a plant-model row's attributes.
+    ModelSignature,
 }
 
 impl Part {
+    /// A part only a plant-model row has.
+    fn of_model(self) -> bool {
+        matches!(
+            self,
+            Self::ModelLog
+                | Self::ModelId
+                | Self::ModelVersion
+                | Self::ModelEdition
+                | Self::ModelValidFrom
+                | Self::ModelValidTo
+                | Self::ModelSignature
+        )
+    }
+
     /// A part only a gap has.
     fn of_gap(self) -> bool {
         matches!(
@@ -803,6 +834,9 @@ impl Part {
     /// record has (a gap also its channel's identity and device; a label row its reading's
     /// measure).
     fn fits(self, shape: Shape) -> bool {
+        if self.of_model() {
+            return false;
+        }
         if self.of_label() {
             return shape == Shape::Label;
         }
@@ -1109,6 +1143,12 @@ pub struct WriteProfile {
     /// refused).
     #[serde(default, rename = "gap_field", skip_serializing_if = "Vec::is_empty")]
     pub gap_fields: Vec<FieldRule>,
+    /// The metadata cells of a plant-model row (row profiles), in output order: one row per
+    /// meaning of each thing of a context set, beside the context set's own row, its attributes
+    /// following as text cells. Each name is the role an output maps the cell by. None: the
+    /// format writes no plant-model rows.
+    #[serde(default, rename = "model_field", skip_serializing_if = "Vec::is_empty")]
+    pub model_fields: Vec<FieldRule>,
     /// A label row's fields (row profiles), in output order: one row per measure label the
     /// target does not hold yet, beside the reading that first carries it; none: no labels table
     /// (each reading still carries its measure's number and label where its fields say so).
@@ -1438,6 +1478,12 @@ fn natural_type(part: Part, rules: &ValueRules) -> Option<ColumnType> {
         | Part::GapLost => C::U64,
         Part::Kind | Part::Quality | Part::GapCause => C::U8,
         Part::NativeStatus | Part::Measure => C::U32,
+        Part::ModelLog
+        | Part::ModelId
+        | Part::ModelVersion
+        | Part::ModelEdition
+        | Part::ModelSignature => C::Text,
+        Part::ModelValidFrom | Part::ModelValidTo => C::TimeMs,
         Part::MeasureLabel
         | Part::MeasureLabelSource
         | Part::MeasureLanguage
@@ -1547,6 +1593,7 @@ impl Compiled {
             + profile.context_fields.len()
             + profile.gap_fields.len()
             + profile.label_fields.len()
+            + profile.model_fields.len()
             > limits.max_fields
         {
             return Err(Error::Budget("write profile fields"));
@@ -1762,6 +1809,34 @@ impl Compiled {
         build_tree(&profile.label_fields, family, limits, |f| {
             check(f, Shape::Label)
         })?;
+        // Plant-model rows are rows only: their metadata cells are model parts of a declared
+        // type that holds them, each named once.
+        if !profile.model_fields.is_empty() && family != Family::Row {
+            return Err(Error::Document(
+                "only a row profile writes plant-model rows",
+            ));
+        }
+        let mut named = std::collections::BTreeSet::new();
+        for f in &profile.model_fields {
+            let declared = f
+                .column_type
+                .ok_or(Error::Document("a model field declares its column type"))?;
+            let natural = natural_type(f.part, values).filter(|_| f.part.of_model());
+            if natural.is_none_or(|natural| !widens(natural, declared))
+                || f.path.is_some()
+                || f.kinds.is_some()
+                || f.key
+                || matches!(f.role, Some(Role::Metric | Role::Property))
+                || f.max_bytes.is_some_and(|max| {
+                    max == 0 || !matches!(declared, ColumnType::Text | ColumnType::Bytes)
+                })
+                || !named.insert(f.name.as_str())
+            {
+                return Err(Error::Document(
+                    "a model field writes a model part into a column that holds it, under a name used once",
+                ));
+            }
+        }
         for (kind, why) in &profile.not_sent {
             // The words are bounded with the whole profile (`max_profile_bytes`).
             if kind.is_empty() || why.trim().is_empty() {
@@ -1902,6 +1977,7 @@ fn check_native(profile: &WriteProfile) -> Result<(), Error> {
         .iter()
         .chain(&profile.context_fields)
         .chain(&profile.gap_fields)
+        .chain(&profile.model_fields)
         .filter_map(|f| f.column_type)
         .collect();
     for types in profile.native.values() {
@@ -2953,6 +3029,14 @@ fn part_cell(
         Part::LabelSince => measure.map_or(Cell::Null(C::TimeMs), |m| Cell::TimeMs(m.since_ms)),
         Part::LabelSequence => labelled.map_or(Cell::Null(C::U64), |(n, _)| Cell::U64(*n)),
         Part::LabelsVersion => labelled.map_or(Cell::Null(C::Text), |(_, v)| Cell::Text(v.clone())),
+        // Written only by the model encoder, from its own fields.
+        Part::ModelLog
+        | Part::ModelId
+        | Part::ModelVersion
+        | Part::ModelEdition
+        | Part::ModelValidFrom
+        | Part::ModelValidTo
+        | Part::ModelSignature => return Err(Refused::Kind("model")),
     })
 }
 

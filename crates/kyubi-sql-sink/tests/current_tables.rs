@@ -98,16 +98,22 @@ fn plan() -> SqlPlan {
     plan
 }
 
+/// The log the format writes its model rows under: the fixture log's genesis.
+fn log_id() -> String {
+    kyubi_core::testing::sample_log().genesis().to_string()
+}
+
 fn row(context: Snapshot, position: &str) -> kyubi_sql_sink::Row {
+    let model = kyubi_clr::writer::matrix::model_of("readable-row@6", &context).unwrap();
     kyubi_sql_sink::Row {
         folded: false,
         site: "fixture".into(),
         site_name: None,
         log_name: "fixture".into(),
-        log: "fixture".into(),
+        log: log_id(),
         position: position.into(),
         evidence: "fixture".into(),
-        context: Some(context),
+        model: Some(model),
         typed: Vec::new(),
     }
 }
@@ -165,7 +171,13 @@ fn current_tables_follow_each_context_under_enforced_foreign_keys_with_one_view_
         )) && created.contains("PRIMARY KEY(log,id)"),
         "{created}"
     );
-    let views = kyubi_sql_sink::current::views(&layout, "fixture", &plan, &first).unwrap();
+    let views = kyubi_sql_sink::current::views(
+        &layout,
+        "fixture",
+        &plan,
+        &kyubi_clr::writer::matrix::model_of("readable-row@6", &first).unwrap(),
+    )
+    .unwrap();
     assert_eq!(views.len(), 2, "one view per kind: {views:?}");
     assert!(
         views
@@ -404,14 +416,14 @@ fn every_reading_refers_to_a_registered_channel_and_keeps_it_when_its_signal_lea
         &layout,
         "fixture",
         &plan,
-        "fixture_readings_v5",
+        "fixture_readings_v6",
         "log_id,point_id",
     )
     .unwrap()
     .unwrap();
     assert!(exists.is_none());
     assert!(
-        fk[0].contains("ADD CONSTRAINT fixture_readings_v5_point_fk FOREIGN KEY (log_id,point_id) REFERENCES fixture_point_register (log,id) NOT VALID"),
+        fk[0].contains("ADD CONSTRAINT fixture_readings_v6_point_fk FOREIGN KEY (log_id,point_id) REFERENCES fixture_point_register (log,id) NOT VALID"),
         "{fk:?}"
     );
     // Channels: the pump's and the tank's named signals, and one nobody named yet.
@@ -424,7 +436,7 @@ fn every_reading_refers_to_a_registered_channel_and_keeps_it_when_its_signal_lea
         .collect();
     let reading = |channel: &str, at: &str, value: f64| {
         let mut r = row(second.clone(), at);
-        r.context = None;
+        r.model = None;
         let mut steps = Vec::new();
         if let Some((sql, params)) =
             kyubi_sql_sink::current::reading(&layout, "fixture", &plan, &r, Some(channel)).unwrap()
@@ -433,7 +445,7 @@ fn every_reading_refers_to_a_registered_channel_and_keeps_it_when_its_signal_lea
         }
         steps.push((
             "INSERT INTO fixture_context_readings (log_id, position, point_id, value_f64) VALUES (?,?,?,?)".to_owned(),
-            vec!["fixture".into(), at.into(), channel.into(), value.into()],
+            vec![log_id().into(), at.into(), channel.into(), value.into()],
         ));
         steps
     };
@@ -454,7 +466,7 @@ fn every_reading_refers_to_a_registered_channel_and_keeps_it_when_its_signal_lea
     // A reading that names no channel the register knows, written without registering it.
     steps.push((
         "!INSERT INTO fixture_context_readings (log_id, position, point_id, value_f64) VALUES (?,?,?,?)".to_owned(),
-        vec!["fixture".into(), "90".into(), "no-such-channel".into(), 1.0.into()],
+        vec![log_id().into(), "90".into(), "no-such-channel".into(), 1.0.into()],
     ));
     // The tank leaves the model; its readings stay, and so does its channel in the register.
     for (sql, params) in

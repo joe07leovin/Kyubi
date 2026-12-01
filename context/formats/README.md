@@ -15,11 +15,13 @@ target confirms the record that carries it: the package hands the host one count
 loss with the confirmation (`Outcome::Delivered`, `lost`), and the host keeps the count beside the
 destination's position, once per record, for `kyubi status`.
 
+A row profile may also declare `model_field`s: the metadata cells of the plant model's rows (one row per meaning of each thing of a context set; `model_log`, `model_id`, `model_version`, `model_edition`, `model_valid_from`, `model_valid_to`, `model_signature`). The writer adds every attribute of the thing as a text cell and the attributes its references reach, and an output maps the cells by name (`Writer::model`).
+
 | Profile | For |
 |---|---|
 | `readable-json` | Message transports (brokers, topics, posts) |
-| `readable-row` | PostgreSQL, TimescaleDB and Parquet (version 5: each reading's measure, and a `labels` table) (gaps in their own table; NaN, infinity, raw bytes and 8-bit codes carried as they are; PostgreSQL holds u8 as `smallint`, u64 as `numeric(20,0)`) |
-| `sql-row` | MySQL, MariaDB and SQL Server (version 5: each reading's measure, and a `labels` table; gaps in their own table; no NaN or infinity: written as no value, a loss; u64 is `BIGINT UNSIGNED` in MySQL and MariaDB, `DECIMAL(20,0)` and u8 `SMALLINT` in SQL Server) |
+| `readable-row` | PostgreSQL, TimescaleDB and Parquet (version 6: the plant model's rows too (`model_field`); version 5: each reading's measure, and a `labels` table) (gaps in their own table; NaN, infinity, raw bytes and 8-bit codes carried as they are; PostgreSQL holds u8 as `smallint`, u64 as `numeric(20,0)`) |
+| `sql-row` | MySQL, MariaDB and SQL Server (version 6: the plant model's rows too (`model_field`); version 5: each reading's measure, and a `labels` table; gaps in their own table; no NaN or infinity: written as no value, a loss; u64 is `BIGINT UNSIGNED` in MySQL and MariaDB, `DECIMAL(20,0)` and u8 `SMALLINT` in SQL Server) |
 | `influx-row` | InfluxDB (no NaN or infinity, bytes as base64 text, no 8-bit columns; the line's time is the reading's time, device clock else receipt clock; a context set over the 64 KB string-field limit is a loss) |
 | `sparkplug-b` | Sparkplug B metrics (family `metrics`): the value metric with its proof as properties (quality, native status, unit, seq, site, point id); a gap is a null value of bad quality with its cause |
 

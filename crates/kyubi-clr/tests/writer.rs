@@ -33,8 +33,8 @@ fn a_format_is_written_only_as_served_at_its_own_version_and_family() {
     assert!(refused("readable-json", JSON, &served(&["readable-json"])).contains("no version"));
     assert!(refused("no-such@1", JSON, &served(&["no-such@1"])).contains("not shipped"));
     // A row profile for a transport that sends messages.
-    let rows = served(&["readable-row@5"]);
-    assert!(refused("readable-row@5", JSON, &rows).contains("this output sends"));
+    let rows = served(&["readable-row@6"]);
+    assert!(refused("readable-row@6", JSON, &rows).contains("this output sends"));
     assert!(Writer::selected(None, "family = \"tea\"\n", &serves).is_err());
     assert!(Writer::selected(None, JSON, &[]).is_err());
 }
@@ -333,7 +333,7 @@ fn a_measuring_writer_writes_each_readings_measure_and_each_new_label_once() {
         std::collections::BTreeMap::from([(key, 7)]),
         Measures::version_of([&label]),
     );
-    let mut writer = Writer::shipped("readable-row@5")
+    let mut writer = Writer::shipped("readable-row@6")
         .unwrap()
         .measuring(measures);
     writer.open(kyubi_core::testing::sample_log());
@@ -384,7 +384,7 @@ fn a_measuring_writer_writes_each_readings_measure_and_each_new_label_once() {
     assert_eq!(after.items.len(), 1);
     assert_eq!(after.items[0].1.shape(), Shape::Reading);
     // A writer given no measures writes none: no value, never a loss.
-    let mut plain = Writer::shipped("readable-row@5").unwrap();
+    let mut plain = Writer::shipped("readable-row@6").unwrap();
     plain.open(kyubi_core::testing::sample_log());
     let batch = plain.rows(&envelopes).unwrap();
     assert_eq!(batch.items.len(), 3);
@@ -394,4 +394,64 @@ fn a_measuring_writer_writes_each_readings_measure_and_each_new_label_once() {
             assert!(row.losses().is_empty(), "{:?}", row.losses());
         }
     }
+}
+
+/// The plant model's rows are the format's: the profile's metadata cells, every attribute as
+/// text, the attributes a reference reaches, and a signature; none for a record that holds no
+/// context set, and none for a format that declares no model fields.
+#[test]
+fn a_context_set_is_written_as_the_formats_model_rows() {
+    use kyubi_clr::output::Cell;
+    let evidence = kyubi_context_contract::testing::evidence();
+    for format in ["readable-row@6", "sql-row@6"] {
+        let mut writer = Writer::shipped(format).unwrap();
+        writer.open(kyubi_core::testing::sample_log());
+        let batch = writer.model(&evidence).unwrap();
+        assert!(batch.refused.is_none());
+        // One set per context record; the readings hold none.
+        assert_eq!(batch.items.len(), 2, "{format}");
+        let (_, second) = &batch.items[1];
+        assert_eq!(second.version(), "approved-b");
+        let point = second
+            .current()
+            .iter()
+            .find(|r| r.entity() == "point")
+            .unwrap();
+        assert_eq!(
+            point.cell("version"),
+            Some(&Cell::Text("approved-b".into()))
+        );
+        assert_eq!(point.cell("valid_from"), Some(&Cell::TimeMs(2000)));
+        assert_eq!(
+            point.cell("valid_to"),
+            Some(&Cell::Null(kyubi_clr::output::ColumnType::TimeMs))
+        );
+        assert_eq!(point.cell("measure"), Some(&Cell::Text("pressure".into())));
+        assert_eq!(
+            point.reached("asset.label"),
+            Some(&Cell::Text("tank".into()))
+        );
+        assert!(point.reached("asset.nothing").is_none());
+        assert!(matches!(point.cell("signature"), Some(Cell::Text(s)) if s.len() == 64));
+        // The first set's meaning of the point closed at 2000, and its removal starts there.
+        let closed = second
+            .closed()
+            .iter()
+            .find(|r| r.entity() == "point")
+            .unwrap();
+        assert_eq!(closed.valid_to(), Some(2000));
+        let gone = closed.removed(second.version()).unwrap();
+        assert_eq!(gone.valid_from(), 2000);
+        assert_eq!(gone.cell("valid_from"), Some(&Cell::TimeMs(2000)));
+        assert_eq!(gone.cell("version"), Some(&Cell::Text("approved-b".into())));
+        assert!(
+            point.removed("x").is_none(),
+            "a meaning that holds has no removal"
+        );
+    }
+    // A format with no model fields writes none.
+    let mut json = Writer::shipped("readable-json@2").unwrap();
+    json.open(kyubi_core::testing::sample_log());
+    let none = json.model(&evidence).unwrap();
+    assert!(none.items.is_empty(), "a JSON format writes no model rows");
 }

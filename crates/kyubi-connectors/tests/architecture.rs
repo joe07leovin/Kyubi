@@ -1613,32 +1613,268 @@ fn test_only(attrs: &[syn::Attribute]) -> bool {
     })
 }
 
-/// The types that are model data: what an output may only send through the CLR writer. A JSON or
-/// body built from code naming one is a body built from the model.
-const MODEL_TYPES: [&str; 9] = [
-    "Envelope",
-    "Typed",
-    "TypedRow",
-    "Reading",
-    "RawReading",
-    "Readable",
-    "OutputRecord",
-    "Row",
-    "ScalarValue",
-];
+/// The public structs and enums among `items` (inline modules included, test code left out).
+fn public_types(items: &[syn::Item], out: &mut BTreeSet<String>) {
+    let public = |vis: &syn::Visibility| matches!(vis, syn::Visibility::Public(_));
+    for item in items {
+        match item {
+            syn::Item::Struct(s) if public(&s.vis) => {
+                out.insert(s.ident.to_string());
+            }
+            syn::Item::Enum(e) if public(&e.vis) => {
+                out.insert(e.ident.to_string());
+            }
+            syn::Item::Mod(m) if !test_only(&m.attrs) => {
+                if let Some((_, inner)) = &m.content {
+                    public_types(inner, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
 
-/// Whether code names the model: a [`MODEL_TYPES`] type, or the model's `Value` (the sample
+/// Every type name a type mentions.
+fn type_idents(ty: &syn::Type) -> BTreeSet<String> {
+    #[derive(Default)]
+    struct Names(BTreeSet<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Names {
+        fn visit_path_segment(&mut self, segment: &'ast syn::PathSegment) {
+            self.0.insert(segment.ident.to_string());
+            syn::visit::visit_path_segment(self, segment);
+        }
+    }
+    let mut names = Names::default();
+    syn::visit::Visit::visit_type(&mut names, ty);
+    names.0
+}
+
+/// The types `impl kyubi_core::RecordKind for T` names in `items`: what an envelope opens as.
+fn record_kinds(items: &[syn::Item]) -> BTreeSet<String> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            syn::Item::Impl(i) if !test_only(&i.attrs) => {
+                let (_, path, _) = i.trait_.as_ref()?;
+                if path.segments.last()?.ident != "RecordKind" {
+                    return None;
+                }
+                match &*i.self_ty {
+                    syn::Type::Path(t) => t.path.segments.last().map(|s| s.ident.to_string()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The types that are model data: what an output may only send through the CLR writer. A JSON or
+/// body built from code naming one is a body built from the model. Read from the workspace, never
+/// listed. The CLR's record (`OutputRecord`, the type with `from_envelope`) is what every output
+/// is given; the model is what it holds, and the file that defines each of those types:
+/// - every workspace type its fields name (the sealed envelope, the context set, a gap, a typed
+///   value) and every public type of the file defining one (a context set's rows);
+/// - the sample reading's types and the CLR's typed values (`seal.rs`);
+/// - the CLR's own forms: what its writer returns in a `Batch`;
+/// - an output's own record that carries one of those (`kyubi_sql_sink::Row`).
+fn model_types() -> &'static BTreeSet<String> {
+    static TYPES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    TYPES.get_or_init(|| {
+        let meta = metadata();
+        let ws = workspace_packages(&meta);
+        let mut found = BTreeSet::new();
+        // Public types by name, with the file that defines each (the model's and the CLR's crates).
+        let mut defined: BTreeMap<String, Vec<(&str, BTreeSet<String>)>> = BTreeMap::new();
+        let mut clr_types = BTreeSet::new();
+        for package in ws.values() {
+            let model_crate = matches!(
+                package.name.as_str(),
+                CORE | "kyubi-observation-contract" | "kyubi-context-contract" | CLR
+            );
+            for (file, text) in package_sources(package) {
+                let Ok(parsed) = syn::parse_file(&text) else {
+                    continue;
+                };
+                let name = file
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default();
+                let mut here = BTreeSet::new();
+                public_types(&parsed.items, &mut here);
+                if package.name.as_str() == CLR {
+                    clr_types.extend(here.iter().cloned());
+                }
+                if (package.name.as_str() == "kyubi-adapter-contract"
+                    && name == "sample_reading.rs")
+                    || (package.name.as_str() == CLR && name == "seal.rs")
+                {
+                    found.extend(here.iter().cloned());
+                }
+                if model_crate {
+                    for type_name in &here {
+                        defined
+                            .entry(type_name.clone())
+                            .or_default()
+                            .push((package.name.as_str(), here.clone()));
+                    }
+                }
+            }
+        }
+        // What the CLR's record holds: the workspace types its fields name.
+        for (_, text) in package_sources(ws[CLR]) {
+            let Ok(parsed) = syn::parse_file(&text) else {
+                continue;
+            };
+            let record: BTreeSet<String> = parsed
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    syn::Item::Impl(block)
+                        if block.items.iter().any(
+                            |m| matches!(m, syn::ImplItem::Fn(f) if f.sig.ident == "from_envelope"),
+                        ) =>
+                    {
+                        type_idents(&block.self_ty).into_iter().next_back()
+                    }
+                    _ => None,
+                })
+                .collect();
+            for item in &parsed.items {
+                let syn::Item::Struct(s) = item else {
+                    continue;
+                };
+                if !record.contains(&s.ident.to_string()) {
+                    continue;
+                }
+                found.insert(s.ident.to_string());
+                for field in &s.fields {
+                    for held in type_idents(&field.ty) {
+                        if let Some(files) = defined.get(&held) {
+                            found.insert(held);
+                            // The model's own files hold its rows; the CLR's hold its machinery.
+                            for (_, siblings) in files.iter().filter(|(krate, _)| *krate != CLR) {
+                                found.extend(siblings.iter().cloned());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // What the sample reading's value holds (a scalar): the core's types its types name.
+        for (_, text) in package_sources(ws["kyubi-adapter-contract"])
+            .into_iter()
+            .filter(|(file, _)| file.file_name().is_some_and(|n| n == "sample_reading.rs"))
+        {
+            let Ok(parsed) = syn::parse_file(&text) else {
+                continue;
+            };
+            for item in &parsed.items {
+                let held: Vec<&syn::Field> = match item {
+                    syn::Item::Struct(s) => s.fields.iter().collect(),
+                    syn::Item::Enum(e) => e.variants.iter().flat_map(|v| &v.fields).collect(),
+                    _ => continue,
+                };
+                for field in held {
+                    for name in type_idents(&field.ty) {
+                        if defined.contains_key(&name) {
+                            found.insert(name);
+                        }
+                    }
+                }
+            }
+        }
+        // The CLR's forms: the `T` of every `Batch<T>` the writer returns.
+        let mut forms = BTreeSet::new();
+        for (_, text) in package_sources(ws[CLR]) {
+            let Ok(parsed) = syn::parse_file(&text) else {
+                continue;
+            };
+            for item in &parsed.items {
+                let syn::Item::Impl(block) = item else {
+                    continue;
+                };
+                let writer = matches!(&*block.self_ty, syn::Type::Path(t)
+                    if t.path.segments.last().is_some_and(|s| s.ident == "Writer"));
+                if !writer || block.trait_.is_some() {
+                    continue;
+                }
+                for member in &block.items {
+                    if let syn::ImplItem::Fn(method) = member
+                        && matches!(method.vis, syn::Visibility::Public(_))
+                        && let syn::ReturnType::Type(_, ty) = &method.sig.output
+                    {
+                        let names = type_idents(ty);
+                        if names.contains("Batch") {
+                            forms.extend(names.into_iter().filter(|n| clr_types.contains(n)));
+                        }
+                    }
+                }
+            }
+        }
+        // An output's own record carrying one of the CLR's forms.
+        let carried = forms.clone();
+        found.extend(forms);
+        for package in outputs(ws.values().copied()) {
+            for (_, text) in package_sources(package) {
+                let Ok(parsed) = syn::parse_file(&text) else {
+                    continue;
+                };
+                for item in &parsed.items {
+                    if let syn::Item::Struct(s) = item
+                        && matches!(s.vis, syn::Visibility::Public(_))
+                        && s.fields
+                            .iter()
+                            .any(|f| type_idents(&f.ty).iter().any(|n| carried.contains(n)))
+                    {
+                        found.insert(s.ident.to_string());
+                    }
+                }
+            }
+        }
+        // An error says what went wrong; it holds no model data. `Value` is the sample reading's
+        // value or JSON's: told by its path ([`NamesModel`]), never by its name.
+        found.retain(|name| !name.ends_with("Error") && name != "Value");
+        found
+    })
+}
+
+/// [`model_types`] without the core's own types (the sealed log's envelope and gap): the readings
+/// and context sets and the forms the CLR writes them in, which is what no package but the
+/// writer may turn into bytes. The log layer's own records are shown and forwarded by many.
+fn data_types() -> &'static BTreeSet<String> {
+    static TYPES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    TYPES.get_or_init(|| {
+        let meta = metadata();
+        let ws = workspace_packages(&meta);
+        let mut core = BTreeSet::new();
+        for (_, text) in package_sources(ws[CORE]) {
+            if let Ok(parsed) = syn::parse_file(&text) {
+                public_types(&parsed.items, &mut core);
+            }
+        }
+        model_types().difference(&core).cloned().collect()
+    })
+}
+
+/// Whether code names the model: a [`model_types`] type, or the model's `Value` (the sample
 /// reading's value, by its path or by a `use` of a workspace crate's `Value`), in a signature, a
 /// body or a macro's tokens. `serde_json::Value` is JSON, not the model.
 #[derive(Default)]
 struct NamesModel {
+    types: Option<&'static BTreeSet<String>>,
     value_is_model: bool,
     found: bool,
 }
 
 impl NamesModel {
-    fn in_code(value_is_model: bool, visit: impl FnOnce(&mut Self)) -> bool {
+    fn in_code(
+        types: &'static BTreeSet<String>,
+        value_is_model: bool,
+        visit: impl FnOnce(&mut Self),
+    ) -> bool {
         let mut names = Self {
+            types: Some(types),
             value_is_model,
             found: false,
         };
@@ -1649,7 +1885,7 @@ impl NamesModel {
 
 impl<'ast> syn::visit::Visit<'ast> for NamesModel {
     fn visit_ident(&mut self, ident: &'ast syn::Ident) {
-        self.found |= MODEL_TYPES.iter().any(|name| ident == name);
+        self.found |= self.types.is_some_and(|t| t.contains(&ident.to_string()));
     }
     fn visit_path(&mut self, path: &'ast syn::Path) {
         let names: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
@@ -1664,7 +1900,7 @@ impl<'ast> syn::visit::Visit<'ast> for NamesModel {
         let tokens = node.tokens.to_string();
         self.found |= tokens
             .split(|c: char| !c.is_alphanumeric() && c != '_')
-            .any(|word| MODEL_TYPES.contains(&word));
+            .any(|word| self.types.is_some_and(|t| t.contains(word)));
         syn::visit::visit_macro(self, node);
     }
 }
@@ -1708,6 +1944,8 @@ fn imports_model_value(file: &syn::File) -> bool {
 /// impl.
 struct MessageCalls<'a> {
     entries: &'a BTreeSet<String>,
+    /// The types whose use in a JSON-building function makes it a model body.
+    types: &'static BTreeSet<String>,
     value_is_model: bool,
     in_model_fn: bool,
     shared: bool,
@@ -1738,7 +1976,7 @@ impl<'ast> syn::visit::Visit<'ast> for MessageCalls<'_> {
         if test_only(&node.attrs) {
             return;
         }
-        let names = NamesModel::in_code(self.value_is_model, |n| {
+        let names = NamesModel::in_code(self.types, self.value_is_model, |n| {
             syn::visit::Visit::visit_signature(n, &node.sig);
             syn::visit::Visit::visit_block(n, &node.block);
         });
@@ -1750,7 +1988,7 @@ impl<'ast> syn::visit::Visit<'ast> for MessageCalls<'_> {
         if test_only(&node.attrs) {
             return;
         }
-        let names = NamesModel::in_code(self.value_is_model, |n| {
+        let names = NamesModel::in_code(self.types, self.value_is_model, |n| {
             syn::visit::Visit::visit_signature(n, &node.sig);
             syn::visit::Visit::visit_block(n, &node.block);
         });
@@ -1829,9 +2067,18 @@ impl<'ast> syn::visit::Visit<'ast> for MessageCalls<'_> {
 
 impl<'a> MessageCalls<'a> {
     fn read(text: &str, entries: &'a BTreeSet<String>) -> Result<Self, syn::Error> {
+        Self::read_as(text, entries, model_types())
+    }
+
+    fn read_as(
+        text: &str,
+        entries: &'a BTreeSet<String>,
+        types: &'static BTreeSet<String>,
+    ) -> Result<Self, syn::Error> {
         let file = syn::parse_file(text)?;
         let mut calls = Self {
             entries,
+            types,
             value_is_model: imports_model_value(&file),
             in_model_fn: false,
             shared: false,
@@ -2047,6 +2294,183 @@ fn message_outputs_send_only_what_the_clr_writer_builds() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Packages that are not outputs and still build bytes from the model themselves (package ->
+/// why, in words; `tests/model_bytes_pending.toml`). Data, not code: the file shrinks as each
+/// moves its bytes behind the CLR writer, and an entry whose package builds none is a fault.
+fn model_bytes_pending() -> BTreeMap<String, String> {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/model_bytes_pending.toml");
+    let table: toml::Table = std::fs::read_to_string(path).unwrap().parse().unwrap();
+    table
+        .get("pending")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            let text = |key: &str| {
+                entry[key]
+                    .as_str()
+                    .filter(|t| !t.trim().is_empty())
+                    .unwrap_or_else(|| panic!("model_bytes_pending.toml entry without a {key}"))
+                    .to_owned()
+            };
+            (text("package"), text("why"))
+        })
+        .collect()
+}
+
+/// Whether `package` defines the model: the packages whose own records are the sealed form
+/// (they serialise them to seal them), and the CLR writer, the one place the model becomes
+/// anything else. Read from the code: an `impl RecordKind`, the core's `Record`, the CLR.
+fn defines_model(package: &Package) -> bool {
+    matches!(package.name.as_str(), CORE | CLR)
+        || package_sources(package).iter().any(|(_, text)| {
+            syn::parse_file(text).is_ok_and(|f| !record_kinds(&f.items).is_empty())
+        })
+}
+
+/// What `package`'s shipped code builds from the model outside the CLR writer: a model encoder
+/// it runs itself, or JSON built in a function that names a model type ([`model_types`]).
+fn model_byte_faults(package: &Package, entries: &BTreeSet<String>) -> Vec<String> {
+    let mut found = Vec::new();
+    for (file, text) in package_sources(package) {
+        match MessageCalls::read_as(&text, entries, data_types()) {
+            Ok(calls) => found.extend(
+                calls
+                    .own
+                    .iter()
+                    .chain(&calls.json)
+                    .map(|f| format!("{} {f}", file.display())),
+            ),
+            Err(e) => found.push(format!("{} does not parse: {e}", file.display())),
+        }
+    }
+    found
+}
+
+/// What a package's `found` faults mean against the pending file: a package that builds bytes
+/// from the model is a fault unless it is pending (and then it is not an output, which the
+/// output guard holds to the rule with no exception), and a pending entry that builds none is a
+/// fault, so the file only shrinks.
+fn model_bytes_verdict(
+    package: &Package,
+    found: &[String],
+    pending: &BTreeMap<String, String>,
+    is_output: bool,
+) -> Option<String> {
+    let name = &package.name;
+    match (found.is_empty(), pending.contains_key(name.as_str())) {
+        (false, false) => Some(format!(
+            "{name} builds bytes from the model itself: {found:?}"
+        )),
+        (true, true) => Some(format!(
+            "{name} is in model_bytes_pending.toml and builds none from the model: remove it"
+        )),
+        (_, true) if is_output => Some(format!(
+            "{name} is an output: it is held to the output guard, never pending"
+        )),
+        _ => None,
+    }
+}
+
+/// Every workspace package that writes the model out (found from its code, never listed: an
+/// output, the context publication crate, the export command, whatever a later hole adds) builds
+/// no bytes from it; the CLR writer does. The packages that build some today are named in
+/// `tests/model_bytes_pending.toml` with why, and the file only shrinks.
+#[test]
+fn nothing_but_the_clr_writer_builds_bytes_from_the_model() {
+    let meta = metadata();
+    let entries = writer_entry_points(&meta);
+    let pending = model_bytes_pending();
+    // An output whose CLR port is on another branch is held to the rule when that merges.
+    let waiting = clr_pending();
+    let found_outputs: BTreeSet<_> = outputs(meta.workspace_packages())
+        .iter()
+        .map(|p| p.name.to_string())
+        .collect();
+    let mut faults = Vec::new();
+    for package in meta.workspace_packages() {
+        if defines_model(package) || waiting.contains_key(package.name.as_str()) {
+            continue;
+        }
+        let found = model_byte_faults(package, &entries);
+        faults.extend(model_bytes_verdict(
+            package,
+            &found,
+            &pending,
+            found_outputs.contains(package.name.as_str()),
+        ));
+    }
+    for name in pending.keys() {
+        if !meta.workspace_packages().iter().any(|p| p.name == *name) {
+            faults.push(format!(
+                "model_bytes_pending.toml names {name}, which is no package"
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The widened guard is red on each shape of a planted violation, in a package that is no output:
+/// a context set's JSON body, a row's JSON, a model encoder run directly, and the same code in
+/// test code or in a function that names no model is not. A pending entry is quiet only while
+/// the package still builds the bytes.
+#[test]
+fn the_model_bytes_guard_catches_a_violation_in_any_package() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let entries = writer_entry_points(&meta);
+    let dir = tempfile::tempdir().unwrap();
+    let count = std::cell::Cell::new(0);
+    // A package that is no output: the one a library of the workspace is.
+    let on = |code: &str| {
+        count.set(count.get() + 1);
+        let at = dir.path().join(format!("m{}", count.get()));
+        planted(
+            ws["native-webhook"],
+            &at,
+            serde_json::json!({"kyubi": {"package": true}}),
+            code,
+        )
+    };
+    for code in [
+        "fn f(s: &Snapshot) -> Vec<u8> { serde_json::to_vec(s).unwrap() }",
+        "fn f(p: &Projection) -> String { serde_json::to_string(&p.fields).unwrap() }",
+        "fn f(p: &Projection) -> serde_json::Value { serde_json::json!({\"id\": p.id}) }",
+        "fn f(e: &E) -> serde_json::Value { let s = e.open::<Snapshot>(); serde_json::json!({\"s\": s}) }",
+        "fn f(t: &Thing) -> Vec<u8> { serde_json::to_vec(t).unwrap() }",
+        "fn f(l: &L, e: &E) -> B { l.reading_body(e) }",
+    ] {
+        let package = on(code);
+        assert!(
+            !model_byte_faults(&package, &entries).is_empty(),
+            "not caught: {code}"
+        );
+    }
+    for code in [
+        "fn f(s: &Snapshot) -> usize { s.things.len() }",
+        "fn f(m: &str) -> serde_json::Value { serde_json::json!({\"text\": m}) }",
+        "#[cfg(test)] fn f(s: &Snapshot) -> Vec<u8> { serde_json::to_vec(s).unwrap() }",
+        "fn f(w: &W, e: &[E]) { w.model(e); }",
+    ] {
+        let package = on(code);
+        assert!(
+            model_byte_faults(&package, &entries).is_empty(),
+            "wrongly caught: {code}"
+        );
+    }
+    let bad = on("fn f(s: &Snapshot) -> Vec<u8> { serde_json::to_vec(s).unwrap() }");
+    let clean = on("fn f() {}");
+    let found = model_byte_faults(&bad, &entries);
+    let none = BTreeMap::new();
+    let pending = BTreeMap::from([("planted-package".to_owned(), "why".to_owned())]);
+    assert!(model_bytes_verdict(&bad, &found, &none, false).is_some());
+    assert!(model_bytes_verdict(&bad, &found, &pending, false).is_none());
+    assert!(model_bytes_verdict(&bad, &found, &pending, true).is_some());
+    assert!(model_bytes_verdict(&clean, &[], &pending, false).is_some());
+    assert!(model_bytes_verdict(&clean, &[], &none, false).is_none());
 }
 
 /// A package planted in the workspace as `like` is, its manifest at `dir` with `metadata` as its
@@ -2274,7 +2698,7 @@ fn a_new_output_is_found_and_held_to_the_rule() {
     for serializes in [
         "fn send(r: &Reading) { let _ = serde_json::to_vec(r); }",
         "fn send(e: &E) { let r: Reading = e.open(); let _ = serde_json::to_vec(&r); }",
-        "fn send(e: &E) { let _ = serde_json::json!({ \"reading\": Readable::of(e) }); }",
+        "fn send(e: &E) { let _ = serde_json::json!({ \"reading\": OutputRecord::of(e) }); }",
         "fn send(e: &Envelope) { let _ = serde_json::to_string(e); }",
     ] {
         let leaks = on(silent.clone(), serializes);
@@ -2342,12 +2766,12 @@ fn the_message_output_guard_catches_a_planted_encoder() {
         "fn f(e: &Envelope) -> Vec<u8> { serde_json::to_vec(&body(e)).unwrap() }",
         "fn f(e: &Envelope) -> serde_json::Value { serde_json::json!({\"a\": 1}) }",
         "fn f(r: &Reading) -> Vec<u8> { serde_json::to_vec(r).unwrap() }",
-        "fn f(r: &Readable) -> String { serde_json::to_string(r).unwrap() }",
+        "fn f(r: &OutputRecord) -> String { serde_json::to_string(r).unwrap() }",
         "fn f(r: &Row) -> Vec<u8> { serde_json::to_vec(&r.cells).unwrap() }",
         "fn f(r: &TypedRow) -> Vec<u8> { serde_json::to_vec(r).unwrap() }",
         "fn f(e: &E) -> Vec<u8> { let r: Reading = e.open(); serde_json::to_vec(&r).unwrap() }",
-        "fn f(e: &E) -> Vec<u8> { let r = e.open::<RawReading>(); serde_json::to_vec(&r).unwrap() }",
-        "fn f(e: &E) -> serde_json::Value { let r = Readable::of(e); json!({ \"p\": r.point }) }",
+        "fn f(e: &E) -> Vec<u8> { let r = e.open::<Snapshot>(); serde_json::to_vec(&r).unwrap() }",
+        "fn f(e: &E) -> serde_json::Value { let r = OutputRecord::of(e); json!({ \"p\": r.point }) }",
         "fn f(e: &E) -> serde_json::Value { json!({ \"v\": Envelope::of(e) }) }",
         "fn f(v: kyubi_adapter_contract::sample_reading::Value) -> Vec<u8> { serde_json::to_vec(&v).unwrap() }",
         "fn f(v: sample_reading::Value) -> Vec<u8> { serde_json::to_vec(&v).unwrap() }",

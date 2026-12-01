@@ -44,6 +44,9 @@ pub struct RowTable {
     key: Vec<String>,
     /// The profile's time column: what a time-partitioned target partitions by.
     time: Option<String>,
+    /// The profile's observed-time column: what a row partitions by when its time cell holds no
+    /// value (a reading the device gave no time).
+    observed: Option<String>,
     /// The cell holding the point's id: what a reading refers to the point register by.
     pub point: Option<String>,
 }
@@ -133,6 +136,7 @@ impl RowTables {
             identifier(&name)?;
             let mut cells = Vec::new();
             let mut time = None;
+            let mut observed = None;
             let mut point = None;
             let mut key = Vec::new();
             for field in fields {
@@ -161,6 +165,9 @@ impl RowTables {
                 if field.role == Some(Role::Time) {
                     time = Some(field.name.clone());
                 }
+                if field.part == Part::ObservedTime {
+                    observed = Some(field.name.clone());
+                }
                 if field.part == Part::PointId && field.path.is_none() {
                     point = Some(field.name.clone());
                 }
@@ -183,6 +190,7 @@ impl RowTables {
                 cells,
                 key,
                 time,
+                observed,
                 point,
             });
         }
@@ -319,17 +327,23 @@ impl RowTables {
         Ok(out)
     }
 
-    /// The row's time (its table's time cell, whole milliseconds): what a time-partitioned
-    /// target partitions it by; none when the cell is empty or the table has no time column.
+    /// The row's time: what a time-partitioned target partitions it by. Its table's time cell
+    /// (whole milliseconds); when that holds no value, its observed-time cell (a reading the
+    /// device gave no time of its own is partitioned by when it was received). None when neither
+    /// holds a time (or the table has none): never a made-up time.
     pub fn time_ms(&self, row: &TypedRow) -> Option<i64> {
-        let time = self.of(row).ok()?.time.as_deref()?;
-        row.cells()
-            .iter()
-            .find(|c| c.name() == time)
-            .and_then(|c| match c.cell() {
-                Cell::TimeMs(ms) => Some(*ms),
-                _ => None,
-            })
+        let table = self.of(row).ok()?;
+        let held = |name: &Option<String>| {
+            let name = name.as_deref()?;
+            row.cells()
+                .iter()
+                .find(|c| c.name() == name)
+                .and_then(|c| match c.cell() {
+                    Cell::TimeMs(ms) => Some(*ms),
+                    _ => None,
+                })
+        };
+        held(&table.time).or_else(|| held(&table.observed))
     }
 
     /// The cell of `row` that holds `part` of the record (the format's own mapping of the
@@ -397,7 +411,7 @@ impl RowTable {
 }
 
 /// One cell as the value bound for its column: every integer exact, no float narrowed.
-fn param(cell: &Cell) -> Param {
+pub(crate) fn param(cell: &Cell) -> Param {
     match cell {
         Cell::Null(_) => Param::Null,
         Cell::Bool(b) => Param::Bool(*b),
@@ -458,7 +472,7 @@ mod tests {
     }
 
     fn profile() -> Result<Compiled, String> {
-        kyubi_clr::writer::Writer::shipped("readable-row@5").map(|w| w.profile().clone())
+        kyubi_clr::writer::Writer::shipped("readable-row@6").map(|w| w.profile().clone())
     }
 
     #[test]
@@ -470,10 +484,10 @@ mod tests {
         assert_eq!(
             names,
             [
-                "kyubi_evidence_readings_v5",
-                "kyubi_evidence_context_sets_v5",
-                "kyubi_evidence_gaps_v5",
-                "kyubi_evidence_labels_v5"
+                "kyubi_evidence_readings_v6",
+                "kyubi_evidence_context_sets_v6",
+                "kyubi_evidence_gaps_v6",
+                "kyubi_evidence_labels_v6"
             ]
         );
         let readings = tables.readings().map_err(|e| e.to_string())?;

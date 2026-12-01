@@ -293,9 +293,9 @@ v1 files stay plain Parquet that any reader opens; the offline check keeps readi
 reading carries `measure_concept`, `measure_label` and `measure_label_source`, and the profile
 names a `labels` table with its `[[label_field]]`s (keyed by the measure, its language and the
 label's number; docs/designs/output-tables.md, "Measures by number"). `readable-row@4` is no
-longer shipped. The parquet-clr branch must move to `readable-row@5`: its served format,
+longer shipped. The parquet-clr branch must move to `readable-row@6`: its served format,
 `carries` and tests, and a place for the `labels` rows in its `v2/t=...` layout. Every
-`readable-row@4` in this design reads `readable-row@5` for that branch.
+`readable-row@4` in this design reads `readable-row@6` for that branch.
 
 ## Why
 

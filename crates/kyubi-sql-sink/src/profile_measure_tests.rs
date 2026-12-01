@@ -102,7 +102,7 @@ fn label(text: &str) -> Outcome<ConceptLabel> {
 /// since `since_ms` (its sealed label-in-force time).
 async fn opened(file: &Path, text: &str, since_ms: i64) -> Outcome<Planned<Sqlite>> {
     let connection = rusqlite::Connection::open(file)?;
-    let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@5")?;
+    let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@6")?;
     writer.open(kyubi_core::testing::sample_log());
     let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml"))?;
     let mut database =
@@ -145,7 +145,7 @@ fn column<T: rusqlite::types::FromSql>(file: &Path, sql: &str) -> Outcome<Vec<T>
 fn labels(file: &Path) -> Outcome<Vec<(i64, String, String, i64)>> {
     let db = rusqlite::Connection::open(file)?;
     let mut statement = db.prepare(
-        "SELECT sequence, label, source, since_ms FROM fixture_labels_v5 \
+        "SELECT sequence, label, source, since_ms FROM fixture_labels_v6 \
          WHERE concept = 151 AND language = 'pt' ORDER BY sequence",
     )?;
     let out = statement
@@ -170,7 +170,7 @@ async fn new_rows_carry_the_measure_and_each_label_is_one_row_dated_by_its_seale
     let file = dir.path().join("target.db");
     let mut first = opened(&file, "Temperatura", 1_000).await?;
     deliver(&mut first, 2).await?;
-    let order = "FROM fixture_readings_v5 ORDER BY CAST(position AS INTEGER)";
+    let order = "FROM fixture_readings_v6 ORDER BY CAST(position AS INTEGER)";
     assert_eq!(
         column::<i64>(&file, &format!("SELECT measure_concept {order}"))?,
         [151, 151]
@@ -228,7 +228,7 @@ async fn two_hosts_never_give_two_labels_one_number() -> Outcome {
         "the second label took number 2 too: {raced:?}"
     );
     assert_eq!(
-        column::<i64>(&file, "SELECT COUNT(*) FROM fixture_readings_v5")?,
+        column::<i64>(&file, "SELECT COUNT(*) FROM fixture_readings_v6")?,
         [2],
         "the failed batch wrote nothing"
     );
@@ -245,7 +245,7 @@ async fn two_hosts_never_give_two_labels_one_number() -> Outcome {
     assert_eq!(
         column::<i64>(
             &file,
-            "SELECT COUNT(*) FROM (SELECT sequence FROM fixture_labels_v5 GROUP BY concept, \
+            "SELECT COUNT(*) FROM (SELECT sequence FROM fixture_labels_v6 GROUP BY concept, \
              language, sequence HAVING COUNT(*) > 1)"
         )?,
         [0],
@@ -260,12 +260,12 @@ async fn two_hosts_never_give_two_labels_one_number() -> Outcome {
 async fn hostile_label_text_is_written_as_data() -> Outcome {
     let dir = tempfile::tempdir()?;
     let file = dir.path().join("target.db");
-    let hostile = "x'); DROP TABLE fixture_readings_v5; -- \"\n\u{202e}";
+    let hostile = "x'); DROP TABLE fixture_readings_v6; -- \"\n\u{202e}";
     let mut database = opened(&file, hostile, 1_000).await?;
     deliver(&mut database, 1).await?;
     assert_eq!(labels(&file)?, [row(1, hostile, 1_000)]);
     assert_eq!(
-        column::<String>(&file, "SELECT measure_label FROM fixture_readings_v5")?,
+        column::<String>(&file, "SELECT measure_label FROM fixture_readings_v6")?,
         [hostile]
     );
     Ok(())

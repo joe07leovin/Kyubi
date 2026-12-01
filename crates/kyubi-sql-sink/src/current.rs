@@ -27,7 +27,8 @@ use crate::{
     layout::Layout,
     profile::{SqlPlan, render},
 };
-use kyubi_context_contract::context_rows::{Definition, Projection, Snapshot};
+use kyubi_clr::output::{ModelRow, ModelSet};
+use kyubi_context_contract::context_rows::Definition;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -387,7 +388,7 @@ pub fn reading(
     row: &Row,
     channel: Option<&str>,
 ) -> Result<Option<(String, Vec<Param>)>, Error> {
-    if row.context.is_some() || plan.context_current_prepare.is_none() {
+    if row.model.is_some() || plan.context_current_prepare.is_none() {
         return Ok(None);
     }
     let (Some(register), Some(id)) = (Register::of(layout, base)?, channel) else {
@@ -464,7 +465,7 @@ fn plain_kind(kind: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
 }
 
-/// One view per kind the snapshot's current rows name, over the kind's entity's current table.
+/// One view per kind the model's current rows name, over the kind's entity's current table.
 /// Run before the transaction (some databases end a transaction at any DDL).
 ///
 /// # Errors
@@ -473,7 +474,7 @@ pub fn views(
     layout: &Layout,
     base: &str,
     plan: &SqlPlan,
-    snapshot: &Snapshot,
+    model: &ModelSet,
 ) -> Result<Vec<String>, Error> {
     let (Some(template), Some(policy)) = (
         &plan.context_kind_view,
@@ -492,11 +493,11 @@ pub fn views(
         return Ok(Vec::new());
     };
     let column = table.column(&policy.attribute)?;
-    let kinds: BTreeSet<String> = snapshot
-        .rows()
-        .into_iter()
-        .filter(|r| r.entity == policy.entity && r.valid_to.is_none())
-        .filter_map(|r| r.fields.get(&policy.attribute).cloned().flatten())
+    let kinds: BTreeSet<String> = model
+        .current()
+        .iter()
+        .filter(|r| r.entity() == policy.entity && r.valid_to().is_none())
+        .filter_map(|r| r.text(&policy.attribute).map(str::to_owned))
         .filter(|k| plain_kind(k))
         .collect();
     kinds
@@ -520,19 +521,15 @@ pub fn views(
         .collect()
 }
 
-fn value(table: &CurrentTable, role: &str, log: &str, member: &Projection) -> Param {
+fn value(table: &CurrentTable, role: &str, member: &ModelRow) -> Param {
     match role {
-        "log" => Param::Text(log.to_owned()),
-        "id" => Param::Text(member.id.clone()),
-        "version" => Param::Text(member.version.clone()),
-        "valid_from" => Param::Integer(member.valid_from),
+        "log" | "id" | "version" | "valid_from" => {
+            member.cell(role).map_or(Param::Null, crate::rows::param)
+        }
         attribute => member
-            .fields
-            .get(attribute)
-            .cloned()
-            .flatten()
+            .cell(attribute)
             .filter(|_| table.columns.contains_key(attribute))
-            .map_or(Param::Null, Param::Text),
+            .map_or(Param::Null, crate::rows::param),
     }
 }
 
@@ -548,22 +545,22 @@ pub fn statements(
     plan: &SqlPlan,
     row: &Row,
 ) -> Result<Vec<(String, Vec<Param>)>, Error> {
-    let Some(snapshot) = &row.context else {
+    let Some(model) = &row.model else {
         return Ok(Vec::new());
     };
     if plan.context_current_prepare.is_none() || layout.current.is_empty() || site_owned(layout) {
         return Ok(Vec::new());
     }
-    let rows = snapshot.rows();
+    let rows = model.current();
     let mut out = Vec::new();
     // Every channel the current tables name, registered first.
     if let Some(register) = Register::of(layout, base)? {
         for table in layout.current.iter().filter(|t| t.registered) {
             for member in rows
                 .iter()
-                .filter(|r| r.entity == table.entity && r.valid_to.is_none())
+                .filter(|r| r.entity() == table.entity && r.valid_to().is_none())
             {
-                out.push(register.add(plan, &row.log, &member.id)?);
+                out.push(register.add(plan, &row.log, member.id())?);
             }
         }
     }
@@ -576,7 +573,7 @@ pub fn statements(
         );
         for member in rows
             .iter()
-            .filter(|r| r.entity == table.entity && r.valid_to.is_none())
+            .filter(|r| r.entity() == table.entity && r.valid_to().is_none())
         {
             let mut b = Binder::new(plan);
             let assignments = table
@@ -584,19 +581,16 @@ pub fn statements(
                 .iter()
                 .filter(|(role, _)| !["log", "id"].contains(&role.as_str()))
                 .map(|(role, column)| {
-                    Ok(format!(
-                        "{column}={}",
-                        b.value(value(table, role, &row.log, member))?
-                    ))
+                    Ok(format!("{column}={}", b.value(value(table, role, member))?))
                 })
                 .collect::<Result<Vec<_>, Error>>()?
                 .join(",");
             let key = format!(
                 "{log}={} AND {id}={}",
                 b.value(Param::Text(row.log.clone()))?,
-                b.value(Param::Text(member.id.clone()))?
+                b.value(Param::Text(member.id().to_owned()))?
             );
-            let since = b.value(Param::Integer(member.valid_from))?;
+            let since = b.value(Param::Integer(member.valid_from()))?;
             out.push((
                 format!("UPDATE {name} SET {assignments} WHERE {key} AND {from}<={since}"),
                 b.params,
@@ -611,13 +605,13 @@ pub fn statements(
             let values = table
                 .columns
                 .keys()
-                .map(|role| b.value(value(table, role, &row.log, member)))
+                .map(|role| b.value(value(table, role, member)))
                 .collect::<Result<Vec<_>, Error>>()?
                 .join(",");
             let key = format!(
                 "{log}={} AND {id}={}",
                 b.value(Param::Text(row.log.clone()))?,
-                b.value(Param::Text(member.id.clone()))?
+                b.value(Param::Text(member.id().to_owned()))?
             );
             out.push((
                 format!("INSERT INTO {name} ({names}) SELECT {values} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {key})"),
@@ -634,20 +628,20 @@ pub fn statements(
         );
         let current: BTreeSet<&str> = rows
             .iter()
-            .filter(|r| r.entity == table.entity && r.valid_to.is_none())
-            .map(|r| r.id.as_str())
+            .filter(|r| r.entity() == table.entity && r.valid_to().is_none())
+            .map(ModelRow::id)
             .collect();
-        for closed in snapshot
-            .closed
+        for closed in model
+            .closed()
             .iter()
-            .filter(|r| r.entity == table.entity && !current.contains(r.id.as_str()))
+            .filter(|r| r.entity() == table.entity && !current.contains(r.id()))
         {
-            let end = closed.valid_to.ok_or(Error::Protocol)?;
+            let end = closed.valid_to().ok_or(Error::Protocol)?;
             let mut b = Binder::new(plan);
             let key = format!(
                 "{log}={} AND {id}={}",
                 b.value(Param::Text(row.log.clone()))?,
-                b.value(Param::Text(closed.id.clone()))?
+                b.value(Param::Text(closed.id().to_owned()))?
             );
             let until = b.value(Param::Integer(end))?;
             out.push((

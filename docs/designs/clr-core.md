@@ -87,13 +87,27 @@ works from the workspace, not from lists:
   present or absent to match. Today: `template-sink` and `sealed-link` carry sealed records;
   `native-notify` and `native-write-suggest` carry no model data.
 - The SQL outputs write every reading, gap and label as the typed rows of their format (`Writer::rows`;
-  `readable-row@5`, `sql-row@5`); the SQL crate maps the typed cells to SQL parameters and opens no reading
-  itself. What identifies a record (site, position, evidence bytes, context set) is read by
-  `kyubi_clr::record::Identity`.
-- Not proven by this guard: the plant model's tables (`kyubi-sql-sink` `context_layout`, `current`, `derive`)
-  are still drawn in the SQL crate from the sealed context set (`Snapshot`, `Projection`), which the guard
-  does not name as model data; and a function that builds JSON from model data through a type not in the
-  list above is not caught.
+  `readable-row@6`, `sql-row@6`), and the plant model's rows as the format's model rows (`Writer::model`,
+  the profile's `model_field`s): the SQL crate maps the typed cells to SQL parameters and opens no reading
+  and no context set itself. `kyubi_clr::record::Identity` holds identity only (site, position, evidence,
+  whether it is a fold receipt); the context set never travels in it. The model rows
+  (`kyubi_clr::output::ModelSet`: metadata cells by the profile's names, every attribute as text, the
+  attributes a reference reaches resolved at the row's effective time, the row's signature, the removal
+  meaning of a closed row) are the only form the SQL tables (`context_layout`, `current`, `derive`) read.
+  Version 6 writes them; the version 4 and 5 tables keep their rows, read and never rewritten, and a saved
+  format of either is carried to 6.
+- The set of model types the guard names is read from the workspace (`model_types`): the types the CLR's
+  record holds and the files that define them (the context set and its rows), the sample reading, the typed
+  values, the forms the writer returns, and an output's own record that carries one. `Snapshot` and
+  `Projection` are in it. A second test (`nothing_but_the_clr_writer_builds_bytes_from_the_model`) reads every
+  workspace package, not only the outputs, with the types of readings and context sets (without the log
+  layer's own envelope and gap): what it finds and is not yet moved is named, with why, in
+  `crates/kyubi-connectors/tests/model_bytes_pending.toml`, which only shrinks. Open there today: the
+  context publication (`kyubi-sink-context`, the MQTT `context_layout` topics), and the packages that
+  build JSON of reading or context types for screens, sources and rules. Not caught by name at all:
+  the Sparkplug template births and engineering properties (`kyubi-mqtt` `kokonoe_*`) and the parquet
+  export command (`kyubi-role-exports`, through `kyubi-presentation` and `kyubi-parquet`), which build
+  their bytes through types the guard does not read as model data.
 - An output whose CLR port is on a branch that has not merged is listed in
   `crates/kyubi-connectors/tests/clr_pending.toml` (Parquet, `main-work/parquet-clr`). The guard fails when
   such an output starts sending through the writer, so the entry goes in the merge that lands the port.

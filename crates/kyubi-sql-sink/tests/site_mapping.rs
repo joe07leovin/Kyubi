@@ -48,7 +48,7 @@ impl Driver {
 }
 /// The shipped PostgreSQL format's writer, open on the sample log.
 fn writer() -> kyubi_clr::writer::Writer {
-    let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@5").unwrap();
+    let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@6").unwrap();
     writer.open(kyubi_core::testing::sample_log());
     writer
 }
@@ -380,10 +380,10 @@ async fn site_keys_load_replay_and_trigger_refusal_use_shared_delivery() {
     );
     // Every reading is the format's row; the plant model's tables keep the site's own keys.
     assert_eq!(
-        peer.admin("SELECT COUNT(*) FROM fixture_readings_v5 WHERE CAST(position AS INTEGER)>=6"),
+        peer.admin("SELECT COUNT(*) FROM fixture_readings_v6 WHERE CAST(position AS INTEGER)>=6"),
         Some("10000".into())
     );
-    peer.admin("CREATE TRIGGER refuse_site_row BEFORE INSERT ON fixture_readings_v5 WHEN NEW.value_i64=123456 BEGIN SELECT RAISE(ABORT,'site rejects value'); END");
+    peer.admin("CREATE TRIGGER refuse_site_row BEFORE INSERT ON fixture_readings_v6 WHEN NEW.value_i64=123456 BEGIN SELECT RAISE(ABORT,'site rejects value'); END");
     let refused = kyubi_core::Envelope::seal(
         kyubi_core::SeqId::new(10006).unwrap(),
         previous,
@@ -452,6 +452,7 @@ async fn append_only_removal_is_a_tombstone_and_equal_times_require_ordering() {
     let mut simultaneous =
         kyubi_context_contract::testing::snapshot("simultaneous", 2000, "changed");
     simultaneous.transition(Some(&previous)).unwrap();
+    let model = kyubi_clr::writer::matrix::model_of("readable-row@6", &simultaneous).unwrap();
     let row = kyubi_sql_sink::Row {
         folded: false,
         site: log.edge.to_string(),
@@ -460,7 +461,7 @@ async fn append_only_removal_is_a_tombstone_and_equal_times_require_ordering() {
         log: "fixture".into(),
         position: "7".into(),
         evidence: "fixture".into(),
-        context: Some(simultaneous),
+        model: Some(model),
         typed: Vec::new(),
     };
     let (_, _, plan, mut layout) = fixture();

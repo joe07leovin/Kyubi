@@ -42,19 +42,18 @@ impl Lookup {
             binder.value(Param::from_value(value, false)?)?
         ))
     }
-    /// Resolve a declared attribute path within this sealed context snapshot only.
-    pub fn input(
-        &self,
-        projection: &kyubi_context_contract::context_rows::Projection,
-        snapshot: &kyubi_context_contract::context_rows::Snapshot,
-    ) -> Result<Value, Error> {
-        let value = attribute(&self.source, projection, snapshot);
-        value.map(Value::String).ok_or_else(|| {
-            Error::Detail(format!(
-                "Table {}: missing confirmed natural key {}",
-                self.table, self.source
-            ))
-        })
+    /// Resolve a declared attribute path (an attribute, or `reference.attribute`) of the
+    /// member the CLR wrote, never of the context set itself.
+    pub fn input(&self, member: &kyubi_clr::output::ModelRow) -> Result<Value, Error> {
+        member
+            .text(&self.source)
+            .map(|text| Value::String(text.to_owned()))
+            .ok_or_else(|| {
+                Error::Detail(format!(
+                    "Table {}: missing confirmed natural key {}",
+                    self.table, self.source
+                ))
+            })
     }
     /// Refuse missing or ambiguous keys before any write in the transaction.
     pub async fn check<D: Driver>(
@@ -80,46 +79,6 @@ impl Lookup {
         Ok(())
     }
 }
-/// Read a declared attribute, including one reference traversal, at the member's effective time.
-pub fn attribute(
-    source: &str,
-    projection: &kyubi_context_contract::context_rows::Projection,
-    snapshot: &kyubi_context_contract::context_rows::Snapshot,
-) -> Option<String> {
-    let effective = if projection.valid_to == Some(projection.valid_from) {
-        snapshot
-            .closed
-            .iter()
-            .find(|row| {
-                row.entity == projection.entity
-                    && row.id == projection.id
-                    && row.valid_to == projection.valid_to
-            })
-            .map_or(projection.valid_from, |row| row.valid_from)
-    } else {
-        projection.valid_from
-    };
-    if let Some((reference, attribute)) = source.split_once('.') {
-        let id = projection.fields.get(reference).and_then(Option::as_deref);
-        let entity = snapshot
-            .schema
-            .get(&projection.entity)
-            .and_then(|d| d.references.get(reference));
-        let related = snapshot
-            .rows()
-            .into_iter()
-            .chain(snapshot.closed.clone())
-            .find(|r| {
-                Some(r.id.as_str()) == id
-                    && Some(&r.entity) == entity
-                    && r.valid_from <= effective
-                    && r.valid_to.is_none_or(|end| effective < end)
-            });
-        related.and_then(|r| r.fields.get(attribute).cloned().flatten())
-    } else {
-        projection.fields.get(source).cloned().flatten()
-    }
-}
 /// Check all lookups without retaining a cache across rows or deliveries.
 pub async fn validate_row<D: Driver>(
     driver: &mut D,
@@ -128,18 +87,16 @@ pub async fn validate_row<D: Driver>(
     rows: &crate::rows::RowTables,
     row: &Row,
 ) -> Result<(), Error> {
-    if let Some(snapshot) = &row.context {
+    if let Some(model) = &row.model {
         for table in &layout.context {
-            for projection in snapshot
-                .rows()
+            for member in model
+                .current()
                 .iter()
-                .chain(&snapshot.closed)
-                .filter(|p| p.entity == table.entity)
+                .chain(model.closed())
+                .filter(|m| m.entity() == table.entity)
             {
                 for lookup in table.lookups.values() {
-                    lookup
-                        .check(driver, plan, lookup.input(projection, snapshot)?)
-                        .await?;
+                    lookup.check(driver, plan, lookup.input(member)?).await?;
                 }
             }
         }

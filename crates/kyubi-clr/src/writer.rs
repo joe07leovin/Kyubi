@@ -19,9 +19,9 @@ use serde::Deserialize;
 use crate::Error;
 use crate::measures::{LabelKey, Measures};
 use crate::output::{
-    Addressing, Compiled, ContractRef, Disposition, EncodedMessage, Formats, MetricList,
+    Addressing, Compiled, ContractRef, Disposition, EncodedMessage, Formats, MetricList, ModelSet,
     OutputRecord, ReadContext, Refused, Shape, TypedRow, encode_label_row, encode_message,
-    encode_metrics, encode_row,
+    encode_metrics, encode_model, encode_row,
 };
 
 /// The shipped output-format settings (config/output-formats.toml), or the package's pinned
@@ -411,6 +411,26 @@ impl Writer {
             .count(batch.items.iter().map(|(at, item)| (*at, item)));
     }
 
+    /// [`Writer::commit`] for a batch of rows and the plant-model rows of the same records: one
+    /// count, so what both were written without is counted once per record.
+    pub fn commit_with_model(&mut self, rows: &Batch<TypedRow>, model: &Batch<ModelSet>) {
+        self.reader = Some(rows.reader.clone());
+        self.labelled.extend(rows.labelled.iter().cloned());
+        let mut forms: Vec<(SeqId, &dyn crate::lost::Written)> = rows
+            .items
+            .iter()
+            .map(|(at, item)| (*at, item as &dyn crate::lost::Written))
+            .chain(
+                model
+                    .items
+                    .iter()
+                    .map(|(at, item)| (*at, item as &dyn crate::lost::Written)),
+            )
+            .collect();
+        forms.sort_by_key(|(at, _)| *at);
+        self.lost.count(forms);
+    }
+
     /// What the batches committed since the last call were written without: the package
     /// takes it once per delivery and hands it to the host with the confirmation.
     pub fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
@@ -505,6 +525,24 @@ impl Writer {
             rows.extend(encode_label_row(record, &self.profile)?);
             Ok(rows)
         })
+    }
+
+    /// The plant-model rows of the context sets among `envelopes` (under the profile's
+    /// `model_field`s): the rows an output that keeps the plant model in tables writes beside
+    /// each context set's own row. Records that hold no context set have none.
+    ///
+    /// # Errors
+    /// The writer is not open.
+    pub fn model(&self, envelopes: &[Envelope]) -> Result<Batch<ModelSet>, Error> {
+        self.each(envelopes, |record| {
+            Ok(encode_model(record, &self.profile)?.into_iter().collect())
+        })
+    }
+
+    /// Whether the format writes plant-model rows at all.
+    #[must_use]
+    pub fn writes_model(&self) -> bool {
+        !self.profile.profile().model_fields.is_empty()
     }
 
     /// `envelopes` as Sparkplug metric lists.
@@ -740,6 +778,33 @@ pub mod matrix {
             );
         }
         out
+    }
+
+    /// The plant model's rows of `snapshot` as the shipped `format` writes them: the set sealed
+    /// in a log of its own (a fixture, for an output's tests of what it does with the rows).
+    ///
+    /// # Errors
+    /// The format is not shipped, or the set does not seal or does not write as model rows.
+    pub fn model_of(
+        format: &str,
+        snapshot: &kyubi_context_contract::context_rows::Snapshot,
+    ) -> Result<crate::output::ModelSet, String> {
+        let log = kyubi_core::testing::sample_log();
+        let envelope = kyubi_core::Chain::new(log.clone())
+            .append(Record::of(snapshot).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        let mut writer = super::Writer::shipped(format)?;
+        writer.open(log);
+        let batch = writer.model(&[envelope]).map_err(|e| e.to_string())?;
+        if let Some((_, why)) = batch.refused {
+            return Err(why);
+        }
+        batch
+            .items
+            .into_iter()
+            .next()
+            .map(|(_, set)| set)
+            .ok_or_else(|| format!("{format} writes no plant-model rows"))
     }
 
     /// `values` sealed as readings of `log`, one channel each, in order.

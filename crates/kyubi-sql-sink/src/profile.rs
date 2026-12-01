@@ -432,6 +432,13 @@ impl<D: Driver> Planned<D> {
             ));
         }
         crate::context_layout::validate(&layout)?;
+        // The plant model's tables are written from the format's own model rows.
+        if (layout.derive.is_some() || !layout.context.is_empty()) && !writer.writes_model() {
+            return Err(Error::Detail(format!(
+                "this layout keeps the plant model's tables and format {} writes no plant-model rows",
+                writer.profile().cite()
+            )));
+        }
         // What the layout's upgrade path took out, said once here and first in what arrived.
         for said in &layout.carried {
             eprintln!("{said}");
@@ -778,13 +785,18 @@ impl<D: Driver> Planned<D> {
         let mut identifiers = self.base()?;
         identifiers.extend(self.rows.bindings(self.rows.of(typed)?)?);
         let mut values = row_values(row)?;
-        // A row with no time of its own partitions at zero, as every record's row always did.
-        let time = self.rows.time_ms(typed).unwrap_or(0);
-        values.insert("partition_ms".into(), Param::Integer(time));
-        match time.checked_mul(1000) {
-            Some(us) => values.insert("partition_us".into(), Param::Integer(us)),
-            None => values.remove("partition_us"),
-        };
+        // The row's time is the format's time cell, else its observed time: never a made-up one.
+        if let Some(time) = self.rows.time_ms(typed) {
+            values.insert("partition_ms".into(), Param::Integer(time));
+            if let Some(us) = time.checked_mul(1000) {
+                values.insert("partition_us".into(), Param::Integer(us));
+            }
+        } else if template.contains("{partition_") {
+            return Err(Error::Detail(format!(
+                "a {} row holds no time to partition by: its time and observed-time cells are empty",
+                typed.table()
+            )));
+        }
         let cells = self.rows.values(typed)?;
         let mut binder = Binder::new(&self.plan);
         let sql = render_with(template, |key| {
@@ -842,12 +854,12 @@ impl<D: Driver> Database for Planned<D> {
             requires: Vec::new(),
         };
         let mut items = Vec::new();
-        match &row.context {
-            // A snapshot: every plant model table its delivery writes (identity, history,
+        match &row.model {
+            // A context set: every plant model table its delivery writes (identity, history,
             // current, register), one item per statement kind and table, in the order they are
             // sent; how many more rows of the same kind is said, not shown.
-            Some(snapshot) => {
-                let projected = names.apply(&layout.project(&snapshot.schema)?, Some(&layout));
+            Some(model) => {
+                let projected = names.apply(&layout.project(model.schema())?, Some(&layout));
                 let statements =
                     crate::context_layout::statements(&projected, &self.table, &shown, row)?;
                 let mut groups: Vec<(String, String, usize)> = Vec::new();
@@ -1164,17 +1176,17 @@ impl<D: Driver> Database for Planned<D> {
         Ok(())
     }
     async fn preflight(&mut self, row: &Row) -> Result<(), Error> {
-        if let Some(snapshot) = &row.context {
-            let layout = self.projected(&snapshot.schema)?;
+        if let Some(model) = &row.model {
+            let layout = self.projected(model.schema())?;
             // Tables derived from the schema move to their contract names first.
-            let own = self.own.project(&snapshot.schema)?;
+            let own = self.own.project(model.schema())?;
             self.move_tables(&layout, &own).await?;
             crate::existing::validate(&mut self.driver, &self.plan, &layout, &self.table).await?;
             for sql in crate::context_layout::prepare(&layout, &self.table, &self.plan)? {
                 self.driver.statement(&sql).await?;
             }
             // Views name kinds a snapshot brings; DDL stays outside the transaction.
-            for sql in crate::current::views(&layout, &self.table, &self.plan, snapshot)? {
+            for sql in crate::current::views(&layout, &self.table, &self.plan, model)? {
                 self.driver.statement(&sql).await?;
             }
             self.link(&layout).await?;
@@ -1190,8 +1202,8 @@ impl<D: Driver> Database for Planned<D> {
     }
     async fn put(&mut self, row: &Row) -> Result<(), Error> {
         let _ = self.plan.history(row.folded)?;
-        let layout = if let Some(snapshot) = &row.context {
-            self.projected(&snapshot.schema)?
+        let layout = if let Some(model) = &row.model {
+            self.projected(model.schema())?
         } else {
             self.layout.clone()
         };
@@ -1306,12 +1318,25 @@ impl<D: Driver> Database for Planned<D> {
             .map(Some)
             .map_err(|e| Error::Detail(e.to_string()))
     }
+    fn model(
+        &self,
+        envelopes: &[kyubi_core::Envelope],
+    ) -> Result<Option<kyubi_clr::writer::Batch<kyubi_clr::output::ModelSet>>, Error> {
+        self.writer
+            .model(envelopes)
+            .map(Some)
+            .map_err(|e| Error::Detail(e.to_string()))
+    }
     fn confirmed(&mut self, envelopes: &[kyubi_core::Envelope]) -> Result<(), Error> {
-        let batch = self
+        let rows = self
             .writer
             .rows(envelopes)
             .map_err(|e| Error::Detail(e.to_string()))?;
-        self.writer.commit(&batch);
+        let model = self
+            .writer
+            .model(envelopes)
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        self.writer.commit_with_model(&rows, &model);
         Ok(())
     }
     fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
@@ -2037,7 +2062,7 @@ mod register_tests {
     }
     /// The shipped PostgreSQL format's writer, open on the sample log.
     fn writer() -> kyubi_clr::writer::Writer {
-        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@5").unwrap();
+        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@6").unwrap();
         writer.open(kyubi_core::testing::sample_log());
         writer
     }
@@ -2045,6 +2070,7 @@ mod register_tests {
     fn typed<D: Driver>(database: &Planned<D>, envelopes: &[kyubi_core::Envelope]) -> Vec<Row> {
         let log = kyubi_core::testing::sample_log();
         let batch = database.rows(envelopes).unwrap().unwrap();
+        let models = database.model(envelopes).unwrap().unwrap();
         envelopes
             .iter()
             .map(|e| {
@@ -2054,16 +2080,31 @@ mod register_tests {
                     .filter(|(at, _)| *at == e.id())
                     .map(|(_, r)| r.clone())
                     .collect();
+                let model = models
+                    .items
+                    .iter()
+                    .find(|(at, _)| *at == e.id())
+                    .map(|(_, m)| m.clone());
                 kyubi_clr::record::Identity::of(&log, e)
                     .map(Row::new)
                     .unwrap()
                     .with_rows(rows)
+                    .with_model(model)
             })
             .collect()
     }
     /// A reading of `channel`, sealed at `position`, carrying what the database's format writes
     /// of it.
     fn reading<D: Driver>(database: &Planned<D>, channel: &str, position: &str) -> Row {
+        reading_at(database, channel, position, Some(1))
+    }
+    /// The same, with the device's own time (`t_origin`) given or not; received at 2.
+    fn reading_at<D: Driver>(
+        database: &Planned<D>,
+        channel: &str,
+        position: &str,
+        origin: Option<i64>,
+    ) -> Row {
         use kyubi_core::*;
         let envelope = Envelope::seal(
             SeqId::new(position.parse().unwrap()).unwrap(),
@@ -2079,7 +2120,7 @@ mod register_tests {
                 run: RunId::new(1),
                 t_wall: TimestampMs::new(2),
                 t_mono: MonoNs::new(3),
-                t_origin: Some(TimestampMs::new(1)),
+                t_origin: origin.map(TimestampMs::new),
                 source_id: None,
                 source_quality: None,
                 late: None,
@@ -2129,7 +2170,7 @@ mod register_tests {
             Planned::with_layout(Rows::default(), plan, layout, "fixture", writer()).unwrap();
         let evidence = kyubi_context_contract::testing::evidence();
         let rows = typed(&database, &evidence);
-        let snapshot = rows.iter().find(|r| r.context.is_some()).unwrap();
+        let snapshot = rows.iter().find(|r| r.model.is_some()).unwrap();
         let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
             part: part.into(),
             field: field.into(),
@@ -2171,14 +2212,14 @@ mod register_tests {
         // The context set's own row of the format, after the plant model's tables.
         assert_eq!(
             items.last().unwrap().place,
-            "INSERT INTO fixture_context_sets_v5"
+            "INSERT INTO fixture_context_sets_v6"
         );
         // A reading previews its row (and its channel's register entry when one is kept).
-        let reading = rows.iter().find(|r| r.context.is_none()).unwrap();
+        let reading = rows.iter().find(|r| r.model.is_none()).unwrap();
         let items = database.preview(&lines, reading).unwrap();
         assert_eq!(
             items.last().unwrap().place,
-            "INSERT INTO fixture_readings_v5"
+            "INSERT INTO fixture_readings_v6"
         );
     }
     #[tokio::test]
@@ -2209,7 +2250,7 @@ mod register_tests {
         assert!(!sent.contains("measured"), "{sent}");
         for table in ["readings", "context_sets", "gaps", "labels"] {
             assert!(
-                sent.contains(&format!("CREATE TABLE IF NOT EXISTS fixture_{table}_v5 (")),
+                sent.contains(&format!("CREATE TABLE IF NOT EXISTS fixture_{table}_v6 (")),
                 "{sent}"
             );
         }
@@ -2229,7 +2270,7 @@ mod register_tests {
             first.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(),
             ["{\"position\":5}", "{\"position\":4}"]
         );
-        assert!(first.iter().all(|i| i.place == "fixture_readings_v5"));
+        assert!(first.iter().all(|i| i.place == "fixture_readings_v6"));
         let (_, next) = database.arrived(two, next).await.unwrap();
         let (last, end) = database.arrived(two, next).await.unwrap();
         assert_eq!(last.len(), 1);
@@ -2436,10 +2477,30 @@ mod register_tests {
         &params[params.len() - columns.len() + at]
     }
     #[tokio::test]
+    async fn a_reading_with_no_device_time_is_partitioned_by_the_time_it_was_observed() {
+        let text = include_str!("../../../connectors/native-timescaledb/profile.toml");
+        let sql = toml::to_string(&toml::from_str::<toml::Table>(text).unwrap()["sql"]).unwrap();
+        let mut database = bound("readable-row@6", &sql);
+        // Received at 2; the device gave 1, or no time at all.
+        for (position, origin) in [("1", Some(1)), ("2", None)] {
+            let row = reading_at(&database, "ch-1", position, origin);
+            database.put(&row).await.unwrap();
+        }
+        let partitions: Vec<Param> = inserts(&database, "fixture_readings_v6")
+            .iter()
+            .map(|params| params.last().cloned().unwrap())
+            .collect();
+        assert_eq!(
+            partitions,
+            [Param::Integer(1), Param::Integer(2)],
+            "the format's time cell, else the observed time: never 1970"
+        );
+    }
+    #[tokio::test]
     async fn the_format_decides_what_each_record_writes_and_every_position_keeps_its_evidence() {
         use kyubi_core::*;
         let mut db = bound(
-            "readable-row@5",
+            "readable-row@6",
             include_str!("../../../connectors/native-postgres/sql.toml"),
         );
         let log = kyubi_core::testing::sample_log();
@@ -2491,15 +2552,15 @@ mod register_tests {
                     .is_some()
             })
             .count();
-        assert_eq!(inserts(&db, "fixture_context_sets_v5").len(), contexts);
-        assert_eq!(inserts(&db, "fixture_gaps_v5").len(), 1);
+        assert_eq!(inserts(&db, "fixture_context_sets_v6").len(), contexts);
+        assert_eq!(inserts(&db, "fixture_gaps_v6").len(), 1);
         assert_eq!(
-            inserts(&db, "fixture_readings_v5").len(),
+            inserts(&db, "fixture_readings_v6").len(),
             envelopes.len() - contexts - 2,
             "every reading, and nothing the format declares not sent"
         );
         // Each row is keyed by the record's log and position, as its evidence is.
-        let gap = inserts(&db, "fixture_gaps_v5")[0];
+        let gap = inserts(&db, "fixture_gaps_v6")[0];
         assert_eq!(gap[0], Param::Text(log.genesis().to_string()));
         assert_eq!(
             gap[1],
@@ -2521,15 +2582,15 @@ mod register_tests {
         let envelopes = kyubi_clr::writer::matrix::readings(&log, &values);
         for (format, profile) in [
             (
-                "readable-row@5",
+                "readable-row@6",
                 include_str!("../../../connectors/native-postgres/sql.toml"),
             ),
             (
-                "sql-row@5",
+                "sql-row@6",
                 include_str!("../../../connectors/native-mysql/sql.toml"),
             ),
             (
-                "sql-row@5",
+                "sql-row@6",
                 include_str!("../../../connectors/native-sqlserver/sql.toml"),
             ),
         ] {
@@ -2538,7 +2599,7 @@ mod register_tests {
             crate::deliver(&mut db, &log, envelopes.clone())
                 .await
                 .unwrap();
-            let readings = inserts(&db, "fixture_readings_v5");
+            let readings = inserts(&db, "fixture_readings_v6");
             assert_eq!(readings.len(), values.len(), "{format}");
             let keeps_non_finite = format.starts_with("readable");
             for ((value, params), row) in values.iter().zip(&readings).zip(&rows) {
@@ -2584,12 +2645,12 @@ mod register_tests {
         let hostile = "x'); DROP TABLE fixture; --";
         let envelopes = kyubi_clr::writer::matrix::readings(&log, &[Typed::Utf8(hostile.into())]);
         let mut db = bound(
-            "readable-row@5",
+            "readable-row@6",
             include_str!("../../../connectors/native-postgres/sql.toml"),
         );
         crate::deliver(&mut db, &log, envelopes).await.unwrap();
         assert!(db.driver.sent.iter().all(|(sql, _)| !sql.contains("DROP")));
-        let readings = inserts(&db, "fixture_readings_v5");
+        let readings = inserts(&db, "fixture_readings_v6");
         assert_eq!(
             cell(&db, readings[0], "value_text"),
             &Param::Text(hostile.into())
@@ -2610,7 +2671,7 @@ mod register_tests {
         let values: Vec<Typed> = (0..2_000).map(|n| Typed::F64(f64::from(n))).collect();
         let envelopes = kyubi_clr::writer::matrix::readings(&log, &values);
         let mut db = bound(
-            "readable-row@5",
+            "readable-row@6",
             include_str!("../../../connectors/native-postgres/sql.toml"),
         );
         let mut per_batch = Vec::new();
@@ -2622,7 +2683,7 @@ mod register_tests {
         // Begin, commit, and per record its evidence, its read-backs and its one row: the same
         // for the last batch as for the first (the session's own channels are registered once).
         assert!(per_batch.windows(2).all(|w| w[0] == w[1]), "{per_batch:?}");
-        assert_eq!(inserts(&db, "fixture_readings_v5").len(), values.len());
+        assert_eq!(inserts(&db, "fixture_readings_v6").len(), values.len());
     }
     /// What one delivery of `values` through `format` and `profile` confirmed and lost.
     async fn delivered_lost(
@@ -2640,7 +2701,7 @@ mod register_tests {
             .unwrap();
         assert_eq!(through, envelopes.last().unwrap().id(), "confirmed");
         assert_eq!(
-            inserts(&db, "fixture_readings_v5").len(),
+            inserts(&db, "fixture_readings_v6").len(),
             values.len(),
             "every row written"
         );
@@ -2652,7 +2713,7 @@ mod register_tests {
     async fn a_postgresql_text_holding_nul_is_counted_as_one_lost_value_on_delivery() {
         use kyubi_clr::seal::Typed;
         let lost = delivered_lost(
-            "readable-row@5",
+            "readable-row@6",
             include_str!("../../../connectors/native-postgres/sql.toml"),
             &[Typed::Utf8("ok".into()), Typed::Utf8("a\0b".into())],
         )
@@ -2673,7 +2734,7 @@ mod register_tests {
     async fn a_mysql_non_finite_number_is_counted_as_a_lost_value_on_delivery() {
         use kyubi_clr::seal::Typed;
         let lost = delivered_lost(
-            "sql-row@5",
+            "sql-row@6",
             include_str!("../../../connectors/native-mysql/sql.toml"),
             &[
                 Typed::F64(1.5),
@@ -2690,7 +2751,7 @@ mod register_tests {
         // PostgreSQL keeps them: nothing lost.
         assert_eq!(
             delivered_lost(
-                "readable-row@5",
+                "readable-row@6",
                 include_str!("../../../connectors/native-postgres/sql.toml"),
                 &[Typed::F64(f64::NAN)],
             )
@@ -2703,7 +2764,7 @@ mod register_tests {
         use kyubi_clr::seal::Typed;
         let values: Vec<Typed> = (0..10_000).map(|_| Typed::F64(f64::NAN)).collect();
         let lost = delivered_lost(
-            "sql-row@5",
+            "sql-row@6",
             include_str!("../../../connectors/native-mysql/sql.toml"),
             &values,
         )
@@ -2730,7 +2791,7 @@ mod register_tests {
 mod existing_tests {
     use super::*;
     fn writer() -> kyubi_clr::writer::Writer {
-        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@5").unwrap();
+        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@6").unwrap();
         writer.open(kyubi_core::testing::sample_log());
         writer
     }

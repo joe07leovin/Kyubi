@@ -4,9 +4,11 @@
 # every other record kind is declared not sent, with why.
 # Version 5: every reading carries its measure's number and label, and each label the target
 # does not hold yet is written once to its own `labels` table (docs/designs/output-tables.md,
-# "Measures by number"). Version 4 tables keep their rows as they are, never rewritten.
+# "Measures by number"). Version 4 tables keep their rows as they are, never rewritten.# Version 6: the plant model's rows are written by the format too (`model_field`s): the SQL
+# output no longer builds them from the context set. Version 5 tables keep their rows as they are,
+# never rewritten.
 id = "sql-row"
-version = 5
+version = 6
 label = "SQL row"
 family = "row"
 
@@ -285,3 +287,35 @@ NamesConfirmed = "names a person confirmed; they go out with the next context se
 ReportingPolicy = "how a source reports by exception; Sources shows it"
 StorageCompressed = "storage bookkeeping of the log itself"
 Encrypted = "a record sealed for readers this output is not authorised as"
+
+# The plant model's rows (docs/designs/clr-core.md, "The plant model"): one row per meaning of
+# each thing of a context set, its attributes following these cells as text. Each name is the
+# role an output maps the cell by (a SQL layout's metadata roles).
+[[model_field]]
+name = "log"
+part = "model_log"
+type = "text"
+[[model_field]]
+name = "id"
+part = "model_id"
+type = "text"
+[[model_field]]
+name = "version"
+part = "model_version"
+type = "text"
+[[model_field]]
+name = "edition"
+part = "model_edition"
+type = "text"
+[[model_field]]
+name = "valid_from"
+part = "model_valid_from"
+type = "time_ms"
+[[model_field]]
+name = "valid_to"
+part = "model_valid_to"
+type = "time_ms"
+[[model_field]]
+name = "signature"
+part = "model_signature"
+type = "text"

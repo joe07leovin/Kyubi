@@ -75,8 +75,9 @@ pub struct Row {
     pub position: String,
     /// Lossless hexadecimal sealed-envelope bytes.
     pub evidence: String,
-    /// Sealed context set, when this row changes confirmed meaning.
-    pub context: Option<kyubi_context_contract::context_rows::Snapshot>,
+    /// The plant model's rows the format writes of this record (the CLR writer's), when it
+    /// carries a context set.
+    pub model: Option<kyubi_clr::output::ModelSet>,
     /// What the output's format writes of this record (the CLR writer's typed rows); none when
     /// the format declares its kind not sent.
     pub typed: Vec<kyubi_clr::output::TypedRow>,
@@ -94,7 +95,7 @@ impl Row {
             log: identity.log,
             position: identity.position,
             evidence: identity.evidence,
-            context: identity.context,
+            model: None,
             typed: Vec::new(),
         }
     }
@@ -102,6 +103,12 @@ impl Row {
     #[must_use]
     pub fn with_rows(mut self, typed: Vec<kyubi_clr::output::TypedRow>) -> Self {
         self.typed = typed;
+        self
+    }
+    /// The same row carrying the plant model's rows the format writes of it.
+    #[must_use]
+    pub fn with_model(mut self, model: Option<kyubi_clr::output::ModelSet>) -> Self {
+        self.model = model;
         self
     }
     /// The same row carrying the site's signed name.
@@ -240,6 +247,14 @@ pub trait Database: Send {
     ) -> Result<Option<kyubi_clr::writer::Batch<kyubi_clr::output::TypedRow>>, Error> {
         Ok(None)
     }
+    /// The plant model's rows the output's format writes of the context sets among `envelopes`
+    /// (the CLR writer's); none for a database that writes no format.
+    fn model(
+        &self,
+        _envelopes: &[Envelope],
+    ) -> Result<Option<kyubi_clr::writer::Batch<kyubi_clr::output::ModelSet>>, Error> {
+        Ok(None)
+    }
     /// The target confirmed `envelopes`: the format reads on from after them.
     fn confirmed(&mut self, _envelopes: &[Envelope]) -> Result<(), Error> {
         Ok(())
@@ -324,9 +339,11 @@ pub async fn deliver_named(
     let through = envelopes.last().ok_or(Error::Protocol)?.id();
     let mut write = envelopes.len();
     let mut refused = None;
-    if let Some(batch) = database.rows(&envelopes)?
-        && let Some((at, reason)) = batch.refused
-    {
+    let refusals = [
+        database.rows(&envelopes)?.and_then(|batch| batch.refused),
+        database.model(&envelopes)?.and_then(|batch| batch.refused),
+    ];
+    if let Some((at, reason)) = refusals.into_iter().flatten().min_by_key(|(at, _)| *at) {
         write = envelopes
             .iter()
             .position(|e| e.id() == at)
@@ -382,12 +399,19 @@ async fn transaction(
             typed.entry(at).or_default().push(row);
         }
     }
+    // The plant model's rows, one set per context record.
+    let mut models: std::collections::BTreeMap<SeqId, kyubi_clr::output::ModelSet> =
+        std::collections::BTreeMap::new();
+    if let Some(batch) = database.model(envelopes).map_err(|e| (0, e))? {
+        models.extend(batch.items);
+    }
     let row = |index: usize, envelope: &Envelope| {
         kyubi_clr::record::Identity::of(log, envelope)
             .map(Row::new)
             .map(|row| {
                 row.named(site_name)
                     .with_rows(typed.get(&envelope.id()).cloned().unwrap_or_default())
+                    .with_model(models.get(&envelope.id()).cloned())
             })
             .map_err(|e| (index, site_refused(e)))
     };
@@ -836,6 +860,10 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         for (at, row) in batch.items {
             typed.entry(at).or_default().push(row);
         }
+        let mut models: std::collections::BTreeMap<SeqId, kyubi_clr::output::ModelSet> = database
+            .model(&envelopes)?
+            .map(|batch| batch.items.into_iter().collect())
+            .unwrap_or_default();
         for envelope in &envelopes {
             let Some(rows) = typed.remove(&envelope.id()) else {
                 continue;
@@ -844,7 +872,8 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
                 .map(Row::new)
                 .map_err(|e| Error::Detail(e.to_string()))?
                 .named(self.site_name.as_deref())
-                .with_rows(rows);
+                .with_rows(rows)
+                .with_model(models.remove(&envelope.id()));
             for item in database.preview(&lines, &row)? {
                 items.push((envelope.id(), item));
             }

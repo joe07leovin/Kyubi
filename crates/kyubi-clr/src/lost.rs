@@ -5,7 +5,7 @@
 use kyubi_adapter_contract::adapter_sink::Lost;
 use kyubi_core::SeqId;
 
-use crate::output::{EncodedMessage, Loss, MetricList, TypedRow};
+use crate::output::{EncodedMessage, Loss, MetricList, ModelSet, TypedRow};
 
 /// A CLR form that may carry losses: a message, a typed row or a metric list.
 pub trait Written {
@@ -22,6 +22,12 @@ impl Written for EncodedMessage {
 impl Written for TypedRow {
     fn losses(&self) -> &[Loss] {
         TypedRow::losses(self)
+    }
+}
+
+impl Written for ModelSet {
+    fn losses(&self) -> &[Loss] {
+        ModelSet::losses(self)
     }
 }
 
@@ -46,7 +52,7 @@ pub struct LossTally {
 impl LossTally {
     /// Count the losses of `written`, each item with its record's position, in log order; all
     /// the forms of one record come in the same call.
-    pub fn count<'a, W: Written + 'a>(
+    pub fn count<'a, W: Written + ?Sized + 'a>(
         &mut self,
         written: impl IntoIterator<Item = (SeqId, &'a W)>,
     ) {

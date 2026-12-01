@@ -1,17 +1,19 @@
 //! What identifies a sealed record to an output that keeps rows (the SQL tables): read from the
-//! record here, once, so the output never opens the model itself. The values of a reading are not
-//! here: they are the typed rows the writer builds ([`crate::writer::Writer::rows`]).
+//! record here, once, so the output never opens the model itself. The values of a reading and a
+//! context set's things are not here: they are the typed rows the writer builds
+//! ([`crate::writer::Writer::rows`], [`crate::writer::Writer::model`]).
 use kyubi_core::{Envelope, LogId};
 
-/// Why a record cannot be given an identity: its site is unknown, or its context does not open.
+/// Why a record cannot be given an identity: its site is unknown, or its observation does not
+/// open.
 #[derive(Debug, thiserror::Error)]
 pub enum Refused {
     /// The record's site is unknown to this reader.
     #[error(transparent)]
     Site(#[from] kyubi_core::SiteUnknown),
-    /// The record's context snapshot does not open.
-    #[error("context snapshot does not open: {0}")]
-    Context(#[from] kyubi_core::DecodeError),
+    /// The record's observation does not open.
+    #[error("observation does not open: {0}")]
+    Observation(#[from] kyubi_core::DecodeError),
 }
 
 /// A sealed record's identity: where it sits in its log and what it must be stored with.
@@ -29,16 +31,14 @@ pub struct Identity {
     pub position: String,
     /// Lossless hexadecimal sealed-envelope bytes.
     pub evidence: String,
-    /// The sealed context set, when the record changes confirmed meaning.
-    pub context: Option<kyubi_context_contract::context_rows::Snapshot>,
 }
 
 impl Identity {
     /// The identity of `envelope` in `log`.
     ///
     /// # Errors
-    /// The record's site is unknown to this reader, or its context does not open; the record is
-    /// refused, never guessed.
+    /// The record's site is unknown to this reader, or its observation does not open; the record
+    /// is refused, never guessed.
     pub fn of(log: &LogId, envelope: &Envelope) -> Result<Self, Refused> {
         kyubi_observation_contract::validate(envelope.record())?;
         Ok(Self {
@@ -50,9 +50,6 @@ impl Identity {
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),
             evidence: kyubi_fs::hex::encode(&envelope.to_bytes()),
-            context: envelope
-                .open::<kyubi_context_contract::context_rows::Snapshot>()
-                .transpose()?,
         })
     }
 }

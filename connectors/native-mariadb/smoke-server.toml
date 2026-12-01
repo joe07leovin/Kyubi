@@ -7,8 +7,8 @@ format = "pipe"
 probe = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mariadb", "-h", "127.0.0.1", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT 1"]
 observe = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mariadb", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT(log_id,'|',position,'|',evidence) FROM kyubi_evidence ORDER BY CAST(position AS DECIMAL(20))"]
 initialize = []
-readable_query = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mariadb", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT('READABLE|',point,'|',value_kind,'|',COALESCE(CAST(value_f64 AS CHAR),CAST(value_i64 AS CHAR),CAST(value_u64 AS CHAR),value_text,'')) FROM kyubi_evidence_readings_v5 WHERE point='temperature' AND source_time_ms BETWEEN 1700000000000 AND 1700000001000 ORDER BY COALESCE(source_time_ms,observed_time_ms),position"]
-readable_count = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mariadb", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT('COUNT|',COUNT(*)) FROM kyubi_evidence_readings_v5"]
+readable_query = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mariadb", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT('READABLE|',point,'|',value_kind,'|',COALESCE(CAST(value_f64 AS CHAR),CAST(value_i64 AS CHAR),CAST(value_u64 AS CHAR),value_text,'')) FROM kyubi_evidence_readings_v6 WHERE point='temperature' AND source_time_ms BETWEEN 1700000000000 AND 1700000001000 ORDER BY COALESCE(source_time_ms,observed_time_ms),position"]
+readable_count = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mariadb", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT('COUNT|',COUNT(*)) FROM kyubi_evidence_readings_v6"]
 
 [environment]
 MARIADB_DATABASE = "kyubi"
