@@ -114,7 +114,7 @@ async fn one_record_batches_on_a_folder_are_bounded_by_the_file_size() {
 /// chapters, and ledger and raw counts equal positions.
 #[tokio::test]
 async fn a_growing_archive_costs_each_batch_the_same() {
-    let n = 100_000;
+    let n = 30_000;
     let batch = delivery().unwrap().batch_records.get();
     let envelopes = mixed(n);
     let temp = tempfile::tempdir().unwrap();

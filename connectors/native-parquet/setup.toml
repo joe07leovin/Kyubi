@@ -57,7 +57,7 @@ label = "Maximum file bytes"
 help = "A row larger than this is refused (its raw copy is still kept)."
 required = true
 max_bytes = 10
-default = "8388608"
+default = "1048576"
 
 [[fields]]
 id = "removal_signers"
