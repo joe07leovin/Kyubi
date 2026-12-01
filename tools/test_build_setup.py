@@ -97,12 +97,13 @@ class BuildSetup(unittest.TestCase):
             for name in ("mold", "sccache"):
                 (tools / name).write_text("#!/bin/sh\n")
                 (tools / name).chmod(0o755)
-            host = {"name": "t", "linker": "mold", "tool_dirs": ["~/tools/bin"], "sccache_dir": "~/c"}
+            host = {"name": "t", "linker": "mold", "tool_dirs": ["~/tools/bin"],
+                    "linker_shim_dir": "~/shims", "sccache_dir": "~/c"}
             env = {"PATH": "/nonexistent"}
             with patch.object(setup["sys"], "platform", "linux"), patch("subprocess.run", return_value=triple):
                 setup["host_environment"](env, host)
             flags = env["CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"]
-            shim = Path(home) / ".cache/kyubi-linkers/mold"
+            shim = Path(home) / "shims/mold"
             self.assertIn(f"-Clink-arg=-B{shim}", flags)
             self.assertEqual(os.readlink(shim / "ld.mold"), str(tools / "mold"))
             self.assertEqual(setup["find_tool"]("sccache", env, host), str(tools / "sccache"))
@@ -111,6 +112,24 @@ class BuildSetup(unittest.TestCase):
                 with patch.object(setup["sys"], "platform", "linux"), patch("subprocess.run", return_value=triple):
                     with self.assertRaisesRegex(RuntimeError, "Missing build tool: the linker"):
                         setup["host_environment"]({"PATH": "/nonexistent"}, broken)
+
+    @unittest.skipIf(os.name == "nt", "Linux linker and POSIX file limits")
+    def test_an_ordinary_file_where_the_linker_link_goes_is_a_clear_error_and_kept(self):
+        setup = runpy.run_path(str(SCRIPT))
+        triple = SimpleNamespace(stdout="host: x86_64-unknown-linux-gnu\n", returncode=0)
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {"HOME": home}):
+            tools = Path(home) / "tools/bin"
+            tools.mkdir(parents=True)
+            (tools / "mold").write_text("#!/bin/sh\n")
+            (tools / "mold").chmod(0o755)
+            occupied = Path(home) / "shims/mold/ld.mold"
+            occupied.parent.mkdir(parents=True)
+            occupied.write_text("mine")
+            host = {"name": "t", "linker": "mold", "tool_dirs": ["~/tools/bin"], "linker_shim_dir": "~/shims"}
+            with patch.object(setup["sys"], "platform", "linux"), patch("subprocess.run", return_value=triple):
+                with self.assertRaisesRegex(RuntimeError, "Missing build tool: .*ld.mold is a file"):
+                    setup["host_environment"]({"PATH": "/nonexistent"}, host)
+            self.assertEqual(occupied.read_text(), "mine")
 
     @unittest.skipIf(os.name == "nt", "flock slots")
     def test_two_slots_hold_two_builds_and_a_third_waits_then_fails(self):

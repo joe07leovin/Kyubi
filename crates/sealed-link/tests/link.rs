@@ -579,13 +579,24 @@ async fn the_shared_http_builder_trusts_exactly_the_private_authority_it_is_give
     .no_proxy()
     .build()
     .unwrap();
+    // A server certificate from an authority the client does not trust fails the TLS handshake
+    // itself: a connect error whose cause names the certificate, never a refused request.
+    let refused = distrusting
+        .post(&fixture.endpoint)
+        .body("{}")
+        .send()
+        .await
+        .expect_err("an untrusted server certificate must fail the handshake");
+    let mut causes = format!("{refused:?}");
+    let mut source = std::error::Error::source(&refused);
+    while let Some(cause) = source {
+        causes.push_str(&format!(" | {cause}"));
+        source = cause.source();
+    }
+    assert!(refused.is_connect(), "not a connect failure: {causes}");
     assert!(
-        distrusting
-            .post(&fixture.endpoint)
-            .body("{}")
-            .send()
-            .await
-            .is_err()
+        causes.to_lowercase().contains("certificate"),
+        "not a certificate failure: {causes}"
     );
 }
 #[tokio::test(flavor = "multi_thread")]

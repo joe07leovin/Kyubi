@@ -162,6 +162,16 @@ class BuildBudget(unittest.TestCase):
                 path.write_text(f"[hosts.x]\n{key} = {value!r}\n".replace("'", '"'), encoding="utf-8")
                 with self.assertRaises(ValueError, msg=key):
                     BUDGET["host_settings"]({"KYUBI_BUILD_HOST": "x"}, path)
+        for table in ('linker = "mold"\n', 'linker = "mold"\nlinker_shim_dir = 3\n'):
+            with tempfile.TemporaryDirectory() as root:
+                path = Path(root) / "budget.toml"
+                path.write_text("[hosts.x]\n" + table, encoding="utf-8")
+                with self.assertRaises(ValueError, msg=table):
+                    BUDGET["host_settings"]({"KYUBI_BUILD_HOST": "x"}, path)
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "budget.toml"
+            path.write_text('[hosts.x]\nlinker = "mold"\nlinker_shim_dir = "~/s"\n', encoding="utf-8")
+            self.assertEqual(BUDGET["host_settings"]({"KYUBI_BUILD_HOST": "x"}, path)["linker_shim_dir"], "~/s")
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "budget.toml"
             path.write_text("[hosts.x]\nconcurrent_builds = 2\n", encoding="utf-8")

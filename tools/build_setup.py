@@ -66,9 +66,12 @@ def linker_shim(chosen, env, host):
     if shutil.which(wanted, path=env.get("PATH")):
         return None
     binary = find_tool(LINKER_BINARY[chosen], env, host)
-    folder = Path("~/.cache/kyubi-linkers").expanduser() / chosen
+    folder = Path(host["linker_shim_dir"]).expanduser() / chosen
     folder.mkdir(parents=True, exist_ok=True)
     link = folder / wanted
+    if link.exists() and not link.is_symlink():
+        raise RuntimeError(f"Missing build tool: {link} is a file, not the link to {chosen}: "
+                           "remove it or set another linker_shim_dir in tools/build-budget.toml")
     if link.is_symlink() and os.readlink(link) != binary:
         link.unlink()
     if not link.is_symlink():
