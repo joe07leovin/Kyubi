@@ -43,9 +43,9 @@ prompt, "Run as administrator").
 
 3. Open the link in Ana's browser. The page is called **Set your password** and has one
    field. The code disappears from the address bar as the page opens. Type a password of at least
-   12 characters (`password_chars` in `people.toml`; the page says the box's own number) (Show
-   lets you see it) and press **Set password**. Kyubi signs Ana in and opens
-   Home. Any browser Ana was signed in on before is signed out.
+   12 characters and press **Set password**; **Show** lets you see what you typed. The least
+   length is `password_chars` in `people.toml`, and the page says this box's own number. Kyubi
+   signs Ana in and opens Home. Any browser Ana was signed in on before is signed out.
 
 4. Try the link again. It says the link was used and to ask for a new one. A link also stops
    after one hour, or when you make a newer one for the same person, or when you disable them.
@@ -54,8 +54,9 @@ prompt, "Run as administrator").
    `sudo launchctl bootout system/io.kyubi.kyubi`, or stop the service on Windows), run the same
    reset again, and start Kyubi. It works while the service is stopped too: the command opens the
    store itself, seals the record, and hands every file it made back to the service's own account,
-   so Kyubi starts and signs Ana in as before. If a file cannot be handed back, the command says
-   which one and counts the change as not done.
+   so Kyubi starts and signs Ana in as before. It never follows a link while it does this: a
+   link, or anything that is not a plain file or folder, in the state folder or the access log
+   is refused and named, and the change is not done.
 
 6. Switch a person off and on:
 
@@ -75,6 +76,12 @@ prompt, "Run as administrator").
   what on this box.
 - *"the service is running and holds the people store"* does not appear: when the service runs,
   the command talks to it; it never writes the files behind its back.
+- *"nothing was changed: ... is a link"*: something other than Kyubi put a link (or a pipe, or a
+  second name for a file) in the state folder or the access log. Remove it, ask who made it,
+  and run the same command again.
+- *"the change was not made: ... password sign-in will be held when Kyubi next starts"*: the
+  same, found after the record was sealed. Remove the entry it names and run the same command
+  again before you start Kyubi; that seals the store again and lifts the hold.
 - *"the people file changed outside Kyubi"* on the list: someone edited `people.json` by hand or
   restored an old copy. Password sign-in is on hold until you run `reset`, `enable` or `disable`
   on the box, which seals the file again (as its own record).

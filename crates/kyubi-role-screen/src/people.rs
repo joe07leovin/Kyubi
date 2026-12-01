@@ -260,10 +260,8 @@ fn reply_over_channel(config: &Path, policy: &Policy, request: &Request) -> anyh
 fn service_account(state: &Path) -> anyhow::Result<String> {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::MetadataExt as _;
-        let owner = std::fs::metadata(state)
-            .with_context(|| format!("cannot examine the state folder {}", state.display()))?
-            .uid();
+        let owner = kyubi_security::local::unix::owner_of(state)
+            .ok_or_else(|| anyhow!("cannot examine the state folder {}", state.display()))?;
         Ok(kyubi_security::local::unix::account_name(owner))
     }
     #[cfg(windows)]

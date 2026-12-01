@@ -3,6 +3,8 @@
 //! endpoint as a service manager passes it), which starts a child of its own and reports whether
 //! that child holds the endpoint. The control run skips the adoption, so the check can fail.
 #![allow(unsafe_code, clippy::unwrap_used, clippy::expect_used)]
+// The two checks below are for Linux and Windows; elsewhere the file has nothing to run.
+#![cfg(any(target_os = "linux", windows))]
 
 const MODE: &str = "KYUBI_ADOPT_TEST_MODE";
 const HELD: i32 = 10;
