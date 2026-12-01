@@ -66,7 +66,8 @@ works from the workspace, not from lists:
 
 - An output is any package whose shipped code implements the sink host's `Backend`.
 - The writer entry points are read from `kyubi_clr::writer`: every public `Writer` method that returns a
-  `Batch` (`messages`, `messages_from`, `bodies`, `rows`, `metrics`, `metrics_from`). A new one counts at once.
+  `Batch` (`messages`, `messages_from`, `bodies`, `rows`, `model`, `documents`, `metrics`, `metrics_from`,
+  `templates`, `templates_from`). A new one counts at once.
 - Every shipped source file of an output is scanned. Which files are shipped comes from the package's
   module tree (each library and binary target's root, then every `mod x;` not gated by `cfg(test)` or
   `cfg(all(test, ..))`), never from a file's name: a `tests.rs`, `testing.rs` or `*_tests.rs` a shipped module
