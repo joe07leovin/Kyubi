@@ -78,8 +78,10 @@ impl crate::Parameters for Sqlite {
     }
 }
 
-/// The PostgreSQL profile on SQLite: its statements as they are, but the session settings
+/// (Test code, marked so as the adapter-boundary scan reads this file on its own.) The
+/// PostgreSQL profile on SQLite: its statements as they are, but the session settings
 /// SQLite does not have.
+#[cfg(test)]
 fn plan() -> Outcome<SqlPlan> {
     let mut plan: SqlPlan =
         toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml"))?;
