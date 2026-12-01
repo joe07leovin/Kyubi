@@ -283,7 +283,14 @@ async fn a_destination_past_260_characters_writes_or_is_refused_in_words() {
     native.deliver(mixed(10)).await.unwrap();
     // A destination whose log folder and probe fit, but whose longest part path is past what
     // the filesystem takes (Linux: 4096 bytes): said at open, not a failed delivery later.
-    let limit = if cfg!(windows) { 32_767 } else { 4096 };
+    // The longest path each platform's filesystem calls take (Windows through `\?\`).
+    let limit = if cfg!(windows) {
+        32_767
+    } else if cfg!(target_os = "macos") {
+        1024
+    } else {
+        4096
+    };
     let longest = Archive::longest(native.archive.as_ref().unwrap()).len();
     let target = limit - longest / 2;
     let mut deep = temp.path().to_path_buf();

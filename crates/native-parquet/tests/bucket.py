@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import sys
 import time
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import urlsplit, parse_qs, unquote
 from xml.sax.saxutils import escape
 
 root = Path(sys.argv[1])
@@ -34,7 +34,7 @@ class Bucket(BaseHTTPRequestHandler):
     def signed(self):
         url = urlsplit(self.path)
         self.params = parse_qs(url.query)
-        self.path = url.path
+        self.path = unquote(url.path)
         if (self.params.get("X-Amz-Credential", [""])[0].startswith("sample/")
                 and len(self.params.get("X-Amz-Signature", [""])[0]) == 64):
             return True

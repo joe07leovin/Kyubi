@@ -125,7 +125,14 @@ async fn two_writers_on_one_bucket_delete_nothing_and_the_scan_reports_only_the_
         .into_iter()
         .filter(|n| !named_now.contains(n))
         .collect();
-    let mut want: Vec<String> = lost.iter().map(|(n, _)| n.clone()).collect();
+    // The paused writer's parts that nobody names (a part with the same rows as one the other
+    // writer wrote has the same name, and is named).
+    let mut want: Vec<String> = lost
+        .iter()
+        .map(|(n, _)| n.clone())
+        .filter(|n| !named_now.contains(n))
+        .collect();
+    assert!(!want.is_empty());
     want.sort();
     want.dedup();
     assert_eq!(unnamed, want, "only the paused writer's parts are unnamed");
@@ -383,8 +390,26 @@ async fn a_merge_under_the_hold_keeps_every_row_and_link_and_leaves_no_dead_part
         let mut dry = archive(probe.clone(), Clock::default(), tune);
         trusted(&mut dry, &signer);
         let h = dry.manifest().await.unwrap().unwrap().0;
-        dry.remove(&hold, h).await.unwrap();
+        let (report, last) = dry.remove(&hold, h.clone()).await.unwrap();
         let writes = probe.seen.lock().unwrap().writes.len();
+        // In one process: the merge swapped the manifest, and the resume names that version,
+        // not the hold's.
+        assert!(report.merged > 0);
+        assert_ne!(last.etag, h.etag, "the merge swapped the manifest");
+        dry.resume(&hold, &last, &report).await.unwrap();
+        let resume = probe
+            .seen
+            .lock()
+            .unwrap()
+            .wire
+            .iter()
+            .rev()
+            .find(|w| w.name == MANIFEST)
+            .cloned()
+            .unwrap();
+        assert_eq!(resume.condition, last.etag, "the resume names the merge's last version");
+        assert!(!resume.refused);
+        assert_eq!(links(&dry).await, links_before, "chain links changed");
         seen.lock().unwrap().fail_at = Some(writes);
         remover.remove(&hold, held.clone()).await
     };
@@ -392,10 +417,12 @@ async fn a_merge_under_the_hold_keeps_every_row_and_link_and_leaves_no_dead_part
     assert_eq!(deletes(&faulty), 0);
     assert!(faulty.seen.lock().unwrap().writes.len() > writes_before);
     held_reason(w.deliver(&envelopes[..1]).await.unwrap_err());
-    let held = remover.hold(&hold).await.unwrap();
-    let (report, last) = remover.remove(&hold, held.clone()).await.unwrap();
-    assert!(report.merged > 0);
-    assert_ne!(last.etag, held.etag, "the merge swapped the manifest");
+    // Run again: it reads the manifest the killed merge swapped (its own hold), finds the
+    // merged-away inputs unnamed and deletes them, then resumes against that version.
+    let again = remover.hold(&hold).await.unwrap();
+    assert_ne!(again.etag, held.etag, "the killed merge had swapped the manifest");
+    let (report, last) = remover.remove(&hold, again.clone()).await.unwrap();
+    assert!(report.deleted > 0 && report.merged == 0, "{report:?}");
     remover.resume(&hold, &last, &report).await.unwrap();
     let resume = faulty
         .seen
