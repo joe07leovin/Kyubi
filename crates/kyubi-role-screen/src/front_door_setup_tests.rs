@@ -124,6 +124,8 @@ fn a_site_name_is_kept_by_the_engine_across_a_restart_and_the_running_setup_is_u
             api::Progress::Complete { result: None }
         );
     });
+    // A second restart: the access log is released by the stop, never by a drop alone.
+    again.stop();
     drop(again);
     assert!(draft(&super::ports(&config)).draft.unchecked_ask.is_empty());
     assert_eq!(std::fs::read(&config).unwrap(), running);
