@@ -21,6 +21,9 @@ pub struct BundledPackageView {
     pub icon: Vec<String>,
     /// Its tags, from its card.
     pub tags: Vec<String>,
+    /// The catalogue group its card files it under; empty when the card names none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub section: String,
     /// Suggested for this box's install profile.
     pub suggested: bool,
     pub installed: bool,

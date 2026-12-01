@@ -1,6 +1,8 @@
 title = "Parquet"
 icon = ["M3 2h7l3 3v9H3z"]
-tags = ["Databases and streams", "Output", "Parquet"]
+# The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
+group = "Databases and streams"
+tags = ["Output", "Parquet"]
 description = "Write readable files to a folder or S3 bucket."
 edge_schema = "parquet-readings"
 [target]

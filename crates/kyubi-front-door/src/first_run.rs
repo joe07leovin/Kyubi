@@ -50,8 +50,10 @@ pub struct PluginCard {
     pub description: String,
     /// Its picture (plain SVG path data, checked) and tags, from its card.
     pub icon: Vec<String>,
-    /// Its tags (Plant, Poll, MQTT), from its card.
+    /// Its tags (Poll, MQTT), from its card.
     pub tags: Vec<String>,
+    /// The catalogue group its card files it under; empty when the card names none.
+    pub section: String,
     /// Suggested for this box's role (its card's `suggested_for`, data).
     pub ticked: bool,
     /// Already installed on this box.

@@ -17,7 +17,7 @@ function recent(value: unknown): unknown {
 describe('naming screens', () => {
   // Site › Tags and name checking beside their owner-approved designs (docs/designs/site-tags.html,
   // docs/designs/name-checking.html): the simulator's EXAMPLE Dublin site, at the small sizes
-  // first, light and dark; during set-up (with the step band) and any day after.
+  // first, light and dark; any day after set-up.
   for (const theme of ['light', 'dark']) {
     for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
       it(`shoots Site › Tags and name checking, ${theme}, ${String(width)}x${String(height)}`, () => {
@@ -26,7 +26,7 @@ describe('naming screens', () => {
         cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         cy.reload();
         const size = `${String(width)}x${String(height)}`;
-        for (const [part, route] of [['', '/#/site?tab=tags'], ['setup-', '/#/site?tab=tags&from=setup']] as const) {
+        for (const [part, route] of [['', '/#/site?tab=tags']] as const) {
           cy.visit(route);
           cy.get('html').should('have.attr', 'data-theme', theme);
           cy.contains(en.tags.pattern).should('be.visible');

@@ -22,6 +22,7 @@ impl Plugins for Two {
                 description: "A fixture.".into(),
                 icon: vec![],
                 tags: vec![],
+                section: String::new(),
                 ticked: false,
                 installed: installed.iter().any(|i| i == id),
             })

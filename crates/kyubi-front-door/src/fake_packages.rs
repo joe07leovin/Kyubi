@@ -11,6 +11,8 @@ struct Example {
     id: String,
     group: String,
     line: String,
+    /// The catalogue group its card files it under.
+    section: String,
     tags: Vec<String>,
 }
 
@@ -67,6 +69,7 @@ impl PackagesSim {
                 description: e.line,
                 icon: vec![ICON.to_owned()],
                 tags: e.tags,
+                section: e.section,
                 suggested: false,
             })
             .collect();

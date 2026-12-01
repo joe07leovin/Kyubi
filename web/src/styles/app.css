@@ -1283,11 +1283,9 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .ask-input:has(.checked-text) > .btn-2, .ask-input:has(.checked-text) > .help { align-self: flex-end; }
 
 /* Site › Tags (docs/designs/site-tags.html). */
-.step-band { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font: var(--type-body-sm); }
 .step-foot { display: flex; justify-content: space-between; gap: var(--space-3); }
 .step-foot a { text-decoration: none; }
 .tags-filters { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); }
-.step-band { margin-bottom: var(--space-3); }
 .tags-filters input[type='search'] { min-width: min(var(--card-min), 100%); }
 .tags-panel { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-card); background: var(--bg-2); min-width: 0; }
 .tags-panel h2 { margin: 0; font: var(--type-section); }

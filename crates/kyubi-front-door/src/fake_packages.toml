@@ -4,16 +4,19 @@
 id = "simulated-mqtt-in"
 group = "plant"
 line = "Reads JSON readings from an MQTT broker."
+section = "Plant"
 tags = ["Plant", "MQTT"]
 
 [[package]]
 id = "simulated-opcua-in"
 group = "plant"
 line = "Reads an OPC UA server's variables."
+section = "Plant"
 tags = ["Plant", "OPC UA"]
 
 [[package]]
 id = "simulated-sql-out"
 group = "out"
 line = "Sends sealed readings to a SQL table."
+section = "Out"
 tags = ["Out", "SQL"]

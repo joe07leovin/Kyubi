@@ -39,8 +39,9 @@ audit_queue = 1024
 name_preview = 5
 # Readings a connection test keeps for the set-up screen's preview, the newest.
 preview_readings = 5
-# A package's picture and tags (its card file, card.toml): the file's size, the icon's paths and
-# their length, and the tags' number and length. Anything beyond is dropped, never shown.
+# A package's picture, tags and group (its card file, card.toml): the file's size, the icon's paths
+# and their length, and the tags' number and length (a group is one phrase of the same length).
+# Anything beyond is dropped, never shown.
 card_bytes = 4096
 icon_paths = 8
 icon_path_bytes = 1024

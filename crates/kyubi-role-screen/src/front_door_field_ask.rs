@@ -148,6 +148,9 @@ async fn draft(
 
 pub(crate) struct FieldAskJobs {
     drafts: Drafts,
+    /// Whole-site Ask jobs: the engine's own ledger of what each proposed (set-up edits are
+    /// marked "from Ask" only against these).
+    site: Arc<crate::site_setup_ask::SiteAsks>,
     ports: Arc<Ports>,
 }
 
@@ -158,8 +161,16 @@ impl FieldAskJobs {
         ports: Arc<Ports>,
         max: usize,
     ) -> Self {
+        let site = Arc::new(crate::site_setup_ask::SiteAsks::new(Arc::new(Drafts::new(
+            "site-draft",
+            config.clone(),
+            credentials.clone(),
+            max,
+        ))));
+        ports.offer_site_asks(site.clone());
         Self {
             drafts: Drafts::new("field-draft", config, credentials, max),
+            site,
             ports,
         }
     }
@@ -228,7 +239,7 @@ impl api::AskField for FieldAskJobs {
         })?;
         let credentials = self.drafts.credentials.clone();
         let asked = sentence.clone();
-        self.drafts.start(caller, sentence, async move {
+        self.site.drafts.start(caller, sentence, async move {
             crate::site_setup_ask::draft(&config, choices, &asked, credentials.as_ref()).await
         })
     }
@@ -237,7 +248,10 @@ impl api::AskField for FieldAskJobs {
         caller: &api::Caller,
         job: &api::JobHandle,
     ) -> Result<api::SchemaDraftView, api::Error> {
-        self.drafts.get(caller, job)
+        match self.drafts.get(caller, job) {
+            Err(api::Error::NotFound) => self.site.drafts.get(caller, job),
+            other => other,
+        }
     }
 }
 

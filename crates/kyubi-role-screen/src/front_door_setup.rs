@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use kyubi_engine_api as api;
 use sha2::{Digest as _, Sha256};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// The set-up draft's purpose label at rest.
 const DRAFT_FILE: &str = "setup-draft";
@@ -21,6 +22,14 @@ type Tried = (Vec<api::FoundPoint>, Vec<api::SeenReading>);
 const SCHEMA_OWNER: &str = "kyubi-schema";
 
 impl Ports {
+    /// Where whole-site Ask jobs are kept, so a set-up edit can be tied to one.
+    pub(crate) fn offer_site_asks(&self, asks: Arc<crate::site_setup_ask::SiteAsks>) {
+        // Set once at the composition root; a second offer keeps the first.
+        if self.site_asks.set(asks).is_err() {
+            tracing::warn!("whole-site Ask was offered twice; the first stays");
+        }
+    }
+
     fn setup_path(&self) -> PathBuf {
         kyubi_collector::state::dir(&self.config).join("setup-draft.json")
     }
@@ -269,7 +278,7 @@ impl Ports {
             .into_values()
             .map(|template| api::TemplateChoice {
                 card: template.card.and_then(|card| {
-                    crate::presentation::checked(card.icon, card.tags, card_limits)
+                    crate::presentation::checked(card.icon, card.tags, None, card_limits)
                         .map_err(|why| {
                             tracing::warn!(template = %template.id, "its card is not shown: {why}");
                         })
@@ -821,8 +830,12 @@ impl Ports {
         if change.candidate.digest != view {
             return Err(api::Error::Conflict);
         }
-        if change.from_ask {
+        if let Some(job) = &change.ask {
             edit.ask_review_step()?;
+            self.site_asks
+                .get()
+                .ok_or(api::Error::NotFound)?
+                .check(caller, job, &edit)?;
         }
         // An uploaded pack is checked here as a shipped one is; the edit becomes choosing it, and
         // the pack is kept only when the edit is applied.
@@ -948,7 +961,13 @@ impl Ports {
             })?;
         }
         let mut hasher = Sha256::new();
-        hasher.update([u8::from(change.from_ask)]);
+        hasher.update(
+            change
+                .ask
+                .as_ref()
+                .map_or(&[][..], |job| job.id.as_str().as_bytes()),
+        );
+        hasher.update([u8::from(change.ask.is_some())]);
         hasher.update(view.0.as_bytes());
         hasher.update(person.as_str().as_bytes());
         // shape: an edit that cannot be written as JSON.
@@ -960,7 +979,7 @@ impl Ports {
             caller,
             api::Group::SetUp,
             Work::Setup {
-                from_ask: change.from_ask,
+                ask: change.ask,
                 base: view,
                 edit,
                 upload,
@@ -1292,7 +1311,7 @@ impl api::SetUp for Ports {
             base,
             edit,
             upload,
-            from_ask,
+            ask,
         } = pending.work
         else {
             return Err(api::Error::UnknownReview);
@@ -1302,7 +1321,20 @@ impl api::SetUp for Ports {
             if let Some((id, text)) = &upload {
                 me.keep_schema_pack(id, text)?;
             }
-            me.setup_store(&owner, base, &edit, from_ask, report)
+            // The Ask job's proposal is taken once, before the draft is written; given back
+            // when the write fails.
+            let from_ask = ask.is_some();
+            if let Some(job) = &ask {
+                me.site_asks
+                    .get()
+                    .ok_or(api::Error::NotFound)?
+                    .spend(&owner, job, &edit)?;
+            }
+            let stored = me.setup_store(&owner, base, &edit, from_ask, report);
+            if let (Err(_), Some(job), Some(asks)) = (&stored, &ask, me.site_asks.get()) {
+                asks.release(job, &edit);
+            }
+            stored
         })
         .await
     }

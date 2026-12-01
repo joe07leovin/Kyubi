@@ -14,7 +14,7 @@ export interface DraftCalls {
 }
 
 /** Start a draft, wait for it, then `fill` the text; says what happened in the words given. */
-export function useTextDraft(calls: DraftCalls, fill: (text: string) => void, words: { readonly drafting: string; readonly drafted: (provider: string) => string }): TextDraft {
+export function useTextDraft(calls: DraftCalls, fill: (text: string, job: string) => void, words: { readonly drafting: string; readonly drafted: (provider: string) => string }): TextDraft {
   const { client, settings } = useEngine();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function useTextDraft(calls: DraftCalls, fill: (text: string) => void, wo
           for (;;) {
             const draft = await calls.draft(client, job.id);
             if (draft.state === 'ready' && draft.text !== null) {
-              fill(draft.text);
+              fill(draft.text, job.id);
               setSaid(words.drafted(draft.provider ?? ''));
               break;
             }

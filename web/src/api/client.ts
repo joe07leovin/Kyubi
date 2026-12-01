@@ -2,6 +2,7 @@
 // is sent as a bearer header and never stored beyond this browser tab.
 import * as d from './decode';
 import type {
+  Invitation,
   KeyAnswer,
   Signing,
   SchemaCheck,
@@ -174,12 +175,8 @@ export class Client {
   // Every look takes the signal of the screen that asked, so a screen that gives up on a slow
   // answer (or closes) cancels the call instead of leaving it open.
 
-  inviteSite(site: string): Promise<string> {
-    return this.call('/v1/link/admin', { operation: 'invite', site }, (reply) => {
-      if (typeof reply === 'object' && reply !== null && 'outcome' in reply && reply.outcome === 'invitation'
-        && 'code' in reply && typeof reply.code === 'string') { return reply.code; }
-      throw new Unreachable();
-    });
+  inviteSite(site: string): Promise<Invitation> {
+    return this.call('/v1/link/admin', { operation: 'invite', site }, (v) => d.decode(d.invitation, v));
   }
 
   status(signal: AbortSignal | null = null): Promise<RuntimeView> {
@@ -556,11 +553,15 @@ export class Client {
     return this.call('/v1/rules/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
   }
 
-  /** Review an edit on the set-up draft it was made on; a stale draft is refused with `conflict`. */
-  reviewSetup(view: string, edit: SetupEdit, fromAsk = false): Promise<Review> {
+  /**
+   * Review an edit on the set-up draft it was made on; a stale draft is refused with `conflict`.
+   * `askJob` is the whole-site Ask job the engine issued, when the edit applies its proposal: the
+   * engine checks the job and marks the edit itself.
+   */
+  reviewSetup(view: string, edit: SetupEdit, askJob: string | null = null): Promise<Review> {
     return this.call(
       '/v1/set-up/review',
-      { ...(fromAsk && { from_ask: true }), resource: 'draft', candidate: { id: 'setup-draft', digest: view }, edit },
+      { ...(askJob !== null && { ask: { id: askJob } }), resource: 'draft', candidate: { id: 'setup-draft', digest: view }, edit },
       (v) => d.decode(d.reviewResult, v),
     );
   }

@@ -15,7 +15,7 @@ fn draft(ports: &Ports) -> api::SetupDraftView {
 
 fn name_it(view: api::Digest, name: &str) -> api::SetupChange {
     api::SetupChange {
-        from_ask: false,
+        ask: None,
         resource: api::SetupResource::Draft,
         candidate: api::Artifact {
             id: api::Name::new("setup-draft").unwrap(),
@@ -65,6 +65,109 @@ async fn apply_setup(
     .expect("the change did not finish")
 }
 
+/// A finished whole-site Ask job of `who` that proposed only this site name, offered to `ports`.
+async fn site_ask(
+    ports: &Ports,
+    config: &Path,
+    who: &api::Caller,
+    name: &str,
+) -> api::JobHandle {
+    let asks = ports.site_asks.get().cloned().unwrap_or_else(|| {
+        let drafts = Arc::new(crate::ask_drafts::Drafts::new(
+            "site-draft",
+            config.to_owned(),
+            Arc::new(crate::credential_tests::provider()),
+            8,
+        ));
+        ports.offer_site_asks(Arc::new(crate::site_setup_ask::SiteAsks::new(drafts)));
+        ports.site_asks.get().cloned().unwrap()
+    });
+    let plan = serde_json::json!({"name": name, "template": null, "schema": null, "sources": [], "outputs": []});
+    let job = asks
+        .drafts
+        .start(who, "ask".into(), async move {
+            Ok((plan.to_string(), "test".into()))
+        })
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while asks.drafts.get(who, &job).unwrap().state != api::AskState::Ready {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the ask did not finish");
+    job
+}
+
+#[test]
+fn an_edit_is_marked_from_ask_only_by_the_engines_own_ask_job_and_only_once() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let (alice, bob) = (person("alice"), person("bob"));
+    run(async {
+        let view = draft(&ports).view;
+        // Before any Ask is on, a claimed job is unknown.
+        let unknown = api::JobHandle {
+            id: api::Name::new("site-draft-1").unwrap(),
+        };
+        let mut claimed = name_it(view, "Cork packaging");
+        claimed.ask = Some(unknown);
+        assert_eq!(
+            review_setup(&ports, &alice, claimed.clone()).await,
+            Err(api::Error::NotFound)
+        );
+        let job = site_ask(&ports, &config, &alice, "Cork packaging").await;
+        // An id the engine never issued, and another person's job: not found.
+        claimed.ask = Some(api::JobHandle {
+            id: api::Name::new("site-draft-99").unwrap(),
+        });
+        assert_eq!(
+            review_setup(&ports, &alice, claimed).await,
+            Err(api::Error::NotFound)
+        );
+        let mut mine = name_it(view, "Cork packaging");
+        mine.ask = Some(job.clone());
+        assert_eq!(
+            review_setup(&ports, &bob, mine.clone()).await,
+            Err(api::Error::NotFound)
+        );
+        // An edit its plan did not propose, or one that is no choice at all.
+        let mut other = name_it(view, "West plant");
+        other.ask = Some(job.clone());
+        assert_eq!(
+            review_setup(&ports, &alice, other).await,
+            Err(api::Error::Refused(api::Reason::SetupValueInvalid))
+        );
+        let mut sign = edit_it(view, api::SetupEdit::Sign {});
+        sign.ask = Some(job.clone());
+        assert!(review_setup(&ports, &alice, sign).await.is_err());
+        assert!(draft(&ports).draft.unchecked_ask.is_empty());
+        // The proposed edit is accepted, and the engine marks it for review itself.
+        let reviewed = review_setup(&ports, &alice, mine.clone()).await.unwrap();
+        assert_eq!(
+            apply_setup(&ports, &alice, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        let after = draft(&ports);
+        assert_eq!(after.draft.site_name.as_deref(), Some("Cork packaging"));
+        assert!(after.draft.unchecked_ask.contains(&api::AskReviewStep::Name));
+        // The same proposal is not applied twice, not even from a review made earlier.
+        let mut again = mine.clone();
+        again.candidate.digest = after.view;
+        assert_eq!(
+            review_setup(&ports, &alice, again).await,
+            Err(api::Error::Conflict)
+        );
+        // An edit without an Ask job is never marked.
+        let plain = review_setup(&ports, &alice, name_it(after.view, "Cork two"))
+            .await
+            .unwrap();
+        apply_setup(&ports, &alice, plain).await.unwrap();
+        assert_eq!(draft(&ports).draft.site_name.as_deref(), Some("Cork two"));
+    });
+}
+
 #[test]
 fn a_site_name_is_kept_by_the_engine_across_a_restart_and_the_running_setup_is_untouched() {
     let dir = TempDir::new().unwrap();
@@ -76,7 +179,7 @@ fn a_site_name_is_kept_by_the_engine_across_a_restart_and_the_running_setup_is_u
     let alice = person("alice");
     run(async {
         let mut proposal = name_it(empty.view, " Cork packaging ");
-        proposal.from_ask = true;
+        proposal.ask = Some(site_ask(&ports, &config, &alice, "Cork packaging").await);
         let reviewed = review_setup(&ports, &alice, proposal).await.unwrap();
         // Reviewed is not stored.
         assert_eq!(draft(&ports), empty);
@@ -574,7 +677,7 @@ fn a_package_shows_its_own_picture_and_tags_and_an_unsafe_one_shows_none() {
     install_reader_with(
         &config,
         dir.path(),
-        Some("icon = [\"M3 3.5h10v9H3z\"]\ntags = [\"Plant\", \"Poll\"]\n"),
+        Some("icon = [\"M3 3.5h10v9H3z\"]\ntags = [\"Poll\"]\ngroup = \"Plant systems\"\n"),
     );
     let door = ports(&config);
     let reader = choices(&door)
@@ -586,7 +689,8 @@ fn a_package_shows_its_own_picture_and_tags_and_an_unsafe_one_shows_none() {
         reader.presentation,
         Some(api::Presentation {
             icon: vec!["M3 3.5h10v9H3z".into()],
-            tags: vec!["Plant".into(), "Poll".into()],
+            tags: vec!["Poll".into()],
+            group: Some("Plant systems".into()),
         })
     );
 

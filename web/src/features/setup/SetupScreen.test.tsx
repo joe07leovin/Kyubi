@@ -39,7 +39,7 @@ function draftEngine(start: SetupDraftView, extra: Record<string, Handler> = {})
         return reviewed();
       }
       next = JSON.stringify(body.edit).includes('schema') ? { ...schemaChosen, draft: { ...draft.draft, schema: 'company' } } : { ...named, draft: { ...draft.draft, site_name: 'Cork packaging', changed: named.draft.changed } };
-      if (body.from_ask === true) {
+      if (typeof body.ask === 'object' && body.ask !== null && 'id' in body.ask && body.ask.id === 'example-draft') {
         const changed = next.draft.schema !== draft.draft.schema ? 'schema' : 'name';
         next = { ...next, draft: { ...next.draft, unchecked_ask: [...(draft.draft.unchecked_ask ?? []), changed] } };
       }
@@ -324,6 +324,11 @@ it('previews a paragraph and marks the filled step until the operator checks it'
   expect(fake.calls.find((c) => c.path === '/v1/set-up/ask/site')?.body).toEqual({ sentence });
   expect(fake.calls.some((c) => c.path === '/v1/set-up/review')).toBe(false);
   fireEvent.click(confirm);
+  await waitFor(() => { expect(fake.calls.some((c) => c.path === '/v1/set-up/review')).toBe(true); });
+  // Every edit names the Ask job the engine issued; none says by itself that it is from Ask.
+  const reviews = fake.calls.filter((c) => c.path === '/v1/set-up/review' && typeof c.body.edit === 'object' && c.body.edit !== null && 'edit' in c.body.edit && c.body.edit.edit !== 'check_ask_step');
+  expect(reviews.length).toBeGreaterThan(0);
+  for (const review of reviews) { expect(review.body.ask).toEqual({ id: 'example-draft' }); expect(review.body).not.toHaveProperty('from_ask'); }
   const marked = [t.step.name, t.siteAsk.from].join(' · ');
   expect(await within(list()).findByText(marked)).toBeTruthy();
   expect(screen.getByRole('textbox', { name: t.siteName })).toHaveProperty('value', plan.name);

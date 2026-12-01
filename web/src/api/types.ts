@@ -221,6 +221,12 @@ export interface JobHandle {
   readonly id: string;
 }
 
+/** A join code for another plant: shown once, good until `expires_at` (Unix milliseconds). */
+export interface Invitation {
+  readonly code: string;
+  readonly expires_at: number;
+}
+
 /** Where a rule draft from Ask is. */
 export type AskState = 'drafting' | 'ready' | 'failed' | 'kept';
 
@@ -402,7 +408,8 @@ export interface SetupField {
 }
 
 /** A package's own picture (path data on a 16 grid, checked by the engine) and its tags. */
-export interface Presentation { readonly icon: readonly string[]; readonly tags: readonly string[] }
+/** A package's picture, its tags (Poll, MQTT) and the catalogue group its card files it under. */
+export interface Presentation { readonly icon: readonly string[]; readonly tags: readonly string[]; readonly group: string | null }
 
 export interface AdapterChoice {
   readonly direction: Direction;
@@ -979,6 +986,8 @@ export interface BundledPackageView {
   readonly description: string;
   readonly icon: readonly string[];
   readonly tags: readonly string[];
+  /** The catalogue group its card files it under (empty when the card names none). */
+  readonly section: string;
   /** Suggested for this box's role and not installed yet. */
   readonly suggested: boolean;
   readonly installed: boolean;

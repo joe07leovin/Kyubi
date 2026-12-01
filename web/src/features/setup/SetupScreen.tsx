@@ -93,7 +93,7 @@ function Steps({ view, typed, onType, reload, actions }: {
     const value = chosen(s, draft);
     return {
       id: s,
-      title: fromAsk.includes(s) ? [t.step[s], t.siteAsk.from].join(' · ') : t.step[s],
+      title: fromAsk.includes(s) ? en.list([t.step[s], t.siteAsk.from]) : t.step[s],
       state: st,
       line: st === 'done' ? value : null,
       open: st === 'done' ? { name: t.open(t.step[s], value), onOpen: () => { if (canLeave()) { onType(null); setStep(s); } } } : undefined,

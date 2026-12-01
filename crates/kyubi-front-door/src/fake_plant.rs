@@ -87,7 +87,12 @@ struct State {
     tags: Vec<Tag>,
     reviews: BTreeMap<[u8; 32], (Caller, MappingEdit, u64, i64)>,
     setup: SetupDraft,
-    setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest, bool)>,
+    setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest, Option<JobHandle>)>,
+    /// Whole-site Ask jobs the simulator issued: owner, sentence and the plan it drafted.
+    site_asks: BTreeMap<u64, (Caller, String, String)>,
+    next_site_ask: u64,
+    /// The edits already applied from those jobs.
+    site_ask_ledger: AskLedger,
     /// Schema packs a person uploaded (their texts), offered beside the shipped ones.
     company_schemas: Vec<String>,
     /// Contract changes applied to the simulated outputs.
@@ -422,6 +427,9 @@ impl Plant {
                 reviews: BTreeMap::new(),
                 setup: SetupDraft::default(),
                 setup_reviews: BTreeMap::new(),
+                site_asks: BTreeMap::new(),
+                next_site_ask: 1,
+                site_ask_ledger: AskLedger::default(),
                 company_schemas: Vec::new(),
                 contracts: crate::fake_contracts::Edits::default(),
                 source_contracts: crate::fake_source_contracts::Sources::default(),
@@ -485,6 +493,7 @@ impl Plant {
                 ]
             },
             tags: fake_tags(reads),
+            group: Some(fake_group(reads)),
         }
     }
     fn overview(&self, state: &State) -> SiteOverview {
@@ -2867,6 +2876,122 @@ impl Plant {
     }
 
     /// Fixture schema packs; fixture words only.
+    fn site_ask_held(state: &State, id: &str) -> bool {
+        id.strip_prefix("simulated-site-ask-")
+            .and_then(|n| n.parse::<u64>().ok())
+            .is_some_and(|n| state.site_asks.contains_key(&n))
+    }
+
+    /// The edit is one the caller's own simulated Ask job proposed and not yet applied.
+    fn check_site_ask(
+        state: &State,
+        caller: &Caller,
+        job: &JobHandle,
+        edit: &SetupEdit,
+    ) -> Result<(), Error> {
+        let (_, _, plan) = job
+            .id
+            .as_str()
+            .strip_prefix("simulated-site-ask-")
+            .and_then(|n| n.parse::<u64>().ok())
+            .and_then(|n| state.site_asks.get(&n))
+            .filter(|(owner, ..)| owner == caller)
+            .ok_or(Error::NotFound)?;
+        if !SitePlan::parse(plan)?.permits(edit) {
+            return Err(Error::Refused(Reason::SetupValueInvalid));
+        }
+        if state.site_ask_ledger.is_spent(job.id.as_str(), edit)? {
+            return Err(Error::Conflict);
+        }
+        Ok(())
+    }
+
+    /// A simulated whole-site Ask: the offered choices the sentence names (an id in the words)
+    /// and a site name in double quotes. It is a keyword reader, the simulator's stand-in for a
+    /// model; the engine's own check of what a plan may propose is the real one.
+    pub(crate) fn site_ask_start(
+        &self,
+        caller: &Caller,
+        sentence: &str,
+    ) -> Result<JobHandle, Error> {
+        let sentence = sentence.trim();
+        if sentence.is_empty() || sentence.chars().any(char::is_control) {
+            return Err(Error::InvalidRequest);
+        }
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let choices = Self::choices(&state.company_schemas);
+        let said = sentence.to_lowercase();
+        let named = |id: &str| said.contains(&id.to_lowercase());
+        let adapters = |direction: Direction| {
+            choices
+                .adapters
+                .iter()
+                .filter(|a| a.direction == direction && named(&a.id))
+                .map(|a| a.id.clone())
+                .collect::<Vec<_>>()
+        };
+        let plan = SitePlan {
+            name: sentence
+                .split('"')
+                .nth(1)
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned),
+            template: choices
+                .templates
+                .iter()
+                .find(|t| named(&t.id))
+                .map(|t| t.id.clone()),
+            schema: choices
+                .schemas
+                .iter()
+                .find(|s| named(&s.id))
+                .map(|s| s.id.clone()),
+            sources: adapters(Direction::In),
+            outputs: adapters(Direction::Out),
+        };
+        let text = serde_json::to_string(&plan).map_err(|_| Error::Unavailable)?;
+        while state.site_asks.len() >= self.settings.jobs.get() {
+            let Some(oldest) = state.site_asks.keys().next().copied() else {
+                break;
+            };
+            state.site_asks.remove(&oldest);
+        }
+        let n = state.next_site_ask;
+        state.next_site_ask += 1;
+        state
+            .site_asks
+            .insert(n, (caller.clone(), sentence.to_owned(), text));
+        Ok(JobHandle {
+            id: Name::new(format!("simulated-site-ask-{n}"))?,
+        })
+    }
+
+    /// The simulated Ask's draft: ready at once, its text the plan.
+    pub(crate) fn site_ask_draft(
+        &self,
+        caller: &Caller,
+        job: &JobHandle,
+    ) -> Result<SchemaDraftView, Error> {
+        let state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let (_, sentence, plan) = job
+            .id
+            .as_str()
+            .strip_prefix("simulated-site-ask-")
+            .and_then(|n| n.parse::<u64>().ok())
+            .and_then(|n| state.site_asks.get(&n))
+            .filter(|(owner, ..)| owner == caller)
+            .ok_or(Error::NotFound)?;
+        Ok(SchemaDraftView {
+            sentence: sentence.clone(),
+            state: AskState::Ready,
+            text: Some(plan.clone()),
+            provider: Some("Simulated".into()),
+            elapsed_ms: 0,
+            problem: None,
+        })
+    }
+
     fn choices(company: &[String]) -> SetupChoices {
         SetupChoices {
             // The shipped schema packs, built exactly as the engine builds them (same cards); none when the repository's packs are not beside it.
@@ -2948,6 +3073,7 @@ impl Plant {
                     card: value.get("card").map(|card| Presentation {
                         icon: list(card.get("icon")),
                         tags: list(card.get("tags")),
+                        group: None,
                     }),
                     schema: text("schema"),
                     machine_kinds: tables("machine_kinds")
@@ -3044,8 +3170,9 @@ impl Plant {
         if change.candidate.digest != view {
             return Err(Error::Conflict);
         }
-        if change.from_ask {
+        if let Some(job) = &change.ask {
             edit.ask_review_step()?;
+            Self::check_site_ask(&state, caller, job, edit)?;
         }
         if let SetupEdit::Schema { pack } = edit
             && !Self::choices(&state.company_schemas)
@@ -3087,7 +3214,7 @@ impl Plant {
                     self.settings.cell_bytes,
                     &Self::choices(&state.company_schemas).adapters,
                 )?;
-                if change.from_ask {
+                if change.ask.is_some() {
                     next.mark_ask_edit(edit, &state.setup)?;
                 }
             }
@@ -3098,14 +3225,14 @@ impl Plant {
         let mut hasher = Sha256::new();
         hasher.update(view.0.as_bytes());
         hasher.update(
-            serde_json::to_vec(&(caller, edit, change.from_ask))
+            serde_json::to_vec(&(caller, edit, &change.ask))
                 .map_err(|_| Error::InvalidRequest)?,
         );
         hasher.update((state.setup_reviews.len() as u64).to_be_bytes());
         let key: [u8; 32] = hasher.finalize().into();
         state
             .setup_reviews
-            .insert(key, (caller.clone(), edit.clone(), view, change.from_ask));
+            .insert(key, (caller.clone(), edit.clone(), view, change.ask.clone()));
         Ok(ReviewResult::Ready(Review {
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: self
@@ -3132,12 +3259,24 @@ impl Plant {
         if state.jobs.len() >= self.settings.jobs.get() {
             return Err(Error::TryLater);
         }
-        let (_, edit, view, from_ask) = state
+        let (_, edit, view, ask) = state
             .setup_reviews
             .remove(&key)
             .ok_or(Error::UnknownReview)?;
+        let from_ask = ask.is_some();
         let person = caller.person.as_ref().ok_or(Error::Unauthorized)?;
-        let progress = if view != Self::setup_view(&state)? {
+        // The Ask job's proposal is taken once, as it is applied.
+        let claimed = match &ask {
+            Some(job) => Self::check_site_ask(&state, caller, job, &edit).and_then(|()| {
+                state
+                    .site_ask_ledger
+                    .spend(job.id.as_str(), &edit, |id| Self::site_ask_held(&state, id))
+            }),
+            None => Ok(()),
+        };
+        let progress = if let Err(error) = claimed {
+            Progress::Failed { error }
+        } else if view != Self::setup_view(&state)? {
             Progress::Failed {
                 error: Error::Conflict,
             }
@@ -3283,6 +3422,18 @@ impl Plant {
 }
 
 /// The simulated plant's card tags, from its data file.
+fn fake_group(reads: bool) -> String {
+    #[derive(serde::Deserialize)]
+    struct Groups {
+        reads_group: String,
+        writes_group: String,
+    }
+    // A bundled, reviewed file: a parse failure shows no group rather than failing the demo.
+    toml::from_str::<Groups>(include_str!("fake_plant_tags.toml"))
+        .map(|g| if reads { g.reads_group } else { g.writes_group })
+        .unwrap_or_default()
+}
+
 fn fake_tags(reads: bool) -> Vec<String> {
     #[derive(serde::Deserialize)]
     struct Tags {

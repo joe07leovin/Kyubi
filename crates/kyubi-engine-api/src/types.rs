@@ -1080,9 +1080,11 @@ pub enum SetupResource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetupChange {
-    /// The person accepted this edit from a whole-site Ask preview.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub from_ask: bool,
+    /// The whole-site Ask job (its handle, issued by the engine) whose proposal this edit
+    /// applies. The engine checks the caller owns the job, its plan proposes this edit and it
+    /// was not applied before, then marks the edit for review itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<JobHandle>,
     pub resource: SetupResource,
     /// Exact engine-owned candidate: for an edit, the draft view it was made on.
     pub candidate: Artifact,

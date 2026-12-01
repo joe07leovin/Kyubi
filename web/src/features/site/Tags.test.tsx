@@ -132,14 +132,6 @@ describe('Site › Tags', () => {
     await waitFor(() => { expect(fake.calls.some((c) => c.path === '/v1/context/review')).toBe(true); });
   });
 
-  it('opened from set-up, shows the step band and the way back to the steps', async () => {
-    window.location.hash = '#/site?tab=tags&from=setup';
-    const { node } = engineFor(engine(), <SiteScreen />);
-    render(node);
-    expect(await screen.findByText(t.band(4, 6, en.setup.step.tags))).toBeTruthy();
-    expect(screen.getByRole('link', { name: t.footBack }).getAttribute('href')).toBe('#/setup?step=sources');
-  });
-
   it('a card with more values than the setting shows the first ones, then Show all with a search inside the card', async () => {
     window.location.hash = '#/site?tab=tags';
     const areas = Array.from({ length: 20 }, (_, i) => ({ value: `A${String(i + 1).padStart(2, '0')}`, meaning: i === 17 ? 'Boiler house' : '', count: 20 - i, unit: null }));

@@ -1,18 +1,67 @@
 //! A whole-site Ask proposal uses only choices offered by this box. It cannot sign a site,
 //! write settings, test connections or send data to a plant.
-use kyubi_engine_api::{Direction, SetupChoices};
-use serde::{Deserialize, Serialize};
+use crate::ask_drafts::Drafts;
+use kyubi_engine_api::{
+    AskLedger, AskState, Caller, Direction, Error, JobHandle, Reason, SetupChoices, SetupEdit,
+    SitePlan,
+};
 use serde_json::{Value, json};
-use std::{borrow::Cow, collections::BTreeSet, path::Path};
+use std::{borrow::Cow, collections::BTreeSet, path::Path, sync::Arc};
 
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct SitePlan {
-    name: Option<String>,
-    template: Option<String>,
-    schema: Option<String>,
-    sources: Vec<String>,
-    outputs: Vec<String>,
+/// The whole-site Ask jobs this engine issued and the edits already applied from them: the one
+/// place that says an edit is "from Ask", so a caller cannot claim it.
+pub(crate) struct SiteAsks {
+    pub(crate) drafts: Arc<Drafts>,
+    ledger: AskLedger,
+}
+
+impl SiteAsks {
+    pub(crate) fn new(drafts: Arc<Drafts>) -> Self {
+        Self {
+            drafts,
+            ledger: AskLedger::default(),
+        }
+    }
+
+    /// The edit is one the caller's own finished Ask job proposed and not yet applied.
+    /// An unknown, unfinished or another caller's job is not found; an edit the plan does not
+    /// propose is refused; an applied one is a conflict.
+    pub(crate) fn check(
+        &self,
+        caller: &Caller,
+        job: &JobHandle,
+        edit: &SetupEdit,
+    ) -> Result<(), Error> {
+        let drafted = self.drafts.get(caller, job)?;
+        let text = drafted
+            .text
+            .filter(|_| drafted.state == AskState::Ready)
+            .ok_or(Error::NotFound)?;
+        if !SitePlan::parse(&text)?.permits(edit) {
+            return Err(Error::Refused(Reason::SetupValueInvalid));
+        }
+        if self.ledger.is_spent(job.id.as_str(), edit)? {
+            return Err(Error::Conflict);
+        }
+        Ok(())
+    }
+
+    /// Take the edit once, as it is applied.
+    pub(crate) fn spend(
+        &self,
+        caller: &Caller,
+        job: &JobHandle,
+        edit: &SetupEdit,
+    ) -> Result<(), Error> {
+        self.check(caller, job, edit)?;
+        self.ledger
+            .spend(job.id.as_str(), edit, |id| self.drafts.holds(id))
+    }
+
+    /// Give it back when it could not be stored.
+    pub(crate) fn release(&self, job: &JobHandle, edit: &SetupEdit) {
+        self.ledger.release(job.id.as_str(), edit);
+    }
 }
 
 fn checked(
@@ -23,7 +72,7 @@ fn checked(
     if let Some(reason) = kyubi_ask::cannot(text, limit) {
         return Err(reason.into());
     }
-    let plan: SitePlan = serde_json::from_str(kyubi_ask::http::unfenced(text))
+    let plan: SitePlan = SitePlan::parse(kyubi_ask::http::unfenced(text))
         .map_err(|_| "Return a site plan matching the schema.")?;
     if plan
         .name
@@ -142,6 +191,55 @@ mod tests {
             let mut invalid = proposal.clone();
             invalid[key] = value;
             assert!(checked(&invalid.to_string(), &choices, 240).is_err());
+        }
+    }
+
+    fn adapter(id: &str, direction: &str) -> kyubi_engine_api::AdapterChoice {
+        serde_json::from_value(json!({
+            "direction": direction, "id": id, "version": "1.0.0",
+            "setup": {"id": id, "label": id, "description": "", "actions": [], "fields": []}
+        }))
+        .unwrap()
+    }
+
+    fn offered() -> SetupChoices {
+        SetupChoices {
+            templates: vec![],
+            schemas: vec![],
+            adapters: vec![adapter("reader", "in"), adapter("sender", "out")],
+            collector: None,
+        }
+    }
+
+    fn plan(sources: &[&str], outputs: &[&str]) -> String {
+        json!({"name":null,"template":null,"schema":null,"sources":sources,"outputs":outputs})
+            .to_string()
+    }
+
+    #[test]
+    fn an_offered_adapter_in_its_own_direction_is_accepted() {
+        let kept = checked(&plan(&["reader"], &["sender"]), &offered(), 240)
+            .unwrap()
+            .unwrap();
+        let kept = SitePlan::parse(&kept).unwrap();
+        assert_eq!(kept.sources, vec!["reader".to_owned()]);
+        assert_eq!(kept.outputs, vec!["sender".to_owned()]);
+    }
+
+    #[test]
+    fn an_adapter_in_the_wrong_direction_or_twice_is_refused() {
+        for (what, text) in [
+            ("an output listed as a source", plan(&["sender"], &[])),
+            ("a source listed as an output", plan(&[], &["reader"])),
+            ("the same source twice", plan(&["reader", "reader"], &[])),
+            ("the same output twice", plan(&[], &["sender", "sender"])),
+        ] {
+            let refused = checked(&text, &offered(), 240).unwrap_err();
+            assert_eq!(
+                refused,
+                "Choose each installed adapter once in its offered direction.",
+                "{what}"
+            );
         }
     }
 }

@@ -3,7 +3,9 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "MQTT JSON out"
 icon = ["M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z", "M3 3.5l3.8 3.4", "M13 3.5l-3.8 3.4", "M8 9.5v4"]
-tags = ["Databases and streams", "Output", "MQTT"]
+# The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
+group = "Databases and streams"
+tags = ["Output", "MQTT"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi publishes JSON readings to a broker."
 # Ticked to start with on a box installed with one of these profiles.

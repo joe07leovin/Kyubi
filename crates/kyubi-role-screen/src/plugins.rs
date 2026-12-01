@@ -129,12 +129,21 @@ impl Plugins for Bundled {
                         .is_some_and(|p| c.suggested_for.iter().any(|s| s == p))
                 });
                 let is_installed = installed.contains(&manifest.id);
-                let (icon, tags, title, description) = card.map_or_else(
-                    || (Vec::new(), Vec::new(), String::new(), String::new()),
+                let (icon, tags, section, title, description) = card.map_or_else(
+                    || {
+                        (
+                            Vec::new(),
+                            Vec::new(),
+                            String::new(),
+                            String::new(),
+                            String::new(),
+                        )
+                    },
                     |c| {
                         (
                             c.presentation.icon,
                             c.presentation.tags,
+                            c.presentation.group.unwrap_or_default(),
                             c.title,
                             c.description,
                         )
@@ -148,6 +157,7 @@ impl Plugins for Bundled {
                     description,
                     icon,
                     tags,
+                    section,
                     ticked: suggested,
                     installed: is_installed,
                 })

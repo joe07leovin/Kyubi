@@ -982,7 +982,8 @@ enum Work {
     Mapping(PathBuf, Option<Confirmed>, api::Digest),
     /// A set-up draft edit, made on the draft with this digest.
     Setup {
-        from_ask: bool,
+        /// The whole-site Ask job whose proposal this edit applies (checked at review).
+        ask: Option<api::JobHandle>,
         base: api::Digest,
         edit: api::SetupEdit,
         /// An uploaded schema pack (its id and text), kept when the edit is applied.
@@ -1140,6 +1141,8 @@ pub(crate) struct Ports {
     naming_pending: Mutex<Option<String>>,
     /// The packages that came with the program and the last install of some.
     packages: packages_port::Packages,
+    /// The whole-site Ask jobs and what was applied from them, once Ask is on.
+    site_asks: std::sync::OnceLock<Arc<crate::site_setup_ask::SiteAsks>>,
 }
 
 impl Ports {
@@ -1264,6 +1267,7 @@ impl Ports {
             uploads: Mutex::new(()),
             naming_pending: Mutex::new(None),
             packages: packages_port::Packages::default(),
+            site_asks: std::sync::OnceLock::new(),
         });
         // Prepare the stored mapping once off the request path, so the first screen to open
         // does not pay for reading and checking every row. A request that arrives earlier

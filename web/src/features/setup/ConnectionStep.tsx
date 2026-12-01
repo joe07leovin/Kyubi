@@ -90,12 +90,12 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
         const items: CatalogueItem[] = [
           ...packages.map((p) => ({
             id: packageKey(p), title: cards.get(packageKey(p)) ?? p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
-            category: p.presentation?.tags[0] ?? t.adapters(direction, packages.length), badge: t.pkgVersion(p.version),
+            category: p.presentation?.group ?? t.adapters(direction, packages.length), badge: t.pkgVersion(p.version),
             suggested: typical.has(p.id) ? 0 : byCard.has(p.id) ? 1 : null, words: p.presentation?.tags,
           })),
           ...available.map((p) => ({
             id: packageKey(p), title: p.title || p.id, line: p.description, icon: p.icon, words: p.tags,
-            category: p.tags[0] ?? p.group, badge: t.availableVersion(p.version), suggested: null,
+            category: p.section === '' ? p.group : p.section, badge: t.availableVersion(p.version), suggested: null,
           })),
         ];
         const selected = picked.filter((id) => installed.has(id));
@@ -162,7 +162,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
             </section>
             {configuring && form}
             {selected.length > 0 && <div className="step-foot">
-              <span>{[selected.length, ...selected.map((id) => cards.get(id) ?? installed.get(id)?.setup.label)].join(' · ')}</span>
+              <span>{en.list([String(selected.length), ...selected.map((id) => cards.get(id) ?? installed.get(id)?.setup.label ?? id)])}</span>
               <Button className="btn-2" disabled={edit.busy} onClick={() => { if (!configuring || canLeave()) { if (configuring) { setAdding(null); } setPicked([]); setConfiguring(false); } }}>{t.clearSelection}</Button>
               <Button className="btn" disabled={edit.busy} onClick={() => {
                 if (canLeave()) { edit.clear(); setConfiguring(true); setOpen(null); setAdding(selected[0] ?? null); }
@@ -729,7 +729,7 @@ function GroupTitle({ name, rows }: { readonly name: string; readonly rows: read
   return (
     <span className="group-title">
       <strong>{name}</strong>
-      {shared.length === 0 ? null : <span className="help">{shared.map(([label, value]) => `${label}: ${value}`).join(' · ')}</span>}
+      {shared.length === 0 ? null : <span className="help">{en.list(shared.map(([label, value]) => en.cell(label, value)))}</span>}
     </span>
   );
 }

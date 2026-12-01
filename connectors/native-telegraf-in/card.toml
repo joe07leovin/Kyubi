@@ -3,7 +3,9 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "Telegraf in"
 icon = ["M2.5 11a5.5 5.5 0 1 1 11 0", "M8 11l3-3.5", "M2.5 13.5h11"]
-tags = ["Plant systems", "Plant", "Push", "Telegraf"]
+# The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
+group = "Plant systems"
+tags = ["Plant", "Push", "Telegraf"]
 # One line for the first run's "Choose what to connect".
 description = "Telegraf sends its metrics to Kyubi."
 

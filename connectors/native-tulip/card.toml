@@ -3,7 +3,9 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "Tulip"
 icon = ["M2.5 2.5h4v4h-4z", "M9.5 2.5h4v4h-4z", "M2.5 9.5h4v4h-4z", "M9.5 9.5h4v4h-4z"]
-tags = ["Business", "Poll", "Tulip"]
+# The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
+group = "Business"
+tags = ["Poll", "Tulip"]
 # One line for the first run's "Choose what to connect".
 description = "Reads apps and tables from Tulip."
 

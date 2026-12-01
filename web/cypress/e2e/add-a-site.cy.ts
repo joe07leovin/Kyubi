@@ -48,13 +48,11 @@ it('keeps the setup steps in the walkthrough for a named site with tested connec
 });
 
 it('previews the paragraph before filling the setup draft', () => {
-  const sentence = 'Name this plant East water works and organise it for batch production.';
+  // The simulator's Ask reads the sentence for a quoted site name and the offered ids it names,
+  // issues its own job and takes each proposed edit once, as the engine does.
   const name = 'East water works';
-  const plan = { name, template: null, schema: 'isa88', sources: [], outputs: [] };
-  cy.intercept('POST', '/v1/set-up/ask/site', { id: 'example-site' }).as('proposal');
-  cy.intercept('POST', '/v1/set-up/ask/draft', {
-    sentence, state: 'ready', text: JSON.stringify(plan), provider: 'Example', elapsed_ms: 1, problem: null,
-  });
+  const sentence = `Name this plant "${name}" and organise it for batch production with isa88.`;
+  cy.intercept('POST', '/v1/set-up/ask/site').as('proposal');
   cy.viewport(1366, 768);
   login('/#/setup?step=name');
   cy.contains('button', en.setup.siteAsk.title).click();

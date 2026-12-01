@@ -29,6 +29,7 @@ import type { FindingMeaning, WordView, WordsView, LanguagePackSummary, Language
   EvidenceKind,
   GapView,
   JobHandle,
+  Invitation,
   AskDraftView,
   AskState,
   Page,
@@ -222,7 +223,7 @@ export const screenSettings = object<ScreenSettings>({
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
 
 const siteView = object<SiteView>({ id: text, label: text, purpose: text });
-const presentation = object<Presentation>({ icon: list(text), tags: list(text) });
+const presentation = object<Presentation>({ icon: list(text), tags: list(text), group: nullable(text) });
 const connectionView = object<ConnectionView>({ adapter: text, version: text, protocol: text, address: nullable(text), tags: count, enabled: flag, presentation: nullable(presentation) });
 const destinationView = object<DestinationView>({ id: text, profile: connectionView, state: nullable(text), cause: nullable(text), at_ms: nullable(count), backlog: nullable(count), down_since_ms: nullable(count) });
 const helpMap: Decoder<Readonly<Record<string, string>>> = (value, path) => {
@@ -414,6 +415,14 @@ export const writeReviewResult: Decoder<Review & { readonly command_id: string |
 };
 
 export const jobHandle = object<JobHandle>({ id: text });
+
+const invitationFields = object<Invitation>({ code: text, expires_at: count });
+export const invitation: Decoder<Invitation> = (value, path) => {
+  if (!isRecord(value) || value.outcome !== 'invitation') {
+    throw new ShapeError(path);
+  }
+  return invitationFields(value, path);
+};
 const askStates: readonly AskState[] = ['drafting', 'ready', 'failed', 'kept'];
 export const askDraftView = object<AskDraftView>({
   sentence: text,
@@ -794,7 +803,7 @@ const packageGroups: readonly BundledPackageView['group'][] = ['plant', 'busines
 const installOutcomes: readonly InstallOutcome[] = ['waiting', 'installed', 'already_installed', 'refused', 'failed'];
 export const packagesView = object<PackagesView>({
   view: text,
-  bundled: list(object<BundledPackageView>({ id: text, title: (value, path) => (value === undefined ? '' : text(value, path)), version: text, group: oneOf(packageGroups), description: text, icon: list(text), tags: list(text), suggested: flag, installed: flag })),
+  bundled: list(object<BundledPackageView>({ id: text, title: (value, path) => (value === undefined ? '' : text(value, path)), version: text, group: oneOf(packageGroups), description: text, icon: list(text), tags: list(text), section: absent(text, ''), suggested: flag, installed: flag })),
   installing: flag,
   last: list(object<InstallResultView>({ id: text, result: oneOf(installOutcomes), reason: nullable(text) })),
 });

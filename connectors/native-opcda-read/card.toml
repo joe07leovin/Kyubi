@@ -3,7 +3,9 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "OPC DA server"
 icon = ["M2.5 3.5h11v9h-11z", "M5 6.5h6", "M5 9.5h5"]
-tags = ["Plant systems", "Plant", "Poll", "OPC DA", "Windows"]
+# The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
+group = "Plant systems"
+tags = ["Plant", "Poll", "OPC DA", "Windows"]
 # One line for the first run's "Choose what to connect".
 description = "Reads classic OPC DA servers on Windows (COM/DCOM)."
 

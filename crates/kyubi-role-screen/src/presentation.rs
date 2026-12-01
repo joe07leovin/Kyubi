@@ -32,6 +32,9 @@ struct File {
     icon: Vec<String>,
     #[serde(default)]
     tags: Vec<String>,
+    /// The group the catalogue files the package under (Machines, Business): one short phrase.
+    #[serde(default)]
+    group: Option<String>,
     /// The package's name as people say it ("MQTT"); the cards show it, ids only in details.
     #[serde(default)]
     title: Option<String>,
@@ -82,18 +85,20 @@ pub(crate) fn check(text: &str, limits: Limits) -> Result<api::Presentation, &'s
         return Err("larger than card_bytes");
     }
     let file: File = toml::from_str(text).map_err(|_| "not a card file")?;
-    checked(file.icon, file.tags, limits)
+    checked(file.icon, file.tags, file.group, limits)
 }
 
 /// Check a picture and tags given as parts (a template's card); `Err` names why it is dropped.
 pub(crate) fn checked(
     icon: Vec<String>,
     tags: Vec<String>,
+    group: Option<String>,
     limits: Limits,
 ) -> Result<api::Presentation, &'static str> {
     let file = File {
         icon,
         tags,
+        group,
         title: None,
         description: None,
         suggested_for: Vec::new(),
@@ -122,9 +127,17 @@ pub(crate) fn checked(
     {
         return Err("a tag is not a short plain word");
     }
+    if file
+        .group
+        .as_deref()
+        .is_some_and(|g| !safe_tag(g, limits.tag_chars.get()))
+    {
+        return Err("the group is not a short plain phrase");
+    }
     Ok(api::Presentation {
         icon: file.icon,
         tags: file.tags,
+        group: file.group,
     })
 }
 
@@ -170,7 +183,7 @@ pub(crate) fn offer(
     }
     let suggested_for = file.suggested_for;
     Ok(Offer {
-        presentation: checked(file.icon, file.tags, limits)?,
+        presentation: checked(file.icon, file.tags, file.group, limits)?,
         title,
         description,
         suggested_for,
@@ -343,8 +356,28 @@ mod tests {
             Ok(api::Presentation {
                 icon: vec!["M3 3.5h10v9H3z".into(), "m5 6 4 0".into()],
                 tags: vec!["Plant".into(), "Poll".into()],
+                group: None,
             })
         );
+    }
+
+    #[test]
+    fn a_group_is_its_own_field_and_not_a_tag() {
+        let shown = check(
+            "tags = [\"Poll\"]\ngroup = \"Plant systems\"\n",
+            limits(),
+        )
+        .unwrap();
+        assert_eq!(shown.group.as_deref(), Some("Plant systems"));
+        assert_eq!(shown.tags, vec!["Poll".to_owned()]);
+        for bad in [
+            "group = \"<b>Plant</b>\"",
+            "group = \"a-group-that-is-far-too-long-to-show\"",
+            "group = \"\"",
+            "group = 1",
+        ] {
+            assert!(check(bad, limits()).is_err(), "{bad}");
+        }
     }
 
     #[test]

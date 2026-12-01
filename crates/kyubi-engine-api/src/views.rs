@@ -1142,9 +1142,13 @@ pub struct Presentation {
     /// Path data strings, each one `d` attribute.
     #[serde(default)]
     pub icon: Vec<String>,
-    /// Short words that group packages.
+    /// Short words about the package (Poll, MQTT); they do not group it.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The catalogue group its card files it under (Machines, Business); one word or phrase,
+    /// the card's own data. None when the card names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 /// Configured output with independently observed delivery state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

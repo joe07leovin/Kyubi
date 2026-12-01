@@ -1,3 +1,5 @@
 # The simulated plant's card tags (data, not code: the shared layers name no protocol).
 reads = ["Plant", "Poll"]
+reads_group = "Plant"
 writes = ["Business", "MQTT"]
+writes_group = "Business"

@@ -9,6 +9,7 @@ import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, settings } from '../../test/fakeEngine';
 import { AT } from '../../test/samples';
 import { SetupScreen } from './SetupScreen';
+import { STEPS } from './steps';
 
 const t = en.setup;
 const fields = [
@@ -22,7 +23,7 @@ const choices = {
   schemas: [],
   collector: 'edge-1', templates: [],
   adapters: [
-    { direction: 'in', id: 'reader', version: '1.0.0', setup: { label: 'Press reader', description: 'Reads the press.', fields }, presentation: { icon: ['M3 3.5h10v9H3z'], tags: ['Plant', 'Poll'] } },
+    { direction: 'in', id: 'reader', version: '1.0.0', setup: { label: 'Press reader', description: 'Reads the press.', fields }, presentation: { icon: ['M3 3.5h10v9H3z'], tags: ['Poll'], group: 'Plant' } },
     { direction: 'out', id: 'sender', version: '2.0.0', setup: { label: 'Broker sender', description: 'Sends to a broker.', fields }, presentation: null },
   ],
 };
@@ -273,6 +274,9 @@ describe('the sources step', () => {
     // The package's own picture is on its row; its tags find it.
     const reader = within(list).getByRole('button', { name: /Press reader/ }).closest('li');
     expect(reader?.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
+    // The group heads the list and is not a tag on the card.
+    expect(reader?.textContent).toContain('Poll');
+    expect(reader?.textContent).not.toContain('Plant');
     const search = screen.getByRole('searchbox', { name: en.catalogue.search });
     fireEvent.change(search, { target: { value: 'poll' } });
     expect(within(screen.getByRole('list', { name: 'Plant' })).getByRole('button', { name: /Press reader/ })).toBeTruthy();
@@ -460,8 +464,18 @@ describe('the tag names and sign steps', () => {
     render(engineFor({ ...stateful({ ...base, sources: [ready] }) }, <SetupScreen />).node);
     const next = await screen.findByRole('button', { name: en.setup.nextTo(en.setup.step.outputs) });
     expect(window.location.hash).toContain('step=tags');
-    await userEvent.setup().click(next);
+    const user = userEvent.setup();
+    await user.click(next);
     await waitFor(() => { expect(window.location.hash).toContain('step=outputs'); });
+  });
+
+  it('keeps the way back to the previous set-up step at the foot of tag review', async () => {
+    window.location.hash = '#/setup?step=tags';
+    render(engineFor({ ...stateful({ ...base, sources: [ready] }) }, <SetupScreen />).node);
+    const back = await screen.findByRole('button', { name: en.setup.back });
+    const previous = STEPS[STEPS.indexOf('tags') - 1];
+    await userEvent.setup().click(back);
+    await waitFor(() => { expect(window.location.hash).toContain(`step=${previous}`); });
   });
 
   it('shows one group per step with who chose it and its Edit, signs, and sends people to the site', async () => {

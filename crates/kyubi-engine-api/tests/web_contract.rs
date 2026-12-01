@@ -245,6 +245,7 @@ fn samples() -> serde_json::Value {
         presentation: Some(Presentation {
             icon: vec!["M3 3.5h10v9H3z".into()],
             tags: vec!["Plant".into(), "Poll".into()],
+            group: None,
         }),
     };
     let overview = SiteOverview {
@@ -693,7 +694,7 @@ fn samples() -> serde_json::Value {
                 {"id": "mode", "label": "Mode", "help": "", "required": false, "max_bytes": 8, "kind": {"type": "choice", "options": [{"value": "a", "label": "A"}]}},
                 {"id": "password", "label": "Password", "help": "", "required": false, "max_bytes": 64, "kind": {"type": "reference"}}
             ]
-        })).unwrap(), presentation: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Plant".into()] }) }], collector: Some("edge-1".into()), templates: vec![TemplateChoice { id: "water-wastewater".into(), label: "Water and wastewater".into(), description: "ISA-95 with the process pack".into(), card: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Process".into()] }), schema: Some("isa95".into()), machine_kinds: vec![TemplateKind { name: "pump".into(), measures: vec!["flow".into(), "pressure".into()] }], sources: vec!["native-mqtt-in".into()], outputs: vec!["native-postgres".into()], rules: vec![StarterRule { name: "Tank high level".into(), sentence: "Flag any tank whose level is above 90 percent for 5 minutes.".into() }], stack: vec!["historian".into()], samples: vec!["Water utility/Plant North/Pump P-101/flow".into()] }] },
+        })).unwrap(), presentation: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Plant".into()], group: None }) }], collector: Some("edge-1".into()), templates: vec![TemplateChoice { id: "water-wastewater".into(), label: "Water and wastewater".into(), description: "ISA-95 with the process pack".into(), card: Some(Presentation { icon: vec!["M3 3.5h10v9H3z".into()], tags: vec!["Process".into()], group: None }), schema: Some("isa95".into()), machine_kinds: vec![TemplateKind { name: "pump".into(), measures: vec!["flow".into(), "pressure".into()] }], sources: vec!["native-mqtt-in".into()], outputs: vec!["native-postgres".into()], rules: vec![StarterRule { name: "Tank high level".into(), sentence: "Flag any tank whose level is above 90 percent for 5 minutes.".into() }], stack: vec!["historian".into()], samples: vec!["Water utility/Plant North/Pump P-101/flow".into()] }] },
         "setup_edits": [
             SetupEdit::Template { id: "water-wastewater".into(), schema: Some("isa95".into()) },
             SetupEdit::Stack { starters: vec!["historian".into()] },
@@ -941,7 +942,7 @@ fn samples() -> serde_json::Value {
             SchemaChangeRequest { candidate: Artifact { id: name("oee"), digest: digest() }, change: SchemaChange::Remove {} },
         ],
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
-        "setup_change": SetupChange { from_ask: false, resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
+        "setup_change": SetupChange { ask: None, resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
         "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false, command_id: None, signing: None }),
         "signing_reviews": signing_reviews(),
         "apply": Apply { digest: digest(), approvals: vec![], signature: None },
@@ -1026,7 +1027,8 @@ fn samples() -> serde_json::Value {
             group: "plant".into(),
             description: "Reads JSON readings from an MQTT broker.".into(),
             icon: vec!["M2 2h4".into()],
-            tags: vec!["Plant".into(), "MQTT".into()],
+            tags: vec!["Poll".into(), "MQTT".into()],
+            section: "Plant systems".into(),
             suggested: true,
             installed: false
         }],

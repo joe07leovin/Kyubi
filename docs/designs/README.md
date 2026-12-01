@@ -14,7 +14,6 @@
 - [Set up › Site](v27/setup-1.playwright-1366x768-light.png)
 - [Set up › Schema](v27/setup-2.playwright-1366x768-light.png)
 - [Set up › Sources](v27/setup-3.playwright-1366x768-light.png)
-- [Set up › Tags](site-tags.built-setup-1366x768-light.png)
 - [Set up › Outputs](v27/setup-5.playwright-1366x768-light.png)
 - [Set up › Check and sign](v27/setup-6.playwright-1366x768-light.png)
 - [Site › Tags](site-tags.built-1366x768-light.png)

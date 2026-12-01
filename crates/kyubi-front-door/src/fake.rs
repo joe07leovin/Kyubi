@@ -240,7 +240,7 @@ impl FakeEngine {
             ask_schemas: None,
             ask_setup: Some(self.clone()),
             ask_uploads: Some(self.clone()),
-            ask_field: None,
+            ask_field: Some(self.clone()),
             data: fake_data.clone().map(|d| d as Arc<dyn DataQuery>),
             ask_data: fake_data.map(|d| d as Arc<dyn AskData>),
             uploads: None,
@@ -626,6 +626,21 @@ impl kyubi_engine_api::Writes for FakeEngine {
     async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
         increment(&self.review_calls);
         self.plant.write_apply(caller, &reviewed)
+    }
+}
+#[async_trait]
+impl AskField for FakeEngine {
+    async fn start(&self, _: &Caller, _: FieldAsk) -> Result<JobHandle, Error> {
+        Err(Error::Unsupported)
+    }
+    async fn start_site(&self, caller: &Caller, ask: AskSentence) -> Result<JobHandle, Error> {
+        if !ask.attachments.is_empty() {
+            return Err(Error::InvalidRequest);
+        }
+        self.plant.site_ask_start(caller, &ask.sentence)
+    }
+    async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error> {
+        self.plant.site_ask_draft(caller, job)
     }
 }
 #[async_trait]

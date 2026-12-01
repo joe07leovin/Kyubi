@@ -3,7 +3,9 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "InfluxDB"
 icon = ["M2 13.5h12", "M2.5 11l3-4l3 2l3.5-5.5"]
-tags = ["Databases and streams", "Output", "InfluxDB"]
+# The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
+group = "Databases and streams"
+tags = ["Output", "InfluxDB"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi writes readings into InfluxDB."
 

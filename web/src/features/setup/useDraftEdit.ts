@@ -27,7 +27,7 @@ export interface DraftEdit {
   readonly chain: (edits: readonly SetupEdit[], done: () => void, testRefused?: () => void, kept?: (edit: SetupEdit) => void) => void;
 }
 
-export function useDraftEdit(view: SetupDraftView, reload: () => void, fromAsk = false): DraftEdit {
+export function useDraftEdit(view: SetupDraftView, reload: () => void, askJob: string | null = null): DraftEdit {
   const { client, settings } = useEngine();
   const engineChange = useEngineChange();
   const cache = useQueryClient();
@@ -72,7 +72,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void, fromAsk =
     setProblem(null);
     setProgress(null);
     const one = async (on: string, edit: SetupEdit) => {
-      const outcome = await engineChange(() => client.reviewSetup(on, edit, fromAsk).then((review) => client.applySetup(review)), setProgress);
+      const outcome = await engineChange(() => client.reviewSetup(on, edit, askJob).then((review) => client.applySetup(review)), setProgress);
       if (outcome.kind === 'done') { kept?.(edit); }
       return outcome;
     };

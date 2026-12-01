@@ -56,6 +56,7 @@ impl Ports {
                     description: c.description,
                     icon: c.icon,
                     tags: c.tags,
+                    section: c.section,
                     suggested: c.ticked,
                     installed: c.installed,
                 })

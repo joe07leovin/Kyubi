@@ -1329,9 +1329,10 @@
         ],
         "id": "native-mqtt-in",
         "installed": false,
+        "section": "Plant systems",
         "suggested": true,
         "tags": [
-          "Plant",
+          "Poll",
           "MQTT"
         ],
         "title": "MQTT in",

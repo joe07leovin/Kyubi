@@ -201,6 +201,11 @@ impl Drafts {
         Ok(handle)
     }
 
+    /// Whether a draft by this id is still held.
+    pub(crate) fn holds(&self, id: &str) -> bool {
+        self.drafts.lock().is_ok_and(|drafts| drafts.contains_key(id))
+    }
+
     /// The draft as it stands; another caller's draft is not found.
     pub(crate) fn get(
         &self,

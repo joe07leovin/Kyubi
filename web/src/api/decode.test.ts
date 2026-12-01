@@ -34,6 +34,12 @@ describe('the engine contract', () => {
   it('has exactly the error codes the engine has', () => {
     expect([...d.errorCodes].sort()).toEqual([...contract.errors, 'refused'].sort());
   });
+  it('reads an invitation with its code and expiry, and refuses any other reply', () => {
+    expect(d.decode(d.invitation, { outcome: 'invitation', code: 'abc', expires_at: 1234 })).toEqual({ code: 'abc', expires_at: 1234 });
+    for (const wrong of [{ outcome: 'recorded' }, { outcome: 'invitation', code: 'abc' }, { outcome: 'invitation', code: 1, expires_at: 1 }, { outcome: 'invitation', code: 'abc', expires_at: 'soon' }, null]) {
+      expect(() => d.decode(d.invitation, wrong)).toThrow(d.ShapeError);
+    }
+  });
   it('reads a stated reason: its code and plain sentence, and as a job\'s failure', () => {
     expect(d.decode(d.refusal, contract.refusal)).toEqual({ error: 'refused', code: 'required_level_empty', message: contract.refusal.message });
     expect(contract.reasons.length).toBeGreaterThan(0);

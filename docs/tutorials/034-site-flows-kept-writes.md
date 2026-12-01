@@ -4,8 +4,10 @@ The Site screen now shows what Kyubi already knows about the plant, worked out f
 logs as they grow:
 
 - **Pictures and tags.** Each adapter package can bring its own small line picture and a few
-  tags (Plant, Poll, MQTT) in a `card.toml`. The set-up cards show them, the search finds
-  packages by tag, and every box on the Site shows its package's picture.
+  tags (Plant, Poll, MQTT) in a `card.toml`, and a `group = "..."` line that says which
+  heading the catalogue files it under (Machines, Plant systems, Business). The group is its own
+  field, not a tag: the set-up catalogue groups by it and the search finds packages by tag or
+  group. Every box on the Site shows its package's picture.
 - **In.** For each source: readings per second over the last minute, connected since,
   reconnects and gaps over the last 24 hours, with the time missing.
 - **Out.** For each output: what each message is, where it goes (topic or table), records per

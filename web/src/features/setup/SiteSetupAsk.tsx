@@ -58,20 +58,22 @@ export function SiteSetupAsk({ view, reload, onNameFilled }: {
   readonly onNameFilled: () => void;
 }) {
   const [state] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
-  const [plan, setPlan] = useState<Plan | null>(null);
+  // The plan and the Ask job the engine issued for it: the engine takes each edit from that job.
+  const [asked, setAsked] = useState<{ readonly plan: Plan; readonly job: string } | null>(null);
+  const plan = asked?.plan ?? null;
   const [sentence, setSentence] = useState('');
-  const edit = useDraftEdit(view, reload, true);
+  const edit = useDraftEdit(view, reload, asked?.job ?? null);
   const ask = useTextDraft({ start: (client, paragraph) => client.askSiteStart(paragraph),
-    draft: (client, job) => client.askFieldDraft(job) }, (text) => { setPlan(parsePlan(text)); }, t);
+    draft: (client, job) => client.askFieldDraft(job) }, (text, job) => { setAsked({ plan: parsePlan(text), job }); }, t);
   const choices = plan && state.kind === 'ready' ? choicesFor(plan, state.data, view) : [];
   return <aside className="plate" aria-label={t.title}>
-    <label>{t.title}<textarea className="input" value={sentence} onChange={(e) => { setSentence(e.target.value); setPlan(null); }} disabled={ask.busy || edit.busy} /></label>
-    <Button className="btn-2" busy={ask.busy} disabled={edit.busy || !sentence.trim()} onClick={() => { setPlan(null); ask.run(sentence); }}>{t.draft}</Button>
+    <label>{t.title}<textarea className="input" value={sentence} onChange={(e) => { setSentence(e.target.value); setAsked(null); }} disabled={ask.busy || edit.busy} /></label>
+    <Button className="btn-2" busy={ask.busy} disabled={edit.busy || !sentence.trim()} onClick={() => { setAsked(null); ask.run(sentence); }}>{t.draft}</Button>
     {ask.said && <p role="status">{ask.said}</p>}
     {plan && state.kind === 'ready' && (choices.length ? <><ul>{choices.map((choice) =>
-      <li key={JSON.stringify(choice.edit)}>{[en.setup.step[choice.step], choice.label].join(' · ')}</li>)}</ul>
+      <li key={JSON.stringify(choice.edit)}>{en.list([en.setup.step[choice.step], choice.label])}</li>)}</ul>
       <Button className="btn" busy={edit.busy} onClick={() => { edit.chain(choices.map((c) => c.edit), () => {
-        setPlan(null); reload();
+        setAsked(null); reload();
       }, undefined, (saved) => {
         if (saved.edit === 'site_name') { onNameFilled(); }
       }); }}>{t.apply}</Button></> : <p>{t.noChanges}</p>)}

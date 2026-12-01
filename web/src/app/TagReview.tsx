@@ -27,8 +27,6 @@ const t = en.tags;
 const SETTLE_MS = 300;
 const PREVIEW_ROWS = 3;
 const SHOWS: readonly TagShow[] = ['all', 'placed', 'waiting', 'fit', 'misfit'];
-const SETUP_STEP = 4;
-const SETUP_STEPS = 6;
 const key = (tag: TagRef) => `${tag.device}\t${tag.address}`;
 const isShow = (value: string): value is TagShow => SHOWS.some((s) => s === value);
 
@@ -43,7 +41,6 @@ export function Tags({ bannered = false }: { readonly bannered?: boolean }) {
   const { settings } = useEngine();
   const [asked, setShow] = useUrlState('show', 'waiting');
   const [search, setSearch] = useUrlState('q');
-  const [from] = useUrlState('from');
   const show: TagShow = isShow(asked) ? asked : 'waiting';
   const [pattern, setPattern] = useState<NamePattern | null>(null);
   const [selectedRows, setSelectedRows] = useState<ReadonlyMap<string, PatternRow>>(() => new Map());
@@ -55,14 +52,7 @@ export function Tags({ bannered = false }: { readonly bannered?: boolean }) {
     (client, signal) => client.tagPattern({ pattern: settled, show, search: settledSearch === '' ? null : settledSearch, after: pages.after, limit: settings.page_items }, signal),
     `tag-pattern:${JSON.stringify(settled)}:${show}:${settledSearch}:${pages.after ?? ''}`,
   );
-  const setup = from === 'setup';
   return <>
-    {setup ? (
-      <div className="step-band" {...tone('selected')}>
-        <span>{t.band(SETUP_STEP, SETUP_STEPS, en.setup.step.tags)}</span>
-        <a href="#/setup?step=outputs">{t.footNext}</a>
-      </div>
-    ) : null}
     {state.kind === 'refused' && state.code === 'not_found' ? <EmptyState text={t.noneYet} /> : (
       <Show state={state}>
         {(view) => view.total === 0 && search === '' && selectedRows.size === 0 ? <EmptyState text={t.none} /> : (
@@ -74,12 +64,6 @@ export function Tags({ bannered = false }: { readonly bannered?: boolean }) {
         )}
       </Show>
     )}
-    {setup ? (
-      <div className="step-foot">
-        <a className="btn-2" href="#/setup?step=sources">{t.footBack}</a>
-        <a className="btn-2" href="#/setup?step=outputs">{t.footNext}</a>
-      </div>
-    ) : null}
   </>;
 }
 

@@ -86,7 +86,7 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
   // A suggestion is shown once: above, not again in the list, until a search or a chip asks for all.
   const above = useMemo(() => new Set(suggested.map((i) => i.id)), [suggested]);
   const shown = useMemo(() => items.filter((i) => (category === null || i.category === category)
-    && (words === '' || [i.id, i.title, i.line, ...(i.words ?? [])].some((w) => w.toLowerCase().includes(words)))
+    && (words === '' || [i.id, i.title, i.line, i.category, ...(i.words ?? [])].some((w) => w.toLowerCase().includes(words)))
     && (words !== '' || category !== null || !above.has(i.id))), [items, category, words, above]);
   const picked = detail === undefined ? null : items.find((i) => i.id === selected) ?? null;
   return (

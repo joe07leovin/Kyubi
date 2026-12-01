@@ -129,3 +129,12 @@ acknowledgements are different evidence. Check each separately. The collector
 owns the WAL; neither installation, discovery nor local preparation opens it.
 Command writes continue through the separate gateway, with separate approval,
 visible uncertainty and independent readback.
+
+## Describing a whole site to Ask
+
+In set-up, a paragraph can propose a site name, a template, a schema and installed adapters by
+id (`/v1/set-up/ask/site`). The engine issues the Ask job and keeps its proposal. A person then
+applies each edit through the usual review and apply, naming the job in the review's `ask`
+field. The engine refuses a job it did not issue or that belongs to another person, an edit the
+proposal does not contain, and an edit already applied from that job. Only then does it mark the
+step "from Ask" in the draft, until a person checks it; a client cannot mark an edit itself.
