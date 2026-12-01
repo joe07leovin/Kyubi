@@ -553,11 +553,17 @@ async fn the_shared_http_builder_trusts_exactly_the_private_authority_it_is_give
     .build()
     .unwrap();
     // The private authority is trusted, so the handshake completes and the server answers
-    // that no client certificate was presented.
+    // that no client certificate was presented (a well-formed request, so the body is not
+    // refused first).
+    let hello = serde_json::to_vec(&Request::Hello {
+        log: fixture.log.clone(),
+        site: fixture.site.clone(),
+    })
+    .unwrap();
     assert_eq!(
         trusting
             .post(&fixture.endpoint)
-            .body("{}")
+            .body(hello)
             .send()
             .await
             .unwrap()
