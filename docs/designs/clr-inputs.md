@@ -29,7 +29,7 @@ Packages emit one of four model-free inbound families. They are the exact mirror
 - **Unifies OT and business systems.** ERP, CMMS and CRM adapters emit Bytes or Row frames on the same contract. business-v1 folds into source-v5, or shares the same runtime.
 
 ## Decision 3: crates and the guard
-- **Contract (C_in).** kyubi-input-contract, with `[package.metadata.kyubi] contract = "input"` and no workspace dependencies (external crates only: serde, serde_json, thiserror). Open choice before Phase 2: keep kyubi-input-contract separate from kyubi-output-contract, or merge the shared primitives (Cell, MetricList, Encoding, Message) into one zero-dependency kyubi-wire-contract so that neither duplicates types.
+- **Contract (owner, 2026-12-01: decided).** There is no separate input contract and no extra common crate. The single zero-dependency contract built for outputs (kyubi-output-contract, see clr-boundary.md) is widened, when this cutover starts, into the one shared wire contract. It gains a `::source` module beside `::sink`, `::setup` and `::versions`. Cell, MetricList, Encoding and Message exist once, so kyubi-sparkplug stays bidirectional with no conversion glue, and the guard keeps its single-leaf contract anchor. The sink-v2 build is not changed for this.
 - **Runtime (R_in).** kyubi-input-runtime, with `runtime = "input"`. It depends on C_in, kyubi-credentials and kyubi-process, and sits outside M. It absorbs the package halves of kyubi-source-process, kyubi-plant-source, kyubi-push-source and kyubi-http-common.
 - **Guard extension.** It reuses the exact bottom-up rule from clr-boundary.md: L is `log_root = true` (kyubi-core), and M is the plant model.
   - Every input package declares `[package.metadata.kyubi] kind = "input"`.
@@ -39,5 +39,5 @@ Packages emit one of four model-free inbound families. They are the exact mirror
 
 ## Sequencing and verification
 - **Fixtures.** Capture deterministic golden WAL Envelopes from the source and business packages before the cutover, including Telegraf/MQTT line protocol and Java PLC4X.
-- **Foundations.** Build C_in, R_in and kyubi-source-translate, with unit tests, proptests and hostile-input framing tests (oversize frames, invalid Cell depth, bad base64).
+- **Foundations.** Widen the shared contract with `::source`, then build R_in and kyubi-source-translate, with unit tests, proptests and hostile-input framing tests (oversize frames, invalid Cell depth, bad base64).
 - **Cutover.** Port the OT sources, business profiles and java-plc4x to source-v5. Delete source-v3/source-v4 and the kyubi-clr InfluxDB reader. Enable `inputs_reach_no_model` with planted graph-failure tests. Verify golden WAL parity byte for byte.
