@@ -105,8 +105,8 @@ const FILE: OFlags = OFlags::NOFOLLOW
     .union(OFlags::CLOEXEC);
 
 /// Files and folders a held folder makes are its owner's only (the access log is private).
-const PRIVATE_FILE: u32 = 0o600;
-const PRIVATE_DIR: u32 = 0o700;
+const PRIVATE_FILE: Mode = Mode::RUSR.union(Mode::WUSR);
+const PRIVATE_DIR: Mode = Mode::RWXU;
 
 /// The folder itself, opened again through its own handle (`.` is never a link).
 pub(crate) fn again(fd: &OwnedFd) -> io::Result<PlainDir> {
@@ -116,7 +116,7 @@ pub(crate) fn again(fd: &OwnedFd) -> io::Result<PlainDir> {
 }
 
 pub(crate) fn make_child(dir: &OwnedFd, name: &str) -> io::Result<()> {
-    rustix::fs::mkdirat(dir, name, Mode::from_raw_mode(PRIVATE_DIR)).map_err(Into::into)
+    rustix::fs::mkdirat(dir, name, PRIVATE_DIR).map_err(Into::into)
 }
 
 /// Make `name`, failing if anything (a link too) is there.
@@ -125,7 +125,7 @@ pub(crate) fn create_file(dir: &OwnedFd, name: &str) -> io::Result<std::fs::File
         .union(OFlags::CREATE)
         .union(OFlags::EXCL)
         .union(FILE);
-    let fd = rustix::fs::openat(dir, name, flags, Mode::from_raw_mode(PRIVATE_FILE))?;
+    let fd = rustix::fs::openat(dir, name, flags, PRIVATE_FILE)?;
     Ok(std::fs::File::from(fd))
 }
 
