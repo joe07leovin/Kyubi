@@ -601,6 +601,7 @@ mod source_contract_walk {
         let done = change(
             &plant,
             SetupEdit::SourceContractProposal {
+                languages: None,
                 source: source.clone(),
                 digest: digest.clone(),
             },
@@ -614,6 +615,7 @@ mod source_contract_walk {
         let again = change(
             &plant,
             SetupEdit::SourceContractProposal {
+                languages: None,
                 source: source.clone(),
                 digest,
             },

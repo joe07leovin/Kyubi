@@ -26,6 +26,7 @@ import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
 import { Writes } from './Writes';
 import { Tags } from './Tags';
+import { useConceptLabels } from '../../app/Concept';
 
 const t = en.site;
 type TabId = keyof typeof t.tabs;
@@ -114,6 +115,7 @@ function Hub({ view }: { readonly view: SourcesView }) {
 }
 
 function Machines() {
+  const wordOf = useConceptLabels();
   const { settings } = useEngine();
   const [state] = usePoll((client, signal) => client.machines({ after: null, limit: settings.page_items }, signal), 'machines:site');
   return (
@@ -128,7 +130,7 @@ function Machines() {
             rowKey={(m) => m.node.id}
             columns={[
               { key: 'machine', header: t.machineColumns.machine, cell: (m) => <Truncate text={m.node.label} /> },
-              { key: 'kind', header: t.machineColumns.kind, cell: (m) => <span className="help">{m.kind ?? en.r3.noType}</span> },
+              { key: 'kind', header: t.machineColumns.kind, cell: (m) => <span className="help">{m.kind === null ? en.r3.noType : wordOf(m.kind)}</span> },
               { key: 'place', header: t.machineColumns.place, cell: (m) => <span className="help">{m.place || en.r3.noPlace}</span> },
               { key: 'from', header: t.machineColumns.from, cell: (m) => <span className="mono">{m.sources.join(', ')}</span> },
               { key: 'last', header: t.machineColumns.last, cell: (m) => (m.last === null ? null : <span className="figure">{t.lastValue(m.last.value, m.last.unit, m.last.at_ms === null ? '' : en.shortWhen(m.last.at_ms))}</span>) },

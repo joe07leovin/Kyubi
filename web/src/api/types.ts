@@ -333,6 +333,7 @@ export type LookQuery =
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' }
   | { readonly operation: 'language_packs' }
+  | { readonly operation: 'words'; readonly after: number | null; readonly limit: number; readonly known: string | null }
   | ({ readonly operation: 'language_terms' } & LanguageTermsQuery)
   | { readonly operation: 'language_term'; readonly language: string; readonly id: number }
   | { readonly operation: 'output_contracts' }
@@ -550,13 +551,14 @@ export type SetupEdit =
   /** Sign the contract change Kyubi proposes for an output because the model grew. */
   | { readonly edit: 'contract_proposal'; readonly output: string }
   /** Rename one table of a signed SQL output's contract (reviewed, applied, sealed; rows kept). */
+  | { readonly edit: 'contract_language'; readonly output: string; readonly language: string | null }
   | { readonly edit: 'contract_table'; readonly output: string; readonly table: string; readonly name: string }
   /** Map one source field (or `level=name`) into a central part (or `part=name`), or unmap it. */
   | { readonly edit: 'source_contract_line'; readonly source: string; readonly field: string; readonly part: string | null }
   /** Several lines of a source's signed contract at once, one version (a part moved to another field). */
   | { readonly edit: 'source_contract_lines'; readonly source: string; readonly lines: readonly LineChange[] }
   /** Sign the inbound contract Kyubi proposes for a source, exactly as shown (its digest). */
-  | { readonly edit: 'source_contract_proposal'; readonly source: string; readonly digest: string };
+  | { readonly edit: 'source_contract_proposal'; readonly source: string; readonly digest: string; readonly languages?: readonly string[] };
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {
@@ -1047,7 +1049,7 @@ export interface SyntaxView { readonly grammar: string; readonly tokens: readonl
 export interface ContractLine { readonly part: string; readonly field: string; readonly by: string }
 /** One table's name in a SQL output's contract; `why` says why it carries a suffix. */
 export interface ContractTable { readonly role: string; readonly name: string; readonly by: string; readonly why: string | null }
-export interface ContractView { readonly cite: string; readonly base: string; readonly digest: string; readonly losses: readonly string[]; readonly lines: readonly ContractLine[]; /** Its tables' names (SQL outputs; the decoder always fills it). */ readonly tables?: readonly ContractTable[] }
+export interface ContractView { readonly languages?: readonly string[]; readonly language?: string; readonly cite: string; readonly base: string; readonly digest: string; readonly losses: readonly string[]; readonly lines: readonly ContractLine[]; /** Its tables' names (SQL outputs; the decoder always fills it). */ readonly tables?: readonly ContractTable[] }
 export type FitView =
   | { readonly state: 'takes_everything' }
   | { readonly state: 'loses'; readonly parts: readonly string[] }
@@ -1132,6 +1134,25 @@ export type LanguageDecision =
   | { readonly operation: 'language_accept_group'; readonly language: string; readonly rows: readonly ReviewedLanguageCandidate[] }
   | { readonly operation: 'language_set_wording'; readonly back?: string; readonly language: string; readonly id: number; readonly label: string; readonly synonyms: readonly string[] };
 
+/** One meaning as a person reads it (docs/designs/thesaurus.md). */
+export interface WordView {
+  readonly id: number;
+  readonly group: 'equipment_class' | 'signal_property' | 'unit' | 'link_kind';
+  /** The frozen key other views carry; never shown. */
+  readonly key: string;
+  readonly label: string;
+}
+
+/** Every meaning, labelled in the site's language. */
+export interface WordsView {
+  readonly language: string | null;
+  /** Version of the whole set: it changes when any label does. */
+  readonly version: string;
+  readonly words: readonly WordView[];
+  /** Number to ask after for the next page; null on the last. */
+  readonly next: number | null;
+}
+
 export interface LanguageTermView {
   readonly language: string;
   readonly id: number;
@@ -1154,6 +1175,7 @@ export type SourceVerdict =
 export interface SourceMapRow { readonly group: string; readonly part: string; readonly field: string | null; readonly example: string | null; readonly names: number; readonly decided: boolean }
 export interface BrokenTag { readonly name: string; readonly why: string }
 export interface SourceContractView {
+  readonly language_sample?: { readonly parts: number; readonly languages: readonly { readonly language: string; readonly matched: number }[] };
   readonly source: string;
   readonly verdict: SourceVerdict;
   readonly rows: readonly SourceMapRow[];

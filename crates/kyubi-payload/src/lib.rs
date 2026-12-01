@@ -732,6 +732,7 @@ impl JsonScan<'_> {
     }
 
     fn number(&mut self) -> bool {
+        let start = self.i;
         self.eat(b'-');
         if self.eat(b'0') {
             // A leading zero stands alone.
@@ -746,9 +747,16 @@ impl JsonScan<'_> {
             if !self.eat(b'+') {
                 self.eat(b'-');
             }
-            return self.digits();
+            if !self.digits() {
+                return false;
+            }
         }
-        true
+        // A number past a finite double is no value a reader can hold: refused, as serde_json
+        // refuses it.
+        std::str::from_utf8(&self.b[start..self.i])
+            .ok()
+            .and_then(|text| text.parse::<f64>().ok())
+            .is_some_and(f64::is_finite)
     }
 
     /// Four hex digits, as a number.
@@ -876,6 +884,12 @@ mod tests {
             "tru",
             "NaN",
             "Infinity",
+            // A number past a finite double is no value a reader can hold (proptest seed 1E310).
+            "1E310",
+            "-1e309",
+            "[1e400]",
+            "1e308",
+            "1e-400",
             "[1,]",
             "[,1]",
             "{\"a\"}",

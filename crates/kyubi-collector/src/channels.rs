@@ -29,7 +29,8 @@ pub struct Channels {
     dictionary_selection: kyubi_context::dictionary_pack::Selection,
     /// Ranked catalogue backing the captured site dictionary, when provisioned.
     pub site_vocabulary: Option<crate::site_vocabulary::Vocabulary>,
-    /// Captured dictionary selection, independent of schema and naming.
+    /// The selected dictionary packs as loaded; the site's signed words are applied only for a
+    /// reader that needs them ([`Channels::site_words`]).
     pub ontology: Option<kyubi_context::dictionary_pack::Dictionary>,
     /// `[edge] log_dir`, the raw log's folder, as written (relative to where Kyubi is started).
     pub log_dir: Option<PathBuf>,
@@ -93,6 +94,14 @@ struct EdgeSection {
 
 impl Channels {
     pub fn load(path: &Path) -> anyhow::Result<Self> {
+        let mut channels = Self::load_file(path)?;
+        channels.load_context(path)?;
+        Ok(channels)
+    }
+
+    /// Reads and validates the file alone: no packs, no site words (for what only needs the
+    /// file's own settings, such as where the state folder is).
+    pub fn load_file(path: &Path) -> anyhow::Result<Self> {
         use std::io::Read as _;
         // Bootstrap admission ceiling: policy location cannot be known until
         // channels are parsed. This is not a deployment-tuning default.
@@ -111,10 +120,7 @@ impl Channels {
             text.len() as u64 <= MAX_BOOTSTRAP_CONFIG_BYTES,
             "configuration exceeded its bootstrap byte ceiling"
         );
-        let mut channels =
-            Self::parse(&text).with_context(|| format!("{} is not valid", path.display()))?;
-        channels.load_context(path)?;
-        Ok(channels)
+        Self::parse(&text).with_context(|| format!("{} is not valid", path.display()))
     }
 
     /// Open the provisioned index beside the selected site dictionary.
@@ -247,6 +253,38 @@ impl Channels {
             .with_dictionary(dictionary)
             .map_err(anyhow::Error::msg)?;
         Ok(())
+    }
+
+    /// The site dictionary, built once per workspace revision and shared
+    /// (docs/designs/thesaurus.md). None without packs.
+    ///
+    /// # Errors
+    /// The site's decisions or label settings cannot be read: only a reader that needs words is
+    /// refused, never the load.
+    pub fn site_words(
+        &self,
+        config: &Path,
+        cache: &crate::site_language::SiteWordsCache,
+    ) -> Result<Option<std::sync::Arc<crate::site_language::SiteWords>>, String> {
+        let Some(base) = &self.ontology else {
+            return Ok(None);
+        };
+        crate::site_language::site_words(
+            cache,
+            base,
+            &crate::state::dir_of(self),
+            config,
+            crate::settings::bootstrap().runtime.runtime_input_max_bytes,
+        )
+        .map(Some)
+    }
+
+    /// For a reader that runs once (a command): built for it alone, not cached.
+    pub fn site_words_once(
+        &self,
+        config: &Path,
+    ) -> Result<Option<std::sync::Arc<crate::site_language::SiteWords>>, String> {
+        self.site_words(config, &crate::site_language::SiteWordsCache::default())
     }
 
     pub fn parse(text: &str) -> anyhow::Result<Self> {

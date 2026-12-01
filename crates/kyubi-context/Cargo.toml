@@ -1,12 +1,15 @@
 [package]
 name = "kyubi-context"
-description = "Data-driven context schema and mapping engine"
+description = "Data-driven context schema and mapping engine. Words compare by Unicode normalization (unicode-normalization) and ICU4X case folding and script data (icu_casemap, icu_properties)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+unicode-normalization.workspace = true
+icu_properties.workspace = true
+icu_casemap.workspace = true
 kyubi-strict.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-context-contract.workspace = true

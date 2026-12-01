@@ -1,0 +1,44 @@
+[[scope]]
+file = "crates/kyubi-context/src/language_fold.rs"
+functions = ["fold"]
+reason = "Forms comparison keys."
+
+[[scope]]
+file = "crates/kyubi-context/src/mapping_ontology.rs"
+functions = ["word_key", "is_word", "class_of_words", "compound_term"]
+reason = "Compares source words with dictionary terms."
+
+[[scope]]
+file = "crates/kyubi-context/src/mapping_evidence.rs"
+functions = ["part_classes_in"]
+reason = "Identifies equipment parts from source words."
+
+[[scope]]
+file = "crates/kyubi-context/src/dictionary_pack.rs"
+functions = ["set_accepted_words", "label", "concepts_for_word", "source_word", "language_shares", "word_keys", "word_taken", "named", "ambiguous_words", "index_words", "holder", "reindex"]
+reason = "Indexes reviewed words and chooses display labels."
+
+[[scope]]
+file = "crates/kyubi-role-screen/src/front_door_source_fit.rs"
+functions = ["from_parts", "source_name_evidence"]
+reason = "Selects candidate class and measure from signed source languages."
+
+[[scope]]
+file = "crates/kyubi-collector/src/site_language.rs"
+functions = ["apply_words", "label", "measure", "concept_label", "words"]
+reason = "Projects and resolves the vocabulary shared by outputs."
+
+[[scope]]
+file = "crates/kyubi-collector/src/run_kokonoe.rs"
+functions = ["build"]
+reason = "Prepares the signed channel labels sent to destinations."
+
+[[scope]]
+file = "crates/kyubi-role-generate/src/lib.rs"
+functions = ["views_for_output"]
+reason = "Selects measurement labels for generated outputs."
+
+[[scope]]
+file = "crates/kyubi-generator/src/views.rs"
+functions = ["new"]
+reason = "Carries measurement labels into each generated view."

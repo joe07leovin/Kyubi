@@ -377,7 +377,12 @@ struct Prepared {
     folders: Vec<std::path::PathBuf>,
     /// The site's dictionary, for what Site › Tags reads in a value.
     ontology: kyubi_context::mapping_ontology::Ontology,
-    dictionary: Option<kyubi_context::dictionary_pack::Dictionary>,
+    /// The one site dictionary (signed words applied), shared; none when its words cannot be
+    /// read (never a partial site vocabulary).
+    dictionary: Option<Arc<kyubi_context::dictionary_pack::Dictionary>>,
+    /// Every meaning labelled by the site's policy, versioned; the words read pages through it.
+    /// Why not, when the site's words cannot be read.
+    meaning_words: Result<api::WordsView, String>,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -401,6 +406,8 @@ struct Prepared {
     /// The context engine and configured channels the import's check uses.
     context: kyubi_context::schema_pack::Engine,
     configured: Vec<kyubi_core::SourceChannel>,
+    /// Installed output identifiers whose signed contracts can select label languages.
+    outputs: Vec<String>,
     /// The count of changes the open declarations were read at: a later count rebuilds.
     declared_changes: u64,
     /// What every mapped thing shares from the top, for placing a declared item.
@@ -475,7 +482,11 @@ fn prepare(
     bytes: &[u8],
     base: String,
     (identity, view): (api::Digest, api::Digest),
-    said: &crate::front_door_documents::Said,
+    // What the documents say, and the screens' site words.
+    (said, site_words): (
+        &crate::front_door_documents::Said,
+        &kyubi_collector::site_language::SiteWordsCache,
+    ),
 ) -> anyhow::Result<Prepared> {
     let schema = channels.context.mapping_schema()?;
     let rows = if bytes.is_empty() {
@@ -584,13 +595,35 @@ fn prepare(
         })
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
+    let folders = channels.pack_folders(config);
+    // The one site dictionary (signed words applied), built once per workspace revision and
+    // shared. Words that cannot be read refuse only what needs them, with why; the model opens.
+    let (dictionary, meaning_words) = match channels.site_words(config, site_words) {
+        Ok(Some(site)) => (
+            Some(site.dictionary.clone()),
+            Ok(site.labels.words(&site.dictionary)),
+        ),
+        Ok(None) => (None, Ok(api::WordsView::whole(None, Vec::new()))),
+        Err(why) => {
+            tracing::warn!("{why}");
+            (None, Err(why))
+        }
+    };
     Ok(Prepared {
         identity,
-        folders: channels.pack_folders(config),
-        dictionary: channels.ontology,
+        folders,
+        dictionary,
+        meaning_words,
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
+        outputs: channels
+            .installed
+            .connections
+            .iter()
+            .filter(|c| c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink)
+            .map(|c| c.id.clone())
+            .collect(),
         weights,
         naming,
         view,
@@ -620,8 +653,8 @@ fn prepare(
 
 /// Seals every access decision in the `<edge>/access` log, in order, on its own thread.
 struct AccessLog {
-    queue: Option<mpsc::SyncSender<AccessEntry>>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    queue: Mutex<Option<mpsc::SyncSender<AccessEntry>>>,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// Ends (its sender is dropped) once the log is closed: a test waits for that event, not for
     /// being the one whose drop closes it (another thread may hold the ports a moment longer).
     #[cfg(test)]
@@ -634,10 +667,24 @@ type AccessEntry = (AccessAudit, Option<tokio::sync::oneshot::Sender<bool>>);
 impl AccessLog {
     fn send(&self, entry: AccessEntry) -> Result<(), api::Error> {
         self.queue
+            .lock()
+            .map_err(|_| api::Error::AuditUnavailable)?
             .as_ref()
             .ok_or(api::Error::AuditUnavailable)?
             .try_send(entry)
             .map_err(|_| api::Error::AuditUnavailable)
+    }
+
+    /// Seal what is queued and close the log before returning; later decisions are refused
+    /// (audit unavailable). Whoever holds the ports, and on whichever thread they go.
+    fn stop(&self) {
+        drop(self.queue.lock().ok().and_then(|mut queue| queue.take()));
+        let thread = self.thread.lock().ok().and_then(|mut thread| thread.take());
+        if let Some(thread) = thread
+            && thread.thread().id() != std::thread::current().id()
+        {
+            let _ = thread.join();
+        }
     }
 }
 
@@ -645,10 +692,7 @@ impl AccessLog {
 /// drop returns: no decision is left half way and no thread outlives its owner.
 impl Drop for AccessLog {
     fn drop(&mut self) {
-        drop(self.queue.take());
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        self.stop();
     }
 }
 
@@ -711,8 +755,8 @@ impl AccessLog {
         #[cfg(not(test))]
         drop(closed);
         Ok(Self {
-            queue: Some(queue),
-            thread: Some(thread),
+            queue: Mutex::new(Some(queue)),
+            thread: Mutex::new(Some(thread)),
             #[cfg(test)]
             closed: Mutex::new(Some(closed)),
         })
@@ -1054,6 +1098,15 @@ pub(crate) struct Ports {
     _stop: mpsc::SyncSender<()>,
     _trend_stop: mpsc::SyncSender<()>,
     access: AccessLog,
+    /// The site dictionaries the screens built, one per workspace revision.
+    words: kyubi_collector::site_language::SiteWordsCache,
+    /// The mapping preparation and the rule-wait check: each upgrades the ports while it works,
+    /// so the stop signals them (the sender goes) and joins them.
+    workers: Mutex<Vec<std::thread::JoinHandle<()>>>,
+    workers_stop: Mutex<Option<mpsc::SyncSender<()>>>,
+    /// The preparation worker's steps taken (test only).
+    #[cfg(test)]
+    prepare_steps: std::sync::atomic::AtomicUsize,
     prepared: Mutex<Option<Arc<Prepared>>>,
     /// The context hub, rebuilt from its sealed log when first asked for.
     hub: Mutex<Option<hub::HubHost>>,
@@ -1109,7 +1162,7 @@ impl Ports {
         now: Clock,
         demo: bool,
     ) -> anyhow::Result<Arc<Self>> {
-        Self::start_with_access(context, now, demo, AccessLog::start)
+        Self::start_with_access(context, now, demo, AccessLog::start, || {})
     }
 
     /// Construct the access port before workers can borrow the completed front door.
@@ -1118,6 +1171,7 @@ impl Ports {
         now: Clock,
         demo: bool,
         access: impl FnOnce(PathBuf, kyubi_core::EdgeId, usize) -> anyhow::Result<AccessLog>,
+        before_preparing: impl FnOnce() + Send + 'static,
     ) -> anyhow::Result<Arc<Self>> {
         let (config, owners) = (context.config.as_path(), &context.owners);
         let screens = Screens::load(config)?;
@@ -1169,6 +1223,7 @@ impl Ports {
             owners,
         )?;
         let vocabulary = channels.site_vocabulary.clone();
+        let (workers_stop, workers_stopped) = mpsc::sync_channel::<()>(1);
         let ports = Arc::new_cyclic(|me| Self {
             vocabulary,
             me: me.clone(),
@@ -1186,6 +1241,11 @@ impl Ports {
             _stop: stop,
             _trend_stop: trend_stop,
             access,
+            words: kyubi_collector::site_language::SiteWordsCache::default(),
+            workers: Mutex::new(Vec::new()),
+            workers_stop: Mutex::new(Some(workers_stop)),
+            #[cfg(test)]
+            prepare_steps: std::sync::atomic::AtomicUsize::new(0),
             prepared: Mutex::new(None),
             hub: Mutex::new(None),
             syntax: Mutex::new(None),
@@ -1208,40 +1268,55 @@ impl Ports {
         // does not pay for reading and checking every row. A request that arrives earlier
         // waits on the same lock and gets the same result; a later mapping change rebuilds.
         let warm = Arc::downgrade(&ports);
-        std::thread::Builder::new()
+        let preparing = std::thread::Builder::new()
             .name("screens-prepare".into())
             .spawn(move || {
-                if let Some(ports) = warm.upgrade() {
-                    // Sources set up before this start whose points were never offered to name
-                    // (the demo plant's points are the demo's own, never added).
-                    if !ports.demo
-                        && let Err(e) = ports.name_candidates(ENGINE)
-                    {
-                        tracing::warn!("the points to name were not added: {e:#}");
-                    }
+                // Whatever the composition runs first (nothing; a test holds the worker here).
+                before_preparing();
+                // Each step looks at the stop first: a stop ends the worker between steps, so
+                // the stop's join waits for one step at most, never for the rest.
+                let Some(ports) = warm.upgrade() else {
+                    return;
+                };
+                // Sources set up before this start whose points were never offered to name
+                // (the demo plant's points are the demo's own, never added).
+                if !ports.demo
+                    && ports.step()
+                    && let Err(e) = ports.name_candidates(ENGINE)
+                {
+                    tracing::warn!("the points to name were not added: {e:#}");
+                }
+                if ports.step() {
                     let _ = ports.prepared();
-                    // A decision sealed before a stop whose declarations were not yet sealed is
-                    // completed now. Each declaration is dated and signed by its own
-                    // document's decision, so this start adds no claim of its own.
-                    if let Err(e) = ports.declare_items(ENGINE, (ports.now)().get()) {
-                        tracing::warn!("the documents' items were not brought in line: {e:?}");
-                    }
-                    // A drawing confirmed before its pipes were approved with it has them
-                    // approved now, signed and dated by the person who confirmed it.
-                    if let Err(e) = ports.approve_confirmed_drawings() {
-                        tracing::warn!("the confirmed drawings' pipes were not approved: {e:?}");
-                    }
+                }
+                // A decision sealed before a stop whose declarations were not yet sealed is
+                // completed now. Each declaration is dated and signed by its own document's
+                // decision, so this start adds no claim of its own.
+                if ports.step()
+                    && let Err(e) = ports.declare_items(ENGINE, (ports.now)().get())
+                {
+                    tracing::warn!("the documents' items were not brought in line: {e:?}");
+                }
+                // A drawing confirmed before its pipes were approved with it has them approved
+                // now, signed and dated by the person who confirmed it.
+                if ports.step()
+                    && let Err(e) = ports.approve_confirmed_drawings()
+                {
+                    tracing::warn!("the confirmed drawings' pipes were not approved: {e:?}");
                 }
             })
             .context("cannot start the screens' mapping preparation")?;
         // Rules held for tags the model does not have yet start on their own once it has them.
         let watch = Arc::downgrade(&ports);
         let every = Duration::from_millis(ports.screens.rule_wait_check_ms.get());
-        std::thread::Builder::new()
+        let waiting = std::thread::Builder::new()
             .name("screens-rule-waits".into())
             .spawn(move || {
                 loop {
-                    std::thread::sleep(every);
+                    // The stop (or the ports going) ends the wait at once.
+                    if workers_stopped.recv_timeout(every) != Err(mpsc::RecvTimeoutError::Timeout) {
+                        return;
+                    }
                     let Some(ports) = watch.upgrade() else {
                         return;
                     };
@@ -1252,7 +1327,52 @@ impl Ports {
                 }
             })
             .context("cannot start the check of rules held for their tags")?;
+        if let Ok(mut workers) = ports.workers.lock() {
+            workers.extend([preparing, waiting]);
+        }
         Ok(ports)
+    }
+
+    /// Whether the stop has been given: the workers' signal is taken by [`Ports::stop`] before
+    /// it joins them.
+    fn stopping(&self) -> bool {
+        self.workers_stop.lock().map_or(true, |stop| stop.is_none())
+    }
+
+    /// Whether the preparation worker may take its next step: not once the stop is given.
+    fn step(&self) -> bool {
+        let go_on = !self.stopping();
+        #[cfg(test)]
+        if go_on {
+            self.prepare_steps
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        go_on
+    }
+
+    /// Stop the engine: its two workers are signalled and joined, then the access log and the
+    /// document engine seal what is queued and close their logs, all before this returns and
+    /// whoever else still holds the ports (a request). Later writes are refused.
+    pub(crate) fn stop(&self) {
+        // The workers first: once joined, none holds the ports or writes through them.
+        drop(
+            self.workers_stop
+                .lock()
+                .ok()
+                .and_then(|mut stop| stop.take()),
+        );
+        let workers = self
+            .workers
+            .lock()
+            .map(|mut workers| std::mem::take(&mut *workers))
+            .unwrap_or_default();
+        for worker in workers {
+            if worker.thread().id() != std::thread::current().id() {
+                let _ = worker.join();
+            }
+        }
+        self.access.stop();
+        self.documents.stop();
     }
 
     /// The door's engine with this engine's ports; groups not built here stay unavailable.
@@ -1378,7 +1498,7 @@ impl Ports {
         let said = self.documents.said()?;
         let fresh = Arc::new(
             capture
-                .build(&self.config, self.demo, folders, view, &said)
+                .build(&self.config, self.demo, folders, view, &said, &self.words)
                 .map_err(unavailable_mapping)?,
         );
         self.visit(fresh.rows.len());
@@ -2493,7 +2613,7 @@ impl Ports {
                     self.documents
                         .look(search.as_deref(), limit.get(), &self.filing_targets())?;
                 meanings::name(
-                    self.prepared()?.dictionary.as_ref(),
+                    self.prepared()?.dictionary.as_deref(),
                     view.documents.iter_mut().flat_map(|d| &mut d.findings),
                 );
                 Ok(R::Documents(view))
@@ -2551,14 +2671,55 @@ impl Ports {
             })),
             Q::LanguagePacks {} => {
                 let prepared = self.prepared()?;
-                let mut view = crate::language_table::packs(prepared.dictionary.as_ref());
+                let mut view = crate::language_table::packs(prepared.dictionary.as_deref());
                 if let Some(dictionary) = &prepared.dictionary {
                     for pack in &mut view.packs {
                         let site = self.site_language(&prepared, &pack.language)?;
                         crate::language_table::site_coverage(dictionary, pack, site.decisions());
                     }
                 }
+                if !view.packs.is_empty() && !prepared.outputs.is_empty() {
+                    let settings = kyubi_output_mapping::Settings::shipped()
+                        .map_err(|_| api::Error::Unavailable)?;
+                    let folder = kyubi_collector::output_contracts::folder(&self.config);
+                    let state = folder.parent().ok_or(api::Error::Unavailable)?;
+                    let mut selections = Vec::new();
+                    for output in &prepared.outputs {
+                        let signed =
+                            kyubi_collector::output_contracts::signed(state, output, &settings)
+                                .map_err(|_| api::Error::Unavailable)?;
+                        if let Some(contract) = signed {
+                            if contract.output != *output
+                                || !contract.direction.is_out()
+                                || contract.version == 0
+                            {
+                                return Err(api::Error::Unavailable);
+                            }
+                            if let Some(language) = contract.language {
+                                selections.push((output.as_str(), language));
+                            }
+                        }
+                    }
+                    view.set_outputs(
+                        selections
+                            .iter()
+                            .map(|(output, language)| (*output, language.as_str())),
+                    );
+                }
                 Ok(R::LanguagePacks(view))
+            }
+            Q::Words {
+                after,
+                limit,
+                known,
+            } => {
+                // Built once per prepared model; a page of it, or nothing when unchanged.
+                let prepared = self.prepared()?;
+                let words = prepared
+                    .meaning_words
+                    .as_ref()
+                    .map_err(|_| api::Error::Refused(api::Reason::WordsUnreadable))?;
+                Ok(R::Words(words.page(after, limit, known.as_deref())))
             }
             Q::LanguageTerms(query) => {
                 let prepared = self.prepared()?;
@@ -2566,8 +2727,8 @@ impl Ports {
                 Ok(R::LanguageTerms(crate::language_table::page(
                     &query,
                     site.revision,
-                    prepared.dictionary.as_ref(),
-                    &crate::language_table::Decisions::for_language(
+                    prepared.dictionary.as_deref(),
+                    &kyubi_collector::language_words::Decisions::for_language(
                         &query.language,
                         site.decisions(),
                     ),
@@ -2576,12 +2737,16 @@ impl Ports {
             Q::LanguageTerm { language, id } => {
                 let prepared = self.prepared()?;
                 let site = self.site_language(&prepared, &language)?;
-                let decisions =
-                    crate::language_table::Decisions::for_language(&language, site.decisions());
+                let decisions = kyubi_collector::language_words::Decisions::for_language(
+                    &language,
+                    site.decisions(),
+                );
                 let wording = prepared
                     .dictionary
                     .as_ref()
-                    .and_then(|d| crate::language_table::exact(d, &language, id, &decisions))
+                    .and_then(|d| {
+                        kyubi_collector::language_words::exact(d, &language, id, &decisions)
+                    })
                     .and_then(|row| row.accepted.or_else(|| row.candidates.into_iter().next()));
                 Ok(R::LanguageTerm(api::LanguageTermView {
                     language,
@@ -2984,13 +3149,13 @@ impl Ports {
         &self,
         prepared: &Prepared,
         tag: &str,
-    ) -> Result<crate::site_language::SiteLanguage, api::Error> {
+    ) -> Result<kyubi_collector::site_language::SiteLanguage, api::Error> {
         let limit = kyubi_collector::settings::effective(&self.config)
             .map_err(|_| api::Error::Unavailable)?
             .runtime
             .operations_max_bytes;
-        let dictionary = prepared.dictionary.as_ref().map_or("", |d| d.id.as_str());
-        crate::site_language::SiteLanguage::load(
+        let dictionary = prepared.dictionary.as_deref().map_or("", |d| d.id.as_str());
+        kyubi_collector::site_language::SiteLanguage::load(
             &kyubi_collector::state::dir(&self.config),
             dictionary,
             tag,
@@ -3004,9 +3169,18 @@ impl Ports {
         revision: api::Digest,
         decision: &api::LanguageDecision,
         person: &api::Name,
-    ) -> Result<(crate::site_language::SiteLanguage, api::SiteWordingDecision), api::Error> {
+    ) -> Result<
+        (
+            kyubi_collector::site_language::SiteLanguage,
+            api::SiteWordingDecision,
+        ),
+        api::Error,
+    > {
         let prepared = self.prepared()?;
-        let dictionary = prepared.dictionary.as_ref().ok_or(api::Error::NotFound)?;
+        if prepared.meaning_words.is_err() {
+            return Err(api::Error::Refused(api::Reason::WordsUnreadable));
+        }
+        let dictionary = prepared.dictionary.as_deref().ok_or(api::Error::NotFound)?;
         let language = decision.language();
         if !dictionary.language_coverage().contains_key(language) {
             return Err(api::Error::NotFound);
@@ -3015,15 +3189,38 @@ impl Ports {
         if site.revision != revision {
             return Err(api::Error::Conflict);
         }
-        let current = crate::language_table::Decisions::for_language(language, site.decisions());
+        let current =
+            kyubi_collector::language_words::Decisions::for_language(language, site.decisions());
         let budget = api::ReadBudget {
             items: self.screens.page_items,
             bytes: self.screens.cell_bytes,
             calls: self.screens.jobs,
         };
         let rows = decision.resolve(budget, |id| {
-            crate::language_table::exact(dictionary, language, id, &current)
+            kyubi_collector::language_words::exact(dictionary, language, id, &current)
         })?;
+        // Check 1 (docs/designs/thesaurus.md): a signed word never takes a word another meaning
+        // of the same kind already has in this language, nor gives one word to two meanings of
+        // a kind within the same decision.
+        let refusing = matches!(decision, api::LanguageDecision::LanguageRefuse { .. });
+        let batch: Vec<(std::num::NonZeroU32, Vec<String>)> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row.id,
+                    std::iter::once(row.wording.label.clone())
+                        .chain(row.wording.synonyms.iter().cloned())
+                        .collect(),
+                )
+            })
+            .collect();
+        // shape: a word of only invisible characters (U+3164 HANGUL FILLER) names nothing.
+        if !refusing && dictionary.word_names_nothing(language, &batch).is_some() {
+            return Err(api::Error::InvalidRequest);
+        }
+        if !refusing && dictionary.word_taken(language, &batch).is_some() {
+            return Err(api::Error::Refused(api::Reason::WordTaken));
+        }
         Ok((
             site,
             api::SiteWordingDecision {
@@ -3694,7 +3891,12 @@ impl api::Context for Ports {
             return self
                 .submit(caller, api::Group::Context, move |me| {
                     let (site, change) = me.language_change(revision, &decision, &person)?;
-                    site.append(change)
+                    site.append(change)?;
+                    me.prepared
+                        .lock()
+                        .map_err(|_| api::Error::Unavailable)?
+                        .take();
+                    Ok(())
                 })
                 .await;
         }

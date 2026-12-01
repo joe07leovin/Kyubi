@@ -10,6 +10,8 @@ use crate::mapping_schema::col;
 /// One equipment class or signal property of ONT-001.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Term {
+    /// Comparison profile of the base language that supplied the term.
+    pub(crate) word_fold: Option<std::sync::Arc<crate::Fold>>,
     /// Confirmed semantic role used by UDTs and faceplates.
     pub semantic_role: Option<String>,
     /// The stored value (`tank`, `temperature`).
@@ -57,6 +59,7 @@ impl Term {
     /// A term with no synonyms, no ISA letter and no rule fields.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
+            word_fold: None,
             semantic_role: None,
             name: name.into(),
             synonyms: Vec::new(),
@@ -89,10 +92,27 @@ impl Term {
         self
     }
 
-    /// Whether `word` is the name or a synonym, ignoring case.
+    /// Compare names using this term's language pack. Older dictionaries
+    /// retain their case-insensitive naming rules.
+    pub(crate) fn word_key<'a>(&self, word: &'a str) -> std::borrow::Cow<'a, str> {
+        let word = word.trim();
+        match &self.word_fold {
+            Some(rules) => crate::fold(word, rules).into(),
+            None if !word.chars().any(char::is_uppercase) => word.into(),
+            None => word.to_lowercase().into(),
+        }
+    }
+
+    /// Whether the name or a synonym has the same comparison key.
     pub fn is_word(&self, word: &str) -> bool {
-        self.name.eq_ignore_ascii_case(word)
-            || self.synonyms.iter().any(|s| s.eq_ignore_ascii_case(word))
+        if self.word_fold.is_none() {
+            return self.name.eq_ignore_ascii_case(word)
+                || self.synonyms.iter().any(|s| s.eq_ignore_ascii_case(word));
+        }
+        let key = self.word_key(word);
+        !key.is_empty()
+            && (self.word_key(&self.name) == key
+                || self.synonyms.iter().any(|s| self.word_key(s) == key))
     }
 }
 

@@ -3820,7 +3820,7 @@ const DETACHED_SPAWNS: [(&str, usize); 8] = [
     ("kyubi-collector/src/operations/storage.rs", 1),
     ("kyubi-collector/src/run.rs", 1),
     ("kyubi-role-screen/src/ask_drafts.rs", 1),
-    ("kyubi-role-screen/src/front_door.rs", 3),
+    ("kyubi-role-screen/src/front_door.rs", 1),
     ("kyubi-role-screen/src/front_door_ask.rs", 1),
     ("kyubi-role-screen/src/front_door_reads.rs", 1),
     ("kyubi-role-screen/src/front_door_trend.rs", 1),
@@ -4539,5 +4539,35 @@ fn every_output_with_a_contract_describes_its_target() {
     assert!(
         unproven.is_empty(),
         "outputs whose describe no test holds to what they write: {unproven:#?}"
+    );
+}
+
+/// Plain text goes only to a loopback address, and that rule lives once
+/// (`kyubi_adapter_contract::adapter_write::is_loopback_host`, an address and never a name): the
+/// plain-text write drivers and the shared HTTP client call it and keep no copy of their own.
+#[test]
+fn the_plain_text_loopback_rule_lives_once() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let callers = [
+        "kyubi-http-common",
+        "kyubi-opcua-write",
+        "kyubi-sparkplug-write",
+        "native-modbus-write",
+    ];
+    let mut copies = BTreeMap::new();
+    for name in callers {
+        let text = production_text(ws[name]).concat();
+        let own: Vec<_> = ["is_loopback()", "\"localhost\"", "IpAddr"]
+            .into_iter()
+            .filter(|marker| text.contains(marker))
+            .collect();
+        if !own.is_empty() {
+            copies.insert(name, own);
+        }
+    }
+    assert!(
+        copies.is_empty(),
+        "own copies of the loopback rule (call adapter_write::is_loopback_host): {copies:?}"
     );
 }

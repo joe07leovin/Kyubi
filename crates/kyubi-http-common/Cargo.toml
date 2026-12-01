@@ -9,7 +9,7 @@ publish.workspace = true
 [package.metadata.kyubi]
 package = true
 [features]
-package = ["dep:async-trait", "dep:kyubi-adapter-contract", "dep:kyubi-clr", "dep:kyubi-plant-source", "dep:kyubi-fs", "dep:kyubi-write-process", "dep:kyubi-core", "dep:kyubi-package"]
+package = ["dep:async-trait", "dep:kyubi-clr", "dep:kyubi-plant-source", "dep:kyubi-fs", "dep:kyubi-write-process", "dep:kyubi-core", "dep:kyubi-package"]
 # A scriptable in-process HTTP/1.1 server for the tests of every HTTP-family package.
 test-support = ["dep:tokio-rustls"]
 [dependencies]
@@ -17,7 +17,8 @@ kyubi-core = { workspace = true, optional = true }
 kyubi-package = { workspace = true, optional = true }
 kyubi-write-process = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
-kyubi-adapter-contract = { workspace = true, optional = true }
+# The one plain-text loopback rule (adapter_write::is_loopback_host).
+kyubi-adapter-contract.workspace = true
 kyubi-clr = { path = "../kyubi-clr", optional = true }
 kyubi-plant-source = { path = "../kyubi-plant-source", optional = true }
 kyubi-fs = { workspace = true, optional = true }

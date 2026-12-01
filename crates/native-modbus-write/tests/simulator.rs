@@ -208,13 +208,20 @@ fn what_cannot_be_written_is_refused_at_open() {
         )
         .map(|_| ())
     };
-    assert!(open("4x00001", PayloadEncoding::U16Be, "127.0.0.1:502", true).is_ok());
+    for endpoint in ["127.0.0.1:502", "127.0.0.2:502", "[::1]:502"] {
+        assert!(
+            open("4x00001", PayloadEncoding::U16Be, endpoint, true).is_ok(),
+            "{endpoint}"
+        );
+    }
     for (address, encoding, endpoint, consent) in [
         ("3x00001", PayloadEncoding::U16Be, "127.0.0.1:502", true),
         ("1x00001", PayloadEncoding::Bool, "127.0.0.1:502", true),
         ("4x00000", PayloadEncoding::U16Be, "127.0.0.1:502", true),
         ("0x00001", PayloadEncoding::U16Be, "127.0.0.1:502", true),
         ("4x00001", PayloadEncoding::U16Be, "192.0.2.1:502", true),
+        // A name is never trusted, `localhost` included: the hosts file can redirect it.
+        ("4x00001", PayloadEncoding::U16Be, "localhost:502", true),
         ("4x00001", PayloadEncoding::U16Be, "127.0.0.1:502", false),
     ] {
         assert!(

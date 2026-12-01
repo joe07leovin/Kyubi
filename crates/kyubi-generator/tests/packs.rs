@@ -40,6 +40,7 @@ fn signal(
         low: range.map(|r| r.0),
         high: range.map(|r| r.1),
         measure: None,
+        measure_label: None,
         range: false,
         xid: String::new(),
         key: String::new(),
@@ -992,6 +993,26 @@ fn viewers_read_the_same_site_precision_and_state_words() {
         formats.push(format);
     }
     assert!(formats.windows(2).all(|pair| pair[0] == pair[1]));
+}
+
+#[test]
+fn handbook_shows_the_selected_wording_beside_the_stable_measure() {
+    let mut model = demo();
+    let signal = model
+        .machines
+        .iter_mut()
+        .flat_map(|m| &mut m.signals)
+        .find(|s| s.measure.is_some())
+        .unwrap();
+    let alias = signal.measure.clone().unwrap();
+    signal.measure_label = Some(kyubi_context_contract::RenderedLabel {
+        text: "Velocidade".into(),
+        source: kyubi_context_contract::LabelSource::Output,
+    });
+    let (_, files) = pack("site-handbook").generate(&model, 1, limits()).unwrap();
+    assert!(files.iter().any(|(_, bytes)| {
+        String::from_utf8_lossy(bytes).contains(&format!("{alias} (Velocidade)"))
+    }));
 }
 
 #[test]

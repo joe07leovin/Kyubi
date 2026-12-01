@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 /// and the lines a person changed (field to central part, or unmapped).
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Edits {
+    languages: std::collections::BTreeMap<String, String>,
     versions: std::collections::BTreeMap<String, u32>,
     lines: std::collections::BTreeMap<(String, String), Option<String>>,
     tables: std::collections::BTreeMap<(String, String), String>,
@@ -23,6 +24,27 @@ impl Edits {
             part.map(str::to_owned),
         );
         *self.versions.entry(output.to_owned()).or_default() += 1;
+    }
+    pub(crate) fn languages(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.languages
+            .iter()
+            .map(|(output, language)| (output.as_str(), language.as_str()))
+    }
+
+    /// Select or clear the output language after checking the resulting contract.
+    pub(crate) fn language(&mut self, output: &str, language: Option<&str>) -> Result<(), Error> {
+        let mut next = self.clone();
+        if let Some(tag) = language {
+            next.languages.insert(output.to_owned(), tag.to_owned());
+        } else {
+            next.languages.remove(output);
+        }
+        *next.versions.entry(output.to_owned()).or_default() += 1;
+        if !edited(&next)?.outputs.iter().any(|o| o.output == output) {
+            return Err(Error::NotFound);
+        }
+        *self = next;
+        Ok(())
     }
     /// A table renamed: applied as the contract's next version, refused (nothing changed) when
     /// the name is not one a table may have or another output in its database holds it.
@@ -159,6 +181,7 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
         let taken = kyubi_output_mapping::taken(&database);
         let mut contract =
             Contract::propose(name, schema, &central, None).clear_of(&taken, &settings);
+        contract.language = edits.languages.get(name).cloned();
         contract.version = 1 + edits.versions.get(name).copied().unwrap_or(0);
         for ((output, role), table) in &edits.tables {
             if output == name {
@@ -184,6 +207,11 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
                     by: "simulated person".into(),
                 });
             }
+        }
+        if contract.language.is_some() {
+            contract
+                .check(schema, &central, &settings)
+                .map_err(|_| Error::InvalidRequest)?;
         }
         let target = kyubi_output_mapping::Target {
             accepts: held.clone(),
@@ -492,6 +520,55 @@ pub(crate) fn arrived(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::Edits;
+
+    #[test]
+    fn language_coverage_lists_only_outputs_that_still_select_the_pack() {
+        let languages = crate::fake_language::Languages::default();
+        let mut packs = languages.packs().unwrap();
+        let tag = packs.packs.first().unwrap().language.clone();
+        let mut edits = Edits::default();
+        edits.language("simulated-output", Some(&tag)).unwrap();
+        edits.language("simulated-archive", Some(&tag)).unwrap();
+        packs.set_outputs(edits.languages());
+        assert_eq!(
+            packs.packs[0].outputs,
+            ["simulated-archive", "simulated-output"]
+        );
+        assert!(packs.packs.iter().skip(1).all(|p| p.outputs.is_empty()));
+        edits.language("simulated-archive", None).unwrap();
+        packs.set_outputs(edits.languages());
+        assert_eq!(packs.packs[0].outputs, ["simulated-output"]);
+    }
+
+    #[test]
+    fn selecting_and_clearing_an_output_language_versions_only_that_contract() {
+        let mut edits = Edits::default();
+        let contract = |edits: &Edits, name: &str| {
+            super::edited(edits)
+                .unwrap()
+                .outputs
+                .into_iter()
+                .find(|o| o.output == name)
+                .unwrap()
+                .contract
+                .unwrap()
+        };
+        let output = "simulated-output";
+        let before = contract(&edits, output);
+        let archive = contract(&edits, "simulated-archive");
+        edits.language(output, Some("pt-BR")).unwrap();
+        let selected = contract(&edits, output);
+        assert_eq!(selected.language.as_deref(), Some("pt-BR"));
+        assert_ne!(selected.digest, before.digest);
+        assert_eq!(selected.cite, "simulated-output@2");
+        assert!(edits.language(output, Some("not a tag")).is_err());
+        assert_eq!(contract(&edits, output), selected);
+        assert_eq!(contract(&edits, "simulated-archive"), archive);
+        edits.language(output, None).unwrap();
+        let cleared = contract(&edits, output);
+        assert_eq!(cleared.language, None);
+        assert_eq!(cleared.cite, "simulated-output@3");
+    }
 
     #[test]
     fn the_archive_in_the_same_database_gets_suffixed_names_with_the_reason_and_a_rename_applies() {

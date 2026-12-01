@@ -149,6 +149,57 @@ fn fingerprint(parts: &[Option<Vec<u8>>]) -> Hash32 {
     }
     Hash32::from_bytes(h.finalize().into())
 }
+/// Signed contract and wording files are atomically replaced. Directory metadata signals
+/// a new snapshot; only the language selection of each contract affects publication here.
+fn label_revision(config: &Path, limit: std::num::NonZeroUsize) -> Result<Option<Vec<u8>>> {
+    let mut selected = std::collections::BTreeMap::new();
+    for (folder, extension) in [
+        (crate::output_contracts::folder(config), "json"),
+        (
+            crate::site_language::folder(&crate::state::dir(config)),
+            "toml",
+        ),
+    ] {
+        let entries = match std::fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        };
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().and_then(|v| v.to_str()) != Some(extension) {
+                continue;
+            }
+            let bytes = kyubi_fs::read_bounded(&path, limit)?;
+            let digest = if extension == "json" {
+                #[derive(serde::Deserialize)]
+                struct Selection {
+                    language: Option<String>,
+                }
+                let selection: Selection = serde_json::from_slice(&bytes)?;
+                // A first signature activates the site's fallback even without an output tag.
+                hash(&serde_json::to_vec(&selection.language)?)
+            } else {
+                hash(&bytes)
+            };
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or_else(|| anyhow!("invalid language input filename"))?;
+            selected.insert(name.to_owned(), digest.as_bytes().to_vec());
+        }
+    }
+    if selected.is_empty() {
+        return Ok(None);
+    }
+    let policy = crate::site_language::LabelPolicy::for_config(config, limit)?;
+    Ok(Some(serde_json::to_vec(&(
+        "language-output-v1",
+        selected,
+        policy,
+    ))?))
+}
+
 // Poll only small file metadata; hash/parse complete inputs when it changes.
 // Normal imports publish immutable bundles under a new current name.
 #[derive(PartialEq, Eq)]
@@ -171,6 +222,9 @@ impl Probe {
             collection,
             Some(crate::mapping_bundle::marker_path(store)),
             Some(crate::context_links::path(store)),
+            Some(crate::output_contracts::folder(config)),
+            Some(crate::site_language::folder(&crate::state::dir(config))),
+            Some(config.with_file_name("screens.toml")),
         ];
         let files = paths
             .into_iter()
@@ -241,6 +295,9 @@ impl Snapshot {
         ];
         if let Some(policy) = policy {
             parts.push(Some(policy.as_bytes().to_vec()));
+        }
+        if let Some(labels) = label_revision(config, runtime.operations_max_bytes)? {
+            parts.push(Some(labels));
         }
         let digest = fingerprint(&parts);
         let imported = import_ref(
@@ -398,6 +455,15 @@ pub(crate) struct Watch {
     owners: kyubi_core::KindOwners,
     clock: crate::engine_ports::Clock,
     pub logs: crate::engine_ports::Logs,
+    /// The program's one writer of the definitions log, where the labels coming into force
+    /// with a change this watch takes are sealed.
+    labels_log: Arc<crate::definitions_log::Writing>,
+    /// The labels in force, followed once for the sealing here and every output's reading.
+    labels: Arc<crate::labels_in_force::InForce>,
+    /// The site dictionaries the sealing here built.
+    words: Arc<crate::site_language::SiteWordsCache>,
+    /// Whether a seal of the labels failed: each tick seals again until one succeeds.
+    unsealed: Arc<crate::labels_in_force::Unsealed>,
 }
 impl Watch {
     pub fn observe_publication(&mut self) {
@@ -405,6 +471,54 @@ impl Watch {
             p.with_policy(self.publishing)
                 .observed(self.metrics.clone())
         });
+    }
+    /// Labels coming into force are sealed through the program's one writer of the
+    /// definitions log.
+    pub fn with_definitions(mut self, log: Arc<crate::definitions_log::Writing>) -> Self {
+        self.labels_log = log;
+        self
+    }
+    /// The labels in force, for the outputs this watch's start prepares.
+    pub fn labels(&self) -> Arc<crate::labels_in_force::InForce> {
+        self.labels.clone()
+    }
+    /// Seal the labels the site's outputs show that came into force with the workspace as it
+    /// is now: at the start (the first load, a pack installed or upgraded while stopped) and at
+    /// each change this watch sees (a site decision, a pack, a contract's language), whether
+    /// its outputs run, wait or are held. One that cannot be sealed leaves the outputs that
+    /// show it waiting, with why; reading goes on.
+    pub fn seal_labels(&self) {
+        self.label_sealing(true)();
+    }
+    /// Whether a seal of the labels failed and waits for the next tick.
+    fn labels_unsealed(&self) -> bool {
+        self.unsealed.waiting()
+    }
+    /// [`Watch::seal_labels`] as work of its own, for a blocking thread: when the workspace
+    /// `changed`, or a seal before failed.
+    fn label_sealing(&self, changed: bool) -> impl FnOnce() + Send + 'static {
+        let (config, labels, log, words, clock, unsealed) = (
+            self.config.clone(),
+            self.labels.clone(),
+            self.labels_log.clone(),
+            self.words.clone(),
+            self.clock.clone(),
+            self.unsealed.clone(),
+        );
+        move || {
+            unsealed.seal(changed, || {
+                crate::workspace::load(&config).and_then(|channels| {
+                    crate::labels_in_force::seal_site(
+                        &labels,
+                        &log,
+                        &channels,
+                        &config,
+                        &words,
+                        clock.now().get(),
+                    )
+                })
+            });
+        }
     }
     pub fn new(
         config: &Path,
@@ -423,6 +537,8 @@ impl Watch {
             .map_err(anyhow::Error::msg)?;
         let publishing = crate::settings::existing(config)?
             .map_or_else(Default::default, |s| s.policy.publishing);
+        let labels_log = Arc::new(crate::definitions_log::Writing::definitions(config));
+        let labels = Arc::new(crate::labels_in_force::InForce::new(config));
         Ok(Self {
             credentials: credentials.clone(),
             owners: owners.clone(),
@@ -468,11 +584,16 @@ impl Watch {
                                 &owners,
                             )?
                             .with_credentials(credentials.clone())?
-                            .with_policy(publishing),
+                            .with_policy(publishing)
+                            .with_labels(labels.clone()),
                         )
                     })
                     .transpose()?
             },
+            labels_log,
+            labels,
+            words: Arc::default(),
+            unsealed: Arc::default(),
         })
     }
     fn prepare(&self, candidate: &Snapshot) -> Result<Candidate> {
@@ -549,6 +670,7 @@ impl Watch {
                 p.with_credentials(self.credentials.clone()).map(|p| {
                     p.with_policy(self.publishing)
                         .observed(self.metrics.clone())
+                        .with_labels(self.labels.clone())
                 })
             })
             .transpose()?;
@@ -906,6 +1028,15 @@ pub(crate) struct Services {
     pub sources: crate::run_sources::Handle,
     pub factory: crate::run::SourceFactory,
 }
+/// Seal the labels on a blocking thread: when the workspace `changed`, or a seal before failed.
+async fn seal_on_thread(watch: &Watch, changed: bool) {
+    if tokio::task::spawn_blocking(watch.label_sealing(changed))
+        .await
+        .is_err()
+    {
+        tracing::warn!("labels coming into force could not be sealed: the sealing stopped");
+    }
+}
 pub(crate) async fn serve(
     mut watch: Watch,
     mut kokonoe: Option<crate::run_kokonoe::KokonoeTasks>,
@@ -939,7 +1070,9 @@ pub(crate) async fn serve(
             }
             let Ok(lock)=crate::files::lock_destination(&watch.store) else{continue};
             let probe=Probe::capture(&watch.config,&watch.store).ok();
-            if probe.as_ref().is_some_and(|probe|previous_probe.as_ref()==Some(probe)) {continue;}
+            // A seal of the labels that failed is sealed again each tick, changed or not.
+            let retry=watch.labels_unsealed();
+            if probe.as_ref().is_some_and(|probe|previous_probe.as_ref()==Some(probe)) {if retry {seal_on_thread(&watch,false).await;}continue;}
             previous_probe=probe;
             let snapshot=match Snapshot::capture(&watch.config,&watch.store,&watch.owners,&watch.logs) {
                 Ok(candidate)=>{unreadable=false;candidate},
@@ -949,7 +1082,8 @@ pub(crate) async fn serve(
                     continue;
                 }
             };
-            if snapshot.digest==last {continue;}last=snapshot.digest;
+            if snapshot.digest==last {if retry {seal_on_thread(&watch,false).await;}continue;}last=snapshot.digest;
+            seal_on_thread(&watch,true).await;
             let candidate=watch.prepare(&snapshot);drop(lock);
             let mut candidate=match candidate {
                 Ok(candidate)=>candidate,
@@ -1751,6 +1885,32 @@ log_dir={:?}
         assert_eq!(rows[0].record(), &request.events[0]);
         assert!(kyubi_core::verify(reader.log(), rows).unwrap().is_some());
     }
+    #[test]
+    fn signed_output_language_and_wording_changes_refresh_publication() {
+        let (_dir, watch) = fixture();
+        let capture = || {
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs)
+                .unwrap()
+                .digest
+        };
+        let directory = crate::output_contracts::folder(&watch.config);
+        std::fs::create_dir_all(&directory).unwrap();
+        let contract = directory.join("export.json");
+        let initial = capture();
+        kyubi_fs::save(&contract, br#"{"version":1,"language":"pt"}"#).unwrap();
+        let selected = capture();
+        assert_ne!(initial, selected);
+        kyubi_fs::save(&contract, br#"{"version":2,"language":"pt"}"#).unwrap();
+        assert_eq!(selected, capture());
+        kyubi_fs::save(&contract, br#"{"version":3,"language":"de"}"#).unwrap();
+        let changed = capture();
+        assert_ne!(selected, changed);
+        let decisions = crate::site_language::folder(&crate::state::dir(&watch.config));
+        std::fs::create_dir_all(&decisions).unwrap();
+        kyubi_fs::save(&decisions.join("fixture.toml"), b"decisions = []").unwrap();
+        assert_ne!(changed, capture());
+    }
+
     #[test]
     fn context_uses_the_sealed_approval_time_and_exact_immutable_mapping_bundle() {
         let (_dir, watch) = fixture();

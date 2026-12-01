@@ -144,6 +144,40 @@ fn http_never_creates_a_backend_and_duplicate_or_cross_site_ownership_refuses() 
     });
 }
 
+/// The service's stop closes both writers' logs before it returns, while a borrower (a worker
+/// that upgraded the ports a moment ago) still holds them: never on the last borrower's drop.
+#[test]
+fn a_stopped_backend_closes_its_logs_while_a_borrower_still_holds_the_ports() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    small_cadence(&config);
+    let context = context(&config);
+    let backend = Backend::new(pinned);
+    run(async {
+        let stop = CancellationToken::new();
+        let running = backend
+            .prepare(&context)
+            .unwrap()
+            .unwrap()
+            .start(stop.clone())
+            .await
+            .unwrap();
+        let borrower = backend.ports(&config).unwrap();
+        let documents_closed = borrower.documents.closed().unwrap();
+        let access_closed = borrower.access.closed().unwrap();
+        stop.cancel();
+        running.await.unwrap();
+        for closed in [documents_closed, access_closed] {
+            assert_eq!(
+                closed.try_recv(),
+                Err(std::sync::mpsc::TryRecvError::Disconnected),
+                "a writer outlived the service's stop"
+            );
+        }
+        drop(borrower);
+    });
+}
+
 #[test]
 fn a_stopped_backend_remains_owned_until_its_last_borrower_releases_the_ports() {
     let dir = TempDir::new().unwrap();

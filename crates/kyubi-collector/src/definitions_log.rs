@@ -8,6 +8,10 @@ use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+/// What appends one change's records to a log and returns once they are durable.
+pub(crate) type Append =
+    Arc<dyn Fn(&Path, PathBuf, LogKind, Vec<Record>) -> Result<()> + Send + Sync>;
+
 /// A log beside the state store that one change at a time is sealed into: the handle owns the
 /// lock, so a check and its records see one log. Built once per log and passed to its writers.
 pub struct Writing {
@@ -15,6 +19,7 @@ pub struct Writing {
     folder: PathBuf,
     kind: LogKind,
     lock: Mutex<()>,
+    append: Append,
 }
 
 impl Writing {
@@ -28,7 +33,15 @@ impl Writing {
             folder,
             kind,
             lock: Mutex::new(()),
+            append: Arc::new(seal_at),
         }
+    }
+
+    /// The same log, its records appended by `append` (a test's writer that fails or counts).
+    #[cfg(test)]
+    pub(crate) fn appending(mut self, append: Append) -> Self {
+        self.append = append;
+        self
     }
 
     pub fn config(&self) -> &Path {
@@ -52,7 +65,11 @@ impl Writing {
             )));
         };
         let (records, value) = change()?;
-        seal_at(&self.config, self.folder.clone(), self.kind, records).map_err(unavailable)?;
+        // A change that seals nothing opens no writer.
+        if !records.is_empty() {
+            (self.append)(&self.config, self.folder.clone(), self.kind, records)
+                .map_err(unavailable)?;
+        }
         Ok(value)
     }
 
@@ -148,4 +165,46 @@ pub(crate) fn seal_at(
             "nothing of this change was stored; save it again once there is room",
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A change that seals nothing opens no writer; one that seals a record opens one.
+    #[test]
+    fn a_change_that_seals_nothing_opens_no_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let opened = Arc::new(AtomicUsize::new(0));
+        let counted = opened.clone();
+        let log = Writing::at(
+            &dir.path().join("channels.toml"),
+            dir.path().join("definitions"),
+            LogKind::Definitions,
+        )
+        .appending(Arc::new(move |_, _, _, _| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }));
+        let value = log.seal_if(|| anyhow::Ok((Vec::new(), 7)), |e| e).unwrap();
+        assert_eq!(value, 7);
+        assert_eq!(
+            opened.load(Ordering::SeqCst),
+            0,
+            "nothing to seal opened a writer"
+        );
+        assert!(!dir.path().join("definitions").exists());
+        let record = Record::of(&kyubi_context::label_record::LabelInForce {
+            concept: std::num::NonZeroU32::new(1).unwrap(),
+            language: None,
+            text: "Temperature".into(),
+            source: kyubi_context_contract::LabelSource::Dictionary,
+            cause: kyubi_context::label_record::LabelCause::FirstLoad,
+            at_ms: 1,
+        })
+        .unwrap();
+        log.seal(vec![record]).unwrap();
+        assert_eq!(opened.load(Ordering::SeqCst), 1);
+    }
 }

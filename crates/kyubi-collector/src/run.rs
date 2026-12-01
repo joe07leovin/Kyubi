@@ -69,6 +69,7 @@ pub fn prepare_setup(
     owners: &kyubi_core::KindOwners,
     clock: &crate::engine_ports::Clock,
     logs: &crate::engine_ports::Logs,
+    definitions: Arc<crate::definitions_log::Writing>,
 ) -> anyhow::Result<Setup> {
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
@@ -132,7 +133,9 @@ pub fn prepare_setup(
         owners.clone(),
         clock.clone(),
         logs.clone(),
-    )?;
+    )?
+    .with_definitions(definitions);
+    reload.seal_labels();
     reload.readiness_timeout = Duration::from_millis(
         args.handover_timeout_ms
             .map(u64::from)
@@ -155,6 +158,7 @@ pub fn prepare_setup(
                 .with_credentials(credentials.clone())?
                 .with_policy(settings.publishing)
                 .observed(reload.metrics.clone())
+                .with_labels(reload.labels())
                 .build()
                 .context("Kyubi Host could not be set up")?,
             )
@@ -2757,6 +2761,7 @@ mod held_outputs {
             &Default::default(),
             &crate::engine_ports::system_clock(),
             &crate::engine_ports::disk(),
+            Arc::new(crate::definitions_log::Writing::definitions(&config)),
         )
         .expect("an output that cannot start never stops the start");
         let metrics = setup.reload.metrics.clone();

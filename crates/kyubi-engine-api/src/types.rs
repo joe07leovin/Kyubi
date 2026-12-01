@@ -180,6 +180,17 @@ pub enum Reason {
     /// A machine kind the site's packs do not define.
     #[error("That kind is not one the site's packs define: choose one of the kinds they list.")]
     KindUnknown,
+    /// A word that already names another meaning of the same kind in that language.
+    #[error(
+        "That word already names another meaning of the same kind in this language: choose another word."
+    )]
+    WordTaken,
+    /// The site's signed words or label settings cannot be read: nothing that needs them runs
+    /// on a partial vocabulary.
+    #[error(
+        "The site's signed words cannot be read: ask the site's administrator to check the words files."
+    )]
+    WordsUnreadable,
     /// A step that only a security key's signature can take, sent without one.
     #[error("This step needs your security key: touch it and type its PIN when asked.")]
     SignatureNeeded,
@@ -242,6 +253,8 @@ impl Reason {
         Self::SpanInvalid,
         Self::NoDataKeys,
         Self::KindUnknown,
+        Self::WordTaken,
+        Self::WordsUnreadable,
         Self::SignatureNeeded,
         Self::SignatureRefused,
         Self::NoSecurityKey,
@@ -411,6 +424,16 @@ pub enum LookQuery {
     Screens {},
     /// Installed language packs and coverage by concept type.
     LanguagePacks {},
+    /// Every meaning's label in the site's language, for every screen: one bounded page at a
+    /// time, by number; nothing at all when `known` is still the current version.
+    Words {
+        /// The last number of the page before; none for the first page.
+        after: Option<std::num::NonZeroU32>,
+        /// Maximum meanings in this page.
+        limit: NonZeroUsize,
+        /// The version the asker holds; none when it holds none.
+        known: Option<String>,
+    },
     /// Bounded wording review table for one exact language.
     LanguageTerms(crate::LanguageTermsQuery),
     /// Wording and evidence for one permanent concept in an exact language.
@@ -670,7 +693,8 @@ impl LookQuery {
             | Self::Documents { limit, .. }
             | Self::DocumentFile { limit, .. }
             | Self::MachineKindProposals { limit }
-            | Self::RegisterMap { limit } => Some(*limit),
+            | Self::RegisterMap { limit }
+            | Self::Words { limit, .. } => Some(*limit),
             Self::LanguageTerms(query) => Some(query.limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
@@ -782,6 +806,7 @@ pub enum LookReply {
     LanguageTerms(crate::LanguageTermsPage),
     /// Installed packs with exact wording coverage.
     LanguagePacks(crate::LanguagePacksView),
+    Words(crate::WordsView),
     SourceContracts(crate::SourceContractsView),
     SourceCameIn(crate::SourceCameInView),
     OutputArrived(crate::OutputArrivedView),
@@ -851,6 +876,7 @@ impl LookReply {
                 | (LookQuery::Screens {}, Self::Screens(_))
                 | (LookQuery::LanguagePacks {}, Self::LanguagePacks(_))
                 | (LookQuery::LanguageTerms(_), Self::LanguageTerms(_))
+                | (LookQuery::Words { .. }, Self::Words(_))
                 | (LookQuery::LanguageTerm { .. }, Self::LanguageTerm(_))
                 | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
                 | (LookQuery::SourceContracts {}, Self::SourceContracts(_))
@@ -952,6 +978,7 @@ impl LookReply {
             Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
             Self::DocumentDrawing(v) => v.nodes.len().max(v.ties.len()),
             Self::LanguagePacks(v) => v.packs.len(),
+            Self::Words(v) => v.words.len(),
             Self::LanguageTerms(v) => v.items.len(),
             Self::LanguageTerm(v) => v
                 .wording

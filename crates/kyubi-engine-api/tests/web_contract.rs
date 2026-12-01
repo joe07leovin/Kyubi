@@ -714,7 +714,7 @@ fn samples() -> serde_json::Value {
             SetupEdit::SourceContractLine { source: "example-plc".into(), field: "device".into(), part: Some("machine".into()) },
             SetupEdit::SourceContractLine { source: "example-plc".into(), field: "device=D7".into(), part: Some("machine=P-101".into()) },
             SetupEdit::SourceContractLines { source: "example-plc".into(), lines: vec![LineChange { field: "line".into(), part: Some("machine".into()) }, LineChange { field: "device".into(), part: None }] },
-            SetupEdit::SourceContractProposal { source: "example-plc".into(), digest: "12".repeat(32) },
+            SetupEdit::SourceContractProposal { languages: None, source: "example-plc".into(), digest: "12".repeat(32) },
             SetupEdit::ContractTable { output: "example-db".into(), table: "asset.current".into(), name: "plant_assets".into() },
         ],
         "rules": RulesView { view: digest(), items: vec![summary, RuleSummary { id: "low-level".into(), name: "Low level".into(), state: RuleState::Draft, since_ms: None, summary: "For each tank, flag when level is below 5 %".into(), cross_site: false, waiting: false, waiting_for: Vec::new() }, RuleSummary { id: "pt-205-high".into(), name: "PT-205 high".into(), state: RuleState::Waiting, since_ms: Some(1_800_000_000_000), summary: "Flag PT-205 above 6 bar".into(), cross_site: false, waiting: false, waiting_for: vec!["PT-205".into()] }] },
@@ -857,9 +857,9 @@ fn samples() -> serde_json::Value {
         "output_contracts_query": LookQuery::OutputContracts {},
         "output_contracts": OutputContractsView { outputs: vec![OutputContractView {
             output: "example-db".into(),
-            contract: Some(ContractView { cite: "example-db@2".into(), base: "sql-context@2".into(), digest: "ab".repeat(32), losses: vec!["relationship".into()], lines: vec![ContractLine { part: "value".into(), field: "reading.value".into(), by: "proposed".into() }, ContractLine { part: "unit".into(), field: "reading.unit".into(), by: "alice".into() }], tables: vec![ContractTable { role: "asset.current".into(), name: "assets_current".into(), by: "proposed".into(), why: None }, ContractTable { role: "part.current".into(), name: "parts_current_1a2b3c4d".into(), by: "proposed".into(), why: Some("parts_current is already used by archive-db in the same database".into()) }] }),
+            contract: Some(ContractView { languages: vec![], language: None, cite: "example-db@2".into(), base: "sql-context@2".into(), digest: "ab".repeat(32), losses: vec!["relationship".into()], lines: vec![ContractLine { part: "value".into(), field: "reading.value".into(), by: "proposed".into() }, ContractLine { part: "unit".into(), field: "reading.unit".into(), by: "alice".into() }], tables: vec![ContractTable { role: "asset.current".into(), name: "assets_current".into(), by: "proposed".into(), why: None }, ContractTable { role: "part.current".into(), name: "parts_current_1a2b3c4d".into(), by: "proposed".into(), why: Some("parts_current is already used by archive-db in the same database".into()) }] }),
             fit: FitView::Loses { parts: vec!["relationship".into()] },
-            proposal: Some(ContractView { cite: "example-db@3".into(), base: "sql-context@2".into(), digest: "cd".repeat(32), losses: vec![], lines: vec![], tables: vec![] }),
+            proposal: Some(ContractView { languages: vec![], language: None, cite: "example-db@3".into(), base: "sql-context@2".into(), digest: "cd".repeat(32), losses: vec![], lines: vec![], tables: vec![] }),
             paused: Some("contract broken: `reading.value` is gone".into()),
             unchecked: vec![UncheckedFieldView { field: "reading.unit".into(), why: UncheckedWhy::Created }],
             parts: vec![MapPart { name: "value".into(), group: "reading".into(), kind: "number".into() }],
@@ -876,13 +876,14 @@ fn samples() -> serde_json::Value {
         }] },
         "source_contracts_query": LookQuery::SourceContracts {},
         "source_contracts": SourceContractsView { sources: vec![SourceContractView {
+            language_sample: Some(SourceLanguageSample { parts: 5, languages: vec![SourceLanguageHits { language: "de".into(), matched: 3 }, SourceLanguageHits { language: "en".into(), matched: 1 }] }),
             source: "example-plc".into(),
             verdict: SourceVerdict::SomeWait { waiting: 1 },
             rows: vec![
                 SourceMapRow { group: "tree".into(), part: "machine".into(), field: Some("device".into()), example: Some("P-101".into()), names: 1, decided: true },
                 SourceMapRow { group: "reading".into(), part: "unit".into(), field: None, example: None, names: 0, decided: false },
             ],
-            contract: Some(ContractView { cite: "example-plc@1".into(), base: "source-example-plc@1".into(), digest: "ef".repeat(32), losses: vec![], lines: vec![ContractLine { part: "machine".into(), field: "device".into(), by: "proposed".into() }, ContractLine { part: "machine=P-101".into(), field: "device=D7".into(), by: "alice".into() }], tables: vec![] }),
+            contract: Some(ContractView { languages: vec![], language: None, cite: "example-plc@1".into(), base: "source-example-plc@1".into(), digest: "ef".repeat(32), losses: vec![], lines: vec![ContractLine { part: "machine".into(), field: "device".into(), by: "proposed".into() }, ContractLine { part: "machine=P-101".into(), field: "device=D7".into(), by: "alice".into() }], tables: vec![] }),
             proposal: None,
             fields: vec![MapField { name: "device".into(), kind: "text".into(), required: false, object: None, guess: None }],
             parts: vec![MapPart { name: "machine".into(), group: "tree".into(), kind: "text".into() }],
@@ -890,8 +891,9 @@ fn samples() -> serde_json::Value {
             broken: vec![BrokenTag { name: "G/N/D8/speed".into(), why: "contract broken: `G/N/D8/speed`: device `D8` is not in the contract".into() }],
             broken_total: 1,
         }, SourceContractView {
+            language_sample: None,
             source: "example-mqtt".into(), verdict: SourceVerdict::NotSigned {}, rows: vec![], contract: None,
-            proposal: Some(ContractView { cite: "example-mqtt@1".into(), base: "source-example-mqtt@1".into(), digest: "12".repeat(32), losses: vec![], lines: vec![], tables: vec![] }),
+            proposal: Some(ContractView { languages: vec![], language: None, cite: "example-mqtt@1".into(), base: "source-example-mqtt@1".into(), digest: "12".repeat(32), losses: vec![], lines: vec![], tables: vec![] }),
             fields: vec![], parts: vec![], placed: 0, kept: 0, broken: vec![], broken_total: 0,
         }] },
         "output_preview_query": LookQuery::OutputPreview { output: "example-db".into(), lines: vec![PreviewLine { part: "value".into(), field: "reading.value".into() }] },
@@ -964,6 +966,17 @@ fn samples() -> serde_json::Value {
         limit: NonZeroUsize::MIN,
     };
     let languages = serde_json::json!({
+        "words_query": LookQuery::Words {
+            after: std::num::NonZeroU32::new(19),
+            limit: NonZeroUsize::new(50).unwrap(),
+            known: Some("5f2a".into()),
+        },
+        "words": WordsView::whole(Some("de".into()), vec![WordView {
+            id: std::num::NonZeroU32::new(20).unwrap(),
+            group: LanguageTermGroup::EquipmentClass,
+            key: "centrifugal-pump".into(),
+            label: "Kreiselpumpe".into(),
+        }]),
         "language_packs_query": LookQuery::LanguagePacks {},
         "language_packs": LanguagePacksView { packs: vec![LanguagePackSummary {
             language: "de".into(), outputs: vec![], coverage: vec![LanguageGroupCoverage {

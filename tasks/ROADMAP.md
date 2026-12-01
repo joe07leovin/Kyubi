@@ -97,6 +97,8 @@ and download packages with versions, publisher signing and per-site trust, versi
 resolution before install, codec packages from third parties on the shared protocol layer,
 and the install screen (the Form's library). After the Form, before the first customer.
 
+Parked, owner 2026-11-30: PLC code generation pack (kyubi-plcgen; design rev 3): docs/designs/plc-generation.md.
+
 New milestone M0.5, the onboarding proof (target 2026-12-01): the plant engineer sets up his
 plant from the screen (the Form, with discovery and fast naming), sees it live in Home,
 Sources and Model in the v26 design, and names it, with no command line or config file.

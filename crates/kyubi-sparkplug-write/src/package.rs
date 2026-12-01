@@ -2,7 +2,9 @@
 //! the `open` that turns them into one [`SparkplugWriteDriver`].
 use crate::{Connection, SparkplugWriteDriver};
 use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile, ResourceKind};
-use kyubi_adapter_contract::adapter_write::{Declaration, DriverOpen, WRITE_CONTRACT};
+use kyubi_adapter_contract::adapter_write::{
+    Declaration, DriverOpen, WRITE_CONTRACT, plain_text_allowed,
+};
 use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupDraft};
 use kyubi_core::SourceChannel;
 use kyubi_sparkplug::{CommandTarget, DataType, SparkplugId};
@@ -129,26 +131,25 @@ fn millis(values: &BTreeMap<String, String>, id: &str) -> Result<u64, String> {
         .ok_or_else(|| format!("{id} is not a number"))
 }
 
-/// Build the driver for `channel` from the open frame. Plain text to the
-/// broker needs the person's explicit simulator consent (no TLS settings are
-/// declared yet). Returns the driver and its canonical settings (JSON text).
+/// Build the driver for `channel` from the open frame. No TLS settings are declared yet, so
+/// the broker connection is plain text and the shared rule ([`plain_text_allowed`]) decides:
+/// the person's explicit simulator consent and a loopback broker. Returns the driver and its
+/// canonical settings (JSON text).
 ///
 /// # Errors
-/// No consent, an unusable endpoint, a missing or invalid settings table, or
-/// no metric for the channel's address.
+/// No consent, a broker that is not loopback, an unusable endpoint, a missing or invalid
+/// settings table, or no metric for the channel's address.
 pub fn open(
     channel: SourceChannel,
     open: &DriverOpen,
 ) -> Result<(SparkplugWriteDriver, String), String> {
-    if !open.acknowledge_insecure {
-        return Err("plain-text broker connections need explicit simulator consent".into());
-    }
     let (host, port) = open
         .endpoint
         .rsplit_once(':')
         .and_then(|(host, port)| Some((host, port.parse::<u16>().ok()?)))
         .filter(|(host, port)| !host.is_empty() && *port != 0)
         .ok_or("endpoint must be host:port")?;
+    plain_text_allowed(open.acknowledge_insecure, host)?;
     let document: toml::Table = toml::from_str(open.document.as_deref().unwrap_or_default())
         .map_err(|_| "settings document is not TOML")?;
     let table = document
@@ -237,4 +238,70 @@ pub fn open(
     }
     let settings = serde_json::json!({ "values": draft.values, "metric": metric });
     Ok((driver, settings.to_string()))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    const DOCUMENT: &str = "[sparkplug_write]\nclient_id = 'writer'\n\
+        [sparkplug_write.metrics.\"pump-1/speed_sp\"]\ngroup = 'plant'\nnode = 'edge01'\n\
+        device = 'pump-1'\nmetric = 'speed_sp'\ndatatype = 'Int16'\n";
+
+    fn frame(endpoint: &str, consent: bool) -> DriverOpen {
+        DriverOpen {
+            device: "pump-1".into(),
+            address: "pump-1/speed_sp".into(),
+            endpoint: endpoint.into(),
+            state: std::env::temp_dir().display().to_string(),
+            acknowledge_insecure: consent,
+            document: Some(DOCUMENT.into()),
+            saved: None,
+            encoding: None,
+            secrets: Default::default(),
+        }
+    }
+
+    fn channel() -> SourceChannel {
+        let mut channel = kyubi_command_contract::testing::target();
+        channel.address = kyubi_core::ChannelAddress::new("pump-1/speed_sp").unwrap();
+        channel
+    }
+
+    #[test]
+    fn plain_text_to_a_broker_off_this_computer_is_refused_even_with_consent() {
+        for endpoint in [
+            "10.0.0.5:1883",
+            "broker.plant:1883",
+            "127.0.0.1.plant:1883",
+            "0.0.0.0:1883",
+            // A name is never trusted, `localhost` included: the hosts file can redirect it.
+            "localhost:1883",
+        ] {
+            let refused = open(channel(), &frame(endpoint, true)).err().unwrap();
+            // The one shared rule refused it, not a copy of it.
+            assert_eq!(
+                refused,
+                plain_text_allowed(true, "broker.plant").unwrap_err(),
+                "{endpoint}"
+            );
+        }
+    }
+
+    #[test]
+    fn plain_text_to_a_loopback_broker_opens_only_with_consent() {
+        for endpoint in ["127.0.0.1:1883", "127.0.0.2:1883", "[::1]:1883"] {
+            assert!(
+                open(channel(), &frame(endpoint, true)).is_ok(),
+                "{endpoint}"
+            );
+            let refused = open(channel(), &frame(endpoint, false)).err().unwrap();
+            assert_eq!(
+                refused,
+                plain_text_allowed(false, "127.0.0.1").unwrap_err(),
+                "{endpoint}"
+            );
+        }
+    }
 }

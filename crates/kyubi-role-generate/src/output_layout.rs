@@ -7,10 +7,10 @@ use std::{collections::BTreeMap, path::Path};
 
 pub(super) fn roles(
     config: &Path,
+    mut installed: kyubi_adapter_contract::installed_sources::InstalledSources,
     output: &str,
     signals: &[kyubi_generator::views::Signal],
-) -> Result<BTreeMap<String, String>> {
-    let mut installed = kyubi_collector::workspace::load(config)?.installed;
+) -> Result<(BTreeMap<String, String>, Option<String>)> {
     installed
         .connections
         .retain(|c| c.enabled && c.id == output && c.resource == ResourceKind::Sink);
@@ -54,7 +54,7 @@ pub(super) fn roles(
         "signed map's edge schema version changed"
     );
     let setup = &launch.connection.settings;
-    match schema.style.as_str() {
+    let roles = match schema.style.as_str() {
         "series" => {
             // Where a point holds each part, exactly as the output's format writes it (its
             // `format` setting, the row profile the CLR writer encodes every point with; the
@@ -118,7 +118,7 @@ pub(super) fn roles(
                 .get("bucket")
                 .context("selected output has no readings bucket")?;
             roles.insert("bucket".into(), bucket.clone());
-            Ok(roles)
+            roles
         }
         "tables" => {
             // The table each reading's row is written to and the column holding each part,
@@ -129,7 +129,7 @@ pub(super) fn roles(
                 .get("table")
                 .context("selected output has no evidence table")?;
             let profile = format_profile(output, setup)?;
-            Ok(std::iter::once((
+            std::iter::once((
                 "table".to_owned(),
                 kyubi_sql_sink::rows::readings_table(&profile, table)?,
             ))
@@ -138,7 +138,7 @@ pub(super) fn roles(
                     .written(kyubi_clr::output::Shape::Reading)
                     .map(|(part, column)| (format!("column_{part}"), column.to_owned())),
             )
-            .collect())
+            .collect()
         }
         "topic" => {
             // What a subscribing screen needs: where the output connects (its own settings,
@@ -149,7 +149,7 @@ pub(super) fn roles(
             // writer encodes every message with).
             let layout = kyubi_payload::wire::Wire::shipped().map_err(anyhow::Error::msg)?;
             let profile = format_profile(output, setup)?;
-            Ok(BTreeMap::from([
+            BTreeMap::from([
                 ("root".to_owned(), layout.topics.values.clone()),
                 ("suffix".to_owned(), layout.topics.state.clone()),
             ])
@@ -167,10 +167,11 @@ pub(super) fn roles(
                     .iter()
                     .map(|(id, value)| (format!("setting_{id}"), value.clone())),
             )
-            .collect())
+            .collect()
         }
         style => anyhow::bail!("output schema style {style} has no readable query layout"),
-    }
+    };
+    Ok((roles, contract.language))
 }
 
 /// The write profile the output's `format` setting names, at exactly that version.

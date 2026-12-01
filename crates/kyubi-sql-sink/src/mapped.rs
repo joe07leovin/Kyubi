@@ -208,13 +208,26 @@ pub mod preview {
     where
         F: FnMut(&Row) -> Result<Vec<PreviewItem>, Error>,
     {
+        all_mut(log, site_name, envelopes, limit, |row| render(row))
+    }
+
+    pub(crate) fn all_mut<F>(
+        log: &kyubi_core::LogId,
+        site_name: Option<&str>,
+        envelopes: &[kyubi_core::Envelope],
+        limit: std::num::NonZeroUsize,
+        mut render: F,
+    ) -> Result<(Vec<PreviewItem>, u64), Error>
+    where
+        F: FnMut(&mut Row) -> Result<Vec<PreviewItem>, Error>,
+    {
         let mut items = Vec::new();
         let mut more = 0u64;
         for envelope in envelopes.iter().rev() {
-            let row = Row::from_envelope(log, envelope)
+            let mut row = Row::from_envelope(log, envelope)
                 .map_err(|e| Error::Detail(e.to_string()))?
                 .named(site_name);
-            for item in render(&row)? {
+            for item in render(&mut row)? {
                 if items.len() < limit.get() {
                     items.push(item);
                 } else {

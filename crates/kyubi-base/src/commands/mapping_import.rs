@@ -203,6 +203,18 @@ pub(crate) fn process(
         ));
     }
     let (mut rows, rules, answers) = (data.rows, data.rules, data.bulk);
+    // A meaning written in any installed language becomes its key (docs/designs/thesaurus.md);
+    // a word that names more than one meaning is said, never guessed.
+    // The shared site dictionary: words the site signed count; words that cannot be read refuse
+    // the import, with why.
+    if let Some(site) = channels
+        .site_words_once(config)
+        .map_err(|why| anyhow!(why))?
+    {
+        for word in site.dictionary.word_keys(&mut rows) {
+            writeln!(problems, "warning: {word}")?;
+        }
+    }
     // Commit the submitted metadata, exactly as review/apply does. Adapter names
     // enrich the diagnostic and diff view below, not the reviewed CSV bytes.
     let bytes = kyubi_mapping_csv::write_mapping_with(&schema, &rows)?;
