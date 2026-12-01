@@ -712,7 +712,19 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
     /// if not connected.
     pub async fn go_offline(&mut self, max: Duration) -> bool {
         let (true, Some(bd)) = (self.connected, self.current_bd) else {
-            return false;
+            // No session was born (an output opened and closed before it delivered, as a
+            // connection test does): there is no NBIRTH to retract, only the transport to close.
+            return match timeout(max, self.transport.disconnect()).await {
+                Ok(Ok(())) => true,
+                Ok(Err(err)) => {
+                    tracing::warn!(error = %err, "kokonoe sparkplug disconnect failed");
+                    false
+                }
+                Err(_) => {
+                    tracing::warn!("kokonoe sparkplug disconnect timed out");
+                    false
+                }
+            };
         };
         let death = self.face.death(bd);
         let acked = match self

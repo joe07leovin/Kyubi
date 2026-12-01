@@ -785,3 +785,23 @@ async fn an_unresolved_context_path_is_counted_as_a_lost_value_on_delivery() {
     assert_eq!(session.lost(), None, "in context nothing is lost");
     session.close().await.unwrap();
 }
+
+/// An output opened and closed before it delivers anything (what a connection test does) closes
+/// cleanly in both formats: a Sparkplug session that never announced a birth has no death to
+/// publish, only its connection to close (the Sparkplug smoke's test step failed on this).
+#[tokio::test]
+async fn an_output_opened_and_closed_before_it_delivers_closes_cleanly() {
+    for format in [Format::Json, Format::Sparkplug] {
+        let installed = Installed::new(format);
+        let mut session = installed
+            .open(&kyubi_core::testing::sample_log())
+            .await
+            .unwrap();
+        let closed = session.close().await;
+        assert!(
+            closed.is_ok(),
+            "{}: {closed:?}",
+            matches!(format, Format::Sparkplug)
+        );
+    }
+}
