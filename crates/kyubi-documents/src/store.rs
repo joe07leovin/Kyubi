@@ -165,6 +165,13 @@ impl Store {
         let limit =
             std::num::NonZeroUsize::new(plaintext_limit.saturating_add(ENCODED_ENVELOPE_BYTES))
                 .ok_or(StoreError::Budget)?;
+        // A version larger than the caller's limit is a budget refusal, not a disk fault.
+        let stored = std::fs::metadata(&path)
+            .map_err(|e| StoreError::Disk(e.to_string()))?
+            .len();
+        if stored > limit.get() as u64 {
+            return Err(StoreError::Budget);
+        }
         let file =
             kyubi_fs::read_bounded(&path, limit).map_err(|e| StoreError::Disk(e.to_string()))?;
         Self::decrypt(ring, version, &file)

@@ -114,6 +114,10 @@ impl Start for Prepared {
                 self.context.definitions.clone(),
             );
             ask.vocabulary = ports.vocabulary.clone();
+            let documents = ports.documents.clone();
+            let ask = ask.with_attached(Arc::new(move |version, bytes| {
+                documents.attached(version, bytes)
+            }));
             engine.ask = Some(Arc::new(ask.with_names(Arc::new(move |sentence: &str| {
                 checking
                     .upgrade()

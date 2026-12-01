@@ -54,6 +54,12 @@ pub struct FakeSettings {
     pub unsure_tags: NonZeroUsize,
     /// Longest value a person may type into one field.
     pub cell_bytes: NonZeroUsize,
+    /// Largest document one upload may carry (the real engine's `document_bytes`).
+    pub document_bytes: NonZeroUsize,
+    /// Most distinct documents kept at once (the real engine's `documents`).
+    pub documents_max: NonZeroUsize,
+    /// Most Ask rule drafts kept at once (the real engine's `drafts`).
+    pub drafts_max: NonZeroUsize,
 }
 impl FakeSettings {
     /// Load the small bundled simulator, not production runtime state.
@@ -191,7 +197,12 @@ impl FakeEngine {
         });
         Ok(Arc::new(Self {
             plant,
-            ask: crate::fake_ask::AskSim::new(config.at_ms)?,
+            ask: crate::fake_ask::AskSim::new(
+                config.at_ms,
+                config.document_bytes.get(),
+                config.documents_max.get(),
+                config.drafts_max.get(),
+            )?,
             packages: crate::fake_packages::PackagesSim::new(),
             config,
             snapshot,
@@ -239,15 +250,14 @@ impl FakeEngine {
             schemas: None,
             ask_schemas: None,
             ask_setup: Some(self.clone()),
-            ask_uploads: Some(self.clone()),
             ask_field: Some(self.clone()),
             data: fake_data.clone().map(|d| d as Arc<dyn DataQuery>),
             ask_data: fake_data.map(|d| d as Arc<dyn AskData>),
-            uploads: None,
+            uploads: Some(self.clone()),
             rules: None,
             learning: Some(self.clone()),
             writes: Some(self.clone()),
-            ask: None,
+            ask: Some(self.clone()),
         }
     }
     /// Exact five read cases for the unchanged public contract suite.
@@ -577,6 +587,24 @@ impl Context for FakeEngine {
     }
 }
 #[async_trait]
+impl Uploads for FakeEngine {
+    async fn upload(&self, _: &Caller, file: DocumentUpload) -> Result<DocumentUploaded, Error> {
+        self.ask.keep_document(file)
+    }
+}
+#[async_trait]
+impl AskRules for FakeEngine {
+    async fn start(&self, caller: &Caller, sentence: AskSentence) -> Result<JobHandle, Error> {
+        self.ask.start_rule(caller, sentence)
+    }
+    async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<AskDraftView, Error> {
+        self.ask.rule_draft(caller, job)
+    }
+    async fn keep(&self, caller: &Caller, job: &JobHandle) -> Result<AskDraftView, Error> {
+        self.ask.keep_rule(caller, job)
+    }
+}
+#[async_trait]
 impl AskSetup for FakeEngine {
     async fn review(&self, caller: &Caller, change: AskSetupChange) -> Result<ReviewResult, Error> {
         increment(&self.review_calls);
@@ -589,13 +617,6 @@ impl AskSetup for FakeEngine {
         let id = Name::new(format!("simulated-ask-setup-{}", jobs.len() + 1))?;
         jobs.insert(id.clone(), (caller.clone(), progress));
         Ok(JobHandle { id })
-    }
-}
-#[async_trait]
-impl AskUploads for FakeEngine {
-    async fn upload(&self, caller: &Caller, upload: Upload) -> Result<UploadView, Error> {
-        increment(&self.review_calls);
-        self.ask.upload(caller, upload)
     }
 }
 #[async_trait]

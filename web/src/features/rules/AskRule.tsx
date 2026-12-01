@@ -4,7 +4,8 @@
 // answers come through the one engine cache, polled while it is being drafted.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import type { AskDraftView, AskSetupView, RuleCard, UploadView } from '../../api/types';
+import type { AskDraftView, AskSetupView, DocumentUploaded, RuleCard } from '../../api/types';
+import { base64 } from '../../api/upload';
 import { useEngine, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
 import { CheckedText, type Checked } from '../../app/CheckedText';
@@ -42,7 +43,7 @@ export function AskRule() {
   const { draft, job } = useAskDraft(lastJob);
   const [setup] = usePoll((c, signal) => c.askSetup(signal), 'ask-setup');
   const [sentence, setSentence] = useState('');
-  const [files, setFiles] = useState<readonly UploadView[]>([]);
+  const [files, setFiles] = useState<readonly DocumentUploaded[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // A red name blocks sending the rule; amber and blue are notes.
@@ -53,7 +54,7 @@ export function AskRule() {
     setBusy(true);
     setProblem(null);
     client
-      .askStart(sentence.trim(), files.map((f) => f.digest))
+      .askStart(sentence.trim(), files.map((f) => f.version))
       .then((handle) => { rememberJob(handle.id); setJob(handle.id); setSentence(''); setFiles([]); })
       .catch(() => { setProblem(t.ask.failed); })
       .finally(() => { setBusy(false); });
@@ -71,9 +72,9 @@ export function AskRule() {
         {files.length === 0 ? null : (
           <ul aria-label={t.ask.attached}>
             {files.map((f) => (
-              <li key={f.digest} className="chip">
+              <li key={f.version} className="chip">
                 {f.name}
-                <button type="button" className="chip-x" aria-label={t.ask.remove(f.name)} onClick={() => { setFiles(files.filter((x) => x.digest !== f.digest)); }}>{en.setup.removeMark}</button>
+                <button type="button" className="chip-x" aria-label={t.ask.remove(f.name)} onClick={() => { setFiles(files.filter((x) => x.version !== f.version)); }}>{en.setup.removeMark}</button>
               </li>
             ))}
           </ul>
@@ -89,11 +90,11 @@ export function AskRule() {
   );
 }
 
-/** Attach text files: each is checked against the engine's bounds, then kept by the engine. */
+/** Attach text files: each is checked against the engine's bounds, then goes through the one document upload. */
 function Attach({ limits, files, onAttached, onProblem }: {
   readonly limits: AskSetupView;
-  readonly files: readonly UploadView[];
-  readonly onAttached: (files: readonly UploadView[]) => void;
+  readonly files: readonly DocumentUploaded[];
+  readonly onAttached: (files: readonly DocumentUploaded[]) => void;
   readonly onProblem: (problem: string | null) => void;
 }) {
   const { client } = useEngine();
@@ -117,8 +118,8 @@ function Attach({ limits, files, onAttached, onProblem }: {
         continue;
       }
       try {
-        const view = await client.upload(file.name, type, await file.text());
-        if (!kept.some((k) => k.digest === view.digest)) { kept.push(view); }
+        const view = await client.uploadDocument({ name: file.name, kind: null, from: null, content: await base64(file) });
+        if (!kept.some((k) => k.version === view.version)) { kept.push(view); }
       } catch {
         onProblem(t.ask.uploadFailed(file.name));
       }

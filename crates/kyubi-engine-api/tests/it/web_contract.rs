@@ -1037,14 +1037,6 @@ fn samples() -> serde_json::Value {
             reason: Some("does not match its pin".into())
         }]
     });
-    samples["upload"] = serde_json::json!(UploadView {
-        digest: digest(),
-        name: "pumps.txt".into(),
-        media_type: "text/plain".into(),
-        bytes: 25,
-        by: "anna".into(),
-        at_ms: 1_800_000_000_000
-    });
     samples["register_map"] = serde_json::json!(RegisterMapView {
         proposals: vec![RegisterProposalView {
             id: format!("{}.3", "ab".repeat(32)),
@@ -1078,11 +1070,6 @@ fn samples() -> serde_json::Value {
             name: "Voltage L1-N".into(),
             point: "input/0/float32/ABCD unit V".into()
         }),
-    });
-    samples["upload_request"] = serde_json::json!(Upload {
-        name: "pumps.txt".into(),
-        media_type: "text/plain".into(),
-        text: "Pump 1 trips above 80 C.\n".into()
     });
     samples
 }

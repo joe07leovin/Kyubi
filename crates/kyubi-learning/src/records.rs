@@ -254,8 +254,3 @@ impl kyubi_core::RecordKind for LearningRecord {
         Ok(())
     }
 }
-
-/// The owners of this crate's kinds, for a reader built by the composition root.
-pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
-    vec![kyubi_core::kinds::owner::<LearningRecord>()]
-}

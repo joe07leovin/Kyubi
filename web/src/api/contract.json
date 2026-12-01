@@ -1579,7 +1579,9 @@
     "key_not_taken",
     "recovery_key_wrong",
     "no_site_name",
-    "policy_change_waiting"
+    "policy_change_waiting",
+    "document_store_disk",
+    "upload_type_not_allowed"
   ],
   "refusal": {
     "code": "required_level_empty",
@@ -3580,19 +3582,6 @@
     },
     "total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
-  },
-  "upload": {
-    "at_ms": 1800000000000,
-    "by": "anna",
-    "bytes": 25,
-    "digest": "abababababababababababababababababababababababababababababababab",
-    "media_type": "text/plain",
-    "name": "pumps.txt"
-  },
-  "upload_request": {
-    "media_type": "text/plain",
-    "name": "pumps.txt",
-    "text": "Pump 1 trips above 80 C.\n"
   },
   "viewer": {
     "person": "engineer",

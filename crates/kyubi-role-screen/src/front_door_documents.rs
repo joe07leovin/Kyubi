@@ -305,6 +305,18 @@ struct Attached {
     name: String,
 }
 
+/// What an attached file's read from the store says to the asker: a file larger than the limit
+/// is over budget, a disk that could not be read is its own refusal in plain words.
+fn attach_error(e: kyubi_documents::store::StoreError) -> api::Error {
+    use kyubi_documents::store::StoreError;
+    match e {
+        StoreError::Missing(_) => api::Error::NotFound,
+        StoreError::Damaged(_) => api::Error::Unavailable,
+        StoreError::Budget => api::Error::Budget,
+        StoreError::Disk(_) => api::Error::Refused(api::Reason::DocumentStoreDisk),
+    }
+}
+
 /// An accepted upload waiting to be sealed (audit N04): what it is, never its bytes.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Receipt {
@@ -325,7 +337,12 @@ struct ReceiptScan {
 }
 
 impl ReceiptScan {
-    fn batch(&mut self, dir: &Path, limit: usize) -> Vec<(Receipt, PathBuf)> {
+    fn batch(
+        &mut self,
+        dir: &Path,
+        limit: usize,
+        receipt_bytes: std::num::NonZeroUsize,
+    ) -> Vec<(Receipt, PathBuf)> {
         if self.entries.is_none() {
             self.entries = std::fs::read_dir(dir).ok();
         }
@@ -346,10 +363,7 @@ impl ReceiptScan {
             if !path.extension().is_some_and(|ext| ext == "json") {
                 continue;
             }
-            let Ok(bytes) = kyubi_fs::read_bounded(
-                &path,
-                std::num::NonZeroUsize::new(4096).unwrap_or(std::num::NonZeroUsize::MIN),
-            ) else {
+            let Ok(bytes) = kyubi_fs::read_bounded(&path, receipt_bytes) else {
                 continue;
             };
             let Ok(receipt) = serde_json::from_slice::<Receipt>(&bytes) else {
@@ -425,6 +439,12 @@ pub(crate) struct DocumentSide {
     /// starts the engine again waits for that event (test only).
     #[cfg(test)]
     closed: std::sync::Mutex<Option<mpsc::Receiver<()>>>,
+    /// Each version's digest, sent once the engine has sealed it and it is kept (test only): a
+    /// test waits for that event, never for time.
+    #[cfg(test)]
+    sealed_tx: std::sync::Mutex<mpsc::Sender<String>>,
+    #[cfg(test)]
+    sealed: std::sync::Mutex<Option<mpsc::Receiver<String>>>,
     /// Largest document kept.
     document_bytes: usize,
     /// The configuration, for the site's data keys at each upload.
@@ -555,6 +575,8 @@ impl DocumentSide {
         };
         let (seal, seals) = seal_channel(&settings);
         let (closing, closed) = mpsc::channel::<()>();
+        #[cfg(test)]
+        let (sealed_tx, sealed) = mpsc::channel::<String>();
         #[cfg(not(test))]
         drop(closed);
         let side = Arc::new(Self {
@@ -583,6 +605,10 @@ impl DocumentSide {
             gone: std::sync::Mutex::new(std::collections::VecDeque::new()),
             #[cfg(test)]
             closed: std::sync::Mutex::new(Some(closed)),
+            #[cfg(test)]
+            sealed_tx: std::sync::Mutex::new(sealed_tx),
+            #[cfg(test)]
+            sealed: std::sync::Mutex::new(Some(sealed)),
             now,
             batch,
             waits: std::sync::Mutex::new(std::collections::BTreeMap::new()),
@@ -627,6 +653,10 @@ impl DocumentSide {
                                     }
                                     if let Ok(mut shared) = side.shared.write() {
                                         shared.index.add(&new.version, &new.passages);
+                                    }
+                                    #[cfg(test)]
+                                    if let Ok(sent) = side.sealed_tx.lock() {
+                                        let _ = sent.send(new.version.clone());
                                     }
                                 }
                                 Err(why) => {
@@ -860,14 +890,61 @@ impl DocumentSide {
         }
         drop(take);
         refused.extend(rejected);
-        let receipts = folders
-            .receipts
-            .batch(&self.receipts, folders.entries_per_refresh);
+        let receipts = folders.receipts.batch(
+            &self.receipts,
+            folders.entries_per_refresh,
+            settings.receipt_bytes,
+        );
         found.extend(self.take_receipts(receipts, store, settings, at_ms, &mut refused));
         if let Ok(mut shared) = self.shared.write() {
             shared.refused = refused;
         }
         found
+    }
+
+    /// A document attached to an Ask question, kept or waiting to be sealed: its name and text,
+    /// at most `max_bytes`, its bytes checked against its version by the store.
+    ///
+    /// # Errors
+    /// No such version, no data keys, or it is larger or is not text.
+    pub(crate) fn attached(
+        &self,
+        version: &str,
+        max_bytes: usize,
+    ) -> Result<kyubi_base::role::AskDocument, api::Error> {
+        let kept = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        let name = match kept.documents.get(version) {
+            Some(kept) => kept.name.clone(),
+            None => {
+                kyubi_fs::read_bounded(
+                    &self.receipts.join(format!("{version}.json")),
+                    self.settings.receipt_bytes,
+                )
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Receipt>(&bytes).ok())
+                .ok_or(api::Error::NotFound)?
+                .name
+            }
+        };
+        drop(kept);
+        let ring = ring(&self.config).ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
+        let bytes = self
+            .store
+            .get_bounded(&ring, version, max_bytes)
+            .map_err(attach_error)?;
+        let endings = self
+            .settings
+            .attach_media()
+            .map_err(|_| api::Error::Unavailable)?;
+        // An ending the table does not list is refused, never read as plain text.
+        let media_type = kyubi_documents::settings::attach_media_type(&name, &endings)
+            .ok_or(api::Error::Refused(api::Reason::UploadTypeNotAllowed))?
+            .to_owned();
+        Ok(kyubi_base::role::AskDocument {
+            name,
+            media_type,
+            text: String::from_utf8(bytes.to_vec()).map_err(|_| api::Error::InvalidRequest)?,
+        })
     }
 
     /// Take one uploaded file of its kind (said, or guessed from its name and first bytes): it
@@ -1188,6 +1265,12 @@ impl DocumentSide {
     #[cfg(test)]
     pub(crate) fn closed(&self) -> Option<mpsc::Receiver<()>> {
         self.closed.lock().ok()?.take()
+    }
+
+    /// The event of each version being sealed (test only), taken once.
+    #[cfg(test)]
+    pub(crate) fn seal_events(&self) -> Option<mpsc::Receiver<String>> {
+        self.sealed.lock().ok()?.take()
     }
 
     /// Where a kept version is proposed to be filed, among the model's `targets`.
@@ -1895,6 +1978,47 @@ async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> R
     // A person's decision and what it declares are rare: recorded at once, so every reader in
     // another process sees them, not after the next nine decisions.
     wal.record_acked_head().await.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod attach_tests {
+    use super::*;
+    use kyubi_documents::store::StoreError;
+
+    #[test]
+    fn a_file_keeps_its_own_type_from_its_name_and_an_unlisted_ending_has_none() {
+        let table = Settings::shipped().unwrap().attach_media().unwrap();
+        let of = |name: &str| kyubi_documents::settings::attach_media_type(name, &table);
+        assert_eq!(of("levels.csv"), Some("text/csv"));
+        assert_eq!(of("LEVELS.CSV"), Some("text/csv"));
+        assert_eq!(of("notes.md"), Some("text/markdown"));
+        assert_eq!(of("notes.markdown"), Some("text/markdown"));
+        assert_eq!(of("pumps.txt"), Some("text/plain"));
+        assert_eq!(of("shift.log"), Some("text/plain"));
+        assert_eq!(of("plan.svg"), None);
+        assert_eq!(of("plant.xml"), None);
+        assert_eq!(of("noending"), None);
+    }
+
+    #[test]
+    fn a_disk_that_fails_is_told_apart_from_a_file_over_the_limit() {
+        let disk = attach_error(StoreError::Disk("the read failed".into()));
+        assert_eq!(disk, api::Error::Refused(api::Reason::DocumentStoreDisk));
+        assert_eq!(attach_error(StoreError::Budget), api::Error::Budget);
+        assert_ne!(disk, api::Error::Budget);
+        assert!(
+            api::Reason::DocumentStoreDisk.to_string().contains("disk"),
+            "plain words name the disk"
+        );
+        assert_eq!(
+            attach_error(StoreError::Missing("v".into())),
+            api::Error::NotFound
+        );
+        assert_eq!(
+            attach_error(StoreError::Damaged("v".into())),
+            api::Error::Unavailable
+        );
+    }
 }
 
 #[cfg(test)]

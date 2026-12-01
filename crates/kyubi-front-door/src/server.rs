@@ -50,9 +50,6 @@ pub struct Engine {
     pub schemas: Option<Arc<dyn kyubi_engine_api::Schemas>>,
     /// Choosing Ask's provider (`/v1/ask/setup/*`), under the set-up group's rights.
     pub ask_setup: Option<Arc<dyn kyubi_engine_api::AskSetup>>,
-    /// Bounded text uploads (`/v1/uploads`), kept for the document store; under the context
-    /// group's rights.
-    pub ask_uploads: Option<Arc<dyn kyubi_engine_api::AskUploads>>,
     /// Drafting a schema from a sentence (`/v1/schemas/ask/*`); a draft is never kept by itself.
     pub ask_schemas: Option<Arc<dyn kyubi_engine_api::AskSchemas>>,
     /// Drafting a set-up field's value from a sentence (`/v1/set-up/ask/*`); only shown.
@@ -414,7 +411,6 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
     match (path, method) {
         ("/v1/ask/setup/review", &Method::POST) => return Ok((Group::SetUp, Phase::Review)),
         ("/v1/ask/setup/apply", &Method::POST) => return Ok((Group::SetUp, Phase::Apply)),
-        ("/v1/uploads", &Method::POST) => return Ok((Group::Context, Phase::Apply)),
         ("/v1/ask/start" | "/v1/ask/draft", &Method::POST) => {
             return Ok((Group::Context, Phase::Review));
         }
@@ -874,16 +870,6 @@ async fn dispatch(
             }
         }};
     }
-    if path == "/v1/uploads" {
-        return shared
-            .engine
-            .ask_uploads
-            .as_ref()
-            .ok_or(Error::Unsupported)?
-            .upload(caller, decode(&bytes)?)
-            .await
-            .map(Reply::Upload);
-    }
     if path.starts_with("/v1/ask/setup/") {
         return change!(
             shared.engine.ask_setup,
@@ -1076,13 +1062,13 @@ mod schema_routes {
             assert_eq!(route(path, &Method::GET), Err(Error::NotFound));
         }
         assert_eq!(
-            route("/v1/uploads", &Method::POST),
+            route(UPLOAD, &Method::POST),
             Ok((Group::Context, Phase::Apply))
         );
         for refused in [
             "/v1/ask/setup/inspect",
             "/v1/ask/setup",
-            "/v1/uploads/x",
+            "/v1/uploads",
             "/v1/ask/setup/../../set-up/apply",
         ] {
             assert!(route(refused, &Method::POST).is_err(), "{refused}");

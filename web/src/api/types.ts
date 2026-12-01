@@ -1002,16 +1002,6 @@ export interface PackagesView {
   readonly installing: boolean;
   readonly last: readonly InstallResultView[];
 }
-/** An upload as kept: by its SHA-256, with who sent it and when. */
-export interface UploadView {
-  readonly digest: string;
-  readonly name: string;
-  readonly media_type: string;
-  readonly bytes: number;
-  readonly by: string;
-  readonly at_ms: number;
-}
-
 /** An uploaded schema pack as checked: its id when a site can use it, else why not. */
 export interface SchemaCheck { readonly id: string | null; readonly problem: string | null }
 /** What a person says one position of the tag names is: a level (schema column) or '' to ignore, and what each value means. */

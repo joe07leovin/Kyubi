@@ -45,7 +45,7 @@ fn receipt_scan_bounds_work_and_reaches_other_names_when_the_oldest_waits() {
     let mut scan = ReceiptScan::default();
     let mut versions = Vec::new();
     for _ in 0..8 {
-        let batch = scan.batch(dir.path(), 1);
+        let batch = scan.batch(dir.path(), 1, std::num::NonZeroUsize::new(4096).unwrap());
         assert!(batch.len() <= 1 && scan.oldest.len() <= 1);
         versions.extend(batch.into_iter().map(|(r, _)| r.version));
     }
