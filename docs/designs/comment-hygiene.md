@@ -44,11 +44,11 @@ first adds row 80, then appends the other two lists in file order:
 
 - 80: telemetry retention tier (evidence log, summaries engine, archive before retire,
   `SegmentRetired`; after hole 75), OPEN. telemetry.md's "proposed 80" becomes "hole 80".
-- tasks/known-holes.md, 40 rows (0a to 0h, 1 to 26 with 15b, 15c, 15d, 17b, 18b, 25b) become
+- The old build-order list's 40 rows (0a to 0h, 1 to 26 with 15b, 15c, 15d, 17b, 18b, 25b) become
   81 to 120. So known 15 = 103, known 23 = 116, known 26 = 120.
 - 121 is not assigned; the guard reads it as no row, so nothing may cite it.
-- tasks/known-holes.md, 46 numbered rows (1 to 45 with 2b) and R1 to R6, 52 in all, become
-  122 to 173.
+- The old holes-detail rows (1 to 45 with 2b) and R1 to R6, 52 in all, become rows 122 to 173 of
+  tasks/known-holes.md.
 - New rows from this design: 174 context edition promotion and signing; 175 Nexo set-up screen;
   176 schema level and type edits refused by the engine; 177 tautology rewrite, crate by crate;
   178 unsafe FFI kept, OPEN, exit condition: a safe crate replaces the call (one line per crate
@@ -63,9 +63,9 @@ The builder's mapping table is the truth; the numbers above are the plan. archit
   holes-detail marks date from 2026-11-18; R1, R3 and R6 have tasks/done files but say WAITING).
   A status that cannot be checked is written OPEN, which is the safe side for the guard.
 
-tasks/known-holes.md and tasks/known-holes.md keep no numbered table: each becomes a pointer to
-architecture.md plus any prose still current (the running checklist stays where the coordinator
-keeps it). Active documents that cite old numbers (ROADMAP.md, README.md, WANT.md, tasks/lanes,
+The old build-order list and holes-detail keep no numbered table of their own: all rows live in the
+single list tasks/known-holes.md, with the "Old numbers" table mapping the old numbers, plus any
+prose still current (the running checklist stays where the coordinator keeps it). Active documents that cite old numbers (ROADMAP.md, README.md, WANT.md, tasks/lanes,
 open briefs) are re-cited. Records (tasks/done, CHANGELOG, dated audits and reviews) are not
 rewritten; the mapping table resolves them.
 

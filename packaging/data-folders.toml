@@ -32,6 +32,8 @@ only = ["learning"]
 [[folders]]
 path = "generate"
 why = "generator packs and limits: kyubi generate set, generate import"
+# A path inside the folder: the FUXA freshness proof is a test, not something a site runs.
+leave_out = ["packs/fuxa-process/check-freshness.mjs"]
 
 [[folders]]
 path = "syntax"

@@ -21,8 +21,7 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RECORD = ROOT / "tools/build-footprint.json"
-# Tracked text the stale-target search reads. Task history is a record, never a caller.
-SKIPPED = ("tasks/done/",)
+# Tracked text the stale-target search reads.
 TEXT_SUFFIXES = {".md", ".toml", ".yml", ".yaml", ".py", ".ps1", ".sh", ".rs", ".json", ".txt", ""}
 # Targets of one crate whose libtest names carry the module path: `<module>::<test>`.
 MAIN = "main"
@@ -63,7 +62,7 @@ def tracked_text() -> list[tuple[str, str]]:
     files = run(["git", "ls-files", "-z"]).split("\0")
     out = []
     for name in files:
-        if not name or name.startswith(SKIPPED) or pathlib.PurePosixPath(name).suffix not in TEXT_SUFFIXES:
+        if not name or pathlib.PurePosixPath(name).suffix not in TEXT_SUFFIXES:
             continue
         try:
             out.append((name, (ROOT / name).read_text(encoding="utf-8")))

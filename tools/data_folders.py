@@ -63,6 +63,12 @@ def shipped(entry: dict, root: Path = ROOT) -> list[Path]:
     return [c for c in children if c.name not in left_out]
 
 
+def is_left_out(entry: dict, source: Path, root: Path = ROOT) -> bool:
+    """A file under a deeper `leave_out` path of its folder (`packs/x/test-only.mjs`)."""
+    inner = source.relative_to(root / entry["path"]).as_posix()
+    return any(inner == name or inner.startswith(name + "/") for name in entry.get("leave_out", []))
+
+
 def digest(path: Path) -> str:
     sha = hashlib.sha256()
     with path.open("rb") as stream:
@@ -77,7 +83,7 @@ def release_files(root: Path = ROOT) -> dict[str, Path]:
     for entry in folders(root):
         for path in shipped(entry, root):
             for source in sorted(path.rglob("*")) if path.is_dir() else [path]:
-                if source.is_file():
+                if source.is_file() and not is_left_out(entry, source, root):
                     files[source.relative_to(root).as_posix()] = source
     return files
 
