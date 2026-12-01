@@ -1,5 +1,5 @@
 # How this output asks its receiver what it takes, for the contract check before each batch
-# (docs/designs/output-map-gate.md, "Describe"). Only when the setup names the receiver's own
+# (docs/designs/output-mapping.md, "Describe"). Only when the setup names the receiver's own
 # OpenAPI document (the "schema" setting): read with the delivery's own token, on the
 # endpoint's own host and scheme only, kept until the receiver says it changed (ETag).
 

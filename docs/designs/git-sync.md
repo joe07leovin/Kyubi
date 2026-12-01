@@ -1,6 +1,6 @@
 # Git sync of the definitions log (technical design)
 
-Status: design, revision 2, 2026-11-30. Nothing here is built. Closes hole 54 (architecture.md).
+Status: design, revision 2, 2026-11-30. Nothing here is built. Closes hole 54 (tasks/known-holes.md).
 Language: Rust. Screens (Settings › Git, the conflict card) are web TS, briefed separately.
 
 Decided elsewhere and followed here exactly: WANT 2a3a4 (Git synced both ways, decided

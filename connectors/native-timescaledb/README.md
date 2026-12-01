@@ -38,7 +38,7 @@ and any additional features' licence terms.
 
 ## Try and qualify
 
-See [the tutorial](../../docs/tutorials/adapter-native-timescaledb.md).
+See [the tutorial](../../docs/tutorials/adapter-native-postgres.md).
 `smoke.toml` supplies loopback and pinned real-server cases and their own public
 fixture credentials, with no hand-set exports. `smoke-server.toml` owns only its
 uniquely labelled disposable server. The common probe delivers three signed readings

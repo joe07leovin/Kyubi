@@ -482,7 +482,7 @@ the readings of the next minute and a half were lost. Now:
 - Under pressure intake pauses until space is freed: there is no automatic pruning yet. The log
   does not retire segments, so nothing sealed is removed to make room; freeing space (another
   program's files, a larger volume) is what resumes intake. Retiring delivered segments under
-  pressure, never inside the replay window, is its own hole in `docs/designs/architecture.md`.
+  pressure, never inside the replay window, is its own hole in `tasks/known-holes.md`.
 - The definitions log, the mapping store and the status cache say a full disk as their own
   typed error (`kyubi_fs::free_space::Full`), naming the store and what it means for the change.
 

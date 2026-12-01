@@ -12,7 +12,7 @@ use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, Package, Package
 
 const CORE: &str = "kyubi-core";
 
-/// Where a crate sits in the core family (docs/designs/core-split.md, Target).
+/// Where a crate sits in the core family (docs/designs/core-slim.md, Target).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tier {
     /// The contract itself: depends on no workspace crate.
@@ -1191,7 +1191,7 @@ fn ask_is_shared_below_the_roles() {
     assert!(roles.is_empty(), "{ASK} depends on role {roles:?}");
 }
 
-// ---- Core split (docs/designs/core-split.md, Rules) ----
+// ---- Core split (docs/designs/core-slim.md, Rules) ----
 
 fn core_src(meta: &Metadata) -> std::path::PathBuf {
     let ws = workspace_packages(meta);
@@ -1634,7 +1634,7 @@ fn kafka_and_webhook_send_only_what_the_clr_writer_builds() {
     }
 }
 
-/// The three answers to what a written body holds (docs/designs/output-map-gate.md), as
+/// The three answers to what a written body holds (docs/designs/output-mapping.md), as
 /// (package, module, function).
 const BODY_ANSWERS: [(&str, &str, &str); 3] = [
     ("kyubi-clr", "output", "emitted"),
@@ -1989,7 +1989,7 @@ fn what_a_body_holds_guard_refuses_look_alikes() {
 }
 
 /// What a written body holds has exactly three answers in the workspace (docs/designs/
-/// output-map-gate.md): `kyubi_clr::output::Compiled::emitted` (a write profile's own fields),
+/// output-mapping.md): `kyubi_clr::output::Compiled::emitted` (a write profile's own fields),
 /// `kyubi_sql_sink::mapped::influx_emitted` (line protocol) and `kyubi_payload::wire::emitted`
 /// (a payload's own keys). No other function or method is named so; a package that takes the
 /// contract's lines (`enable_mapped`) and answers a field `self_made` names one of them (called
@@ -2592,7 +2592,7 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
     }
 }
 
-// ---- R1: the engine is a library (tasks/done/refactor-r1.md) ----
+// ---- R1: the engine is a library (refactor-r1 (removed, in git history)) ----
 
 /// Engine modules still inside the command crate (kyubi-base). Locked empty: the engine moved to
 /// its library (kyubi-collector), and no engine module joins the command crate.
@@ -3065,7 +3065,7 @@ fn no_engine_crate_depends_on_another() {
     }
     assert!(found.is_empty(), "engines depend on engines: {found:?}");
 }
-// ---- Typed readings (tasks/done/clr-typed.md) ----
+// ---- Typed readings (clr-typed (removed, in git history)) ----
 
 /// Production source text of a crate: `src/` without test modules, test files or fixtures.
 fn production_text(package: &Package) -> Vec<String> {
@@ -3130,7 +3130,7 @@ fn only_the_clr_forms_the_sealed_reading() {
     );
 }
 
-// ---- R3: one shared package runtime (tasks/done/refactor-r3.md) ----
+// ---- R3: one shared package runtime (refactor-r3 (removed, in git history)) ----
 
 /// The shared package runtime.
 const PACKAGE: &str = "kyubi-package";
@@ -3177,7 +3177,7 @@ fn packages_start_through_the_shared_runtime() {
     );
 }
 
-/// R2 + R5 (tasks/done/refactor-r2-r5.md): one safe-save, one calendar, one hex. A new
+/// R2 + R5 (refactor-r2-r5 (removed, in git history)): one safe-save, one calendar, one hex. A new
 /// hand-written copy in any crate's source fails here; use `kyubi_fs::{save, save_private,
 /// replace}`, `kyubi_fs::calendar` and `kyubi_fs::hex` instead.
 #[test]
@@ -3735,7 +3735,7 @@ fn every_crate_has_lints() {
     assert!(missing.is_empty(), "crates without lints: {missing:?}");
 }
 
-// ---- Formula engine (tasks/done/formula-engine.md) ----
+// ---- Formula engine (formula-engine (removed, in git history)) ----
 
 /// Every KPI is a formula in a pack: no crate's production code names one of the shipped
 /// formulas (as an identifier or a word, in any case), so a new KPI never needs code.
@@ -3811,7 +3811,7 @@ fn every_production_log_names_its_at_rest_choice() {
     );
 }
 
-// ---- R6: one command tree (tasks/done/refactor-r6.md) ----
+// ---- R6: one command tree (refactor-r6 (removed, in git history)) ----
 
 /// The base's top-level commands (variants of `cli::Command`). May only shrink, to the six
 /// groups of the front door (look, run, setup, context, act, data).
@@ -3952,7 +3952,7 @@ fn commands_reach_the_engine_only_as_listed() {
     );
 }
 
-// ---- Promotion (tasks/done/promotion.md) ----
+// ---- Promotion (promotion (removed, in git history)) ----
 
 /// The files outside kyubi-promotion that read a definition file from a repo. May only shrink.
 const READS_DEFINITION_FILES: [&str; 1] = ["kyubi-role-rules/src/book.rs"];
@@ -4288,7 +4288,7 @@ fn the_model_code_names_no_document_kind() {
 
 /// Every output whose card says what it carries (`[target]`) answers "describe yourself", so
 /// a signed contract is checked before each batch and never holds the output for want of an
-/// answer (docs/designs/output-map-gate.md, decision 4; hole 49). The outputs are read from
+/// answer (docs/designs/output-mapping.md, decision 4; hole 49). The outputs are read from
 /// the cards, not listed here. A package declares it in its own code, or, on the shared SQL
 /// runner, by the catalog question in the SQL data its crate builds from.
 #[test]

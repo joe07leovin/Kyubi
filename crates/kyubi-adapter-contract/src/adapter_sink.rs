@@ -383,7 +383,7 @@ pub struct DescribedField {
     pub native: String,
     /// Where this answer comes from: the target itself, Kyubi's own writer when the target
     /// cannot describe itself, or "created by the first write" on a target that keeps no
-    /// schema before data arrives (docs/designs/output-map-gate.md, describe).
+    /// schema before data arrives (docs/designs/output-mapping.md, describe).
     #[serde(default, skip_serializing_if = "DescribedSource::is_target")]
     pub source: DescribedSource,
 }

@@ -31,7 +31,7 @@ vector output so the site's own AI tools can search it too.
 | Engine bus (`Engine`: subscribe, step, seal own kinds, `limits`, `behind`; `Class::Keep / Essential / Deferrable`) | `crates/kyubi-engine/src/lib.rs:59`, `Bus::register` `:322` | runs rules and learning | the embedding engine is one more engine on it, `Class::Deferrable` |
 | Kinds table | `config/kinds.toml`, read by `crates/kyubi-core/build.rs:38` | codes, names, owners, logs | gains a row type for named kinds with properties (section 1, rules guard) |
 | Person keys, `PersonRef`, pseudonym, `PersonErased` | ADR 0044 (proposed, not built) | design only | the protection rule of section 5 |
-| Data-key ring | `kyubi-security`, tasks/done/encryption.md | encryption at rest | derives the site's text-hash key |
+| Data-key ring | `kyubi-security`, encryption (removed, in git history) | encryption at rest | derives the site's text-hash key |
 | CLR writer, row profiles, `[native.<target>]`, `Shape` | `crates/kyubi-clr/src/output.rs:430`, `context/formats/` | readings, context sets and gaps to every output | the vector output is a profile over it, after the faults of section 3 |
 
 ## 1. The embedding engine

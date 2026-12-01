@@ -127,7 +127,7 @@ jobs:
         # Every independent implementation must match its frozen vectors.
         run: python3 -I tools/kat/check.py
 
-  # macOS (tasks/done/install-wizard.md): Kyubi.pkg and Kyubi.dmg are built from the same
+  # macOS (install-wizard (removed, in git history)): Kyubi.pkg and Kyubi.dmg are built from the same
   # program and proven on a real Mac: role from the pkg choices, the launchd daemon, uninstall
   # keeping the data. Unsigned here; the release signs when its identity is set.
   macos-package:

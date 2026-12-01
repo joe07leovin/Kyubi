@@ -13,7 +13,7 @@ exist only for comments whose "for now"-type wording records a real product deci
 
 One task, seven steps, ending with a guard that keeps it so:
 
-1. One hole register: `docs/designs/architecture.md`.
+1. One hole register: `tasks/known-holes.md` (owner 2026-12-01; the table moved there from architecture.md).
 2. Every product comment that is STALE or an EXCUSE is corrected or cites an open hole.
 3. Every product lint suppression (94 Rust, 4 web) is removed by fixing the code.
 4. Every ignored test has a named runner, or is deleted.
@@ -27,7 +27,7 @@ One task, seven steps, ending with a guard that keeps it so:
 
 Today three lists use the same numbers for different things (checked on main `c85d8bb0b`):
 
-| Number | architecture.md | tasks/known-holes.md | tasks/holes-detail.md |
+| Number | architecture.md (before the move) | known-holes.md (build-order list) | holes-detail.md |
 |---|---|---|---|
 | 23 | first-run asked on every page (BUILT) | more write adapters (Modbus, openMAINT) | start-up checks the log twice |
 | 26 | six crates placed by name only | licensing | monitoring endpoint missing |
@@ -47,7 +47,7 @@ first adds row 80, then appends the other two lists in file order:
 - tasks/known-holes.md, 40 rows (0a to 0h, 1 to 26 with 15b, 15c, 15d, 17b, 18b, 25b) become
   81 to 120. So known 15 = 103, known 23 = 116, known 26 = 120.
 - 121 is not assigned; the guard reads it as no row, so nothing may cite it.
-- tasks/holes-detail.md, 46 numbered rows (1 to 45 with 2b) and R1 to R6, 52 in all, become
+- tasks/known-holes.md, 46 numbered rows (1 to 45 with 2b) and R1 to R6, 52 in all, become
   122 to 173.
 - New rows from this design: 174 context edition promotion and signing; 175 Nexo set-up screen;
   176 schema level and type edits refused by the engine; 177 tautology rewrite, crate by crate;
@@ -63,7 +63,7 @@ The builder's mapping table is the truth; the numbers above are the plan. archit
   holes-detail marks date from 2026-11-18; R1, R3 and R6 have tasks/done files but say WAITING).
   A status that cannot be checked is written OPEN, which is the safe side for the guard.
 
-tasks/known-holes.md and tasks/holes-detail.md keep no numbered table: each becomes a pointer to
+tasks/known-holes.md and tasks/known-holes.md keep no numbered table: each becomes a pointer to
 architecture.md plus any prose still current (the running checklist stays where the coordinator
 keeps it). Active documents that cite old numbers (ROADMAP.md, README.md, WANT.md, tasks/lanes,
 open briefs) are re-cited. Records (tasks/done, CHANGELOG, dated audits and reviews) are not
@@ -183,10 +183,10 @@ allows are untouched, which is why there is no workspace `allow_attributes` lint
 |---|---|
 | `no_suppression_in_product_code` | Any `allow`, `expect` or lint-lowering `warn` attribute (outer, inner, inside `cfg_attr`); `eslint-disable*`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`; `noqa`, `type: ignore`, `pylint: disable`, `@SuppressWarnings`, `SuppressMessage`. Suppression through config: a crate Cargo.toml `[lints]` weaker than the workspace's; `[workspace.lints]` lowered below its reviewed levels (one const in the guard); a threshold key (`*-threshold`, `too-many-*`, `type-complexity-*`, `cognitive-complexity-*`) in the root `clippy.toml`; a `clippy.toml` under crates/ other than the two OPC UA ones, or one that differs from the root by more than its named entries; an `eslint.config.*` rule set to `off`/`0` or lowered to `warn`/`1`; ruff `ignore`, `extend-ignore` or `per-file-ignores` in a `pyproject.toml` or `ruff.toml`. Sole exceptions: the two unsafe lines above, in the crates row 178 names. |
 | `excuse_comments_cite_a_hole_or_legit` | A product comment block matching the phrase list (one const: `for now`, `temporarily`, `workaround`, `stop-?gap`, `quick fix`, `TODO`, `FIXME`, `HACK`, `XXX`, `until … lands/is built/merges/ships/exists/exist/arrives`) without `hole N` or `LEGIT:` in the block. |
-| `hole_citations_resolve` | A `hole N` in product code or config that is not a row of architecture.md. A `hole N` used to justify (in a matched excuse comment, an ignore reason, the unsafe exception) that names a closed row. Plain mentions of a closed row ("built for hole 63") are provenance and pass. |
+| `hole_citations_resolve` | A `hole N` in product code or config that is not a row of known-holes.md. A `hole N` used to justify (in a matched excuse comment, an ignore reason, the unsafe exception) that names a closed row. Plain mentions of a closed row ("built for hole 63") are provenance and pass. |
 | `ignored_tests_name_their_runner` | An `#[ignore]` anywhere in the workspace without a reason, or whose exact test name is not in an `[[expected]]` entry (`status = "ignored"`) of a checks.toml suite that runs with `ignored = true`; a "child entrypoint of `<name>`" whose parent test does not exist. |
 | `narrow_tautologies` | A doc of at most 4 words that is only the item's name plus filler. |
-| `one_hole_register` | A numbered hole table in tasks/known-holes.md or tasks/holes-detail.md; an unparseable Status word in architecture.md. |
+| `one_hole_register` | A second numbered hole table anywhere but tasks/known-holes.md; an unparseable Status word in known-holes.md. |
 | `the_hygiene_guard_finds_planted_faults_and_skips_tests` | Self-test: a planted fixture tree with each fault above must fail its check (red); the same items inside `#[cfg(test)]`, under `tests/`, in a string, and in a `*.test.tsx` must pass. |
 
 The phrase list and the filler words are data in one const each, changed by review, never by the
@@ -195,7 +195,7 @@ guard. No baseline file: the guard lands when main has zero hits.
 ### 7. rules.md 18
 
 "Nothing suppressed, nothing excused. Product code holds no lint suppression; fix the code. A
-comment that defers or limits names an open row of docs/designs/architecture.md (`hole N`), or
+comment that defers or limits names an open row of tasks/known-holes.md (`hole N`), or
 says `LEGIT:` and why it is permanent. An ignored test names the runner that runs it. Enforced by
 crates/kyubi-connectors/tests/hygiene.rs. Missing any is REDO."
 

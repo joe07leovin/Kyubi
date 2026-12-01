@@ -1,4 +1,4 @@
-"""The box's role at install (tasks/done/install-wizard.md, step 1): the choices come from the
+"""The box's role at install (install-wizard (removed, in git history), step 1): the choices come from the
 install profiles, the shared shell choice behaves the same on Linux and macOS, and a role that
 is not offered is refused before anything changes."""
 

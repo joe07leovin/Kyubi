@@ -123,7 +123,7 @@ pub fn manifest(
     }
     // Both formats' topics and payloads are Kyubi's own on a broker that keeps no schema: each
     // answers "describe yourself" from the signed map, as unchecked, so a signed contract is
-    // delivered under (docs/designs/output-map-gate.md, decision 4), never held for want of it.
+    // delivered under (docs/designs/output-mapping.md, decision 4), never held for want of it.
     kyubi_sink_process::package::enable_describe(&mut manifest)?;
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
     Ok(manifest)

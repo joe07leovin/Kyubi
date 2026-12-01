@@ -1,7 +1,7 @@
 # Named typed cells for PostgreSQL and Parquet, which carry every kind exactly (NaN and infinity,
 # raw bytes, unsigned 8-bit): every column has a fixed declared type and role, the same for every
 # record; the value goes to the column whose kinds take its kind, the others stay a typed null
-# (docs/designs/output-tables.md). InfluxDB writes influx-row, MySQL and SQL Server sql-row.
+# (docs/designs/output-mapping.md). InfluxDB writes influx-row, MySQL and SQL Server sql-row.
 id = "readable-row"
 version = 3
 label = "Readable row"
@@ -28,7 +28,7 @@ context = "context_sets"
 
 # Each target's own type per column type, so no value is cut: PostgreSQL has no unsigned types,
 # so u8 is smallint and u64 numeric(20,0) (0 to 18446744073709551615 exactly); times are whole
-# milliseconds (docs/designs/output-tables.md, rule 3).
+# milliseconds (docs/designs/output-mapping.md, rule 3).
 [native.postgresql]
 text = "text"
 bytes = "bytea"

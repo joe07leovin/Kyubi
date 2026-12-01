@@ -1,6 +1,6 @@
 // An operator screen never tells a person to type a command: what they need is on the screen.
 // The one exception is the first run's code, made on the box itself before any account exists
-// (`kyubi first-run …`), listed in tasks/done/packages-after-first-run.md.
+// (`kyubi first-run …`), listed in packages-after-first-run (removed, in git history).
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

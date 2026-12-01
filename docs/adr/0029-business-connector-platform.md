@@ -22,7 +22,7 @@ later behind the same observation/ingestion contract.
 
 ### Custom-field discovery and review (2026-11-05)
 
-Adopt the [business schema workflow](../business-schema-workflow.md) for
+Adopt the [business schema workflow](../business-ingest-contract.md) for
 connection-scoped standard/custom-field discovery, reviewed model/ontology
 mappings, schema drift and protected actions. Vendor metadata stays in plugins;
 Rust owns validation, revision control and audit. Missing metadata never grants
@@ -228,7 +228,7 @@ WAL records, never silently expired. Python outbox/checkpoint transactions and
 local single-owner locking coordinate full-page delivery and restart. This is
 transport recovery state, not an alternate authoritative journal.
 
-See [durable ingress](../business-durable-ingress.md) for the policy, limits,
+See [durable ingress](../business-ingest-contract.md) for the policy, limits,
 receipt protocol, refusal/recovery semantics and executable loopback rehearsal.
 Real openMAINT access, scheduled worker activation, reviewed links, business
 Kyubi Host projection and connector-specific Operate health are not implied.

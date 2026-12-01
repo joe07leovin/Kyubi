@@ -1,4 +1,4 @@
-//! Health guard groundwork (tasks/done/health-guard.md). What does not need the engine bus:
+//! Health guard groundwork (health-guard (removed, in git history)). What does not need the engine bus:
 //!
 //! - [`settings`]: `health.toml`, every level and wait a setting, checked whole.
 //! - [`watch`]: one watch's level (`ok`, `attention`, `short`, or `not measured` with why),

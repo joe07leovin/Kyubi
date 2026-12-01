@@ -1,7 +1,7 @@
 # 0044: Erasing a person from sealed logs by deleting their key (crypto-shredding)
 
 Status: proposed (design only; owner 2026-11-21, security and compliance lane; builds on
-encryption at rest, tasks/done/encryption.md)
+encryption at rest, encryption (removed, in git history))
 
 ## Context
 

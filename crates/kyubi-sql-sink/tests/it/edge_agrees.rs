@@ -1,4 +1,4 @@
-//! The layout is the one drawing of a Kyubi-made table (docs/designs/output-tables.md): the
+//! The layout is the one drawing of a Kyubi-made table (docs/designs/output-mapping.md): the
 //! edge schema an SQL output's contract is made from must agree with it, for every dialect, or
 //! the host pauses that output on a contract it signed itself (hole 42). Read from the shipped
 //! files only: the cards, each dialect's `sql.toml`, the edge schema and the layouts.

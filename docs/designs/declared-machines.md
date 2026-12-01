@@ -2,7 +2,7 @@
 
 Status: design, not built. Replaces the build on `main-work/hole-13` (head 0d8eb709), rejected at
 design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` (the records) and
-`runtime-architecture.md` (engines step over the logs they read from their own position).
+`architecture.md` (engines step over the logs they read from their own position).
 
 ## Why the first build was rejected
 - The screen role wrote `context-declared.json` in place for the collector to read: the

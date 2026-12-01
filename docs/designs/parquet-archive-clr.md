@@ -3,7 +3,7 @@
 > (owner-approved) Superseded in part by clr-boundary.md: delivery, the raw copy and the ledger are replaced; see §4.3.
 
 Status: design, revised after critique (2026-11-30), for a second critique before build.
-Language: Rust (no web work). Read with `runtime-architecture.md`, `output-tables.md`,
+Language: Rust (no web work). Read with `architecture.md`, `output-mapping.md`,
 `context/formats/README.md` and `telemetry.md` (hole 80, retention).
 
 ## What
@@ -165,7 +165,7 @@ between a check and the delete in which a part a writer is about to confirm can 
   1. **Hold:** swap the manifest `If-Match` its current ETag with `hold` set. From that swap on,
      every Kyubi writer to this path, on every box, is fenced: a writer that read the manifest
      earlier fails its own swap (`412`), re-reads, sees `hold` and goes to the output's existing
-     `held` state (`DestinationState::Held`, output-tables.md "Held outputs") with the reason
+     `held` state (`DestinationState::Held`, output-mapping.md "Held outputs") with the reason
      "Unused files are being removed by <signer>". A writer that reads the hold first never
      uploads. No writer has to answer; the ETag is the fence.
   2. **Re-read** the held manifest and walk its chapter chain to build the set of named parts.

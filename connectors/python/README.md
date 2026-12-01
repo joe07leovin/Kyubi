@@ -70,7 +70,7 @@ changes ontology, authorizes commands or writes to a PLC/business system.
 `outbox.py`, `ingress.py` and `runtime.poll_to_outbox` now implement bounded
 full-page retention and authenticated local delivery. Pending bytes are recovered
 before polling again; the checkpoint moves only after all receipts persist.
-See [durable-ingress guide](../../docs/business-durable-ingress.md) for the
+See [durable-ingress guide](../../docs/business-ingest-contract.md) for the
 existing `run` flag, exact limits, local ownership and crash rehearsal. Earlier
 read-only primitives remain available separately; vendor plugins still own entity
 encoding and source revision/cursor semantics. No real vendor or scheduled daemon

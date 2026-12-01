@@ -69,7 +69,7 @@ PYTHONPATH=connectors/python:connectors/python-openmaint python3 -m unittest dis
 On Windows PowerShell, set the same two paths in `PYTHONPATH` using `;`, or install
 the SDK and this plugin in a dedicated environment. Fixture tests exercise real
 loopback HTTP but synthetic responses/receipts. WAL durability is established
-separately by the [shared ingress tests/rehearsal](../../docs/business-durable-ingress.md).
+separately by the [shared ingress tests/rehearsal](../../docs/business-ingest-contract.md).
 
 ## Real-instance handover checklist
 
@@ -83,7 +83,7 @@ change-history/deletion capabilities independently.
 Use separate environment secret references for the provisioned vendor session
 and local ingress token. Do not paste credentials into profiles, docs or chat.
 Select a stable dataset scope and a unique connector instance; use the same pair
-in the [explicit ingress allowlist](../../docs/business-durable-ingress.md).
+in the [explicit ingress allowlist](../../docs/business-ingest-contract.md).
 Changing page size while a page is pending requires completing/recovering it with
 the old profile first; never delete pending recovery state to bypass a mismatch.
 

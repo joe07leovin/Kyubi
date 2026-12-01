@@ -128,7 +128,7 @@ not native HTTP, live write-back or migration of pending outbox state. A source
 checkout reports plugin_version as checkout when installed package metadata is
 unavailable; discovery is informational, not package attestation.
 
-The [native bounded HTTP read primitive](native-http-read.md) now has a real
+The [native bounded HTTP read primitive](business-ingest-contract.md) now has a real
 GET-to-plugin compatibility fixture. Next compose durable delivery and prove
 checkpoint/outbox migration, then switch the TUI. Business mutation remains
 on the separate audited execution path.

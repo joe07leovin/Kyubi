@@ -32,7 +32,7 @@ style = "tables"
 
 # `layout_column`: a field of the readings table is written to the column the package's own
 # layout (crates/kyubi-sql-sink/layouts) gives its part; the layout is the one drawing of that
-# table (docs/designs/output-tables.md). `described`: how the database describes it when that
+# table (docs/designs/output-mapping.md). `described`: how the database describes it when that
 # differs from the field's type (a time held as whole milliseconds describes as integer).
 [[field]]
 name = "site.name"

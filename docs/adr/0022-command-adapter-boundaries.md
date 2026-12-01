@@ -102,7 +102,7 @@ Busy, one attempt per intent, retained rejection, restoration and both verified
 WALs. This is a loopback simulator profile; production security and power-loss
 qualification are separate.
 
-[Gateway guide](../command-gateway.md) · [Concurrency](../concurrency.md)
+[Gateway guide](../command-gateway.md) · [Concurrency](../command-gateway.md)
 
 ## Boundary clarification (2026-11-08)
 

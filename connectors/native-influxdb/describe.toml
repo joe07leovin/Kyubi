@@ -1,5 +1,5 @@
 # How this output asks its bucket what it holds, for the contract check before each batch
-# (docs/designs/output-map-gate.md, "Describe"). InfluxDB keeps no schema before data arrives:
+# (docs/designs/output-mapping.md, "Describe"). InfluxDB keeps no schema before data arrives:
 # a tag or field key the bucket does not hold yet is created by the first write, so it is never
 # "gone". What can break: the bucket itself (gone, or the token cannot read it), and a key whose
 # type in the bucket differs from the type this output writes (InfluxDB refuses such writes).

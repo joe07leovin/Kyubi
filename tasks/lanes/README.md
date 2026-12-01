@@ -1,8 +1,8 @@
 # Lanes
 
-One file per lane (`<lane>.md`), its current task on top. Finished task files move to
-`tasks/done/`. The open work for every lane comes from the holes list
-(`docs/designs/architecture.md`); a lane file names which holes it owns.
+One file per lane (`<lane>.md`), its current task on top. Finished task files are deleted
+once merged (git history keeps them). The open work for every lane comes from the holes list
+(`tasks/known-holes.md`); a lane file names which holes it owns.
 
 Your prompt is: `Read tasks/lanes/README.md and tasks/lanes/<your lane>.md and do the task on top.`
 

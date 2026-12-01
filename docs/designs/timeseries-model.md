@@ -74,4 +74,4 @@ same, with the links read as of that date.
 
 ## Not in this slice
 - Down-sampling and retention policies set from Kyubi (the store's own settings for now, stated).
-- Alarms and commands into a SCADA (tasks/plant-walk-2026-11-27.md, G4).
+- Alarms and commands into a SCADA (plant-walk-2026-11-27 (removed, in git history), G4).

@@ -1,7 +1,7 @@
 # ADR 0032: Native business page recovery
 
 > **Current reading (2026-11-08):** Compatible native SQLite outbox, ownership and retained-page
-> authenticated delivery implemented. Read with native-page-delivery guide; no automatic active-
+> authenticated delivery implemented. Read with the business ingest contract (docs/business-ingest-contract.md); no automatic active-
 > runner switch, scheduled host or generic wizard.
 > See the [all-ADR reading guide](README.md) for source evidence and current scope.
 
@@ -43,6 +43,6 @@ state before retry, not an assumption that no local effect occurred.
 
 No live database migration, active-runner switch, HTTP sender, automatic retries,
 wizard registration, configuration DB or write-back is enabled by this slice.
-The subsequent [native page-delivery slice](../native-page-delivery.md) adds
+The subsequent [native page-delivery slice](../business-ingest-contract.md) adds
 authenticated ingress sending/recovery without switching the active runner.
-See [recovery evidence and remaining order](../native-delivery-recovery.md).
+See [recovery evidence and remaining order](../business-ingest-contract.md).

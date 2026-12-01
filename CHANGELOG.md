@@ -7,34 +7,34 @@ Details are in the task file named at the end of each line.
 - The rules engine works only on what changed (results sealed on change, a full checkpoint now
   and then, flat read tables built from the plant model): on the laptop a second with 5 % of
   values changing takes 0.23 s typically (was up to 29 s), the slowest 1 % 0.8 s; results are
-  identical to before. (tasks/done/rules-speed.md)
+  identical to before. (rules-speed (removed, in git history))
 - One shared protocol layer (connect, TLS, login, reconnect, bounded buffers) every adapter
   can use, and the Sparkplug B codec in its own library; Kyubi now reads MQTT (Sparkplug B and
   five more languages) and writes Sparkplug commands through the gateway, which takes write
   drivers as installed packages; settings apply while running, without a restart.
-  (tasks/done/protocol-layer.md)
+  (protocol-layer (removed, in git history))
 - Delivery sizes itself: every destination now grows its batch and in-flight window while the
   far side keeps up and cuts them when it slows, times out or memory runs short, within the
   package's limits; it starts again from the package's starting point after a restart. A
-  slow far side is the adaptive path, never a failure. (tasks/done/delivery-adaptive.md)
+  slow far side is the adaptive path, never a failure. (delivery-adaptive (removed, in git history))
 - Merged after the night's full check (2,097 tests, 76 of 76 smoke cases): the web app's
   screens in the owner's layout; Nexo joined to plants, its site name now has to match the
   plant's certificate; the package security fix (stamps a file's writer cannot forge; held
   files stay removable); the rules engine's crash fix; a rules read error never drops stored
-  rules; Ask's external mode is HTTPS only. (tasks/done/first-slice-web.md, nexo-merge.md,
-  stress-findings.md, rules-engine-1a1.md, docs/review/peer-review.md)
+  rules; Ask's external mode is HTTPS only. (first-slice-web (removed, in git history), nexo-merge (removed, in git history),
+  stress-findings (removed, in git history), rules-engine-1a1 (removed, in git history), docs/review/peer-review.md)
 - Owner decisions: one shared protocol layer every adapter goes through
-  (tasks/done/protocol-layer.md); merges are gated on the changed crates and their
+  (protocol-layer (removed, in git history)); merges are gated on the changed crates and their
   dependents, the full run is nightly (rules.md 16); a package feed with publisher trust is
   parked after the Form (tasks/ROADMAP.md).
 - One model, many languages (the CLR core): every adapter's wire language is a profile that
   translates both ways into Kyubi's one model; JSON and CSV languages are files, binary ones
   decoder modules; compiled tables swap without a pause; a sealed record names the table each
-  reading was translated with. (tasks/done/clr-core.md)
+  reading was translated with. (clr-core (removed, in git history))
 - Ask drafts a rule from a sentence: `kyubi rules draft "<sentence>"` finds the site's matching
   things, asks a model (Claude now, a local model later, chosen by a provider file), checks the
   draft with Kyubi's own checker and prints a plain summary with its assumptions. Nothing runs
-  until approved. (tasks/done/rules-ask.md)
+  until approved. (rules-ask (removed, in git history))
 
 ## 2026-11-18
 - 20,000 points lose nothing silently: OPC UA pages no longer stop at 127 values, reading
@@ -51,13 +51,13 @@ Details are in the task file named at the end of each line.
 ## 2026-11-17
 - Core code follows the Rust guidelines audit: typed errors that keep their causes, every
   error documented, one public path per item, lints enforced. The 20,000-point stress case
-  still loses readings on main; it is the top fault (hole 42). (tasks/done/core-code-rules.md)
+  still loses readings on main; it is the top fault (hole 42). (core-code-rules (removed, in git history))
 - Destinations on a bad day: a damaged bookmark stops and asks instead of resending
   everything; a slow destination shrinks its batches; after an outage waits grow and
   catch-up is paced so a returning server is not flooded; a destination whose task dies is
   started again with a limit, then one alarm; bookmark and set-aside file work no longer
   blocks the delivery workers. Checked on the real Kafka, MQTT, PostgreSQL, SQL Server, MySQL
-  and InfluxDB servers. (tasks/done/destination-host.md)
+  and InfluxDB servers. (destination-host (removed, in git history))
 
 ## 2026-11-16
 - No silent loss under crashes: with 2,000 points and repeated crashes, every reading Kyubi
@@ -76,7 +76,7 @@ Details are in the task file named at the end of each line.
   altered or dropped at a destination. Kyubi can also write into tables a site already has:
   it reads their schema, proposes a mapping a person approves, writes their own keys, and
   needs only the right to insert. Checked on PostgreSQL, MySQL, MariaDB, SQL Server,
-  TimescaleDB, InfluxDB and MQTT. (tasks/done/context-shape.md, task 024,
+  TimescaleDB, InfluxDB and MQTT. (context-shape (removed, in git history), task 024,
   docs/tutorials/024-context-as-tables.md)
 
 ## 2026-11-15
@@ -84,19 +84,19 @@ Details are in the task file named at the end of each line.
   history are scanned for known weaknesses, disallowed licences and passwords, with every
   exception named and dated. Kyubi's own certificates use the fixed RSA library; MQTT
   certificate checks are refused with a plain cause for expired, wrong-name, unknown and
-  too-long chains. (tasks/done/honest-checks.md, tasks/done/known-weaknesses.md)
+  too-long chains. (honest-checks (removed, in git history), known-weaknesses (removed, in git history))
 - Kyubi can no longer be set to read a machine too often: a lowest read interval per machine,
   shared by every connection to it, recognised from the address already entered. After a
   fault it waits longer each time; a garbled reply is retried later instead of never; a
   package that keeps crashing stops with one alarm; an unanswered write frees its target
-  after a set time and is never sent twice. (tasks/done/source-safety.md,
+  after a set time and is never sent twice. (source-safety (removed, in git history),
   docs/tutorials/source-safety.md)
 - A reading a destination refuses for good no longer blocks delivery: it is set aside with
   one alarm, and after a set number in a row the destination stops and waits for a person;
   database values are sent as parameters, never as text inside a command. After a restart,
   no destination announces a newer value before the older ones still to send. Proven on
   the real Kafka, MQTT, PostgreSQL, MySQL, MariaDB, SQL Server, TimescaleDB and InfluxDB
-  servers. (tasks/done/refused-records.md, tasks/done/order-after-restart.md)
+  servers. (refused-records (removed, in git history), order-after-restart (removed, in git history))
 - A test that fails once is treated as a fault: seven causes behind "fails only when the
   laptop is busy" are fixed and each proven fifty times under load. Reading the log of a
   busy site takes seconds again, not minutes; settings with numbers are read the same
@@ -110,7 +110,7 @@ Details are in the task file named at the end of each line.
 - The front door exists as its own piece: one entrance that checks who is asking and what
   they may do, limits and times every call, and hands every change and refusal to the
   engine to record. It answers against a pretend engine only; the real engine is not
-  connected yet. (tasks/done/front-door.md, docs/tutorials/front-door.md)
+  connected yet. (front-door (removed, in git history), docs/tutorials/first-slice.md)
 - Kafka on a real broker delivers to the end again: a missing context topic is refused at
   once with a plain cause instead of stalling. Kafka and MQTT also have smoke cases that need
   no Docker. (tasks/known-holes.md 3)
@@ -129,7 +129,7 @@ Details are in the task file named at the end of each line.
   mapping it cannot read instead of publishing with none; log recovery refuses damage that
   later whole records follow; a smoke run with skipped cases no longer reads as green.
 - eMaint can now be read: a profile may declare a read that carries its query in the body.
-  (tasks/done/messaging-and-business.md)
+  (messaging-and-business (removed, in git history))
 - Sources that take from a queue are told how far the log is sealed, so a crash loses nothing
   and repeats nothing. (023)
 
@@ -139,21 +139,21 @@ Details are in the task file named at the end of each line.
 - Decided: context goes to the customer's database as tables (assets, parts, points) next,
   right after sealed-through; a flat readings table alone wastes the ontology. (024)
 - BACnet, DNP3, Mitsubishi MC and MTConnect can be read (simulators only); SNMP sent back.
-  (tasks/done/data-and-plant.md)
+  (data-and-plant (removed, in git history))
 - Database table and column names are now a layout a site can replace; TimescaleDB and
   MariaDB added as data profiles, proven on real servers. QuestDB and ClickHouse sent back.
-  (tasks/done/data-and-plant.md)
+  (data-and-plant (removed, in git history))
 - Business systems read through one generic reader, with openMAINT, Tulip, SAP and Maximo as
   data profiles (simulators only; eMaint waits for one transport change).
-  (tasks/done/messaging-and-business.md)
+  (messaging-and-business (removed, in git history))
 - Decided: certificates get a warning before they expire, a plain "waiting for the other
   side to accept" state, and renewal, the same for every source and destination. (WANT 2a3c2)
 - Kyubi can now receive what a plant's existing Telegraf sends, and JSON posted by other
-  systems; a sender that goes quiet is logged as an outage. (tasks/done/data-and-plant.md)
+  systems; a sender that goes quiet is logged as an outage. (data-and-plant (removed, in git history))
 - Decided: Infor, NetSuite and Autodesk join the adapter targets, as profiles over the generic
   readers, so context can span them; built after the first pilot. (WANT "Ships with")
 - The owner's second UI mockup is saved (docs/designs/kyubi-ui-v2.html); rebuilding it into one
-  coherent design is a side task. (tasks/done/ui-mockup.md)
+  coherent design is a side task. (ui-mockup (removed, in git history))
 - Names a customer can change left the code: topic roots, payload keys, export columns, quality
   words and every package profile are now files a site can replace without a rebuild, reviewed
   and pinned by hash; no vendor is named in shared code and a guard keeps it so. (022)

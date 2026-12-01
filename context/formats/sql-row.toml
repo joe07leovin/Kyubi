@@ -1,6 +1,6 @@
 # Named typed cells for MySQL, MariaDB and SQL Server: readable-row's columns, but their floating
 # columns hold no NaN or infinity, so a non-finite number is written as no value and recorded as
-# a loss (docs/designs/output-tables.md).
+# a loss (docs/designs/output-mapping.md).
 id = "sql-row"
 version = 3
 label = "SQL row"

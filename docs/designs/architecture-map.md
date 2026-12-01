@@ -8,7 +8,7 @@ cites a file and line, or a `Cargo.toml` dependency. "unverified" marks what cou
 by reading. Nothing was built or run. The dependency graph comes from
 `cargo metadata --no-deps --offline` (132 packages, 48 of them carrying a binary).
 
-Companion page: docs/designs/architecture.md (the owner's one-page view and the hole list). This
+Companion page: docs/designs/architecture.md (the owner's one-page view; the hole list is tasks/known-holes.md). This
 map checks that page against the code; section 8 maps each risk to its hole numbers.
 
 ---

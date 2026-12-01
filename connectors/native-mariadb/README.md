@@ -32,7 +32,7 @@ Rust MySQL wire driver is reused; there is no new dependency on MariaDB software
 
 ## Try and qualify
 
-See [the tutorial](../../docs/tutorials/adapter-native-mariadb.md).
+See [the tutorial](../../docs/tutorials/adapter-native-postgres.md).
 `smoke.toml` supplies loopback and pinned real-server cases and their own public
 fixture credentials, with no hand-set exports. `smoke-server.toml` owns only its
 uniquely labelled disposable server. The common probe delivers three signed readings

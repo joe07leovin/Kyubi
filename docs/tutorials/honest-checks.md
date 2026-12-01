@@ -51,7 +51,7 @@ python3 tools/tests/security_probe.py
 
 Security checks require complete Git history and scan both history and working
 files. The current dependency gate exits nonzero for unresolved findings listed in
-`tasks/done/honest-checks.md`; it must stay red until they are resolved. The
+`honest-checks (removed, in git history)`; it must stay red until they are resolved. The
 secrets summaries have zero unexcepted findings. The disposable hostile-branch
 probe prints three `CAUGHT` lines for an advisory, a GPL dependency, and historical
 token/private-key canaries. It never changes this repository's history. Expired

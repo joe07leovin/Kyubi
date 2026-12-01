@@ -6,9 +6,8 @@ Chat context is cleared every run. These files are the only memory:
 - `WANT.md` — what we are building (you own it)
 - `rules.md` — how any agent works
 - `tasks/lanes/<lane>.md` — one file per lane, its current task on top (the only open work)
-- `tasks/done/` — every finished or retired task file (history; never edited)
-- `docs/designs/architecture.md` — the holes list: everything still to fix
-- `tasks/ROADMAP.md`, `tasks/queue.md` — milestones and what is being checked now
+- `tasks/known-holes.md` — the one list of holes: everything still to fix
+- `tasks/ROADMAP.md` — milestones and what is being checked now
 
 ## The loop
 
@@ -83,6 +82,9 @@ Done means: 1 to 7, yes or no each.
 Does not cover: ...
 Fixes (if REDO): numbered list.
 ```
+
+A finished task file is deleted once it is merged (git history keeps it); there is no
+`tasks/done/` folder.
 
 Several lanes work at once (tasks/ROADMAP.md); each lane writes only its own task files.
 

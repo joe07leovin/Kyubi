@@ -51,7 +51,7 @@ pub struct EdgeField {
     pub guess: Option<String>,
     /// For a target Kyubi makes itself: the field is written to the column the output's own
     /// layout gives its part (the layout is the one drawing of the table,
-    /// docs/designs/output-tables.md), never to a column named after the field. False: the
+    /// docs/designs/output-mapping.md), never to a column named after the field. False: the
     /// column is named after the field (a field a person names).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub layout_column: bool,

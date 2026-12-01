@@ -70,7 +70,7 @@ impl Ports {
         let folder = kyubi_collector::output_contracts::folder(&self.config);
         let held = held(draft);
         // The outputs running now: one the person neither added nor opened in this draft is
-        // untouched, and a sign never gives it a first map (docs/designs/output-map-gate.md).
+        // untouched, and a sign never gives it a first map (docs/designs/output-mapping.md).
         let running: BTreeSet<String> = kyubi_base::connections::exported(&self.config)
             .map(|active| active.connections.into_iter().map(|c| c.id).collect())
             .unwrap_or_default();

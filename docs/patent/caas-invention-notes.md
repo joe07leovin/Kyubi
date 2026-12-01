@@ -334,7 +334,7 @@ repository-wide configuration closure or complete plug-and-play hosting.
   source-specific workflow/field constraints, execution and independent readback.
   General action types are not a completed operator workflow for openMAINT or any
   other CMMS/ERP/CRM. See CMMS roadmap (git aa90bf2) and
-  [business relationships/documents](../business-relationships-and-documents.md).
+  [business relationships/documents](../business-ingest-contract.md).
 - [ ] **T17 — Outcome-driven enrichment (proposed).** Project command/ticket outcomes
   into known-issue relationships and ontology/context as versioned, reviewed
   derivations. Retain failed/uncertain outcomes; do not silently modify ontology.
@@ -431,8 +431,8 @@ M7 the complete detection→ticket→actuation→enrichment→estimation loop.
   close the whole configuration milestone.
 - D01–D07/E02–E11: accepted delivery order (git aa90bf2),
   integration roadmap (git aa90bf2), CMMS roadmap (git aa90bf2),
-  [business schema](../business-schema-workflow.md),
-  [relationships/documents](../business-relationships-and-documents.md), and
+  [business schema](../business-ingest-contract.md),
+  [relationships/documents](../business-ingest-contract.md), and
   [Parquet design](../adr/0010-parquet-export.md).
 - E12–E16: verification roadmap (git aa90bf2),
   [regulated WAL](../regulated-wal.md), and the corresponding platform/audit evidence.

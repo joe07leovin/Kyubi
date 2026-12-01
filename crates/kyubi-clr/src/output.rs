@@ -1,5 +1,5 @@
 //! The outbound half of the CLR (hole 60; the profile format is context/formats/README.md, the
-//! row rules docs/designs/output-tables.md): one output record read from the sealed log, one
+//! row rules docs/designs/output-mapping.md): one output record read from the sealed log, one
 //! write profile (data) that says how each field and each value kind is written, and three
 //! sealed output forms only this module can build. A transport sends what it is given; it never
 //! renders a value, builds a body or reads the record itself.

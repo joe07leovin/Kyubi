@@ -652,7 +652,7 @@ impl<D: Driver> Planned<D> {
     /// (`measure_label`). Where that label is the current label of the channel's measure, the
     /// reading gains the measure's number: a change to stored readings, said in what arrived and
     /// in the program's log. A reading whose label is not the current one keeps only its label
-    /// (docs/designs/output-tables.md, "Measures by number").
+    /// (docs/designs/output-mapping.md, "Measures by number").
     async fn backfill_measures(&mut self) -> Result<(), Error> {
         use crate::layout::Field;
         if !crate::current::labels_kept_apart(&self.layout, &self.plan) || self.labels.is_empty() {
@@ -845,7 +845,7 @@ impl<D: Driver> Database for Planned<D> {
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
         crate::existing::describe(&mut self.driver, &self.plan, only).await
     }
-    /// The map's logical fields as this output writes them (docs/designs/output-map-gate.md).
+    /// The map's logical fields as this output writes them (docs/designs/output-mapping.md).
     /// Site-owned tables are described as they are: a field can be gone there. Tables Kyubi
     /// creates (the readings table and the context tables derived from the model) are made and
     /// widened by the writer itself, so every mapped field is there to be written; a field that

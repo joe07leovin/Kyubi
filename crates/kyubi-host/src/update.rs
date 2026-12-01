@@ -1,4 +1,4 @@
-//! `kyubi update`: Kyubi updates itself from a signed release (tasks/done/self-update.md).
+//! `kyubi update`: Kyubi updates itself from a signed release (self-update (removed, in git history)).
 //! A release is checked (kyubi-security::release), staged beside the running version, switched
 //! to on trial, and kept only once its own probe answers healthy in time; otherwise Kyubi
 //! switches back by itself and raises one alarm. Only the program folder is ever written: the

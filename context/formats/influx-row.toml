@@ -1,7 +1,7 @@
 # Named typed cells for InfluxDB: tags are text, fields are integer, unsigned, float, boolean or
 # string. A field holds no NaN or infinity (written as no value, recorded as a loss), no bytes
 # (written as base64 text) and no 8-bit type (the quality code is an integer field)
-# (docs/designs/output-tables.md). The line's timestamp is the reading's time: the device clock,
+# (docs/designs/output-mapping.md). The line's timestamp is the reading's time: the device clock,
 # else the receipt clock; a context set over InfluxDB's 64 KB string-field limit is no value and a
 # recorded loss, never cut.
 id = "influx-row"

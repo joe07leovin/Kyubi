@@ -1,7 +1,7 @@
 # Naming from behaviour
 
 Status: design, agreed with the owner step by step on 2026-11-19. Lane brief:
-tasks/done/naming-evidence.md. Ideas taken (with credit) from the owner's Rosetta document:
+naming-evidence (removed, in git history). Ideas taken (with credit) from the owner's Rosetta document:
 the analysis ladder, events as free tests, abstention, binding decay, the unit-ratio signature,
 the evidence-strength ladder.
 

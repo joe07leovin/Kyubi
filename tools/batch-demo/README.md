@@ -48,7 +48,7 @@ Review U200 known roles Yes; keep Channel07 Not sure and spare No. Capture a
 reviewed equipment with `t`, then propose it on the corresponding U300 equipment.
 Proposals stay Not sure until reviewed. Missing/ambiguous/type/unit conflicts do
 not silently bind. Save with `s`; `a` previews the WHOLE workspace before apply.
-Use `?` for keys and docs/workspace-demo.md for the full screen workflow.
+Use `?` for keys and docs/getting-started.md for the full screen workflow.
 
 Excel is optional: save/quit, `workspace export-book --out file.xlsx`, edit the
 Tags/Equipment summary and independent Collection sheets, then `workspace

@@ -16,7 +16,7 @@ function files(dir: string): string[] {
   });
 }
 
-const doc = readFileSync(join(web, '..', 'docs/designs/design-standard-2026-11-23.md'), 'utf8');
+const doc = readFileSync(join(web, '..', 'docs/designs/kyubi-design-system.md'), 'utf8');
 const listed = colours(doc);
 const tokens = readFileSync(join(web, 'src/styles/tokens.css'), 'utf8');
 

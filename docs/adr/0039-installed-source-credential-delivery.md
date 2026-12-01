@@ -79,7 +79,7 @@ were checked as source; rendering and implementation are not verified.
 
 ## Task 003 development migration
 
-The approved [task 003](../../tasks/003-one-adapter-path.md) supersedes the
+The approved task 003 (one adapter path, brief removed; see git history) supersedes the
 source-v1/v2 compatibility requirement above for the development checkout.
 Its capability/session messages use source-v3 and credential-aware source-v4;
 the host accepts no source-v1/v2 aliases. Manifest representation versions
