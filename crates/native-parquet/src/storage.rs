@@ -11,7 +11,7 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -63,6 +63,13 @@ pub(crate) struct Page {
     /// What the listing examined to make this page (directory entries read, keys returned):
     /// the work the page cost, which a test holds flat as the archive grows.
     pub visited: u64,
+    /// Folders (or entries) this page could not read, and why the first could not be: they are
+    /// skipped and reported, never an error that stops the listing.
+    pub unreadable: u64,
+    pub unreadable_why: Option<String>,
+    /// The listing was asked to carry on from `after` and could not, so it began again at the
+    /// prefix (see [`Store::list`]).
+    pub restarted: bool,
 }
 
 /// How much one listing page may hold: names, and bytes of the answer.
@@ -103,6 +110,14 @@ pub(crate) trait Store: Send + Sync {
     async fn put(&self, name: &str, data: Vec<u8>, put: Put<'_>) -> Result<Written>;
     async fn remove(&self, name: &str) -> Result<Removed>;
     /// One page of the names under `prefix`, after `after` (a previous page's `next`).
+    ///
+    /// The contract both stores keep: `after` is only ever a `next` this store gave for the
+    /// same `prefix`. A store carries on from it exactly (a bucket's continuation token); one
+    /// that cannot (a folder whose listing was dropped, or another began since) begins again at
+    /// the prefix and says so with [`Page::restarted`], so the caller discards what it counted
+    /// from the earlier pages and no name is counted twice. A folder or an entry it cannot read
+    /// (permission denied, a read error) is skipped and counted in [`Page::unreadable`]; the
+    /// listing goes on and does not fail for it.
     async fn list(&self, prefix: &str, after: Option<&str>, page: PageBounds) -> Result<Page>;
 }
 
@@ -129,6 +144,8 @@ pub(crate) fn open(
 /// A folder archive: `<dest>/<sha256(log)>`.
 pub(crate) struct Folder {
     root: PathBuf,
+    /// Where folders are read from: the filesystem, or a counting one in a test.
+    dirs: Arc<dyn Dirs>,
     /// Where an unfinished listing stopped: the folders it has open, one per level.
     resume: Mutex<Option<Resume>>,
     /// The next listing's number (its cursor token).
@@ -137,11 +154,22 @@ pub(crate) struct Folder {
 
 impl Folder {
     pub(crate) fn new(root: PathBuf) -> Self {
+        Self::reading(root, Arc::new(StdDirs))
+    }
+
+    fn reading(root: PathBuf, dirs: Arc<dyn Dirs>) -> Self {
         Self {
             root,
+            dirs,
             resume: Mutex::new(None),
             listings: AtomicU64::new(0),
         }
+    }
+
+    /// A folder archive whose directories are read through `dirs`.
+    #[cfg(test)]
+    pub(crate) fn with_dirs(root: PathBuf, dirs: Arc<dyn Dirs>) -> Self {
+        Self::reading(root, dirs)
     }
 
     fn path(&self, name: &str) -> Result<PathBuf> {
@@ -172,7 +200,23 @@ impl Folder {
 /// stopped, never all at once and never sorted (a folder may hold any number).
 struct Level {
     base: String,
-    entries: std::fs::ReadDir,
+    entries: Entries,
+}
+
+/// The entries of one folder, as the filesystem hands them over.
+pub(crate) type Entries = Box<dyn Iterator<Item = std::io::Result<std::fs::DirEntry>> + Send>;
+
+/// The one place a folder is read: a seam, so a test counts the entries the filesystem really
+/// handed over instead of trusting what the walk says it read.
+pub(crate) trait Dirs: Send + Sync {
+    fn open(&self, path: &Path) -> std::io::Result<Entries>;
+}
+
+struct StdDirs;
+impl Dirs for StdDirs {
+    fn open(&self, path: &Path) -> std::io::Result<Entries> {
+        Ok(Box::new(std::fs::read_dir(path)?))
+    }
 }
 
 /// A listing carried from one page to the next: one open folder per level below the prefix, so a
@@ -188,10 +232,30 @@ fn token(id: u64) -> String {
     format!("walk-{id}")
 }
 
-/// A plain folder: not a link, and on Windows not a reparse point (a junction or a mount point
-/// is one, and a link swapped in for a folder since it was listed is one).
-fn plain_dir(meta: &std::fs::Metadata) -> bool {
-    meta.is_dir() && !meta.file_type().is_symlink() && !reparse_point(meta)
+/// A plain folder: not a link, and on Windows not a reparse point that stands for another path
+/// (a junction, a mount point, a symbolic link, which a link swapped in for a folder since it
+/// was listed is). Other reparse points (a OneDrive placeholder, a deduplicated folder) keep
+/// their own entries and are listed.
+fn plain_dir(path: &Path, meta: &std::fs::Metadata) -> bool {
+    meta.is_dir()
+        && !meta.file_type().is_symlink()
+        && !stands_for_another_path(reparse_point(meta), || kyubi_fs::reparse_tag(path))
+}
+
+/// Whether a folder flagged a reparse point (or not) is a link to skip: only a name surrogate
+/// tag is. A tag that cannot be read is skipped too (a folder not known to be plain is not
+/// entered). The tag is read only for a flagged folder, through `tag`: the seam a test gives
+/// tags on any platform.
+fn stands_for_another_path(
+    flagged: bool,
+    tag: impl FnOnce() -> std::io::Result<Option<u32>>,
+) -> bool {
+    flagged
+        && match tag() {
+            Ok(Some(tag)) => kyubi_fs::is_name_surrogate_tag(tag),
+            Ok(None) => false,
+            Err(_) => true,
+        }
 }
 
 #[cfg(windows)]
@@ -208,17 +272,17 @@ fn reparse_point(_: &std::fs::Metadata) -> bool {
 
 /// Open a folder for listing after checking, by `symlink_metadata`, that it is a plain folder
 /// at this moment: a link (or a junction) is not entered. A folder that is gone is none.
-fn open_plain_dir(path: &Path) -> Result<Option<std::fs::ReadDir>> {
+fn open_plain_dir(dirs: &dyn Dirs, path: &Path) -> std::io::Result<Option<Entries>> {
     match std::fs::symlink_metadata(path) {
-        Ok(meta) if plain_dir(&meta) => {}
+        Ok(meta) if plain_dir(path, &meta) => {}
         Ok(_) => return Ok(None),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
+        Err(e) => return Err(e),
     }
-    match std::fs::read_dir(path) {
+    match dirs.open(path) {
         Ok(entries) => Ok(Some(entries)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.into()),
+        Err(e) => Err(e),
     }
 }
 
@@ -229,6 +293,7 @@ fn open_plain_dir(path: &Path) -> Result<Option<std::fs::ReadDir>> {
 /// Symbolic links and reparse points are never followed (nor listed): a planted loop cannot
 /// make a listing walk forever. Folders deeper than `depth` are not read.
 struct Walk<'a> {
+    dirs: &'a dyn Dirs,
     resume: &'a mut Resume,
     /// Files wanted in this page.
     keys: usize,
@@ -237,6 +302,9 @@ struct Walk<'a> {
     depth: usize,
     out: Vec<Listed>,
     visited: u64,
+    /// Folders and entries skipped because they could not be read, and the first reason.
+    unreadable: u64,
+    why: Option<String>,
 }
 
 impl Walk<'_> {
@@ -244,12 +312,18 @@ impl Walk<'_> {
         self.out.len() >= self.keys || self.visited >= self.budget
     }
 
+    /// Something that cannot be read is skipped and reported, never a reason to stop the walk.
+    fn skip(&mut self, name: &str, why: &std::io::Error) {
+        self.unreadable += 1;
+        self.why.get_or_insert_with(|| format!("{name}: {why}"));
+    }
+
     /// Read on until the page is full, its budget is spent, or the folders are all read. True
     /// when every folder was read.
-    fn read(&mut self) -> Result<bool> {
+    fn read(&mut self) -> bool {
         while !self.stopped() {
             let Some(level) = self.resume.levels.last_mut() else {
-                return Ok(true);
+                return true;
             };
             let Some(entry) = level.entries.next() else {
                 self.resume.levels.pop();
@@ -259,40 +333,54 @@ impl Walk<'_> {
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(e.into()),
+                Err(e) => {
+                    // The rest of this folder cannot be read: it is left, and reported.
+                    let base = level.base.clone();
+                    self.resume.levels.pop();
+                    self.skip(&base, &e);
+                    continue;
+                }
             };
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                 continue;
             };
-            let kind = match entry.file_type() {
-                Ok(kind) => kind,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(e.into()),
-            };
-            if kind.is_symlink() {
-                continue;
-            }
             let full = if level.base.is_empty() {
                 name
             } else {
                 format!("{}/{name}", level.base)
             };
+            let kind = match entry.file_type() {
+                Ok(kind) => kind,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => {
+                    self.skip(&full, &e);
+                    continue;
+                }
+            };
+            if kind.is_symlink() {
+                continue;
+            }
             if kind.is_dir() {
                 // Folders deeper than the bound are not read.
-                if self.resume.levels.len() <= self.depth
-                    && let Some(entries) = open_plain_dir(&entry.path())?
-                {
-                    self.resume.levels.push(Level {
-                        base: full,
-                        entries,
-                    });
+                if self.resume.levels.len() <= self.depth {
+                    match open_plain_dir(self.dirs, &entry.path()) {
+                        Ok(Some(entries)) => self.resume.levels.push(Level {
+                            base: full,
+                            entries,
+                        }),
+                        Ok(None) => {}
+                        Err(e) => self.skip(&full, &e),
+                    }
                 }
             } else {
                 // Not followed past what `file_type` said: a link swapped in since is not read.
                 let meta = match std::fs::symlink_metadata(entry.path()) {
                     Ok(meta) => meta,
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                    Err(e) => return Err(e.into()),
+                    Err(e) => {
+                        self.skip(&full, &e);
+                        continue;
+                    }
                 };
                 if !meta.is_file() {
                     continue;
@@ -310,7 +398,7 @@ impl Walk<'_> {
                 });
             }
         }
-        Ok(self.resume.levels.is_empty())
+        self.resume.levels.is_empty()
     }
 }
 
@@ -404,7 +492,8 @@ impl Store for Folder {
     }
     /// A listing is carried on by the folders it left open, so the token is only a handle on
     /// them: one that is not the stopped listing's (another listing began since, or the writer
-    /// restarted) begins again from the prefix. The order is the folders' own.
+    /// restarted) begins again from the prefix and says so (`Page::restarted`). The order is
+    /// the folders' own. A folder that cannot be read is skipped and counted.
     async fn list(&self, prefix: &str, after: Option<&str>, bounds: PageBounds) -> Result<Page> {
         let kept = {
             let mut saved = self
@@ -417,33 +506,45 @@ impl Store for Folder {
                 _ => None,
             }
         };
-        let mut resume = match kept {
-            Some(resume) => resume,
+        let restarted = kept.is_none() && after.is_some();
+        let (mut resume, mut unreadable, mut why) = match kept {
+            Some(resume) => (resume, 0, None),
             None => {
                 let root = self.path(prefix)?;
-                let levels = match open_plain_dir(&root)? {
-                    Some(entries) => vec![Level {
-                        base: prefix.to_owned(),
-                        entries,
-                    }],
-                    None => Vec::new(),
+                let (levels, unreadable, why) = match open_plain_dir(self.dirs.as_ref(), &root) {
+                    Ok(Some(entries)) => (
+                        vec![Level {
+                            base: prefix.to_owned(),
+                            entries,
+                        }],
+                        0,
+                        None,
+                    ),
+                    Ok(None) => (Vec::new(), 0, None),
+                    Err(e) => (Vec::new(), 1, Some(format!("{prefix}: {e}"))),
                 };
-                Resume {
+                let resume = Resume {
                     id: self.listings.fetch_add(1, Ordering::Relaxed),
                     prefix: prefix.to_owned(),
                     levels,
-                }
+                };
+                (resume, unreadable, why)
             }
         };
         let mut walk = Walk {
+            dirs: self.dirs.as_ref(),
             resume: &mut resume,
             keys: bounds.keys,
             budget: bounds.entries,
             depth: bounds.depth,
             out: Vec::new(),
             visited: 0,
+            unreadable: 0,
+            why: None,
         };
-        let finished = walk.read()?;
+        let finished = walk.read();
+        unreadable += walk.unreadable;
+        why = why.or(walk.why.take());
         let (entries, visited) = (walk.out, walk.visited);
         let next = if finished {
             None
@@ -459,6 +560,9 @@ impl Store for Folder {
             entries,
             next,
             visited,
+            unreadable,
+            unreadable_why: why,
+            restarted,
         })
     }
 }
@@ -736,6 +840,7 @@ impl Store for BucketSession {
             entries,
             next,
             visited,
+            ..Page::default()
         })
     }
 }
@@ -1045,12 +1150,12 @@ mod tests {
         touch(&v2.join("t=readings/real"));
         std::os::unix::fs::symlink(&outside, v2.join("t=readings/swapped")).unwrap();
         assert!(
-            super::open_plain_dir(&v2.join("t=readings/swapped"))
+            super::open_plain_dir(&super::StdDirs, &v2.join("t=readings/swapped"))
                 .unwrap()
                 .is_none()
         );
         assert!(
-            super::open_plain_dir(&v2.join("t=readings"))
+            super::open_plain_dir(&super::StdDirs, &v2.join("t=readings"))
                 .unwrap()
                 .is_some()
         );
@@ -1092,9 +1197,13 @@ mod tests {
             .output()
             .unwrap();
         assert!(made.status.success(), "{made:?}");
-        assert!(super::open_plain_dir(&junction).unwrap().is_none());
         assert!(
-            super::open_plain_dir(&v2.join("t=readings"))
+            super::open_plain_dir(&super::StdDirs, &junction)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            super::open_plain_dir(&super::StdDirs, &v2.join("t=readings"))
                 .unwrap()
                 .is_some()
         );
@@ -1121,6 +1230,87 @@ mod tests {
         // Removing a junction removes the link, not what it points at.
         std::fs::remove_dir(&junction).unwrap();
         assert!(outside.join("secret").exists());
+    }
+
+    /// Only a reparse point that stands for another path is skipped: a OneDrive placeholder or a
+    /// deduplicated folder carries the bit too and is listed. The tag is read only for a flagged
+    /// folder, and a folder whose tag cannot be read is not entered. (The real tags of a junction
+    /// on Windows are `a_junction_where_a_folder_was_is_not_listed`.)
+    #[test]
+    fn only_a_reparse_point_that_stands_for_another_path_is_skipped() {
+        use super::stands_for_another_path as skipped;
+        let tag = |t: u32| move || Ok(Some(t));
+        assert!(skipped(true, tag(0xA000_000C)), "symbolic link");
+        assert!(skipped(true, tag(0xA000_0003)), "junction");
+        assert!(!skipped(true, tag(0x9000_701A)), "OneDrive placeholder");
+        assert!(!skipped(true, tag(0x8000_0013)), "deduplicated");
+        assert!(!skipped(true, || Ok(None)), "no longer a reparse point");
+        assert!(
+            skipped(true, || Err(std::io::ErrorKind::PermissionDenied.into())),
+            "an unreadable tag is not entered"
+        );
+        assert!(
+            !skipped(false, || panic!(
+                "the tag of an unflagged folder is not read"
+            )),
+            "a plain folder"
+        );
+    }
+
+    /// A page that was asked to carry on from a token it no longer holds says it began again,
+    /// and one that carries on says nothing.
+    #[tokio::test]
+    async fn a_listing_that_begins_again_says_so() {
+        use super::Store;
+        let temp = tempfile::tempdir().unwrap();
+        for n in 0..6 {
+            touch(&temp.path().join(format!("v2/t=a/f{n}")));
+        }
+        let folder = super::Folder::new(temp.path().to_path_buf());
+        let first = folder.list("v2", None, bounds(2, 4)).await.unwrap();
+        assert!(!first.restarted);
+        let second = folder
+            .list("v2", first.next.as_deref(), bounds(2, 4))
+            .await
+            .unwrap();
+        assert!(!second.restarted, "a carried-on listing is not a restart");
+        let lost = folder
+            .list("v2", Some("walk-lost"), bounds(2, 4))
+            .await
+            .unwrap();
+        assert!(lost.restarted);
+    }
+
+    /// A folder that cannot be read (no permission) is skipped and counted with its reason; the
+    /// files around it are listed and the listing ends, instead of failing.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_folder_that_cannot_be_read_is_skipped_and_reported() {
+        use super::Store;
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("v2/t=a/real"));
+        touch(&temp.path().join("v2/t=b/hidden"));
+        touch(&temp.path().join("v2/t=c/real"));
+        let locked = temp.path().join("v2/t=b");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let unreadable = std::fs::read_dir(&locked).is_err();
+        let page = super::Folder::new(temp.path().to_path_buf())
+            .list("v2", None, bounds(100, 4))
+            .await;
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        if !unreadable {
+            // Run as a user the permission bits do not bind (root): nothing to prove here.
+            return;
+        }
+        let page = page.unwrap();
+        let mut names: Vec<&str> = page.entries.iter().map(|l| l.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["v2/t=a/real", "v2/t=c/real"]);
+        assert!(page.next.is_none());
+        assert_eq!(page.unreadable, 1);
+        let why = page.unreadable_why.unwrap();
+        assert!(why.starts_with("v2/t=b: "), "{why}");
     }
 
     /// Folders deeper than the bound are not listed (a hostile deep tree costs the bound).

@@ -36,13 +36,14 @@ max_walk_entries = 100000
 # The names of the closed chapters' parts are kept in a Bloom filter of this many bytes, filled at
 # most `sweep_chapters` chapters per commit, so the memory does not grow with the archive's age
 # and a commit reads a bounded number of chapters. A name it holds by mistake is kept, never
-# deleted: when it fills, more unused files stay (reported as `orphans.kept_unknown`), none that
-# is named goes.
+# deleted: when it fills, more unused files stay (reported as `orphans.kept_unknown`, a floor that
+# is never more than the unnamed files there are), none that is named goes.
 named_filter_bytes = 4194304
 sweep_chapters = 16
 # Rows of `_ledger` read in one replay check or one chapter check.
 max_ledger_rows = 1048576
 # A table name the profile gives, as a folder name.
 max_table_bytes = 48
-# A refusal or not-sent reason as the ledger keeps it.
+# A refusal or not-sent reason as the ledger keeps it, and a scan's reason (an unreadable folder, a
+# failed sweep) as the manifest keeps it.
 max_why_bytes = 1024

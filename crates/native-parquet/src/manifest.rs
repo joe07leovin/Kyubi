@@ -142,9 +142,21 @@ pub(crate) struct Orphans {
     pub oldest_ms: Option<i64>,
     /// Files the closed chapters' filter held that the scan could not tell from named parts:
     /// debris it kept rather than risk a named part (more as the filter fills; none when it is
-    /// sized for the archive). A floor, zero when a named part is itself missing.
+    /// sized for the archive). A floor: the files the filter held, less every name it was given
+    /// (a name it held by chance included), so never more than the unnamed files there are, and
+    /// zero when a filter that has filled holds them all among the names.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub kept_unknown: u64,
+    /// Folders the scan could not read (permission denied, a read error) and skipped, and why
+    /// the first could not be read: files in them are neither listed nor removed.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unreadable: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unreadable_why: Option<String>,
+    /// Why the last sweep failed after a commit, when it did: the commit stood, and the sweep is
+    /// tried again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_failed: Option<String>,
 }
 
 fn is_zero(n: &u64) -> bool {

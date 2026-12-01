@@ -288,7 +288,9 @@ impl Gates {
                     serde_json::from_value::<kyubi_adapter_contract::adapter_sink::Capability>(
                         serde_json::Value::String(gate.capability.into()),
                     )
-                    .map_err(|_| {
+                    .ok()
+                    .filter(|c| *c != kyubi_adapter_contract::adapter_sink::Capability::Unknown)
+                    .ok_or_else(|| {
                         Error::Detail(format!("Unknown sink capability {}", gate.capability))
                     })?;
                 if evidence_support(manifest, capability, gate.label, gate.version)? {
@@ -2433,6 +2435,17 @@ mod gate_tests {
         };
         assert!(open(false).get("holds").is_none());
         assert_eq!(open(true)["holds"], true);
+    }
+
+    /// A package of a newer host declares a capability this one does not know: it loads, and the
+    /// host does not advertise `held` to it, so the old fallback (a plain failure) is the path.
+    #[test]
+    fn a_package_declaring_an_unknown_capability_is_loaded_without_hold() {
+        let unknown: Capability = serde_json::from_str("\"a_future_capability\"").unwrap();
+        assert_eq!(unknown, Capability::Unknown);
+        let package = manifest(&[unknown]);
+        package.sink.as_ref().unwrap().validate().unwrap();
+        assert!(!super::understands_hold(&package));
     }
 
     #[test]

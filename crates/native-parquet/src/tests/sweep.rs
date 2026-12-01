@@ -220,28 +220,21 @@ async fn a_filter_is_not_used_to_remove_files_while_it_is_being_built() {
     assert!(held, "{words}");
 }
 
-/// Deliver `positions` more records a few at a time with the clock past the scan period, so a
-/// scan runs: what each commit cost through the storage seam.
-async fn scan_costs(
-    a: &mut Archive,
-    seen: &std::sync::Arc<std::sync::Mutex<super::fake::Seen>>,
-    clock: &Clock,
-    envelopes: &[Envelope],
-) -> Vec<Work> {
-    *clock.0.lock().unwrap() += i64::try_from(a.policy.orphan_scan_s).unwrap() * 1000 + 1;
-    deliver_counting(a, seen, envelopes, 5).await
-}
-
 /// What one scan page costs does not grow with the archive: the same archive at a few hundred
 /// positions and at several thousand (a table folder with a window folder every second, so the
 /// folder a page walks is wider by a factor of fifteen) is scanned with a small page and a small
 /// budget, and a commit's scan reads exactly the budgeted number of directory entries in both
-/// (never one more because a folder is wider), in no more pages than configured. The budget is
-/// the bound that stops a page, so the largest commit at each age is the bound itself.
+/// (never one more because a folder is wider), in no more pages than configured. The entries are
+/// counted where the filesystem hands them over (`CountingDirs`, under the store), not from what
+/// the listing says it visited; the two must agree.
 #[tokio::test]
 async fn a_scan_page_reads_the_same_number_of_entries_at_any_archive_age() {
     let temp = tempfile::tempdir().unwrap();
-    let store = Faulty::new(Folder::new(folder(temp.path())));
+    let dirs = super::fake::CountingDirs::default();
+    let store = Faulty::new(Folder::with_dirs(
+        folder(temp.path()),
+        std::sync::Arc::new(dirs.clone()),
+    ));
     let seen = store.seen.clone();
     let clock = Clock::default();
     let mut a = archive(store, clock.clone(), |a| {
@@ -255,21 +248,28 @@ async fn a_scan_page_reads_the_same_number_of_entries_at_any_archive_age() {
     let mut largest = Vec::new();
     for (growth, scan) in [((0, 400), (400, 600)), ((600, 6_400), (6_400, 6_600))] {
         deliver_counting(&mut a, &seen, &envelopes[growth.0..growth.1], 64).await;
-        let each = scan_costs(&mut a, &seen, &clock, &envelopes[scan.0..scan.1]).await;
-        let scanning: Vec<&Work> = each.iter().filter(|w| w.lists > 0).collect();
+        *clock.0.lock().unwrap() += i64::try_from(a.policy.orphan_scan_s).unwrap() * 1000 + 1;
+        let mut commits = Vec::new();
+        for chunk in envelopes[scan.0..scan.1].chunks(5) {
+            let (listed, pulled) = (counted(&seen), dirs.entries());
+            a.deliver(chunk).await.unwrap();
+            let work = since(counted(&seen), listed);
+            commits.push((work, dirs.entries() - pulled));
+        }
+        let scanning: Vec<&(Work, u64)> = commits.iter().filter(|(w, _)| w.lists > 0).collect();
         assert!(
             scanning.len() > 5,
-            "the scan ran in too few commits: {each:?}"
+            "the scan ran in too few commits: {commits:?}"
         );
-        for w in &each {
+        for (w, pulled) in &commits {
             assert!(w.lists <= pages, "{w:?}");
             assert!(
-                w.visited <= budget,
-                "{} entries read in a commit: {w:?}",
-                w.visited
+                *pulled <= budget,
+                "{pulled} entries pulled from the filesystem in a commit: {w:?}"
             );
+            assert_eq!(*pulled, w.visited, "the listing misreports what it read");
         }
-        largest.push(scanning.iter().map(|w| w.visited).max().unwrap_or_default());
+        largest.push(scanning.iter().map(|(_, p)| *p).max().unwrap_or_default());
     }
     assert_eq!(
         largest,
@@ -317,4 +317,167 @@ async fn files_a_full_filter_keeps_are_counted_and_reported() {
     );
     let (held, words) = rebuild(&dir, &[]);
     assert!(held, "{words}");
+}
+
+/// A part-shaped file no chapter names (debris a filter can mistake for a named part).
+fn debris(dir: &std::path::Path, digit: char) -> std::path::PathBuf {
+    let stray = dir
+        .join("v2/t=readings/w=0")
+        .join(format!("{}.parquet", digit.to_string().repeat(64)));
+    std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
+    std::fs::write(&stray, b"debris").unwrap();
+    stray
+}
+
+/// What a small filter reports is a floor on the unnamed files, never more: names it holds by
+/// chance (a filter of a few bytes holds nearly every name) are counted as names, so a filter
+/// that has filled does not report named parts as unknown files.
+#[tokio::test]
+async fn files_a_small_filter_reports_are_never_more_than_the_unnamed_files_there_are() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = folder(temp.path());
+    let envelopes = plain(2_400);
+    let mut first = archive(Folder::new(dir.clone()), Clock::default(), small_chapters);
+    run(&mut first, &envelopes[..1_800], 64).await;
+    drop(first);
+    let strays: Vec<_> = ['1', '2', '3', '4', '5']
+        .into_iter()
+        .map(|d| debris(&dir, d))
+        .collect();
+    for (round, filter_bytes) in [1, 8, 64].into_iter().enumerate() {
+        let mut small = archive(Folder::new(dir.clone()), Clock::default(), |a| {
+            a.policy.chapter_positions = 64;
+            a.policy.named_filter_bytes = filter_bytes;
+        });
+        let from = 1_800 + round * 200;
+        run(&mut small, &envelopes[from..from + 200], 10).await;
+        let found = manifest_of(&small).await.orphans;
+        assert!(
+            found.kept_unknown <= strays.len() as u64,
+            "a {filter_bytes} byte filter reports {} unknown files of {}: {found:?}",
+            found.kept_unknown,
+            strays.len()
+        );
+        assert!(
+            strays.iter().all(|s| s.exists()),
+            "debris the filter holds was removed"
+        );
+    }
+    let (held, words) = rebuild(&dir, &[]);
+    assert!(held, "{words}");
+}
+
+/// A scan that loses its place mid-way (the writer restarted, or another listing began) begins
+/// again at the prefix, and what its earlier pages counted is dropped: no file is counted twice,
+/// so an archive with nothing unnamed in it reports none.
+#[tokio::test]
+async fn a_scan_that_loses_its_place_does_not_count_a_file_twice() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = folder(temp.path());
+    let envelopes = plain(2_100);
+    let mut first = archive(Folder::new(dir.clone()), Clock::default(), small_chapters);
+    run(&mut first, &envelopes[..1_800], 64).await;
+    drop(first);
+    let store = Faulty::new(Folder::new(dir.clone()));
+    let seen = store.seen.clone();
+    let mut a = archive(store, Clock::default(), |a| {
+        a.policy.chapter_positions = 64;
+        a.policy.list_page_keys = 10;
+        a.policy.max_list_pages = 1;
+    });
+    // The scan is part way through: its first page counted some files the filter holds.
+    let mut at = 1_800;
+    while a.held_so_far() == 0 {
+        assert!(at < 1_900, "the scan counted nothing");
+        run(&mut a, &envelopes[at..at + 4], 4).await;
+        at += 4;
+    }
+    let counted = a.held_so_far();
+    // The next page is asked for with a token the folder no longer holds: the scan begins again
+    // at the prefix, and its first page is counted again in place of the one counted before.
+    seen.lock().unwrap().drop_listing = true;
+    run(&mut a, &envelopes[at..at + 4], 4).await;
+    at += 4;
+    assert!(
+        !seen.lock().unwrap().drop_listing,
+        "the scan never carried on"
+    );
+    assert_eq!(a.held_so_far(), counted, "a file was counted twice");
+    // The scan ends: its summary is in the manifest of a later commit, with nothing unnamed.
+    run(&mut a, &envelopes[at..], 4).await;
+    let found = manifest_of(&a).await.orphans;
+    assert_eq!(found.kept_unknown, 0, "a file was counted twice: {found:?}");
+    assert_eq!(found.unreadable, 0, "{found:?}");
+}
+
+/// A folder the scan may not read is skipped and reported, and no delivery fails or waits for it:
+/// every commit after it was planted still succeeds, the files around it are scanned, and the
+/// manifest says how many folders were unreadable and why.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unreadable_folder_is_reported_and_never_fails_a_delivery() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Unlock(std::path::PathBuf);
+    impl Drop for Unlock {
+        fn drop(&mut self) {
+            std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755)).ok();
+        }
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let dir = folder(temp.path());
+    let envelopes = plain(2_000);
+    let clock = Clock::default();
+    let mut a = archive(Folder::new(dir.clone()), clock.clone(), small_chapters);
+    run(&mut a, &envelopes[..1_000], 64).await;
+    let locked = dir.join("v2/t=readings/w=locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(locked.join("hidden"), b"x").unwrap();
+    let _unlock = Unlock(locked.clone());
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&locked).is_ok() {
+        // Run as a user the permission bits do not bind (root): nothing to prove here.
+        return;
+    }
+    let stray = debris(&dir, '6');
+    *clock.0.lock().unwrap() += i64::try_from(a.policy.orphan_scan_s).unwrap() * 1000 + 1;
+    // Every delivery succeeds (`run` fails the test otherwise), through a whole scan.
+    run(&mut a, &envelopes[1_000..1_900], 10).await;
+    run(&mut a, &envelopes[1_900..], 10).await;
+    let found = manifest_of(&a).await.orphans;
+    assert_eq!(found.unreadable, 1, "{found:?}");
+    let why = found.unreadable_why.unwrap();
+    assert!(why.contains("w=locked"), "{why}");
+    assert!(why.len() <= a.policy.max_why_bytes);
+    assert!(!stray.exists(), "the folders around it were not scanned");
+}
+
+/// A sweep that fails (the store cannot be listed) is reported with the next manifest and tried
+/// again, and never fails a delivery.
+#[tokio::test]
+async fn a_failed_sweep_never_fails_a_delivery() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = folder(temp.path());
+    let envelopes = plain(1_200);
+    let store = Faulty::new(Folder::new(dir.clone()));
+    let seen = store.seen.clone();
+    let clock = Clock::default();
+    let mut a = archive(store, clock.clone(), small_chapters);
+    run(&mut a, &envelopes[..700], 64).await;
+    let stray = debris(&dir, '7');
+    *clock.0.lock().unwrap() += i64::try_from(a.policy.orphan_scan_s).unwrap() * 1000 + 1;
+    seen.lock().unwrap().fail_lists = true;
+    run(&mut a, &envelopes[700..1_000], 10).await;
+    let found = manifest_of(&a).await.orphans;
+    let why = found.sweep_failed.unwrap_or_default();
+    assert!(why.contains("injected fault"), "{why}");
+    assert!(stray.exists());
+    // The store can be listed again: the sweep catches up and the report goes.
+    seen.lock().unwrap().fail_lists = false;
+    run(&mut a, &envelopes[1_000..], 10).await;
+    let found = manifest_of(&a).await.orphans;
+    assert_eq!(found.sweep_failed, None, "{found:?}");
+    assert!(
+        !stray.exists(),
+        "the debris was not removed once it could be"
+    );
 }

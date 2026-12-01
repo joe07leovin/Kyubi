@@ -112,7 +112,7 @@ async fn a_listing_that_never_ends_is_bounded() {
             Ok(Page {
                 entries: Vec::new(),
                 next: Some("again".into()),
-                visited: 0,
+                ..Page::default()
             })
         }
     }

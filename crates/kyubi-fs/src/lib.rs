@@ -16,6 +16,33 @@ pub struct VolumeBytes {
     /// Bytes available to this caller.
     pub available: u64,
 }
+/// The reparse tag of the object at `path` without following it: `Some` when it is a Windows
+/// reparse point (`FindFirstFileW`'s `dwReserved0`), `None` when it is not one, and always `None`
+/// off Windows (a link there is a symlink, which `std` already tells).
+///
+/// # Errors
+/// The object cannot be found or read.
+pub fn reparse_tag(path: &Path) -> io::Result<Option<u32>> {
+    #[cfg(windows)]
+    {
+        windows::reparse_tag(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Ok(None)
+    }
+}
+
+/// Whether a reparse tag is a name surrogate (bit 29: a symbolic link, a junction or mount point),
+/// which stands for another path and so must not be followed. Other tags (a cloud-files
+/// placeholder of OneDrive, a deduplicated file, a WIM or an NFS node) keep the object's own name
+/// and bytes in place: they are listed like any file or folder.
+#[must_use]
+pub const fn is_name_surrogate_tag(tag: u32) -> bool {
+    tag & 0x2000_0000 != 0
+}
+
 /// Observe the actual existing directory's filesystem without scanning its contents.
 pub fn volume_bytes(directory: &Path) -> io::Result<VolumeBytes> {
     if !directory.metadata()?.is_dir() {
@@ -530,6 +557,32 @@ mod settled_tests {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// Only a tag that stands for another path is a name surrogate; the tags of cloud-file
+    /// placeholders, deduplicated files and the like are not.
+    #[test]
+    fn only_symlinks_and_junctions_are_name_surrogates() {
+        for (tag, surrogate) in [
+            (0xA000_000C_u32, true), // symbolic link
+            (0xA000_0003, true),     // mount point (junction)
+            (0x9000_701A, false),    // cloud files placeholder (OneDrive)
+            (0x8000_0013, false),    // data deduplication
+            (0x8000_0017, false),    // WIM
+            (0x8000_0014, false),    // hierarchical storage
+        ] {
+            assert_eq!(is_name_surrogate_tag(tag), surrogate, "{tag:#x}");
+        }
+    }
+
+    #[test]
+    fn a_plain_folder_and_file_have_no_reparse_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("f");
+        std::fs::write(&file, b"x").unwrap();
+        assert_eq!(reparse_tag(dir.path()).unwrap(), None);
+        assert_eq!(reparse_tag(&file).unwrap(), None);
+    }
+
     #[test]
     fn a_copied_descriptor_cannot_extend_a_dropped_lease() {
         let dir = tempfile::tempdir().unwrap();

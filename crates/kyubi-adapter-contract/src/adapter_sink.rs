@@ -56,6 +56,11 @@ pub enum Capability {
     /// package to change. The host sends [`Operation::Open`]'s `holds` only to a package that
     /// declares this, and the package answers `held` only after the host said it understands it.
     Hold,
+    /// A capability this host does not know (a newer package's): kept and ignored, so an older
+    /// host still loads the package and simply never uses what it does not know. It is never
+    /// declared by name and never gates anything.
+    #[serde(other)]
+    Unknown,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -14,13 +14,18 @@ formats, versions) is `connectors/native-parquet/`.
 - **A commit does not list the archive.** The scan for unused files runs every `orphan_scan_s`,
   `max_list_pages` pages and `max_walk_entries` directory entries a commit at most, from a cursor
   that keeps one open folder per level, so a page never reads a folder whole.
-  A folder removes what it finds under its lease; a bucket only counts it.
+  A folder removes what it finds under its lease; a bucket only counts it. A scan that loses
+  its place begins again and drops what it counted; a folder it cannot read is skipped and
+  reported (`orphans.unreadable`), and a failed sweep is reported (`orphans.sweep_failed`),
+  never a failed delivery.
 - **Names of closed chapters' parts are a fixed-size filter** (`named_filter_bytes`), read
   `sweep_chapters` chapters a commit and again after a merge. Nothing is removed until it is whole;
   a mistake of the filter keeps a file, never removes a named one, and what it keeps beyond the
-  names it was given is reported (`orphans.kept_unknown`).
+  names it was given is reported as a floor (`orphans.kept_unknown`).
 - **A folder listing never follows a link or a junction** (each folder is checked with
-  `symlink_metadata` before it is read) and goes at most `max_walk_depth` below `v2`.
+  `symlink_metadata`, and on Windows the reparse tag is read: only a symbolic link or a
+  junction is skipped, a OneDrive or deduplicated folder is listed) and goes at most
+  `max_walk_depth` below `v2`.
 - **A held output is held on the host.** A removal hold, or a replay further back than
   `max_replay_chapters`, is answered as `Held` over the package protocol (`Outcome::Held`): the
   host shows the output held with the reason, counting no failure.

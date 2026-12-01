@@ -133,6 +133,7 @@ impl Store for Memory {
             entries,
             next: next.flatten(),
             visited,
+            ..Page::default()
         })
     }
 }
@@ -161,6 +162,11 @@ pub struct Seen {
     pub fail_after_write: bool,
     /// Removes of these names answer busy (a reader holds them open).
     pub busy: Vec<String>,
+    /// The next carried-on listing loses its place (a writer restarted, or another listing
+    /// began): the store is handed a token it does not hold, once.
+    pub drop_listing: bool,
+    /// Every listing fails (the store cannot be listed now).
+    pub fail_lists: bool,
 }
 
 /// A writer's view of a store: everything it does is seen, and can be made to fail or wait.
@@ -269,7 +275,14 @@ impl<S: Store> Store for Faulty<S> {
         self.inner.remove(name).await
     }
     async fn list(&self, prefix: &str, after: Option<&str>, bounds: PageBounds) -> Result<Page> {
-        let page = self.inner.list(prefix, after, bounds).await?;
+        if self.seen.lock().unwrap().fail_lists {
+            return Err("injected fault: the listing fails".into());
+        }
+        let lost = after.is_some() && std::mem::take(&mut self.seen.lock().unwrap().drop_listing);
+        let page = self
+            .inner
+            .list(prefix, if lost { Some("walk-lost") } else { after }, bounds)
+            .await?;
         let mut seen = self.seen.lock().unwrap();
         seen.lists += 1;
         seen.visited += page.visited;
@@ -309,6 +322,27 @@ impl<S: Store + ?Sized> Store for Shared<S> {
     }
     async fn list(&self, prefix: &str, after: Option<&str>, bounds: PageBounds) -> Result<Page> {
         self.0.list(prefix, after, bounds).await
+    }
+}
+
+/// Directories as the real filesystem gives them, with every entry the filesystem hands over
+/// counted here, by the seam itself: what a listing cost is read from this, not from what the
+/// listing says it read.
+#[derive(Clone, Default)]
+pub struct CountingDirs(pub Arc<std::sync::atomic::AtomicU64>);
+
+impl CountingDirs {
+    pub fn entries(&self) -> u64 {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl crate::storage::Dirs for CountingDirs {
+    fn open(&self, path: &std::path::Path) -> std::io::Result<crate::storage::Entries> {
+        let counter = self.0.clone();
+        Ok(Box::new(std::fs::read_dir(path)?.inspect(move |_| {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        })))
     }
 }
 

@@ -39,6 +39,26 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
     Ok(value)
 }
 
+pub(super) fn reparse_tag(path: &Path) -> io::Result<Option<u32>> {
+    use windows_sys::Win32::{
+        Foundation::INVALID_HANDLE_VALUE,
+        Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FindClose, FindFirstFileW, WIN32_FIND_DATAW,
+        },
+    };
+    let path = wide(path)?;
+    // SAFETY: WIN32_FIND_DATAW is plain integers and arrays, valid when all zero.
+    let mut found: WIN32_FIND_DATAW = unsafe { std::mem::zeroed() };
+    // SAFETY: the path is owned and NUL terminated; `found` is a valid output.
+    let handle = unsafe { FindFirstFileW(path.as_ptr(), &mut found) };
+    if handle == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the handle came from a successful FindFirstFileW and is closed once.
+    unsafe { FindClose(handle) };
+    Ok((found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0).then_some(found.dwReserved0))
+}
+
 pub(super) fn volume_bytes(path: &Path) -> io::Result<super::VolumeBytes> {
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     let path = wide(path)?;

@@ -52,9 +52,9 @@ struct Named {
     /// The newest head whose whole chain is in the filter.
     covered: Option<Head>,
     walk: Option<Walk>,
-    /// Names put in the filter that it did not already hold: what the closed chapters name, up
-    /// to a name the filter mistook for one it held.
-    inserted: u64,
+    /// Every name put in the filter, those it already held by chance too: at most the named
+    /// parts there are, so the files it holds beyond this many are certainly not named.
+    names: u64,
 }
 
 /// A walk of the chain towards `target`, from `next` back, ending where `stop` (a chapter
@@ -65,7 +65,7 @@ struct Walk {
     stop: Option<u64>,
 }
 
-/// A bucket's orphan scan, carried on from commit to commit.
+/// The orphan scan of a bucket or a folder, carried on from commit to commit.
 #[derive(Default)]
 struct Scan {
     token: Option<String>,
@@ -73,6 +73,11 @@ struct Scan {
     /// Files this scan found that the filter holds and nothing else names (the closed chapters'
     /// parts, and any debris the filter cannot tell from them).
     held: u64,
+    /// Folders the scan could not read, and the first reason: reported with its summary.
+    unreadable: u64,
+    unreadable_why: Option<String>,
+    /// Why the last sweep failed, when it did (a failed sweep never fails a delivery).
+    fault: Option<String>,
     last_ms: Option<i64>,
     summary: Option<Orphans>,
 }
@@ -393,6 +398,7 @@ impl Archive {
         if let Some(summary) = &self.scan.summary {
             manifest.orphans = summary.clone();
         }
+        manifest.orphans.sweep_failed.clone_from(&self.scan.fault);
         let json = crate::manifest::encode(&manifest)?;
         ensure!(
             json.len() <= self.policy.max_manifest_bytes,
@@ -419,7 +425,13 @@ impl Archive {
                 self.busy.push(format!("{name}: {why}"));
             }
         }
-        self.sweep(&manifest).await?;
+        // The commit is made: a failed sweep is reported with the next manifest and tried again,
+        // and never fails or holds back a delivery.
+        self.scan.fault = self
+            .sweep(&manifest)
+            .await
+            .err()
+            .map(|e| self.reason(&e.to_string()));
         self.writer.commit(&batch);
         match batch.refused {
             Some((at, why)) => Err(refused(at, why)),
@@ -994,6 +1006,21 @@ impl Archive {
         }
     }
 
+    /// Files the running scan has counted as held by the filter so far.
+    #[cfg(test)]
+    pub fn held_so_far(&self) -> u64 {
+        self.scan.held
+    }
+
+    /// A reason as the manifest keeps it: at most `max_why_bytes`, cut at a character.
+    fn reason(&self, why: &str) -> String {
+        let mut end = why.len().min(self.policy.max_why_bytes);
+        while !why.is_char_boundary(end) {
+            end -= 1;
+        }
+        why[..end].to_owned()
+    }
+
     pub fn page_bounds(&self) -> PageBounds {
         PageBounds {
             keys: self.policy.list_page_keys,
@@ -1032,9 +1059,8 @@ impl Archive {
                 budget -= 1;
                 let (_, c) = self.chapter(&h).await?;
                 for p in &c.parts {
-                    if !self.named.filter.insert(&p.sha) {
-                        self.named.inserted += 1;
-                    }
+                    self.named.filter.insert(&p.sha);
+                    self.named.names += 1;
                 }
                 walk.next = c.previous;
             }
@@ -1088,6 +1114,18 @@ impl Archive {
                 .list("v2", self.scan.token.as_deref(), bounds)
                 .await?;
             visited = visited.saturating_add(page.visited);
+            if page.restarted {
+                // The store began again at the prefix: what the earlier pages counted is counted
+                // again by this one, so it is dropped.
+                self.scan.running = Orphans::default();
+                self.scan.held = 0;
+                self.scan.unreadable = 0;
+                self.scan.unreadable_why = None;
+            }
+            self.scan.unreadable = self.scan.unreadable.saturating_add(page.unreadable);
+            if self.scan.unreadable_why.is_none() {
+                self.scan.unreadable_why = page.unreadable_why.map(|why| self.reason(&why));
+            }
             for l in page.entries {
                 let Some((_, _, sha)) =
                     crate::manifest::part_path(&l.name, self.policy.max_table_bytes)
@@ -1117,11 +1155,15 @@ impl Archive {
                 // filter that has filled shows as unknown files, never as none.
                 let mut summary = std::mem::take(&mut self.scan.running);
                 summary.kept_unknown =
-                    std::mem::take(&mut self.scan.held).saturating_sub(self.named.inserted);
+                    std::mem::take(&mut self.scan.held).saturating_sub(self.named.names);
+                summary.unreadable = std::mem::take(&mut self.scan.unreadable);
+                summary.unreadable_why = self.scan.unreadable_why.take();
                 // A folder removed what it found: only what is kept is left to report.
                 if folder {
                     summary = Orphans {
                         kept_unknown: summary.kept_unknown,
+                        unreadable: summary.unreadable,
+                        unreadable_why: summary.unreadable_why,
                         ..Orphans::default()
                     };
                 }
@@ -1141,7 +1183,7 @@ impl Named {
             filter: Filter::new(filter_bytes),
             covered: None,
             walk: None,
-            inserted: 0,
+            names: 0,
         }
     }
 }
