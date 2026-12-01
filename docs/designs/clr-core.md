@@ -1,3 +1,5 @@
+> Output delivery is superseded by clr-boundary.md; the non-output parts stay until the CLR migration finishes, then this is folded or deleted.
+
 # Shared translation core
 
 Owner-approved revision-boundary design (2026-11-18).
