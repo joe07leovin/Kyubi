@@ -3,8 +3,10 @@
 Static checks over the manifests and tracked files. Nothing here compiles: `cargo metadata`
 and `cargo tree` resolve, they never build. `tools/affected.py` runs `check` on every change.
 
-  python tools/build_footprint.py check     fail when a measure is above tools/build-footprint.json
-  python tools/build_footprint.py measure   print the current measures as JSON
+  python tools/build_footprint.py check [--resolved]    fail when a measure is above tools/build-footprint.json
+  python tools/build_footprint.py measure [--resolved]  print the current measures as JSON
+
+--resolved adds the checks that run `cargo tree` (built duplicate versions, compiled crypto stacks).
 """
 
 from __future__ import annotations
@@ -188,14 +190,78 @@ def pinned_feature_violations(root: pathlib.Path = ROOT) -> list[str]:
     return problems
 
 
-def measure() -> dict:
+def tree(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["cargo", "tree", "--locked", "--offline", "--target", "all", *args], cwd=ROOT,
+                          capture_output=True, text=True, encoding="utf-8")
+
+
+def built_duplicates() -> int:
+    """Extra copies of a package in what is built (not what Cargo.lock holds): the sum over
+    names of versions - 1. `cargo tree -d` resolves, it never compiles."""
+    result = tree("--workspace", "-e", "normal,build,dev", "-d", "--prefix", "none")
+    if result.returncode:
+        raise RuntimeError("cargo tree -d failed: " + result.stderr.strip())
+    versions: dict[str, set[str]] = collections.defaultdict(set)
+    for line in result.stdout.splitlines():
+        found = re.match(r"^(\S+) v(\S+)", line)
+        if found:
+            versions[found.group(1)].add(found.group(2))
+    return sum(len(v) - 1 for v in versions.values())
+
+
+# A crypto provider or TLS stack a crate may compile only under the named package.
+PROVIDERS = {"aws-lc-rs": "tiberius", "native-tls": None, "openssl-sys": "rdkafka-sys"}
+
+
+def provider_violations(packages: list[dict], allowed: dict[str, str | None] | None = None) -> list[str]:
+    """One crypto stack per built crate: ring. aws-lc-rs only in a crate that builds tiberius (its
+    rustls feature takes tokio-rustls with default features and runs aws-lc for TDS), OpenSSL only
+    for rdkafka, no native-tls.
+
+    Each crate is resolved alone (`cargo tree -p`), as Cargo builds it, because the workspace
+    unifies features across every crate and would blame all of them for one."""
+    allowed = PROVIDERS if allowed is None else allowed
+    problems = []
+    names = {p["name"] for p in packages}
+    for provider, owner in allowed.items():
+        # The workspace as a whole reaches a superset of what any one crate reaches, so only the
+        # crates named there are resolved alone.
+        whole = tree("--workspace", "-e", "normal,build", "-i", provider, "--prefix", "none")
+        if whole.returncode:
+            continue
+        reaching = sorted({line.split()[0] for line in whole.stdout.splitlines() if line.strip()} & names)
+        for package in reaching:
+            result = tree("-p", package, "-e", "normal,build", "-i", provider, "--prefix", "depth")
+            if result.returncode:
+                continue  # the package does not reach it
+            names_here = {m.group(2) for m in (re.match(r"^(\d+)(\S+) v", line) for line in result.stdout.splitlines()) if m}
+            if owner is not None and owner in names_here:
+                # The owner turns the feature on for the whole crate it is built with (Cargo
+                # unifies features per build), so everything under it is the owner's.
+                continue
+            path: list[str] = []
+            lines = [re.match(r"^(\d+)(\S+) v", line) for line in result.stdout.splitlines()]
+            lines = [m for m in lines if m]
+            for index, found in enumerate(lines):
+                depth, name = int(found.group(1)), found.group(2)
+                del path[depth:]
+                path.append(name)
+                if index + 1 == len(lines) or int(lines[index + 1].group(1)) <= depth:
+                    problems.append(f"{package} compiles {provider} outside {owner or 'any allowance'}: "
+                                    + " <- ".join(path))
+    return problems
+
+
+def measure(resolved: bool = False) -> dict:
     packages = metadata()
     count = link_targets(packages)
     found = {"test_link_targets": sum(count.values()), "integration_executables": count["test"]}
+    if resolved:
+        found["built_duplicate_versions"] = built_duplicates()
     return found
 
 
-def check() -> list[str]:
+def check(resolved: bool = False) -> list[str]:
     recorded = json.loads(RECORD.read_text(encoding="utf-8"))
     packages = metadata()
     now = measure()
@@ -208,17 +274,26 @@ def check() -> list[str]:
             print(f"build footprint: {key} is {now[key]}, below the recorded {recorded[key]}; lower it in {RECORD.name}")
     failures += stale_targets(packages, tracked_text())
     failures += pinned_feature_violations()
+    if resolved:
+        duplicates = built_duplicates()
+        if duplicates > recorded["built_duplicate_versions"]:
+            failures.append(f"built duplicate versions are {duplicates}, above the recorded "
+                            f"{recorded['built_duplicate_versions']} (`cargo tree -d --target all`)")
+        elif duplicates < recorded["built_duplicate_versions"]:
+            print(f"build footprint: built duplicates are {duplicates}, below the recorded "
+                  f"{recorded['built_duplicate_versions']}; lower it in {RECORD.name}")
+        failures += provider_violations(packages)
     return failures
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 1 or argv[0] not in ("check", "measure"):
+    if not argv or argv[0] not in ("check", "measure") or argv[1:] not in ([], ["--resolved"]):
         print(__doc__)
         return 2
     if argv[0] == "measure":
-        print(json.dumps(measure(), indent=2))
+        print(json.dumps(measure(resolved=bool(argv[1:])), indent=2))
         return 0
-    failures = check()
+    failures = check(resolved=bool(argv[1:]))
     for failure in failures:
         print("FOOTPRINT: " + failure)
     print("build footprint " + ("FAILED" if failures else "ok"))

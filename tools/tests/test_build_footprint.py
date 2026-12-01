@@ -94,6 +94,7 @@ class Shipped(unittest.TestCase):
     def test_the_record_names_its_measures(self):
         record = json.loads(footprint.RECORD.read_text(encoding="utf-8"))
         self.assertLessEqual(record["integration_executables"], record["test_link_targets"])
+        self.assertIn("built_duplicate_versions", record)
 
     def test_the_shipped_manifests_have_one_feature_set_per_dependency(self):
         self.assertEqual(footprint.pinned_feature_violations(), [])

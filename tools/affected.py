@@ -124,7 +124,11 @@ def main() -> int:
     results = []
     # Manifests and tracked files only: the test link targets stay under the recorded number
     # and no caller names a test target that is not one (docs/designs/build-footprint.md).
-    results.append(step("footprint", [sys.executable, "tools/build_footprint.py", "check"]))
+    # Dependency changes also resolve the tree: built duplicate versions and compiled crypto stacks.
+    resolve = any(name in ("Cargo.toml", "Cargo.lock") or name.endswith("/Cargo.toml")
+                  or name.startswith("tools/build_footprint") for name in files)
+    results.append(step("footprint", [sys.executable, "tools/build_footprint.py", "check",
+                                      *(["--resolved"] if resolve else [])]))
     if sys.platform == "win32":
         # cargo fmt passes every target's absolute path to rustfmt. Checking the full workspace
         # in one invocation can exceed Windows' process command-line length.

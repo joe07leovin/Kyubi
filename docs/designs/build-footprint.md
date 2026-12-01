@@ -1,8 +1,10 @@
 # Build footprint (hole 59, steps 4 onward)
 
-Status: design, 2026-11-30. Language: Rust workspace settings, Python tools (tools/).
-Steps 1-3 of hole 59 (one feature set per check run, the budget and disk floor wired in,
-debug info measured) are on `main-work/build-footprint`. This page plans the rest.
+Status: built on `main-work/build-speed`, 2026-12-01 (steps 1 to 7, one commit each). Language:
+Rust workspace settings, Python tools (tools/). Steps 1-3 of hole 59 (one feature set per check
+run, the budget and disk floor wired in, debug info measured) are on `main-work/build-footprint`;
+this page designed the rest and the branch above built it. What was built, what was measured and
+where the build differs from this page is in "As built" at the end.
 
 The problem in one line: one build folder held 32 GB and 1,112 test executables for 364
 programs; seven folders filled the plant machine's disk. The build, not the machine, is the
@@ -321,3 +323,63 @@ Release build size and time (release.yml), the web build (npm), Docker images, C
 (hole 27), a remote shared cache across hosts, splitting kyubi-bin's 27 test files by
 behaviour (they become modules, not fewer tests), compile time of our own code (a separate
 measure once the copies are gone), and whether the 52 programs should be fewer.
+
+## As built (main-work/build-speed, 2026-12-01)
+
+One commit per step; steps 3 to 5 share one commit because they edit the same two tools.
+Measured on the cloud server (12 cores), clean target, `cargo test --workspace --no-run`,
+`CARGO_BUILD_JOBS=6` both times, `KYUBI_BUILD_HOST` unset:
+
+| Measure | Before (origin/main c9ceedb06) | After |
+|---|---|---|
+| Wall time | 467 s | 420 s |
+| Test executables linked | 477 | 192 |
+| Integration-test executables | 292 | 93 (91 crates + the two `harness = false` programs) |
+| Target folder | 20,070 MB | 13,608 MB |
+| Tests listed (`--list`) | 3,921 | 3,908 |
+| Built duplicate versions (`cargo tree -d`) | 44 | 43 |
+
+The listed tests differ in four crates and in no other: kyubi-connectors 304 to 286 (three
+tests in `tests/support` were compiled into seven test programs and listed seven times; they
+are one copy now), kyubi-mqtt +1 (the memory-bound test now starts a child process of its own),
+kyubi-protocol +3 (the new TLS configuration), native-postgres +1 (the TLS proof, ignored).
+
+Where the build differs from this page:
+
+- The 242 estimate counted every program as linked. 53 programs and 35 libraries carry no
+  test, so they are `test = false` too: 192 test executables, and the guard records 192.
+- Time fell 10%, not by half: compile time of the workspace's own code and of dependencies
+  dominates a clean build, and linking was a small part of it. The target folder is 13.6 GB,
+  not under 8 GB: the dev profile keeps `line-tables-only` for our code, and 192 test
+  executables remain. Neither was reached; both are measured, not guessed.
+- Not measured: mold or lld (no `[hosts]` table was selected for the measurement; mold and
+  sccache are installed on the server) and the sccache hit rate. The 50% rule needs two builds
+  of one branch in a slot; it is still to run.
+- tiberius 0.13 takes no `ClientConfig`: it builds its own and falls back to aws-lc-rs unless
+  a process default is installed, which this design forbids. So SQL Server connections run
+  aws-lc-rs, and the guard allows aws-lc-rs only in a crate that builds tiberius
+  (native-sqlserver, native-sql-in). Every other crate compiles ring alone.
+- rumqttc's `use-rustls` feature takes tokio-rustls with default features (aws-lc-rs) and was
+  not on this page's list; the workspace now asks for `use-rustls-no-provider` and every MQTT
+  client already hands rumqttc a ring configuration.
+- PostgreSQL moved to rustls. The proof against a real PostgreSQL 16 with a private
+  authority passes on Linux: (a) require connects, (b) SCRAM-SHA-256 with
+  `channel_binding=require` logs in, (c) an unknown authority is refused, (d) `sslmode=disable`
+  sends no TLS (`cargo test -p native-postgres --test main -- tls_walk:: --ignored`). It was not
+  run on Windows or macOS (no PostgreSQL there); both compile.
+- Tests that relied on a process of their own were fixed, not split: the memory-bound TLS
+  test runs its load in a child process, the WAL's global event capture and every shared
+  `support`/`common` module are loaded once per crate (clippy `duplicate_mod` forbids loading
+  one file twice), and native-http-json's conformance driver counts the tests outside its
+  module as filtered out.
+- Host-side limits (`LimitNOFILE` in a systemd unit, `SoftResourceLimits` in launchd) are not
+  in this repository: `tools/build_setup.py` raises the soft open-file limit toward the hard
+  limit and refuses to build when it stays below 8192.
+- `tools/rules-rollback.py` named a test target that no longer existed
+  (`kyubi-wal --test rules_logs`); it now runs the real one in kyubi-bin. The guard found it,
+  and one stale line in `tools/test-linux.ps1` that I removed.
+- `tools/stress/test_stress.py` has one failing case on origin/main already
+  (`test_case_duration_and_restart_reserve_are_captured_without_changing_defaults`); not touched.
+- The `canonical-order-test` feature of kyubi-rules-lang switched serde_json
+  `preserve_order` on from a manifest, which the one-feature-set rule forbids; the same run is
+  now `cargo test -p kyubi-rules-lang --features serde_json/preserve_order`.
