@@ -37,6 +37,7 @@
 - [Core split: a small contract, features in their own crates](core-split.md)
 - [The decision engine](decision-engine.md)
 - [Git sync of the definitions log](git-sync.md)
+- [Sign-in recovery: people, reset codes and passkeys](sign-in-recovery.md)
 - [Declared items: the model is built from knowledge, tags attach to it](declared-items.md)
 - [Kyubi and Nexo design standard](design-standard-2026-11-23.md)
 - [Proposed tokens for operator screens](design-system-additions.md)
