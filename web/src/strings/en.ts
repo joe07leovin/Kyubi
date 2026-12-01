@@ -68,6 +68,23 @@ const FIRST_RUN_REFUSALS: Readonly<Record<string, string>> = {
   unavailable: 'Kyubi could not do that just now. Try again.',
 };
 
+/** What the set-password page says for each refusal word of the front door. */
+const SET_PASSWORD_REFUSALS: Readonly<Record<string, string>> = {
+  code_not_right: 'That code is not right. Check it, or ask for a new link.',
+  code_expired: 'This link has expired.',
+  code_used: 'This link was used already. If it was not you, tell the person who runs Kyubi.',
+  code_ended: 'This link was ended when your sign-in was switched off.',
+  bad_password: 'A password is at least 12 characters.',
+  too_many_tries: 'Too many tries from this computer just now. Wait a minute and try again.',
+  too_many_codes: 'Too many codes were tried on this box just now. Wait a minute and try again.',
+  locked: 'Too many tries. Wait a little and try again.',
+  busy: 'Kyubi is busy. Try again in a moment.',
+  store_changed: 'Sign-in is on hold until the person who runs Kyubi checks it.',
+  disabled: 'Your sign-in is switched off.',
+  unreachable: 'Kyubi is not answering. Check the connection and try again.',
+  unavailable: 'Kyubi could not do that just now. Try again.',
+};
+
 /** How old something is, in the largest whole unit: "4 s", "3 min", "2 h", "5 d". */
 function age(ms: number): string {
   const s = Math.max(0, Math.floor(ms / SECOND_MS));
@@ -943,6 +960,23 @@ export const en = {
     next: 'Next',
     checking: 'Checking…',
     refused: (word: string) => FIRST_RUN_REFUSALS[word] ?? FIRST_RUN_REFUSALS.unavailable ?? '',
+  },
+  setPassword: {
+    title: 'Set your password',
+    explain: 'Choose the password you will sign in with. This link works once.',
+    explainTyped: 'Type the code you were given, then choose the password you will sign in with. The code works once.',
+    code: 'Code',
+    codeFormat: 'K7QF-2M9X-TR4C-8HJW',
+    password: 'New password',
+    passwordHelp: 'At least 12 characters.',
+    show: 'Show',
+    hide: 'Hide',
+    submit: 'Set password',
+    done: 'Your password is set. Opening Kyubi…',
+    askAgain: 'Ask the person who runs Kyubi for a new link.',
+    needs: { code: 'the code', password: 'a password of at least 12 characters' },
+    why: (missing: readonly string[]) => `Still needs ${missing.join(' and ')}.`,
+    refused: (word: string): string => SET_PASSWORD_REFUSALS[word] ?? SET_PASSWORD_REFUSALS.unavailable ?? '',
   },
   password: {
     title: 'Sign in to Kyubi',

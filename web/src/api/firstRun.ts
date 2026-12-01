@@ -172,3 +172,5 @@ export async function signIn(name: string, password: string, fetcher: Fetch = de
   }
   return { token: field(value, 'token'), name: field(value, 'name') };
 }
+
+export { ok as postJson, field as textField };

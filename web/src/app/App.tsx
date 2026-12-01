@@ -23,6 +23,7 @@ import { useLocationHash } from './url';
 import { Nav, type NavItem } from '../components/Nav';
 import { Login, type Session } from '../features/auth/Login';
 import { FirstRun } from '../features/auth/FirstRun';
+import { SET_PASSWORD_ROUTE, SetPassword } from '../features/auth/SetPassword';
 import { forgetFirstRun, firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
 import { EngineContext, useAskAgain, useFirstAnswersPending, usePoll, type Engine } from './engine';
@@ -72,6 +73,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   });
   const [cache] = useState(() => new QueryClient());
   const preferences = useViewerPreferences();
+  const hash = useLocationHash();
   // A new box shows the first-run wizard; a box set up by it signs in with name and password.
   const [firstRun, setFirstRun] = useState<FirstRunState | 'checking'>('checking');
   // Bumped to ask the box again (it refused this tab's session: it may have been reset).
@@ -154,6 +156,19 @@ export function App({ fetcher, now = systemClock }: AppProps) {
     [session, now, cache, askAgain],
   );
 
+  // A reset link or code, opened by the person: before any sign-in, whatever else the box shows.
+  if (hash.startsWith(SET_PASSWORD_ROUTE)) {
+    return (
+      <SetPassword
+        fetcher={fetcher}
+        onSigned={(signed) => {
+          window.history.replaceState(null, '', '#/');
+          window.dispatchEvent(new HashChangeEvent('hashchange'));
+          authenticate(signed.token);
+        }}
+      />
+    );
+  }
   if (engine === null && (handoff !== null || firstRun === 'starting' || firstRun === 'checking')) {
     const failed = handoff?.failed === true;
     return (
