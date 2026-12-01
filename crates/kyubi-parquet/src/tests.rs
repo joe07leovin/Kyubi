@@ -516,39 +516,41 @@ async fn a_range_reads_against_the_context_in_force_where_it_starts() {
     let in_force = |kind: &kyubi_core::Kind| {
         <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(kind)
     };
-    let machine = |in_force: &dyn Fn(&kyubi_core::Kind) -> bool| {
-        let store = &store;
-        let range = start..range.end;
-        async move {
-            let mut memory = Memory::default();
-            let exported = write_range(
-                store,
-                range,
-                rows(8),
-                &shipped_format("readable-row").unwrap(),
-                in_force,
-                &mut memory,
-            )
-            .await
-            .unwrap();
-            let readings = read(&memory.files["readings"]);
-            let column = column::<StringArray>(&readings[0], "machine");
-            (
-                (0..column.len())
-                    .map(|n| (!column.is_null(n)).then(|| column.value(n).to_owned()))
-                    .collect::<Vec<_>>(),
-                exported.lost.is_some(),
-            )
-        }
-    };
-    let (resolved, lost) = machine(&in_force).await;
+    let (resolved, lost) = machine(&store, start..range.end, &in_force).await;
     assert_eq!(resolved.len(), 2);
     assert!(resolved.iter().all(Option::is_some), "{resolved:?}");
     assert!(!lost);
-    let (unresolved, lost) = machine(&no_record_in_force).await;
+    let (unresolved, lost) = machine(&store, start..range.end, &no_record_in_force).await;
     assert!(unresolved.iter().all(Option::is_none), "{unresolved:?}");
     assert!(
         lost,
         "a context path that does not resolve is a recorded loss"
     );
+}
+
+/// The `machine` cells of the readings `range` exports, and whether a loss was recorded.
+async fn machine(
+    store: &InMemoryLogStore,
+    range: Range<SeqId>,
+    in_force: &dyn Fn(&kyubi_core::Kind) -> bool,
+) -> (Vec<Option<String>>, bool) {
+    let mut memory = Memory::default();
+    let exported = write_range(
+        store,
+        range,
+        rows(8),
+        &shipped_format("readable-row").unwrap(),
+        in_force,
+        &mut memory,
+    )
+    .await
+    .unwrap();
+    let readings = read(&memory.files["readings"]);
+    let column = column::<StringArray>(&readings[0], "machine");
+    (
+        (0..column.len())
+            .map(|n| (!column.is_null(n)).then(|| column.value(n).to_owned()))
+            .collect(),
+        exported.lost.is_some(),
+    )
 }
