@@ -2,24 +2,30 @@
 //! write settings, test connections or send data to a plant.
 use crate::ask_drafts::Drafts;
 use kyubi_engine_api::{
-    AskLedger, AskState, Caller, Direction, Error, JobHandle, Reason, SetupChoices, SetupEdit,
+    AskState, Caller, Direction, Error, JobHandle, Reason, SetupChoices, SetupEdit,
     SitePlan,
 };
 use serde_json::{Value, json};
-use std::{borrow::Cow, collections::BTreeSet, path::Path, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::BTreeSet,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 /// The whole-site Ask jobs this engine issued and the edits already applied from them: the one
 /// place that says an edit is "from Ask", so a caller cannot claim it.
 pub(crate) struct SiteAsks {
     pub(crate) drafts: Arc<Drafts>,
-    ledger: AskLedger,
+    /// The plan items already applied, per job: one job proposes an item once.
+    spent: Mutex<BTreeSet<(String, String)>>,
 }
 
 impl SiteAsks {
     pub(crate) fn new(drafts: Arc<Drafts>) -> Self {
         Self {
             drafts,
-            ledger: AskLedger::default(),
+            spent: Mutex::new(BTreeSet::new()),
         }
     }
 
@@ -40,13 +46,21 @@ impl SiteAsks {
         if !SitePlan::parse(&text)?.permits(edit) {
             return Err(Error::Refused(Reason::SetupValueInvalid));
         }
-        if self.ledger.is_spent(job.id.as_str(), edit)? {
+        let key = Self::key(job, edit)?;
+        if self.spent.lock().map_err(|_| Error::Unavailable)?.contains(&key) {
             return Err(Error::Conflict);
         }
         Ok(())
     }
 
-    /// Take the edit once, as it is applied.
+    /// The job and the plan item the edit answers, not the edit's own ids or spacing.
+    fn key(job: &JobHandle, edit: &SetupEdit) -> Result<(String, String), Error> {
+        let item = SitePlan::item(edit).ok_or(Error::Refused(Reason::SetupValueInvalid))?;
+        Ok((job.id.as_str().to_owned(), item))
+    }
+
+    /// Take the edit once, as it is applied. Items of jobs no longer held are dropped, so the
+    /// ledger stays as small as the jobs.
     pub(crate) fn spend(
         &self,
         caller: &Caller,
@@ -54,13 +68,24 @@ impl SiteAsks {
         edit: &SetupEdit,
     ) -> Result<(), Error> {
         self.check(caller, job, edit)?;
-        self.ledger
-            .spend(job.id.as_str(), edit, |id| self.drafts.holds(id))
+        let key = Self::key(job, edit)?;
+        let mut spent = self.spent.lock().map_err(|_| Error::Unavailable)?;
+        spent.retain(|(id, _)| self.drafts.holds(id));
+        if !spent.insert(key) {
+            return Err(Error::Conflict);
+        }
+        Ok(())
     }
 
-    /// Give it back when it could not be stored.
+    /// Give it back when it could not be stored. A lock a panic poisoned still holds a valid
+    /// set, so the guard is recovered and the item is released, never skipped.
     pub(crate) fn release(&self, job: &JobHandle, edit: &SetupEdit) {
-        self.ledger.release(job.id.as_str(), edit);
+        if let Ok(key) = Self::key(job, edit) {
+            self.spent
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&key);
+        }
     }
 }
 
@@ -240,5 +265,108 @@ mod tests {
                 "{what}"
             );
         }
+    }
+
+    fn alice() -> Caller {
+        Caller {
+            person: Some(kyubi_engine_api::Name::new("alice").unwrap()),
+            role: Some(kyubi_engine_api::Name::new("operator").unwrap()),
+        }
+    }
+
+    /// A finished Ask job of `alice` whose plan is `plan`, and the asks that hold it.
+    fn asked(plan: Value) -> (SiteAsks, JobHandle) {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let drafts = Arc::new(Drafts::new(
+            "site-draft",
+            std::path::PathBuf::from("unused"),
+            Arc::new(crate::credential_tests::provider()),
+            8,
+        ));
+        let job = {
+            let _inside = runtime.enter();
+            drafts
+                .start(&alice(), "ask".into(), async move {
+                    Ok((plan.to_string(), "test".into()))
+                })
+                .unwrap()
+        };
+        runtime.block_on(async {
+            while drafts.get(&alice(), &job).unwrap().state != AskState::Ready {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        });
+        (SiteAsks::new(drafts), job)
+    }
+
+    fn site_plan() -> Value {
+        json!({"name":"East plant","template":null,"schema":null,"sources":["reader"],"outputs":["sender"]})
+    }
+
+    fn add(direction: Direction, id: &str, adapter: &str) -> SetupEdit {
+        SetupEdit::Add {
+            direction,
+            id: id.into(),
+            adapter: adapter.into(),
+            version: "1".into(),
+        }
+    }
+
+    #[test]
+    fn a_proposed_adapter_is_applied_once_whatever_connection_id_it_is_added_under() {
+        let (asks, job) = asked(site_plan());
+        let me = alice();
+        assert_eq!(asks.spend(&me, &job, &add(Direction::In, "press-1", "reader")), Ok(()));
+        for again in [
+            add(Direction::In, "press-1", "reader"),
+            add(Direction::In, "press-2", "reader"),
+            add(Direction::In, " other ", "reader"),
+        ] {
+            assert_eq!(asks.check(&me, &job, &again), Err(Error::Conflict), "{again:?}");
+            assert_eq!(asks.spend(&me, &job, &again), Err(Error::Conflict), "{again:?}");
+        }
+        // The other direction is another item of the plan.
+        assert_eq!(asks.spend(&me, &job, &add(Direction::Out, "press-1", "sender")), Ok(()));
+    }
+
+    #[test]
+    fn a_padded_site_name_is_the_same_name_and_applied_once() {
+        let (asks, job) = asked(site_plan());
+        let me = alice();
+        let name = |n: &str| SetupEdit::SiteName { name: n.into() };
+        assert_eq!(asks.spend(&me, &job, &name("East plant")), Ok(()));
+        for padded in ["East plant", "  East plant", "East plant  ", " East plant "] {
+            assert_eq!(asks.spend(&me, &job, &name(padded)), Err(Error::Conflict), "{padded:?}");
+        }
+    }
+
+    #[test]
+    fn a_released_item_can_be_applied_again_even_after_a_panic_poisoned_the_lock() {
+        let (asks, job) = asked(site_plan());
+        let me = alice();
+        let edit = add(Direction::In, "press-1", "reader");
+        assert_eq!(asks.spend(&me, &job, &edit), Ok(()));
+        asks.release(&job, &edit);
+        assert_eq!(asks.spend(&me, &job, &edit), Ok(()));
+        // A panic while the lock is held poisons it.
+        let poisoner = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _held = asks.spent.lock().unwrap();
+                    panic!("poison the ledger");
+                })
+                .join()
+        });
+        assert!(poisoner.is_err());
+        assert!(asks.spent.is_poisoned());
+        asks.release(&job, &edit);
+        let held = asks
+            .spent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(held.is_empty(), "release skipped on a poisoned lock: {held:?}");
     }
 }

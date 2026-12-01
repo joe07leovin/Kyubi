@@ -8,12 +8,15 @@ import { en } from '../strings/en';
 import { useEngine } from './engine';
 import { after } from '../lib/timers';
 
+/** A drafted text the caller's `fill` refused: its message is said to the person as it is. */
+export class DraftRejected extends Error {}
+
 export interface DraftCalls {
   readonly start: (client: Client, sentence: string) => Promise<JobHandle>;
   readonly draft: (client: Client, job: string) => Promise<SchemaDraftView>;
 }
 
-/** Start a draft, wait for it, then `fill` the text; says what happened in the words given. */
+/** Start a draft, wait for it, then `fill` the text; says what happened in the words given. A `fill` that throws `DraftRejected` has its message said. */
 export function useTextDraft(calls: DraftCalls, fill: (text: string, job: string) => void, words: { readonly drafting: string; readonly drafted: (provider: string) => string }): TextDraft {
   const { client, settings } = useEngine();
   const [busy, setBusy] = useState(false);
@@ -41,8 +44,8 @@ export function useTextDraft(calls: DraftCalls, fill: (text: string, job: string
             }
             await wait();
           }
-        } catch {
-          setSaid(en.refused.unavailable);
+        } catch (error) {
+          setSaid(error instanceof DraftRejected ? error.message : en.refused.unavailable);
         }
         setBusy(false);
       })();

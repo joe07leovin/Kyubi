@@ -342,3 +342,19 @@ it('previews a paragraph and marks the filled step until the operator checks it'
   await waitFor(() => { expect(within(list()).queryByText(marked)).toBeNull(); });
   expect(within(list()).getByText(schemaMark)).toBeTruthy();
 });
+
+it.each([['not json'], [JSON.stringify({ name: 7, template: null, schema: null, sources: [], outputs: [] })], [JSON.stringify({ name: null })]])('says an Ask plan Kyubi cannot read in its own words: %s', async (text) => {
+  const sentence = 'Call this site Cork packaging';
+  const { fake, node } = engineFor(draftEngine(empty, {
+    '/v1/set-up/ask/site': ok({ id: 'example-draft' }),
+    '/v1/set-up/ask/draft': ok({ sentence, state: 'ready', text, provider: 'Example', elapsed_ms: 1, problem: null }),
+  }), <SetupScreen />);
+  render(node);
+  fireEvent.click(await screen.findByRole('button', { name: t.siteAsk.title }));
+  fireEvent.change(screen.getByRole('textbox', { name: t.siteAsk.title }), { target: { value: sentence } });
+  fireEvent.click(screen.getByRole('button', { name: t.siteAsk.draft }));
+  expect(await screen.findByText(t.siteAsk.invalid)).toBeTruthy();
+  expect(screen.queryByText(en.refused.unavailable)).toBeNull();
+  expect(screen.queryByRole('button', { name: t.siteAsk.apply })).toBeNull();
+  expect(fake.calls.some((c) => c.path === '/v1/set-up/review')).toBe(false);
+});

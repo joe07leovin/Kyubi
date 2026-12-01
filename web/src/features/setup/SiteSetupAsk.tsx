@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { SetupChoices, SetupDraftView, SetupEdit } from '../../api/types';
 import { usePoll } from '../../app/engine';
-import { useTextDraft } from '../../app/textDraft';
+import { DraftRejected, useTextDraft } from '../../app/textDraft';
 import { Button } from '../../components/Button';
 import { en } from '../../strings/en';
 import { freeName } from './ConnectionStep';
@@ -16,13 +16,14 @@ function strings(values: unknown): values is string[] {
 
 interface Plan { name: string | null; template: string | null; schema: string | null; sources: string[]; outputs: string[] }
 function parsePlan(text: string): Plan {
-  const plan: unknown = JSON.parse(text);
+  let plan: unknown = null;
+  try { plan = JSON.parse(text); } catch { throw new DraftRejected(t.invalid); }
   if (typeof plan !== 'object' || plan === null || !('sources' in plan) || !strings(plan.sources)
     || !('outputs' in plan) || !strings(plan.outputs)
     || !('name' in plan) || !(plan.name === null || typeof plan.name === 'string')
     || !('template' in plan) || !(plan.template === null || typeof plan.template === 'string')
     || !('schema' in plan) || !(plan.schema === null || typeof plan.schema === 'string')) {
-    throw new Error(t.invalid);
+    throw new DraftRejected(t.invalid);
   }
   return { name: plan.name, template: plan.template, schema: plan.schema, sources: plan.sources, outputs: plan.outputs };
 }

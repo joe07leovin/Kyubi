@@ -5,6 +5,8 @@ title = "MQTT and Sparkplug B"
 icon = ["M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z", "M3 3.5l3.8 3.4", "M13 3.5l-3.8 3.4", "M8 9.5v4"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Plant systems"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "in"
 tags = ["Plant", "Push", "MQTT"]
 # One line for the first run's "Choose what to connect".
 description = "Listens to a broker for readings; never publishes."

@@ -7,7 +7,8 @@ logs as they grow:
   tags (Plant, Poll, MQTT) in a `card.toml`, and a `group = "..."` line that says which
   heading the catalogue files it under (Machines, Plant systems, Business). The group is its own
   field, not a tag: the set-up catalogue groups by it and the search finds packages by tag or
-  group. Every box on the Site shows its package's picture.
+  group. A `direction = "in" | "out" | "both" | "other"` line says which way the package
+  moves data; the installer files the adapter by it, never by the group or the tags. Every box on the Site shows its package's picture.
 - **In.** For each source: readings per second over the last minute, connected since,
   reconnects and gaps over the last 24 hours, with the time missing.
 - **Out.** For each output: what each message is, where it goes (topic or table), records per

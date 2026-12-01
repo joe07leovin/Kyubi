@@ -91,8 +91,8 @@ struct State {
     /// Whole-site Ask jobs the simulator issued: owner, sentence and the plan it drafted.
     site_asks: BTreeMap<u64, (Caller, String, String)>,
     next_site_ask: u64,
-    /// The edits already applied from those jobs.
-    site_ask_ledger: AskLedger,
+    /// The plan items already applied, per job.
+    site_ask_spent: BTreeSet<(String, String)>,
     /// Schema packs a person uploaded (their texts), offered beside the shipped ones.
     company_schemas: Vec<String>,
     /// Contract changes applied to the simulated outputs.
@@ -429,7 +429,7 @@ impl Plant {
                 setup_reviews: BTreeMap::new(),
                 site_asks: BTreeMap::new(),
                 next_site_ask: 1,
-                site_ask_ledger: AskLedger::default(),
+                site_ask_spent: BTreeSet::new(),
                 company_schemas: Vec::new(),
                 contracts: crate::fake_contracts::Edits::default(),
                 source_contracts: crate::fake_source_contracts::Sources::default(),
@@ -2900,7 +2900,11 @@ impl Plant {
         if !SitePlan::parse(plan)?.permits(edit) {
             return Err(Error::Refused(Reason::SetupValueInvalid));
         }
-        if state.site_ask_ledger.is_spent(job.id.as_str(), edit)? {
+        let item = SitePlan::item(edit).ok_or(Error::Refused(Reason::SetupValueInvalid))?;
+        if state
+            .site_ask_spent
+            .contains(&(job.id.as_str().to_owned(), item))
+        {
             return Err(Error::Conflict);
         }
         Ok(())
@@ -3268,9 +3272,17 @@ impl Plant {
         // The Ask job's proposal is taken once, as it is applied.
         let claimed = match &ask {
             Some(job) => Self::check_site_ask(&state, caller, job, &edit).and_then(|()| {
-                state
-                    .site_ask_ledger
-                    .spend(job.id.as_str(), &edit, |id| Self::site_ask_held(&state, id))
+                let held: BTreeSet<String> = state
+                    .site_ask_spent
+                    .iter()
+                    .map(|(id, _)| id.clone())
+                    .filter(|id| Self::site_ask_held(&state, id))
+                    .collect();
+                state.site_ask_spent.retain(|(id, _)| held.contains(id));
+                let item =
+                    SitePlan::item(&edit).ok_or(Error::Refused(Reason::SetupValueInvalid))?;
+                state.site_ask_spent.insert((job.id.as_str().to_owned(), item));
+                Ok(())
             }),
             None => Ok(()),
         };

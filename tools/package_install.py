@@ -340,7 +340,7 @@ def adapter_choices(catalogue: Path | None, profile_keys: list[str]) -> list[dic
     """The adapters a box can be installed with: one choice per connector card
     (connectors/*/card.toml, data) whose packages this build ships (its adapters/catalog.toml;
     every card's packages when no catalogue is given, for previews and tests). Each has its
-    card key, title, one line, group (in, out or other, from its group and tags), packages, and the
+    card key, title, one line, group (its card's direction: in, out, both or other), packages, and the
     roles it is ticked for: every role for "everything", else the card's suggested_for."""
     cards = [(card, tomllib.loads(card.read_text(encoding="utf-8")))
              for card in sorted((ROOT / "connectors").glob("*/card.toml"))]
@@ -369,9 +369,10 @@ def adapter_choices(catalogue: Path | None, profile_keys: list[str]) -> list[dic
         if not packages:
             continue
         key = card.parent.name
-        # The card's group heading and its tags together say what the package connects.
-        words = {data.get("group", ""), *data.get("tags", [])}
-        group = "out" if "Output" in words else "in" if {"Plant", "Business"} & words else "other"
+        # The card says which way its data moves; the group heading and tags never do.
+        group = data.get("direction")
+        if group not in DIRECTIONS:
+            raise SystemExit(f"package_install: {card}: direction must be one of {', '.join(DIRECTIONS)}, not {group!r}")
         title = data.get("title", key)
         about = data.get("description", "")
         for name, text in (("title", title), ("description", about)):
@@ -388,7 +389,9 @@ def adapter_choices(catalogue: Path | None, profile_keys: list[str]) -> list[dic
 
 ADAPTER_GROUPS = [("in", "Reads from the plant and business systems"),
                   ("out", "Sends to other systems"),
+                  ("both", "Reads from and sends to other systems"),
                   ("other", "Other")]
+DIRECTIONS = tuple(group for group, _ in ADAPTER_GROUPS)
 
 
 def nsis_adapters(choices: list[dict], role_keys: list[str]) -> str:

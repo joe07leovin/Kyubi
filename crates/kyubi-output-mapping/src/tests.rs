@@ -25,7 +25,7 @@ fn outputs() -> Vec<String> {
     #[derive(serde::Deserialize)]
     struct Shown {
         #[serde(default)]
-        tags: Vec<String>,
+        direction: String,
         edge_schema: Option<String>,
     }
     let mut folders = Vec::new();
@@ -35,7 +35,7 @@ fn outputs() -> Vec<String> {
             continue;
         };
         let shown: Shown = toml::from_str(&text).unwrap();
-        if shown.edge_schema.is_some() && shown.tags.iter().any(|t| t == "Output") {
+        if shown.edge_schema.is_some() && matches!(shown.direction.as_str(), "out" | "both") {
             folders.push(entry.file_name().to_string_lossy().into_owned());
         }
     }

@@ -169,6 +169,49 @@ fn an_edit_is_marked_from_ask_only_by_the_engines_own_ask_job_and_only_once() {
 }
 
 #[test]
+fn an_ask_edit_that_could_not_be_stored_is_given_back_and_applies_when_tried_again() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let alice = person("alice");
+    run(async {
+        let job = site_ask(&ports, &config, &alice, "Cork packaging").await;
+        let view = draft(&ports).view;
+        let mut proposal = name_it(view, "Cork packaging");
+        proposal.ask = Some(job);
+        let reviewed = review_setup(&ports, &alice, proposal.clone()).await.unwrap();
+        // The draft's place cannot be written: a folder stands where its file belongs.
+        let place = ports.setup_path();
+        std::fs::create_dir_all(&place).unwrap();
+        assert_eq!(
+            apply_setup(&ports, &alice, reviewed).await,
+            Ok(api::Progress::Failed {
+                error: api::Error::Unavailable
+            })
+        );
+        std::fs::remove_dir(&place).unwrap();
+        assert_eq!(draft(&ports).draft.site_name, None);
+        // The failed apply gave the proposal back: the same edit is accepted and applied.
+        let reviewed = review_setup(&ports, &alice, proposal.clone()).await.unwrap();
+        assert_eq!(
+            apply_setup(&ports, &alice, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+        assert_eq!(
+            draft(&ports).draft.site_name.as_deref(),
+            Some("Cork packaging")
+        );
+        // Applied now, it is spent again.
+        let mut again = proposal;
+        again.candidate.digest = draft(&ports).view;
+        assert_eq!(
+            review_setup(&ports, &alice, again).await,
+            Err(api::Error::Conflict)
+        );
+    });
+}
+
+#[test]
 fn a_site_name_is_kept_by_the_engine_across_a_restart_and_the_running_setup_is_untouched() {
     let dir = TempDir::new().unwrap();
     let config = config_in(dir.path());

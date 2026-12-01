@@ -5,6 +5,8 @@ title = "Kyubi to Kyubi"
 icon = ["M6.5 9.5l3-3", "M5.5 7.5l-1.5 1.5a2.1 2.1 0 0 0 3 3l1.5-1.5", "M10.5 8.5l1.5-1.5a2.1 2.1 0 0 0-3-3l-1.5 1.5"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Databases and streams"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "out"
 tags = ["Output", "Kyubi"]
 # One line for the first run's "Choose what to connect".
 description = "Sends this site's sealed log to another Kyubi."

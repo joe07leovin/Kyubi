@@ -5,6 +5,8 @@ title = "Kafka"
 icon = ["M2 4h12", "M2 8h12", "M2 12h12", "M5 2.5v3", "M9 6.5v3", "M12 10.5v3"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Databases and streams"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "out"
 tags = ["Output", "Kafka"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi publishes readings to Kafka."

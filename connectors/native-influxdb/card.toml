@@ -5,6 +5,8 @@ title = "InfluxDB"
 icon = ["M2 13.5h12", "M2.5 11l3-4l3 2l3.5-5.5"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Databases and streams"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "out"
 tags = ["Output", "InfluxDB"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi writes readings into InfluxDB."

@@ -5,6 +5,8 @@ title = "Tulip"
 icon = ["M2.5 2.5h4v4h-4z", "M9.5 2.5h4v4h-4z", "M2.5 9.5h4v4h-4z", "M9.5 9.5h4v4h-4z"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Business"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "in"
 tags = ["Poll", "Tulip"]
 # One line for the first run's "Choose what to connect".
 description = "Reads apps and tables from Tulip."

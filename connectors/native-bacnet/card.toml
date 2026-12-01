@@ -5,6 +5,8 @@ title = "BACnet"
 icon = ["M3 14V3h6v11", "M9 7h4v7", "M5 5h2", "M5 8h2", "M5 11h2", "M1.5 14h13"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Plant systems"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "in"
 tags = ["Plant", "Poll", "BACnet"]
 # One line for the first run's "Choose what to connect".
 description = "Reads building and plant controllers on the network."

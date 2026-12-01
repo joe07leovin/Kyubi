@@ -5,6 +5,8 @@ title = "OPC DA server"
 icon = ["M2.5 3.5h11v9h-11z", "M5 6.5h6", "M5 9.5h5"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Plant systems"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "in"
 tags = ["Plant", "Poll", "OPC DA", "Windows"]
 # One line for the first run's "Choose what to connect".
 description = "Reads classic OPC DA servers on Windows (COM/DCOM)."

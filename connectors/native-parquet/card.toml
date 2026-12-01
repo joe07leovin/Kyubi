@@ -2,6 +2,8 @@ title = "Parquet"
 icon = ["M3 2h7l3 3v9H3z"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Databases and streams"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "out"
 tags = ["Output", "Parquet"]
 description = "Write readable files to a folder or S3 bucket."
 edge_schema = "parquet-readings"

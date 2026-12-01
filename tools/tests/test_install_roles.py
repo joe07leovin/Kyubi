@@ -11,6 +11,7 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -290,6 +291,35 @@ class Adapters(unittest.TestCase):
         self.assertEqual(groups["native-opcua"], "in")
         self.assertEqual(groups["native-postgres"], "out")
         self.assertEqual(groups["native-openmaint"], "in")
+        # The card's own direction, not its group heading or tags: a database reader is "in".
+        self.assertEqual(groups["native-sql-in"], "in")
+        self.assertEqual(groups["native-clamav-scan"], "other")
+
+    def test_every_card_names_its_direction_and_the_installer_files_it_there(self):
+        said = {card.parent.name: tomllib.loads(card.read_text(encoding="utf-8")).get("direction")
+                for card in sorted((ROOT / "connectors").glob("*/card.toml"))}
+        self.assertTrue(said)
+        for key, direction in said.items():
+            self.assertIn(direction, package_install.DIRECTIONS, key)
+        self.assertEqual({c["key"]: c["group"] for c in self.choices()}, said)
+
+    def test_a_card_without_a_valid_direction_is_refused_by_the_installer(self):
+        for line in ("", 'direction = "sideways"
+', "direction = 1
+"):
+            root = Path(tempfile.mkdtemp())
+            (root / "connectors" / "native-x").mkdir(parents=True)
+            (root / "connectors" / "native-x" / "card.toml").write_text(
+                'title = "X"
+tags = ["Plant"]
+' + line + '[[packages]]
+name = "native-x"
+id = "kyubi-x"
+',
+                encoding="utf-8")
+            with mock.patch.object(package_install, "ROOT", root):
+                with self.assertRaises(SystemExit):
+                    package_install.adapter_choices(None, self.keys)
 
     def test_only_what_the_build_ships_is_offered(self):
         choices = self.choices(["native-opcua", "native-mqtt-json"])

@@ -5,6 +5,8 @@ title = "OPC UA"
 icon = ["M6 2h4v3H6z", "M8 5v3", "M3 8h10", "M3 8v3", "M13 8v3", "M1.5 11h3v3h-3z", "M11.5 11h3v3h-3z"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Machines"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "in"
 tags = ["Plant", "Poll", "OPC UA"]
 # One line for the first run's "Choose what to connect".
 description = "Reads PLCs, SCADA and historians that speak OPC UA."

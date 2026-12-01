@@ -5,6 +5,8 @@ title = "TimescaleDB"
 icon = ["M3 4.5c0-1.1 2.2-2 5-2s5 .9 5 2v7c0 1.1-2.2 2-5 2s-5-.9-5-2z", "M3 4.5c0 1.1 2.2 2 5 2s5-.9 5-2", "M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Databases and streams"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "out"
 tags = ["Output", "SQL", "TimescaleDB"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi writes readings into TimescaleDB."

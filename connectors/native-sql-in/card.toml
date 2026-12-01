@@ -5,6 +5,8 @@ title = "SQL database in"
 icon = ["M3 4.5c0-1 2.2-1.5 5-1.5s5 .5 5 1.5v7c0 1-2.2 1.5-5 1.5s-5-.5-5-1.5z", "M3 4.5c0 1 2.2 1.5 5 1.5s5-.5 5-1.5", "M3 8c0 1 2.2 1.5 5 1.5s5-.5 5-1.5"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Data"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "in"
 tags = ["Poll", "SQL", "Database", "PostgreSQL", "SQL Server"]
 # One line for the first run's "Choose what to connect".
 description = "Reads values from a table in a SQL database."

@@ -25,6 +25,17 @@ pub(crate) struct Limits {
     pub tag_chars: NonZeroUsize,
 }
 
+/// Which way a package's data moves, as its card says (never derived from its group or tags):
+/// read in, sent out, both, or neither (a scanner).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Direction {
+    In,
+    Out,
+    Both,
+    Other,
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -35,6 +46,10 @@ struct File {
     /// The group the catalogue files the package under (Machines, Business): one short phrase.
     #[serde(default)]
     group: Option<String>,
+    /// Which way the package moves data; read by the installer, not shown here. A value that is
+    /// not `in`, `out`, `both` or `other` makes the card unreadable.
+    #[serde(default)]
+    direction: Option<Direction>,
     /// The package's name as people say it ("MQTT"); the cards show it, ids only in details.
     #[serde(default)]
     title: Option<String>,
@@ -99,6 +114,7 @@ pub(crate) fn checked(
         icon,
         tags,
         group,
+        direction: None,
         title: None,
         description: None,
         suggested_for: Vec::new(),
@@ -377,6 +393,16 @@ mod tests {
     }
 
     #[test]
+    fn a_direction_is_one_of_four_words_and_is_not_shown() {
+        for word in ["in", "out", "both", "other"] {
+            let shown = check(&format!("tags = [\"Poll\"]
+direction = \"{word}\"
+"), limits());
+            assert_eq!(shown.unwrap().tags, vec!["Poll".to_owned()], "{word}");
+        }
+    }
+
+    #[test]
     fn hostile_cards_are_dropped_with_a_reason() {
         let cases = [
             (
@@ -396,6 +422,8 @@ mod tests {
                 "more tags",
             ),
             ("colour = \"red\"", "not a card file"),
+            ("direction = \"sideways\"", "not a card file"),
+            ("direction = 1", "not a card file"),
             ("icon = \"M0 0\"", "not a card file"),
         ];
         for (text, why) in cases {
@@ -423,6 +451,15 @@ mod tests {
                 assert!(
                     !shown.icon.is_empty() && !shown.tags.is_empty(),
                     "{}",
+                    card.display()
+                );
+                let table: toml::Table = toml::from_str(&text).unwrap();
+                assert!(
+                    table
+                        .get("direction")
+                        .and_then(toml::Value::as_str)
+                        .is_some_and(|d| ["in", "out", "both", "other"].contains(&d)),
+                    "{} names no direction",
                     card.display()
                 );
                 seen += 1;

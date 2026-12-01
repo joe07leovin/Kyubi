@@ -5,6 +5,8 @@ title = "openMAINT"
 icon = ["M10.5 2.5a3 3 0 0 0-3.4 4.1L2.5 11.2l2.3 2.3l4.6-4.6a3 3 0 0 0 4.1-3.4l-1.9 1.9l-1.8-.5l-.5-1.8z"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Business"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "in"
 tags = ["Poll", "openMAINT"]
 # One line for the first run's "Choose what to connect".
 description = "Reads assets and work orders from openMAINT."

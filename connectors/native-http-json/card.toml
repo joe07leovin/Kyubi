@@ -5,6 +5,8 @@ title = "HTTP fetch"
 icon = ["M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11z", "M2.5 8h11", "M8 2.5c-2 2-2 9 0 11", "M8 2.5c2 2 2 9 0 11"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Business"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "in"
 tags = ["Poll", "HTTP"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi reads records from a web service."

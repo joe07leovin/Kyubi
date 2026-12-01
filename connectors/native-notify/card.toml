@@ -4,6 +4,8 @@ title = "Notifications"
 icon = ["M2.5 4.5h11v7h-11z", "M2.5 4.5l5.5 4 5.5-4"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Output"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "out"
 tags = ["Rules", "Notify"]
 # One line for the first run's "Choose what to connect".
 description = "Sends approved rule alerts by e-mail, Teams or Slack."

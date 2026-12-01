@@ -1,10 +1,9 @@
-//! The proposal a whole-site Ask drafted, and the ledger that lets each of its edits be applied
-//! once. The engine issues the Ask job and holds its plan; a person's edit is marked "from Ask"
+//! The proposal a whole-site Ask drafted, and the plan item each of its edits answers, which
+//! lets the engine apply each item once. The engine issues the Ask job and holds its plan; a person's edit is marked "from Ask"
 //! only when it is one the plan of an Ask job the caller owns proposes, never because the
 //! caller says so.
 use crate::{Direction, Error, SetupEdit};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, sync::Mutex};
 
 /// What a whole-site Ask proposed: choices by id, never settings, credentials or a signature.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -47,59 +46,26 @@ impl SitePlan {
             _ => false,
         }
     }
-}
 
-/// The edits already applied from each Ask job: one job proposes an edit once.
-#[derive(Debug, Default)]
-pub struct AskLedger {
-    spent: Mutex<BTreeSet<(String, String)>>,
-}
-
-impl AskLedger {
-    fn key(job: &str, edit: &SetupEdit) -> Result<(String, String), Error> {
-        let edit = serde_json::to_string(edit).map_err(|_| Error::InvalidRequest)?;
-        Ok((job.to_owned(), edit))
-    }
-
-    /// Whether this job's edit was already applied.
-    ///
-    /// # Errors
-    /// The ledger is unavailable.
-    pub fn is_spent(&self, job: &str, edit: &SetupEdit) -> Result<bool, Error> {
-        let key = Self::key(job, edit)?;
-        Ok(self
-            .spent
-            .lock()
-            .map_err(|_| Error::Unavailable)?
-            .contains(&key))
-    }
-
-    /// Record the edit as applied; `Conflict` when it already was. Entries of jobs that are no
-    /// longer held (`live` says false) are dropped, so the ledger stays as small as the jobs.
-    ///
-    /// # Errors
-    /// Already applied, or the ledger is unavailable.
-    pub fn spend(
-        &self,
-        job: &str,
-        edit: &SetupEdit,
-        live: impl Fn(&str) -> bool,
-    ) -> Result<(), Error> {
-        let key = Self::key(job, edit)?;
-        let mut spent = self.spent.lock().map_err(|_| Error::Unavailable)?;
-        spent.retain(|(id, _)| live(id));
-        if !spent.insert(key) {
-            return Err(Error::Conflict);
-        }
-        Ok(())
-    }
-}
-
-impl AskLedger {
-    /// Give an edit back when storing it failed, so the same proposal can be tried again.
-    pub fn release(&self, job: &str, edit: &SetupEdit) {
-        if let (Ok(key), Ok(mut spent)) = (Self::key(job, edit), self.spent.lock()) {
-            spent.remove(&key);
+    /// The plan item an edit answers, whatever ids or spacing the edit carries: the site name,
+    /// the template, the schema, or an adapter in a direction. One job applies an item once, so
+    /// a new connection id or a padded name is the same item. `None` for an edit no plan holds.
+    #[must_use]
+    pub fn item(edit: &SetupEdit) -> Option<String> {
+        match edit {
+            SetupEdit::SiteName { .. } => Some("name".to_owned()),
+            SetupEdit::Template { id, .. } => Some(format!("template:{id}")),
+            SetupEdit::Schema { pack } => Some(format!("schema:{pack}")),
+            SetupEdit::Add {
+                direction, adapter, ..
+            } => Some(format!(
+                "{}:{adapter}",
+                match direction {
+                    Direction::In => "in",
+                    Direction::Out => "out",
+                }
+            )),
+            _ => None,
         }
     }
 }
@@ -156,17 +122,23 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_is_spent_once_and_forgotten_with_its_job() {
-        let ledger = AskLedger::default();
-        let edit = SetupEdit::Schema {
-            pack: "isa88".into(),
-        };
-        assert!(!ledger.is_spent("job-1", &edit).unwrap_or(true));
-        assert_eq!(ledger.spend("job-1", &edit, |_| true), Ok(()));
-        assert!(ledger.is_spent("job-1", &edit).unwrap_or(false));
-        assert_eq!(ledger.spend("job-1", &edit, |_| true), Err(Error::Conflict));
-        // The job is gone: its entries go, and the id could not be used again anyway.
-        assert_eq!(ledger.spend("job-2", &edit, |id| id == "job-2"), Ok(()));
-        assert!(!ledger.is_spent("job-1", &edit).unwrap_or(true));
+    fn an_item_ignores_the_ids_and_spacing_of_the_edit() {
+        let same = |a: &SetupEdit, b: &SetupEdit| SitePlan::item(a) == SitePlan::item(b);
+        let name = |n: &str| SetupEdit::SiteName { name: n.into() };
+        assert!(same(&name("East plant"), &name("  East plant ")));
+        let mut other_id = add(Direction::In, "reader");
+        if let SetupEdit::Add { id, .. } = &mut other_id {
+            *id = "press-2".into();
+        }
+        assert!(same(&add(Direction::In, "reader"), &other_id));
+        assert!(!same(
+            &add(Direction::In, "reader"),
+            &add(Direction::Out, "reader")
+        ));
+        assert!(!same(
+            &add(Direction::In, "reader"),
+            &add(Direction::In, "other")
+        ));
+        assert_eq!(SitePlan::item(&SetupEdit::Remove { id: "x".into() }), None);
     }
 }

@@ -4,6 +4,8 @@ title = "Virus check"
 icon = ["M8 2.5l5 2v4c0 3-2.2 4.8-5 5.5-2.8-.7-5-2.5-5-5.5v-4z", "M5.8 8.2l1.6 1.6 3-3.2"]
 # The heading the catalogue files it under (one phrase; not a tag, so it is not shown on the card).
 group = "Scan"
+# Which way data moves: "in" (read), "out" (sent), "both", or "other" (neither, as a scanner); the installer and the screens read it, never the group or tags.
+direction = "other"
 tags = ["Malware"]
 # One line for the first run's "Choose what to connect".
 description = "Keeps a file from outside aside until ClamAV finds it clean."
