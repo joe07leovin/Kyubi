@@ -179,9 +179,11 @@ fn an_ask_edit_that_could_not_be_stored_is_given_back_and_applies_when_tried_aga
         let view = draft(&ports).view;
         let mut proposal = name_it(view, "Cork packaging");
         proposal.ask = Some(job);
-        let reviewed = review_setup(&ports, &alice, proposal.clone()).await.unwrap();
+        let reviewed = review_setup(&ports, &alice, proposal.clone())
+            .await
+            .unwrap();
         // The draft's place cannot be written: a folder stands where its file belongs.
-        let place = ports.setup_path();
+        let place = kyubi_collector::state::dir(&config).join("setup-draft.json");
         std::fs::create_dir_all(&place).unwrap();
         assert_eq!(
             apply_setup(&ports, &alice, reviewed).await,
@@ -192,7 +194,9 @@ fn an_ask_edit_that_could_not_be_stored_is_given_back_and_applies_when_tried_aga
         std::fs::remove_dir(&place).unwrap();
         assert_eq!(draft(&ports).draft.site_name, None);
         // The failed apply gave the proposal back: the same edit is accepted and applied.
-        let reviewed = review_setup(&ports, &alice, proposal.clone()).await.unwrap();
+        let reviewed = review_setup(&ports, &alice, proposal.clone())
+            .await
+            .unwrap();
         assert_eq!(
             apply_setup(&ports, &alice, reviewed).await.unwrap(),
             api::Progress::Complete { result: None }

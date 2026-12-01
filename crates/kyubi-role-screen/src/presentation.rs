@@ -48,8 +48,8 @@ struct File {
     group: Option<String>,
     /// Which way the package moves data; read by the installer, not shown here. A value that is
     /// not `in`, `out`, `both` or `other` makes the card unreadable.
-    #[serde(default)]
-    direction: Option<Direction>,
+    #[serde(default, rename = "direction")]
+    _direction: Option<Direction>,
     /// The package's name as people say it ("MQTT"); the cards show it, ids only in details.
     #[serde(default)]
     title: Option<String>,
@@ -114,7 +114,7 @@ pub(crate) fn checked(
         icon,
         tags,
         group,
-        direction: None,
+        _direction: None,
         title: None,
         description: None,
         suggested_for: Vec::new(),
@@ -395,9 +395,14 @@ mod tests {
     #[test]
     fn a_direction_is_one_of_four_words_and_is_not_shown() {
         for word in ["in", "out", "both", "other"] {
-            let shown = check(&format!("tags = [\"Poll\"]
+            let shown = check(
+                &format!(
+                    "tags = [\"Poll\"]
 direction = \"{word}\"
-"), limits());
+"
+                ),
+                limits(),
+            );
             assert_eq!(shown.unwrap().tags, vec!["Poll".to_owned()], "{word}");
         }
     }

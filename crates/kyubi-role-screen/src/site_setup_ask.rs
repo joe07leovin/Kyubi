@@ -2,8 +2,7 @@
 //! write settings, test connections or send data to a plant.
 use crate::ask_drafts::Drafts;
 use kyubi_engine_api::{
-    AskState, Caller, Direction, Error, JobHandle, Reason, SetupChoices, SetupEdit,
-    SitePlan,
+    AskState, Caller, Direction, Error, JobHandle, Reason, SetupChoices, SetupEdit, SitePlan,
 };
 use serde_json::{Value, json};
 use std::{
@@ -47,7 +46,12 @@ impl SiteAsks {
             return Err(Error::Refused(Reason::SetupValueInvalid));
         }
         let key = Self::key(job, edit)?;
-        if self.spent.lock().map_err(|_| Error::Unavailable)?.contains(&key) {
+        if self
+            .spent
+            .lock()
+            .map_err(|_| Error::Unavailable)?
+            .contains(&key)
+        {
             return Err(Error::Conflict);
         }
         Ok(())
@@ -319,17 +323,31 @@ mod tests {
     fn a_proposed_adapter_is_applied_once_whatever_connection_id_it_is_added_under() {
         let (asks, job) = asked(site_plan());
         let me = alice();
-        assert_eq!(asks.spend(&me, &job, &add(Direction::In, "press-1", "reader")), Ok(()));
+        assert_eq!(
+            asks.spend(&me, &job, &add(Direction::In, "press-1", "reader")),
+            Ok(())
+        );
         for again in [
             add(Direction::In, "press-1", "reader"),
             add(Direction::In, "press-2", "reader"),
             add(Direction::In, " other ", "reader"),
         ] {
-            assert_eq!(asks.check(&me, &job, &again), Err(Error::Conflict), "{again:?}");
-            assert_eq!(asks.spend(&me, &job, &again), Err(Error::Conflict), "{again:?}");
+            assert_eq!(
+                asks.check(&me, &job, &again),
+                Err(Error::Conflict),
+                "{again:?}"
+            );
+            assert_eq!(
+                asks.spend(&me, &job, &again),
+                Err(Error::Conflict),
+                "{again:?}"
+            );
         }
         // The other direction is another item of the plan.
-        assert_eq!(asks.spend(&me, &job, &add(Direction::Out, "press-1", "sender")), Ok(()));
+        assert_eq!(
+            asks.spend(&me, &job, &add(Direction::Out, "press-1", "sender")),
+            Ok(())
+        );
     }
 
     #[test]
@@ -339,7 +357,11 @@ mod tests {
         let name = |n: &str| SetupEdit::SiteName { name: n.into() };
         assert_eq!(asks.spend(&me, &job, &name("East plant")), Ok(()));
         for padded in ["East plant", "  East plant", "East plant  ", " East plant "] {
-            assert_eq!(asks.spend(&me, &job, &name(padded)), Err(Error::Conflict), "{padded:?}");
+            assert_eq!(
+                asks.spend(&me, &job, &name(padded)),
+                Err(Error::Conflict),
+                "{padded:?}"
+            );
         }
     }
 
@@ -367,6 +389,9 @@ mod tests {
             .spent
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        assert!(held.is_empty(), "release skipped on a poisoned lock: {held:?}");
+        assert!(
+            held.is_empty(),
+            "release skipped on a poisoned lock: {held:?}"
+        );
     }
 }

@@ -3281,7 +3281,9 @@ impl Plant {
                 state.site_ask_spent.retain(|(id, _)| held.contains(id));
                 let item =
                     SitePlan::item(&edit).ok_or(Error::Refused(Reason::SetupValueInvalid))?;
-                state.site_ask_spent.insert((job.id.as_str().to_owned(), item));
+                state
+                    .site_ask_spent
+                    .insert((job.id.as_str().to_owned(), item));
                 Ok(())
             }),
             None => Ok(()),

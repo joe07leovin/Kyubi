@@ -285,7 +285,7 @@ class Adapters(unittest.TestCase):
         choices = self.choices()
         self.assertTrue(all("everything" in c["roles"] for c in choices))
         ticked = {c["key"] for c in choices if "edge-screen" in c["roles"]}
-        self.assertEqual(ticked, {"native-mqtt", "native-mqtt-in", "native-opcua"})
+        self.assertEqual(ticked, {"native-mqtt", "native-mqtt-in", "native-mqtt-sparkplug", "native-opcua"})
         self.assertFalse([c for c in choices if "edge" in c["roles"]])
         groups = {c["key"]: c["group"] for c in choices}
         self.assertEqual(groups["native-opcua"], "in")
@@ -304,19 +304,12 @@ class Adapters(unittest.TestCase):
         self.assertEqual({c["key"]: c["group"] for c in self.choices()}, said)
 
     def test_a_card_without_a_valid_direction_is_refused_by_the_installer(self):
-        for line in ("", 'direction = "sideways"
-', "direction = 1
-"):
+        for line in ("", 'direction = "sideways"\n', "direction = 1\n"):
             root = Path(tempfile.mkdtemp())
             (root / "connectors" / "native-x").mkdir(parents=True)
             (root / "connectors" / "native-x" / "card.toml").write_text(
-                'title = "X"
-tags = ["Plant"]
-' + line + '[[packages]]
-name = "native-x"
-id = "kyubi-x"
-',
-                encoding="utf-8")
+                'title = "X"\ntags = ["Plant"]\n' + line
+                + '[[packages]]\nname = "native-x"\nid = "kyubi-x"\n', encoding="utf-8")
             with mock.patch.object(package_install, "ROOT", root):
                 with self.assertRaises(SystemExit):
                     package_install.adapter_choices(None, self.keys)
