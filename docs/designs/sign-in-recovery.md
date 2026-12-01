@@ -175,9 +175,14 @@ for `first-run.json`). So:
   service SID and the protected DACL the installer gives the data folder: Administrators,
   SYSTEM, the service SID), and only then renamed into place. No live file is ever owned by
   root, even for an instant.
-- WAL files are made through a `FileOwner` port that kyubi-wal calls when it creates a file
-  (default: do nothing, as today; the offline path passes the service account). No second WAL
-  writer path.
+- The offline path never opens the access log by path as root. Before the log is opened, its
+  folder is held by its handle (kyubi-fs `HeldDir`: unix `openat` with `O_NOFOLLOW`, Windows
+  `NtCreateFile` relative to the held handle), and it and every file in it are checked and given
+  to the account through their own handles; a link, a file with a second name or anything not
+  plain is refused. The log is then opened on kyubi-wal `HeldStorage`, which reaches every file
+  only through that handle, one plain name at a time, and gives each file it makes to the
+  account through its handle. A link swapped in after the check is refused at its open; the
+  folder swapped for a link changes nothing. No second WAL writer path.
 - After the change the command walks every file it touched and checks owner and ACL; any
   mismatch is an error naming the file, and the change counts as not done.
 
@@ -304,7 +309,7 @@ Settings › People                                               [ Add person ]
 | People store, codes, password hashing, tries and limits, migration from `first-run.json`, the `PeopleChange` record kind and its digest chain, `KeyRule`, the three purposes | kyubi-security (Foundation) | new src/people.rs, src/people/{store,code,limits,migrate,record}.rs and tests; first_run.rs (admin moved out); approval/{webauthn,registration,digest}.rs |
 | OS identity: the local channel both ways (unix socket from the service manager, Windows pipe from the SCM process), peer and server checks, elevation, same-account memory guard, giving files to the service account | kyubi-security (Foundation), new src/local/{mod,unix,windows}.rs; the ACL and owner primitives extend kyubi-fs `restrict_access` with a principals list (no second ACL writer) | kyubi-fs windows.rs, lib.rs (`give_to(path, account)`) |
 | Service side: request handling, the lease and offline path, seal-then-save, start-up digest check, crash re-apply. It takes the access log through a `Seal` port and the store through kyubi-security; no HTTP, no clap, no collector | new **kyubi-people-service** (Services), small | Cargo.toml, src/lib.rs, src/serve.rs, src/offline.rs, src/seal.rs, tests/ |
-| WAL file owner hook | kyubi-wal | `FileOwner` port, default no-op |
+| WAL storage held by a folder handle (offline path) | kyubi-wal, kyubi-fs | `HeldStorage` over kyubi-fs `HeldDir` |
 | Screens' types | kyubi-engine-api | new src/people.rs; approvals.rs (`Signed` variants, step 2); types.rs (`Group::People`) |
 | Routes: redeem (step 1), sign-in and people admin (steps 2, 4) | kyubi-front-door | new src/people.rs; server.rs; settings.rs |
 | Glue only: clap for `kyubi people`, wiring the existing `AccessLog` into the `Seal` port | kyubi-role-screen | new src/people.rs (thin) |
@@ -328,7 +333,7 @@ service crate takes an opened log through `Seal`, so it never depends on kyubi-c
   stopped would start it; the command checks the lease first and never connects when it goes
   offline); macOS plist gains `Sockets`; the Windows launcher now owns the pipe and the job.
 - kyubi-fs: `restrict_access` takes principals; `owner_only` keeps its behaviour.
-- kyubi-wal: a `FileOwner` port, default no-op; no change to the log format.
+- kyubi-wal: `HeldStorage` (the offline path's storage); no change to the log format.
 - `webauthn::verify` / `registration::verify` signatures change in step 2 (approval callers pass
   `KeyRule { synced: false }`; hole 63 tests stay green unchanged).
 - The access log gains a record kind; kind readers (kyubi-core `KindOwner`) and the tui list it.
@@ -426,7 +431,7 @@ draft; then stops the service, runs the reset again offline, starts the service 
 - kyubi-security: the people store, codes, limits, migration from `first-run.json`, the
   `PeopleChange` record and digest chain; the local channel both ways on three platforms, the
   elevation and same-account memory guard, giving files to the service account (with kyubi-fs
-  `give_to` and the kyubi-wal `FileOwner` port).
+  `give_to`, `HeldDir` and the kyubi-wal `HeldStorage`).
 - kyubi-people-service: serve, offline path, seal-then-save, start-up digest check.
 - `kyubi people list | reset [--drop-keys] | disable | enable`, over the channel and offline,
   every change sealed.

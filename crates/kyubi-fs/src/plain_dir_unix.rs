@@ -154,6 +154,21 @@ pub(crate) fn rename_in(dir: &OwnedFd, from: &str, to: &str) -> io::Result<()> {
     rustix::fs::renameat(dir, from, dir, to).map_err(Into::into)
 }
 
+/// Rename within the folder, refused when anything (a link too) is at `to`.
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+pub(crate) fn rename_new(dir: &OwnedFd, from: &str, to: &str) -> io::Result<()> {
+    rustix::fs::renameat_with(dir, from, dir, to, rustix::fs::RenameFlags::NOREPLACE)
+        .map_err(Into::into)
+}
+
+/// Rename within the folder, refused when anything (a link too) is at `to`: a second name made
+/// (which fails when one is there), then the first removed.
+#[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
+pub(crate) fn rename_new(dir: &OwnedFd, from: &str, to: &str) -> io::Result<()> {
+    rustix::fs::linkat(dir, from, dir, to, AtFlags::empty())?;
+    rustix::fs::unlinkat(dir, from, AtFlags::empty()).map_err(Into::into)
+}
+
 /// Remove the entry `name` (a link is removed itself, never what it names).
 pub(crate) fn remove_in(dir: &OwnedFd, name: &str) -> io::Result<()> {
     rustix::fs::unlinkat(dir, name, AtFlags::empty()).map_err(Into::into)

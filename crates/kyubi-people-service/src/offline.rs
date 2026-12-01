@@ -262,9 +262,9 @@ fn lock_path(path: &Path) -> PathBuf {
 }
 
 /// Take the store's lease through the state folder's handle: the lock file opened by its one
-/// plain name, never following a link, and made when there is none (given to the service
-/// account through its handle as it is made). A link, or a file with a second name, at the
-/// lock's name is refused.
+/// plain name, never following a link, and made when there is none (under a temporary name,
+/// given to the service account through its handle, then named). A link, or a file with a
+/// second name, at the lock's name is refused.
 fn take_lease(
     state: &kyubi_fs::HeldDir,
     lock: &Path,
@@ -284,12 +284,24 @@ fn take_lease(
         None => OfflineError::Change(PeopleError::Unavailable),
     };
     let file = match state.open_file(name, true) {
-        Err(e) if e.kind() == ErrorKind::NotFound => match state.create_new(name, account) {
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-                state.open_file(name, true).map_err(refused)?
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            // Made under a temporary name and handed over before it is named: never at its own
+            // name owned by root. Named only if the name is still free.
+            let temp = format!("{name}.{}.new", std::process::id());
+            let _ = state.remove(&temp);
+            drop(state.create_new(&temp, account).map_err(unavailable)?);
+            match state.rename_new(&temp, name) {
+                Ok(()) => {}
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                    let _ = state.remove(&temp);
+                }
+                Err(e) => {
+                    let _ = state.remove(&temp);
+                    return Err(unavailable(e));
+                }
             }
-            made => made.map_err(unavailable)?,
-        },
+            state.open_file(name, true).map_err(refused)?
+        }
         opened => opened.map_err(refused)?,
     };
     kyubi_fs::FileLease::hold(file).map_err(|e| {

@@ -247,6 +247,15 @@ impl HeldDir {
         imp::rename_in(&self.handle, one_name(from)?, one_name(to)?)
     }
 
+    /// Rename `from` to `to` inside the folder, refused when anything (a link too) is at `to`:
+    /// a file made under a temporary name and handed over is named only if the name is free.
+    ///
+    /// # Errors
+    /// [`io::ErrorKind::AlreadyExists`] when something is at `to`, or the rename failed.
+    pub fn rename_new(&self, from: &str, to: &str) -> io::Result<()> {
+        imp::rename_new(&self.handle, one_name(from)?, one_name(to)?)
+    }
+
     /// Remove the entry `name` (a link is removed itself).
     ///
     /// # Errors
@@ -359,7 +368,12 @@ mod tests {
         assert!(crate::owned_by(&state.join("log").join("new.tmp"), &target()).unwrap());
         let e = held.create_new("new.tmp", &target()).unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
-        held.rename("new.tmp", "segment").unwrap();
+        held.create_new("other", &target()).unwrap();
+        let e = held.rename_new("new.tmp", "other").unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists, "{e}");
+        held.remove("other").unwrap();
+        held.rename_new("new.tmp", "other").unwrap();
+        held.rename("other", "segment").unwrap();
         held.sync().unwrap();
         let mut names = held.names().unwrap();
         names.sort();

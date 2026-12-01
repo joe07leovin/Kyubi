@@ -763,9 +763,10 @@ fn open_to_change(dir: &std::fs::File, name: &str) -> io::Result<std::fs::File> 
     .ok_or_else(|| io::ErrorKind::NotFound.into())
 }
 
-/// `FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS` (winbase.h; the
+/// `FILE_RENAME_FLAG_REPLACE_IF_EXISTS` and `FILE_RENAME_FLAG_POSIX_SEMANTICS` (winbase.h; the
 /// constants live in a windows-sys feature this crate does not otherwise need).
-const RENAME_REPLACE_POSIX: u32 = 0x1 | 0x2;
+const RENAME_REPLACE: u32 = 0x1;
+const RENAME_POSIX: u32 = 0x2;
 
 /// Whether the file system refused an extended information class it does not know.
 fn not_known(e: &io::Error) -> bool {
@@ -779,6 +780,15 @@ fn not_known(e: &io::Error) -> bool {
 /// (`RootDirectory`, which only the native call takes). POSIX semantics first (a reader holding
 /// the old file keeps it), as std does; a file system without them takes the plain replace.
 pub(super) fn rename_in(dir: &std::fs::File, from: &str, to: &str) -> io::Result<()> {
+    rename_at(dir, from, to, true)
+}
+
+/// Rename within the folder, refused when anything (a link too) is at `to`.
+pub(super) fn rename_new(dir: &std::fs::File, from: &str, to: &str) -> io::Result<()> {
+    rename_at(dir, from, to, false)
+}
+
+fn rename_at(dir: &std::fs::File, from: &str, to: &str, replace: bool) -> io::Result<()> {
     use windows_sys::Wdk::Storage::FileSystem::{
         FILE_RENAME_INFORMATION, FileRenameInformation, FileRenameInformationEx,
         NtSetInformationFile,
@@ -802,9 +812,13 @@ pub(super) fn rename_in(dir: &std::fs::File, from: &str, to: &str) -> io::Result
         // the name; the fields written are plain integers and a handle.
         unsafe {
             if ex {
-                (*info).Anonymous.Flags = RENAME_REPLACE_POSIX;
+                (*info).Anonymous.Flags = if replace {
+                    RENAME_REPLACE | RENAME_POSIX
+                } else {
+                    RENAME_POSIX
+                };
             } else {
-                (*info).Anonymous.ReplaceIfExists = true;
+                (*info).Anonymous.ReplaceIfExists = replace;
             }
             (*info).RootDirectory = dir.as_raw_handle();
             (*info).FileNameLength = length;
