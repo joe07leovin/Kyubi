@@ -17,7 +17,9 @@ function files(dir: string): string[] {
 }
 
 const doc = readFileSync(join(web, '..', 'docs/designs/kyubi-design-system.md'), 'utf8');
-const listed = colours(doc);
+const start = doc.indexOf('## Kyubi and Nexo design standard');
+const end = doc.indexOf('\n## ', start + 1);
+const listed = colours(doc.slice(start, end === -1 ? undefined : end));
 const tokens = readFileSync(join(web, 'src/styles/tokens.css'), 'utf8');
 
 function colours(text: string): Set<string> {
