@@ -22,7 +22,7 @@ function parsePlan(text: string): Plan {
     || !('name' in plan) || !(plan.name === null || typeof plan.name === 'string')
     || !('template' in plan) || !(plan.template === null || typeof plan.template === 'string')
     || !('schema' in plan) || !(plan.schema === null || typeof plan.schema === 'string')) {
-    throw new Error('Invalid setup proposal');
+    throw new Error(t.invalid);
   }
   return { name: plan.name, template: plan.template, schema: plan.schema, sources: plan.sources, outputs: plan.outputs };
 }
