@@ -1,53 +1,113 @@
-//! Layout spelling is independent of confirmed context and transport identity.
+//! Layout spelling is independent of confirmed context and transport identity: the documents
+//! are the CLR writer's, laid out by the publication layout and addressed by the transport.
 #![allow(clippy::unwrap_used)]
 use kyubi_sink_context::publication::Layout;
+
+/// The layout's documents as a writer of its format writes them, each context set addressed under
+/// `root` (the transport's data), as (topic, body).
+fn documents(
+    layout: &Layout,
+    root: &str,
+    envelope: &kyubi_core::Envelope,
+) -> Vec<(String, serde_json::Value)> {
+    let addressing = format!(
+        r#"[readings]
+escape = {{ keep = "A-Za-z0-9", other = "percent" }}
+[context]
+each = "{}"
+topic = [{{ fixed = "{root}" }}, {{ part = "log" }}, {{ part = "thing" }}]
+escape = {{ keep = "", other = "keep", refuse_chars = "+#\u0000", refuse = [""] }}
+"#,
+        layout.groups[&layout.root_group].entity
+    );
+    let mut writer = kyubi_clr::writer::Writer::shipped(&layout.format)
+        .unwrap()
+        .addressed(&addressing, |_| None)
+        .unwrap()
+        .laid_out(layout.document())
+        .unwrap();
+    writer.open(kyubi_core::testing::sample_log());
+    let batch = writer.documents(std::slice::from_ref(envelope)).unwrap();
+    assert!(batch.refused.is_none(), "{:?}", batch.refused);
+    batch
+        .items
+        .into_iter()
+        .map(|(_, m)| {
+            (
+                m.topic().join("/"),
+                serde_json::from_slice(m.bytes()).unwrap(),
+            )
+        })
+        .collect()
+}
+
 #[test]
 fn every_asset_has_one_stable_key_and_only_confirmed_rows() {
     let layout = Layout::load("layout.toml").unwrap();
     let rows = kyubi_context_contract::testing::evidence();
-    let log = kyubi_core::testing::sample_log();
-    let messages = layout.messages(&log, &rows[0]).unwrap();
+    let messages = documents(&layout, "kyubi/context", &rows[0]);
     assert_eq!(messages.len(), 2);
-    let values: Vec<serde_json::Value> = messages
+    let asset = messages
         .iter()
-        .map(|(_, _, body)| serde_json::from_slice(body).unwrap())
-        .collect();
-    let asset = values
-        .iter()
+        .map(|(_, v)| v)
         .find(|v| v["points"].as_array().unwrap().len() == 1)
         .unwrap();
     assert_eq!(asset["points"][0]["fields"]["measure"], "temperature");
     assert!(asset["points"][0]["fields"]["sort"].is_null());
-    let changed = layout.messages(&log, &rows[3]).unwrap();
+    let changed = documents(&layout, "kyubi/context", &rows[3]);
     assert_eq!(
         messages.iter().map(|m| &m.0).collect::<Vec<_>>(),
         changed.iter().map(|m| &m.0).collect::<Vec<_>>()
     );
-    assert!(changed.iter().any(|(_, _, body)| {
-        serde_json::from_slice::<serde_json::Value>(body).unwrap()["closed"]
-            .as_array()
-            .unwrap()
-            .len()
-            == 1
-    }));
+    assert!(
+        changed
+            .iter()
+            .any(|(_, body)| body["closed"].as_array().unwrap().len() == 1)
+    );
     let mut renamed = layout.clone();
-    renamed.root = "company/context".into();
     for v in renamed.keys.values_mut() {
         *v = format!("company_{v}");
     }
     renamed.validate().unwrap();
-    let changed = renamed.messages(&log, &rows[0]).unwrap();
+    let changed = documents(&renamed, "company/context", &rows[0]);
     assert!(
         changed
             .iter()
-            .all(|(_, topic, _)| topic.starts_with("company/context/"))
+            .all(|(topic, _)| topic.starts_with("company/context/"))
     );
-    assert!(
-        serde_json::from_slice::<serde_json::Value>(&changed[0].2)
-            .unwrap()
-            .get("company_asset")
-            .is_some()
-    );
+    assert!(changed[0].1.get("company_asset").is_some());
+    assert!(changed[0].1.get("asset").is_none());
+}
+
+/// A layout that cannot write its documents is refused before anything is sent.
+#[test]
+fn a_layout_that_does_not_hold_is_refused() {
+    let layout = Layout::load("layout.toml").unwrap();
+    let refused = |change: &dyn Fn(&mut Layout)| {
+        let mut l = layout.clone();
+        change(&mut l);
+        l.validate().is_err()
+    };
+    assert!(refused(&|l| l.format = "context-documents".into()));
+    assert!(refused(&|l| l.stream.clear()));
+    assert!(refused(&|l| l.root_group = "nowhere".into()));
+    assert!(refused(&|l| {
+        let root = l.root_group.clone();
+        l.groups.get_mut(&root).unwrap().single = false;
+    }));
+    assert!(refused(&|l| {
+        l.keys.remove("deleted");
+    }));
+    assert!(refused(&|l| {
+        l.keys.insert("deleted".into(), "closed".into());
+    }));
+    assert!(refused(&|l| {
+        l.keys.insert("id".into(), "line\nbreak".into());
+    }));
+    // A format that is not shipped is no writer.
+    let mut unknown = layout.clone();
+    unknown.format = "no-such-format@1".into();
+    assert!(kyubi_clr::writer::Writer::shipped(&unknown.format).is_err());
 }
 
 #[test]
