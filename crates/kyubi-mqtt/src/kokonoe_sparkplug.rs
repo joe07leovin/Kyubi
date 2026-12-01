@@ -238,6 +238,9 @@ pub struct SparkplugFace {
     readers: BTreeMap<SeqId, ReadContext>,
     /// What the writer wrote of records a delivery prepared, by position.
     prepared: BTreeMap<SeqId, Written>,
+    /// What the metric lists of the batches prepared since the package last asked were
+    /// written without.
+    lost: kyubi_clr::lost::LossTally,
     map: SparkplugMap,
     mapping_version: Option<MappingVersion>,
     current: BTreeMap<ChannelId, Current>,
@@ -277,6 +280,7 @@ impl SparkplugFace {
             base,
             readers: BTreeMap::new(),
             prepared: BTreeMap::new(),
+            lost: kyubi_clr::lost::LossTally::default(),
             log,
             map,
             mapping_version,
@@ -473,12 +477,20 @@ impl SparkplugFace {
         for envelope in envelopes {
             self.prepared.remove(&envelope.id());
             let written = self.written(envelope);
-            if let Err(why) = &written {
-                return Some((envelope.id(), why.clone()));
+            match &written {
+                Err(why) => return Some((envelope.id(), why.clone())),
+                Ok(Some(list)) => self.lost.count([(envelope.id(), list)]),
+                Ok(None) => {}
             }
             self.prepared.insert(envelope.id(), written);
         }
         None
+    }
+
+    /// What the metric lists of the batches prepared since the last call were written without:
+    /// the package takes it once per delivery and hands it to the host with the confirmation.
+    pub fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.lost.take()
     }
 
     /// Records up to `through` are delivered and persisted: forgets the readers only earlier
@@ -1357,5 +1369,20 @@ mod tests {
             Record::RawPayload(r) => r.t_origin.and_then(millis),
             _ => None,
         }
+    }
+
+    /// A value a Sparkplug metric is written without (its unit, with no context in force) is
+    /// counted once per record when the batch is prepared for delivery, and taken once.
+    #[test]
+    fn what_a_delivered_metric_is_written_without_is_counted_once() {
+        let a = channel("a");
+        let mut f = face(&a);
+        let envs = sealed(vec![value(&a, 1000, 7, None), value(&a, 2000, 8, None)]);
+        assert_eq!(f.prepare(&envs), None);
+        // Prepared again (a retried batch): counted once.
+        assert_eq!(f.prepare(&envs), None);
+        let lost = f.lost().unwrap();
+        assert_eq!(lost.values, 2, "{lost:?}");
+        assert_eq!(f.lost(), None, "taken once");
     }
 }

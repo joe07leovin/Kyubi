@@ -975,13 +975,12 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             None => Ok(through),
         }
     }
-    /// JSON: what the messages of the batch were written without, counted from the writer's
-    /// messages it prepared. Sparkplug's metric lists come to the same count when it writes
-    /// through the CLR.
+    /// What the batch was written without, counted from what the writer prepared for it: JSON
+    /// messages, Sparkplug metric lists.
     fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
         match self.publisher.as_mut()? {
             Publisher::Json(p) => p.encoder_mut().lost(),
-            Publisher::Sparkplug(_) => None,
+            Publisher::Sparkplug(p) => p.face_mut().lost(),
         }
     }
     async fn maintain(&mut self) -> Result<(), Error> {
