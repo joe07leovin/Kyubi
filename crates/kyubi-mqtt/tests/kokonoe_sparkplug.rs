@@ -510,6 +510,16 @@ async fn rebirth_after_reconnect_with_next_bdseq_and_replays_historical() {
 }
 
 #[tokio::test]
+async fn closing_before_any_session_releases_the_link_and_owes_no_death() {
+    let fake = Fake::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut p = open(&fake, &dir);
+    assert!(p.go_offline(Duration::from_secs(1)).await);
+    assert_eq!(fake.broker.lock().unwrap().disconnects, 1);
+    assert!(fake.sent().is_empty());
+}
+
+#[tokio::test]
 async fn bdseq_survives_a_restart() {
     let (mut store, _) = sealed_log(records()).await;
     let dir = tempfile::tempdir().unwrap();

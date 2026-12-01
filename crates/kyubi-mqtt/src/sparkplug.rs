@@ -700,9 +700,22 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
     /// then disconnects (also bounded by `max`). A clean disconnect
     /// suppresses the will, so this is the offline path when Kyubi
     /// stops on purpose. Returns whether NDEATH was acknowledged; `false`
-    /// if not connected.
+    /// if a session was begun and is no longer connected; `true` when none was begun.
     pub async fn go_offline(&mut self, max: Duration) -> bool {
         let (true, Some(bd)) = (self.connected, self.current_bd) else {
+            if self.current_bd.is_none() {
+                // No session was ever begun (opened and closed before a first turn, as the
+                // destination test does): no NBIRTH went out, so no NDEATH is owed. Release the
+                // link and report a clean close.
+                match timeout(max, self.transport.disconnect()).await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(err)) => {
+                        tracing::warn!(error = %err, "kokonoe sparkplug disconnect failed");
+                    }
+                    Err(_) => tracing::warn!("kokonoe sparkplug disconnect timed out"),
+                }
+                return true;
+            }
             return false;
         };
         let death = self.face.death(bd);
