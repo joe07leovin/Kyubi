@@ -82,7 +82,7 @@ async fn one_record_batches_on_a_bucket_cost_the_batch_not_the_archive() {
 async fn one_record_batches_on_a_folder_are_bounded_by_the_file_size() {
     let temp = tempfile::tempdir().unwrap();
     let envelopes = mixed(3_000);
-    let store = Faulty::new(crate::storage::Folder(folder(temp.path())));
+    let store = Faulty::new(crate::storage::Folder::new(folder(temp.path())));
     let seen = store.seen.clone();
     let file_bytes = policy().unwrap().min_file_bytes * 2;
     let mut a = archive(store, Clock::default(), |a| {
@@ -118,7 +118,7 @@ async fn a_growing_archive_costs_each_batch_the_same() {
     let batch = delivery().unwrap().batch_records.get();
     let envelopes = mixed(n);
     let temp = tempfile::tempdir().unwrap();
-    let store = Faulty::new(crate::storage::Folder(folder(temp.path())));
+    let store = Faulty::new(crate::storage::Folder::new(folder(temp.path())));
     let seen = store.seen.clone();
     let mut a = archive(store, Clock::default(), |a| {
         a.config.file_bytes = policy().unwrap().min_file_bytes;

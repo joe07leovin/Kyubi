@@ -173,7 +173,7 @@ async fn on_a_folder_only_the_lease_holder_writes_or_sweeps() {
     let envelopes = mixed(60);
     let dir = folder(temp.path());
     let gate = Gate::new();
-    let mut a_store = Faulty::new(crate::storage::Folder(dir.clone()));
+    let mut a_store = Faulty::new(crate::storage::Folder::new(dir.clone()));
     a_store.gate = Some(gate.clone());
     let a = archive(a_store, Clock::default(), |_| {});
     let batch = envelopes[..20].to_vec();
@@ -183,7 +183,7 @@ async fn on_a_folder_only_the_lease_holder_writes_or_sweeps() {
         (a, r)
     });
     gate.reached.notified().await;
-    let b_store = Faulty::new(crate::storage::Folder(dir.clone()));
+    let b_store = Faulty::new(crate::storage::Folder::new(dir.clone()));
     let b_seen = b_store.seen.clone();
     let mut b = archive(b_store, Clock::default(), |_| {});
     let said = b.deliver(&envelopes[..20]).await.unwrap_err().to_string();
@@ -607,6 +607,7 @@ async fn over_the_s3_wire_the_swap_names_the_version_it_read() {
                     keys: 3,
                     bytes: 1 << 20,
                     depth: 4,
+                    entries: 100_000,
                 },
             )
             .await
@@ -638,4 +639,132 @@ async fn over_the_s3_wire_the_swap_names_the_version_it_read() {
         said.contains("does not honour conditional writes"),
         "{said}"
     );
+}
+
+fn merge_tune(a: &mut Archive) {
+    a.policy.chapter_positions = 64;
+    a.config.window_ms = 86_400_000;
+}
+
+/// Debris no manifest or chapter names: part-shaped files of a killed or lost writer.
+fn debris() -> Vec<String> {
+    ["a", "b", "c"]
+        .iter()
+        .map(|c| format!("v2/t=readings/w=0/{}.parquet", c.repeat(64)))
+        .collect()
+}
+
+/// After a merge rewrites the closed chapters (`chapters.rewritten` changes), a writer that opens
+/// afterwards builds its filter of names from the rewritten chapters: its sweep keeps every merged
+/// part (and the open chapter's) and counts exactly the debris, nothing else, on a bucket where
+/// it never deletes. The names of the parts merged away are not kept in any filter.
+#[tokio::test]
+async fn a_sweep_after_a_merge_keeps_the_merged_parts_and_counts_only_real_orphans() {
+    let envelopes = mixed(1_100);
+    let memory = Memory::default();
+    let signer = Signer::new();
+    let clock = Clock::default();
+    let mut w = archive(Faulty::new(memory.clone()), clock.clone(), merge_tune);
+    run(&mut w, &envelopes[..1_000], 1).await;
+    let before = (
+        parts(&memory).len(),
+        manifest_of(&w).await.chapters.rewritten,
+    );
+    let mut remover = archive(Faulty::new(memory.clone()), clock.clone(), merge_tune);
+    trusted(&mut remover, &signer);
+    let hold = signer.hold("ana", true);
+    let mut merged = 0;
+    loop {
+        let report = remover.removal(&hold).await.unwrap();
+        merged += report.merged;
+        if !report.more {
+            break;
+        }
+    }
+    assert!(merged > 0);
+    let m = manifest_of(&w).await;
+    assert!(m.chapters.rewritten > before.1, "the merge rewrote nothing");
+    assert!(
+        parts(&memory).len() * 10 < before.0,
+        "the merge packed nothing"
+    );
+    let wanted = debris();
+    for name in &wanted {
+        memory.set(name, b"debris".to_vec());
+    }
+    // A writer opening after the merge: a new filter, the scan due at once.
+    let after = Faulty::new(memory.clone());
+    let seen = after.seen.clone();
+    let mut s = archive(after, clock.clone(), merge_tune);
+    run(&mut s, &envelopes[1_000..], 10).await;
+    assert!(
+        seen.lock().unwrap().removes.is_empty(),
+        "a bucket writer deleted"
+    );
+    let named_now = named(&s).await;
+    for name in &named_now {
+        assert!(memory.bytes(name).is_some(), "{name} is named and gone");
+    }
+    let unnamed: Vec<String> = parts(&memory)
+        .into_iter()
+        .filter(|n| !named_now.contains(n))
+        .collect();
+    let mut unnamed_sorted = unnamed.clone();
+    unnamed_sorted.sort();
+    assert_eq!(unnamed_sorted, wanted, "only the debris is unnamed");
+    let found = manifest_of(&s).await.orphans;
+    assert_eq!(
+        (found.count, found.bytes, found.kept_unknown),
+        (wanted.len() as u64, 6 * wanted.len() as u64, 0),
+        "{found:?}"
+    );
+}
+
+/// The same on a folder, where the sweep deletes. A folder never takes a signed removal and its
+/// commits already replace parts, so the archive is merged as a bucket and then laid out as the
+/// folder it would be (`spill`): the writer that opens it, under the lease, builds its filter
+/// from the rewritten chapters, keeps every merged part and removes exactly the debris.
+#[tokio::test]
+async fn a_folder_sweep_after_a_merge_keeps_the_merged_parts_and_removes_only_real_orphans() {
+    use crate::storage::Folder;
+    let envelopes = mixed(1_100);
+    let memory = Memory::default();
+    let signer = Signer::new();
+    let clock = Clock::default();
+    let mut w = archive(Faulty::new(memory.clone()), clock.clone(), merge_tune);
+    run(&mut w, &envelopes[..1_000], 1).await;
+    let mut remover = archive(Faulty::new(memory.clone()), clock.clone(), merge_tune);
+    trusted(&mut remover, &signer);
+    let hold = signer.hold("ana", true);
+    let mut merged = 0;
+    loop {
+        let report = remover.removal(&hold).await.unwrap();
+        merged += report.merged;
+        if !report.more {
+            break;
+        }
+    }
+    assert!(merged > 0);
+    let rewritten = manifest_of(&w).await.chapters.rewritten;
+    assert!(rewritten > 0, "the merge rewrote nothing");
+    let temp = tempfile::tempdir().unwrap();
+    let dir = spill(&memory, temp.path());
+    let wanted = debris();
+    for name in &wanted {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"debris").unwrap();
+    }
+    let mut s = archive(Folder::new(dir.clone()), clock.clone(), merge_tune);
+    run(&mut s, &envelopes[1_000..], 10).await;
+    for name in &wanted {
+        assert!(!dir.join(name).exists(), "{name} is debris and was kept");
+    }
+    let named_now = named(&s).await;
+    for name in &named_now {
+        assert!(dir.join(name).exists(), "{name} is named and was removed");
+    }
+    assert_eq!(manifest_of(&s).await.orphans.kept_unknown, 0);
+    let (held, words) = rebuild(&dir, &[]);
+    assert!(held, "{words}");
 }

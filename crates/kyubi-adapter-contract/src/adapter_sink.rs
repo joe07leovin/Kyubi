@@ -52,6 +52,10 @@ pub enum Capability {
     /// records ("Will send"): the same renderer the delivery uses, each piece of text marked
     /// with the output field that produced it.
     Preview,
+    /// May answer `held` (an `Outcome::Held`): the output waits for something outside the
+    /// package to change. The host sends [`Operation::Open`]'s `holds` only to a package that
+    /// declares this, and the package answers `held` only after the host said it understands it.
+    Hold,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,6 +179,11 @@ pub enum Operation {
         settings: SetupDraft,
         /// Approved contextual mappings.
         mappings: Vec<MappingRow>,
+        /// The host understands an `Outcome::Held` answer (the handshake of that capability).
+        /// Sent only to a package that declares [`Capability::Hold`], so an older package never
+        /// sees it; a host that does not send it is answered with the plain failure instead.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        holds: bool,
     },
     /// Exact sealed envelope bytes, in increasing sequence order.
     Deliver {

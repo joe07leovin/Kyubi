@@ -139,7 +139,7 @@ async fn a_held_package_answers_held_with_its_reason_and_details_redacted() {
     let request = serde_json::json!({"version":1,"request_id":1,"operation":{
         "op":"open","log":kyubi_core::testing::sample_log().to_string(),
         "settings":{"adapter":"fixture","values":{"token":"fixture:token"}},
-        "mappings":[],"credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}
+        "mappings":[],"holds":true,"credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}
     }});
     let mut native = Native {
         held: true,
@@ -154,6 +154,33 @@ async fn a_held_package_answers_held_with_its_reason_and_details_redacted() {
     };
     assert_eq!(reason, "the archive is paused for a removal");
     assert_eq!(details, "removal r1 since 7 [redacted]");
+}
+
+/// A host that did not say at open that it understands `held` (an older host, which would read
+/// it as a protocol error) is answered with the failure it always got, the reason redacted.
+#[tokio::test]
+async fn a_held_package_answers_the_plain_failure_to_a_host_that_did_not_advertise_held() {
+    let policy: DeliveryPolicy = toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
+    let request = serde_json::json!({"version":1,"request_id":1,"operation":{
+        "op":"open","log":kyubi_core::testing::sample_log().to_string(),
+        "settings":{"adapter":"fixture","values":{"token":"fixture:token"}},
+        "mappings":[],"credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}
+    }});
+    let mut native = Native {
+        held: true,
+        ..Native::default()
+    };
+    let mut output = vec![];
+    let input = format!(
+        "{request}
+"
+    );
+    let _ = server::serve(input.as_bytes(), &mut output, &mut native, policy).await;
+    let reply: Reply = serde_json::from_slice(&output).unwrap();
+    let Outcome::Rejected { reason } = reply.outcome else {
+        panic!("an older host was sent held: {:?}", reply.outcome)
+    };
+    assert_eq!(reason, "the archive is paused for a removal");
 }
 
 #[tokio::test]

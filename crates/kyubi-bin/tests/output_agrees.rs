@@ -404,6 +404,7 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
                 log: log.to_string(),
                 settings: settings.clone(),
                 mappings: Vec::new(),
+                holds: false,
             },
         ),
         frame(

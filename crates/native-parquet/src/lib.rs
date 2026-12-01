@@ -144,6 +144,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         // It answers "describe yourself" for its contract check: the folder or bucket must be
         // there and writable; the files are its own, so their columns are shown unchecked.
         kyubi_sink_process::package::enable_describe(&mut manifest)?;
+        kyubi_sink_process::package::enable_hold(&mut manifest)?;
         Ok(manifest)
     })
 }
@@ -184,7 +185,7 @@ pub fn files(
     writer.open(log.clone());
     writer.contract(contract);
     let archive = Archive::new(
-        Box::new(storage::Folder(std::path::PathBuf::new())),
+        Box::new(storage::Folder::new(std::path::PathBuf::new())),
         writer,
         archive::Config {
             log: log.to_string(),
@@ -452,8 +453,9 @@ pub async fn remove_unused(
     })
 }
 
-/// The unused files the bucket's last scan found (count, bytes, oldest last-modified in ms):
-/// what the output's screen and gauges show.
+/// The unused files the last scan found (count, bytes, oldest last-modified in ms) and the
+/// files its filter kept that it could not tell from named parts: what the output's screen and
+/// gauges show.
 ///
 /// # Errors
 /// The setup does not open, or the manifest does not read.
@@ -461,11 +463,16 @@ pub async fn unused_files(
     settings: &SetupDraft,
     log: &LogId,
     credentials: &CredentialValues,
-) -> Result<(u64, u64, Option<i64>), String> {
+) -> Result<(u64, u64, Option<i64>, u64), String> {
     let archive = configure(settings, log, Some(credentials)).map_err(|e| e.to_string())?;
     let found = archive.manifest().await.map_err(|e| e.to_string())?;
-    Ok(found.map_or((0, 0, None), |(_, m)| {
-        (m.orphans.count, m.orphans.bytes, m.orphans.oldest_ms)
+    Ok(found.map_or((0, 0, None, 0), |(_, m)| {
+        (
+            m.orphans.count,
+            m.orphans.bytes,
+            m.orphans.oldest_ms,
+            m.orphans.kept_unknown,
+        )
     }))
 }
 

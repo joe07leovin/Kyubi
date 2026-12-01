@@ -104,3 +104,15 @@ pub fn enable_preview(manifest: &mut AdapterManifest) -> Result<(), String> {
         .insert(kyubi_adapter_contract::adapter_sink::Capability::Preview);
     Ok(())
 }
+
+/// Declare that the backend may answer `held` (an archive paused for a removal): the host says
+/// at open whether it understands that answer, and an older host gets the plain failure.
+pub fn enable_hold(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Hold);
+    Ok(())
+}

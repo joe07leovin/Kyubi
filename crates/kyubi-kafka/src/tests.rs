@@ -53,6 +53,7 @@ async fn twenty_thousand_neutral_mappings_fit_the_real_open_frame() {
             log: sample_log().to_string(),
             settings,
             mappings,
+            holds: false,
         },
     })
     .unwrap();

@@ -159,17 +159,29 @@ between a check and the delete in which a part a writer is about to confirm can 
   `max_walk_entries` directory entries read), carried on from its cursor. Between scans a
   commit lists and reads nothing of the archive's age; what it replaced is removed from
   `retired`, and the debris of a killed writer waits for the next scan. The folder listing is
-  incremental: directories are read in name order and one wholly before the cursor is not
-  entered, so a page costs the page and the folders on the way to it. It never follows a link
-  (`file_type` and `symlink_metadata`, so a planted loop is neither entered nor listed) and goes
-  no deeper than `max_walk_depth` below `v2`.
+  incremental and never reads a folder whole: each folder is read a few entries at a time in the
+  order the filesystem gives them (never sorted), and the folders a page leaves open (one per
+  level, at most `max_walk_depth` + 1) are kept for the next page, the token being a handle on
+  them. A page reads at most `list_page_keys` files and, in all its folders together, at most
+  the commit's `max_walk_entries` less what its earlier pages read (the page stops inside a
+  folder when they are spent), so one very wide folder, or a table folder that gains a window
+  folder every window, costs a page the same at any age. A token that is not the stopped
+  listing's (another listing began, or the writer restarted) begins again from `v2`. Before a
+  folder is listed it is checked with `symlink_metadata`: a link, or on Windows a reparse point
+  (a junction), is neither entered nor listed, so a planted loop or a link swapped in for a folder
+  since it was seen is not followed; it goes no deeper than `max_walk_depth` below `v2`.
 - **What names a part during a scan.** The open chapter's parts and `retired` are read from the
   manifest. The closed chapters' parts are kept in a Bloom filter of `named_filter_bytes` (the
   names are already sha256, so their probes are slices of them), filled by walking the chapter
   chain back from the head at most `sweep_chapters` chapters per commit, then grown as chapters
   close, and built again when `chapters.rewritten` changes (a merge). Nothing is removed (or
   counted) until the filter is whole for the manifest's head. Its mistakes go one way: a file it
-  holds that no chapter names is kept, never one a chapter names removed. Memory is the
+  holds that no chapter names is kept, never one a chapter names removed. Every file a scan
+  keeps because the filter holds it is counted; what that exceeds the names the filter was given
+  is `orphans.kept_unknown` (the manifest, and the fourth value of `unused_files`; a gauge
+  `archive_orphan_kept_unknown` beside the three below): zero when the filter is sized for the
+  archive, large when it has filled, so a full filter shows as unknown files and never as none.
+  Memory is the
   configured size however old the archive; a commit reads at most `sweep_chapters` chapters. A
   filter that fills keeps more debris (reported on a bucket), never deletes a named part. The
   signed removal (below) is the operator's explicit pass and still reads the whole chain.
@@ -180,7 +192,8 @@ between a check and the delete in which a part a writer is about to confirm can 
   died before its swap). They are counted into the manifest's `orphans` summary: count, bytes, oldest last-modified. The
   output's screen shows "N unused files, X MB, oldest D days" with a Remove action; telemetry
   carries the same three as gauges (`archive_orphan_count`, `archive_orphan_bytes`,
-  `archive_orphan_oldest_s`). Nothing is deleted.
+  `archive_orphan_oldest_s`). Nothing is deleted. A folder removes what it finds, so its
+  summary is only `kept_unknown`.
 - **Signed removal (bucket).** An explicit operator action, signed like any other approval
   (the signer and signature go into the manifest's `hold`). In order:
   1. **Hold:** swap the manifest `If-Match` its current ETag with `hold` set. From that swap on,
@@ -232,7 +245,12 @@ between a check and the delete in which a part a writer is about to confirm can 
   later position") and the position in the details for the log; it writes nothing. Over the
   package protocol that is `Outcome::Held { reason, details }` (credentials redacted from both):
   the host shows the output `held` with the reason, checks again after its longest wait and
-  counts no failure, outage or restart (kyubi-sink-process `hold`). The same path carries a
+  counts no failure, outage or restart (kyubi-sink-process `hold`). `Outcome` refuses unknown
+  answers, so an older host would read `held` as a protocol error: the package declares the
+  `hold` capability, the host sends `holds: true` in `Open` only to a package that declares it, and the
+  package answers `held` only to a host that sent it; any other host gets the plain failure with the
+  same reason (`a_held_package_answers_the_plain_failure_to_a_host_that_did_not_advertise_held`,
+  `the_host_advertises_held_only_to_a_package_that_declares_it`). The same path carries a
   removal's hold at open and at delivery (tested through the installed package:
   `a_held_archive_reaches_the_host_as_held_over_the_package_wire`; and at the host:
   `kyubi-sink-process/tests/held.rs`).
@@ -385,8 +403,15 @@ Failure (fault-injecting `Destination` seam, folder and bucket)
   positions; a due scan stays within `max_list_pages` pages and `max_walk_entries` entries and a
   restarted writer reads at most `sweep_chapters` chapters a commit and removes nothing until it
   has read them all (`tests/sweep.rs`, counted through the storage seam: listings, directory
-  entries examined, chapter files read). Hostile: a planted link loop, a tree deeper than the
-  bound, and a filter that is full (`storage.rs`, `tests/sweep.rs`).
+  entries examined, chapter files read). A scan commit reads exactly the configured budget of
+  directory entries at a few hundred positions and at several thousand
+  (`a_scan_page_reads_the_same_number_of_entries_at_any_archive_age`); one very wide folder and a
+  table folder that gains window folders as it is listed cost each page within the bound and keep
+  one open folder per level (`storage.rs`). A sweep after a merge keeps every merged part and
+  counts (bucket) or removes (folder) only the real orphans
+  (`tests/bucket.rs`: the folder case merges as a bucket and lays the archive out as a folder, since a folder commit already replaces parts). Hostile: a planted link loop, a link or a Windows junction put where a
+  folder was, a tree deeper than the bound, and a filter that is full and reports what it keeps
+  (`storage.rs`, `tests/sweep.rs`).
 - Kill after a ledger commit with a `refused` row, before the host saved: the replay returns
   `Refused { at }` again, the host sets aside once (one entry), the next batch starts at `at + 1`.
 - Manifest swap refused (`412`) by a second writer: no confirm; the loser stops with

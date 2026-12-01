@@ -140,6 +140,15 @@ pub(crate) struct Orphans {
     /// When the oldest was last modified (ms since the epoch).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_ms: Option<i64>,
+    /// Files the closed chapters' filter held that the scan could not tell from named parts:
+    /// debris it kept rather than risk a named part (more as the filter fills; none when it is
+    /// sized for the archive). A floor, zero when a named part is itself missing.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub kept_unknown: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// A signed removal in progress: every writer is held while it is set.

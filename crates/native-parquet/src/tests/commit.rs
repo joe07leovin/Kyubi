@@ -54,7 +54,7 @@ async fn every_position_has_its_ledger_row_raw_copy_and_row_and_the_rebuild_chec
             if bucket {
                 Box::new(memory.clone())
             } else {
-                Box::new(Folder(folder(temp.path())))
+                Box::new(Folder::new(folder(temp.path())))
             }
         };
         let tune = |a: &mut Archive| {
@@ -121,7 +121,7 @@ async fn a_refused_position_is_refused_again_on_replay_and_delivery_goes_on_afte
         let store: Box<dyn Store> = if bucket {
             Box::new(Memory::default())
         } else {
-            Box::new(Folder(folder(temp.path())))
+            Box::new(Folder::new(folder(temp.path())))
         };
         let shared: Arc<dyn Store> = Arc::from(store);
         let tune = |a: &mut Archive| a.config.file_bytes = min_file_bytes();
@@ -220,7 +220,7 @@ async fn a_kill_after_any_step_ends_as_an_uninterrupted_run() {
                 if bucket {
                     Box::new(memory.clone())
                 } else {
-                    Box::new(Folder(folder(dir)))
+                    Box::new(Folder::new(folder(dir)))
                 }
             };
             let mut a = archive(
@@ -301,7 +301,7 @@ async fn snapshot(
     };
     if !bucket {
         let mut all = Vec::new();
-        crate::storage::Folder(folder(dir))
+        crate::storage::Folder::new(folder(dir))
             .list(
                 "v2",
                 None,
@@ -309,6 +309,7 @@ async fn snapshot(
                     keys: 100_000,
                     bytes: 0,
                     depth: 4,
+                    entries: 100_000,
                 },
             )
             .await
@@ -317,6 +318,8 @@ async fn snapshot(
             .into_iter()
             .filter(|l| !l.name.ends_with(".lock"))
             .for_each(|l| all.push(l.name));
+        // The folders give their entries in their own order.
+        all.sort();
         assert_eq!(all, names, "a folder holds only what its manifest names");
     }
     names.iter().map(|n| (n.clone(), read(n))).collect()
@@ -328,7 +331,7 @@ async fn snapshot(
 async fn a_busy_retired_part_is_reported_and_removed_later() {
     let temp = tempfile::tempdir().unwrap();
     let envelopes = mixed(30);
-    let store = Faulty::new(Folder(folder(temp.path())));
+    let store = Faulty::new(Folder::new(folder(temp.path())));
     let seen = store.seen.clone();
     let mut a = archive(store, Clock::default(), |_| {});
     run(&mut a, &envelopes[..10], 10).await;
@@ -427,7 +430,7 @@ async fn a_version_1_archive_continues_into_version_2() {
         "pending": null, "retired": null});
     let v1_bytes = serde_json::to_vec(&v1_manifest).unwrap();
     std::fs::write(dir.join("manifest.json"), &v1_bytes).unwrap();
-    let mut a = archive(Folder(dir.clone()), Clock::default(), |_| {});
+    let mut a = archive(Folder::new(dir.clone()), Clock::default(), |_| {});
     a.writer
         .resume(&in_force(&envelopes, envelopes[12].id()).unwrap());
     // Overlapping the v1 range: checked against the v1 part, then continued in v2.
@@ -474,7 +477,7 @@ async fn every_value_kind_lands_as_written_a_loss_or_refused_never_a_stall() {
         envelopes.push(chain.append(r).unwrap());
     }
     let temp = tempfile::tempdir().unwrap();
-    let mut a = archive(Folder(folder(temp.path())), Clock::default(), |a| {
+    let mut a = archive(Folder::new(folder(temp.path())), Clock::default(), |a| {
         a.config.file_bytes = min_file_bytes();
     });
     let refused = run(&mut a, &envelopes, 64).await;
@@ -560,7 +563,7 @@ async fn a_replay_further_back_than_the_archive_checks_is_held_with_its_reason()
     let temp = tempfile::tempdir().unwrap();
     let dir = folder(temp.path());
     let envelopes = plain(700);
-    let mut a = archive(Folder(dir.clone()), Clock::default(), |a| {
+    let mut a = archive(Folder::new(dir.clone()), Clock::default(), |a| {
         a.policy.chapter_positions = 64;
         a.policy.max_replay_chapters = 2;
     });
@@ -648,7 +651,7 @@ async fn a_format_change_partway_through_a_log_starts_new_parts_and_keeps_every_
     let temp = tempfile::tempdir().unwrap();
     let dir = folder(temp.path());
     let envelopes = plain(120);
-    let mut a = archive(Folder(dir.clone()), Clock::default(), |_| {});
+    let mut a = archive(Folder::new(dir.clone()), Clock::default(), |_| {});
     run(&mut a, &envelopes[..60], 20).await;
     drop(a);
     let shipped = kyubi_clr::writer::shipped_profile("readable-row").unwrap();
@@ -662,7 +665,7 @@ type = \"u8\"";
     let writer =
         kyubi_clr::writer::Writer::load(&kyubi_clr::writer::shipped_formats().unwrap(), &next)
             .unwrap();
-    let mut b = archive_with(Folder(dir.clone()), writer, Clock::default(), |_| {});
+    let mut b = archive_with(Folder::new(dir.clone()), writer, Clock::default(), |_| {});
     run(&mut b, &envelopes[60..], 20).await;
     let m = manifest_of(&b).await;
     let parts = |table: &str, format: &str| -> Vec<crate::manifest::PartRef> {

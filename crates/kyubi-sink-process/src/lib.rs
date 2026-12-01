@@ -737,6 +737,15 @@ impl DeliveryFactory for Host {
         }
     }
 }
+/// Whether the host tells this package at open that it understands a `held` answer: only a
+/// package that declares the capability is sent the field, so an older package never sees it,
+/// and one that declares it but is opened by an older host is answered with the plain failure.
+fn understands_hold(manifest: &kyubi_adapter_contract::adapter::AdapterManifest) -> bool {
+    manifest.sink.as_ref().is_some_and(|d| {
+        d.capabilities
+            .contains(&kyubi_adapter_contract::adapter_sink::Capability::Hold)
+    })
+}
 impl Host {
     async fn open_session(&self, session: &mut Session, log: &LogId) -> Result<(), Error> {
         let outcome = session
@@ -745,6 +754,7 @@ impl Host {
                     log: log.to_string(),
                     settings: self.configuration.settings.clone(),
                     mappings: self.configuration.mappings.clone(),
+                    holds: understands_hold(&self.configuration.package.manifest),
                 },
                 Some(&self.configuration.credentials),
             )
@@ -2399,6 +2409,30 @@ mod gate_tests {
             edge: EdgeId::new("e1").unwrap(),
             kind,
         }
+    }
+
+    /// The host says it understands `held` only to a package that declares the capability (an
+    /// older package, which refuses an unknown field, is never sent it), and that field is on
+    /// the wire only when set (an older package's `Open` is byte for byte what it was).
+    #[test]
+    fn the_host_advertises_held_only_to_a_package_that_declares_it() {
+        use kyubi_adapter_contract::adapter_sink::Operation;
+        assert!(!super::understands_hold(&manifest(&[])));
+        assert!(super::understands_hold(&manifest(&[Capability::Hold])));
+        let open = |holds| {
+            serde_json::to_value(Operation::Open {
+                log: "l".into(),
+                settings: kyubi_adapter_contract::connection_setup::SetupDraft {
+                    adapter: "fixture".into(),
+                    values: std::collections::BTreeMap::new(),
+                },
+                mappings: Vec::new(),
+                holds,
+            })
+            .unwrap()
+        };
+        assert!(open(false).get("holds").is_none());
+        assert_eq!(open(true)["holds"], true);
     }
 
     #[test]

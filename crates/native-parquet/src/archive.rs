@@ -52,6 +52,9 @@ struct Named {
     /// The newest head whose whole chain is in the filter.
     covered: Option<Head>,
     walk: Option<Walk>,
+    /// Names put in the filter that it did not already hold: what the closed chapters name, up
+    /// to a name the filter mistook for one it held.
+    inserted: u64,
 }
 
 /// A walk of the chain towards `target`, from `next` back, ending where `stop` (a chapter
@@ -67,6 +70,9 @@ struct Walk {
 struct Scan {
     token: Option<String>,
     running: Orphans,
+    /// Files this scan found that the filter holds and nothing else names (the closed chapters'
+    /// parts, and any debris the filter cannot tell from them).
+    held: u64,
     last_ms: Option<i64>,
     summary: Option<Orphans>,
 }
@@ -993,6 +999,7 @@ impl Archive {
             keys: self.policy.list_page_keys,
             bytes: self.policy.list_page_bytes,
             depth: self.policy.max_walk_depth,
+            entries: self.policy.max_walk_entries,
         }
     }
 
@@ -1025,7 +1032,9 @@ impl Archive {
                 budget -= 1;
                 let (_, c) = self.chapter(&h).await?;
                 for p in &c.parts {
-                    self.named.filter.insert(&p.sha);
+                    if !self.named.filter.insert(&p.sha) {
+                        self.named.inserted += 1;
+                    }
                 }
                 walk.next = c.previous;
             }
@@ -1068,9 +1077,15 @@ impl Archive {
             if visited >= self.policy.max_walk_entries {
                 break;
             }
+            // The commit's whole budget of directory entries, less what its pages have read:
+            // a page stops inside a folder when it is spent.
+            let bounds = PageBounds {
+                entries: self.policy.max_walk_entries - visited,
+                ..self.page_bounds()
+            };
             let page = self
                 .store
-                .list("v2", self.scan.token.as_deref(), self.page_bounds())
+                .list("v2", self.scan.token.as_deref(), bounds)
                 .await?;
             visited = visited.saturating_add(page.visited);
             for l in page.entries {
@@ -1079,7 +1094,11 @@ impl Archive {
                 else {
                     continue;
                 };
-                if own.contains(&l.name) || self.named.filter.holds(&sha) {
+                if own.contains(&l.name) {
+                    continue;
+                }
+                if self.named.filter.holds(&sha) {
+                    self.scan.held += 1;
                     continue;
                 }
                 if folder {
@@ -1093,9 +1112,20 @@ impl Archive {
             }
             self.scan.token = page.next;
             if self.scan.token.is_none() {
-                if !folder {
-                    self.scan.summary = Some(std::mem::take(&mut self.scan.running));
+                // A name the filter holds is a closed chapter's part, or debris it cannot tell
+                // from one: what it holds beyond the names it was given is reported, so a
+                // filter that has filled shows as unknown files, never as none.
+                let mut summary = std::mem::take(&mut self.scan.running);
+                summary.kept_unknown =
+                    std::mem::take(&mut self.scan.held).saturating_sub(self.named.inserted);
+                // A folder removed what it found: only what is kept is left to report.
+                if folder {
+                    summary = Orphans {
+                        kept_unknown: summary.kept_unknown,
+                        ..Orphans::default()
+                    };
                 }
+                self.scan.summary = Some(summary);
                 self.scan.last_ms = Some(now);
                 break;
             }
@@ -1111,6 +1141,7 @@ impl Named {
             filter: Filter::new(filter_bytes),
             covered: None,
             walk: None,
+            inserted: 0,
         }
     }
 }
@@ -1146,10 +1177,13 @@ impl Filter {
             .collect()
     }
 
-    fn insert(&mut self, sha: &str) {
+    /// Put a name in; whether the filter already held it.
+    fn insert(&mut self, sha: &str) -> bool {
+        let held = self.holds(sha);
         for (byte, mask) in self.probes(sha) {
             self.bits[byte] |= mask;
         }
+        held
     }
 
     fn holds(&self, sha: &str) -> bool {

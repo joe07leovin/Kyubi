@@ -133,6 +133,8 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     let mut expected = 1_u64;
     let mut opened = false;
     let mut released = false;
+    // Whether the host said at open that it understands a `held` answer.
+    let mut host_holds = false;
     let mut secrets = CredentialValues::new();
     let result = async {
         loop {
@@ -168,7 +170,9 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     log,
                     settings,
                     mappings,
+                    holds,
                 } if !opened => {
+                    host_holds = holds;
                     let credentials: CredentialValues = private
                         .credentials
                         .ok_or(Error::Protocol)?
@@ -281,9 +285,14 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 version: VERSION,
                 request_id: request.request_id,
                 outcome: outcome.unwrap_or_else(|error| match error {
-                    Error::Held(held) => Outcome::Held {
+                    Error::Held(held) if host_holds => Outcome::Held {
                         reason: Error::destination(held.reason, &secrets).to_string(),
                         details: Error::destination(held.details, &secrets).to_string(),
+                    },
+                    // A host that did not say it understands `held` is told as before: a
+                    // failure with the reason.
+                    Error::Held(held) => Outcome::Rejected {
+                        reason: Error::destination(held.reason, &secrets).to_string(),
                     },
                     error => Outcome::Rejected {
                         reason: Error::destination(error, &secrets).to_string(),

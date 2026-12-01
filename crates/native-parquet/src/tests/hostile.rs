@@ -137,7 +137,7 @@ async fn a_listing_that_never_ends_is_bounded() {
 async fn a_tampered_archive_is_found_by_the_rebuild_check() {
     let temp = tempfile::tempdir().unwrap();
     let dir = folder(temp.path());
-    let mut a = archive(Folder(dir.clone()), Clock::default(), |a| {
+    let mut a = archive(Folder::new(dir.clone()), Clock::default(), |a| {
         a.policy.chapter_positions = 32;
     });
     run(&mut a, &mixed(64), 64).await;
