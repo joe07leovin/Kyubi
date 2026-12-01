@@ -9,7 +9,7 @@ writing.
 | Shipped Python | Who runs it | Rust today |
 |---|---|---|
 | `ontology/site_packs.py`, `site_catalog.py`, `pack_format.py` (882 lines): admit sector packs, keep the offline site catalogue `ontology.sqlite`, publish `dictionary/active.toml` | the three installers (`packaging/linux/postinst`, `macos/postinstall`, `windows/kyubi.nsi` call `python3`/`py.exe`), tutorial 050, by hand | read side only: `kyubi-collector/src/site_vocabulary.rs` opens `ontology.sqlite` read-only for screens and `kyubi ontology proposals` |
-| `connectors/python-openmaint` (CMMS reader) | the old Python runner; tests use it as the answer key and as the Python plugin fixture | already replaced: `connectors/native-openmaint` is a data profile over `native-http-json`, proven equal by `crates/native-http-json/tests/answer_key.rs` |
+| `connectors/python-openmaint` (CMMS reader) | the old Python runner; tests use it as the answer key and as the Python plugin fixture | already replaced: `connectors/native-openmaint` is a data profile over `native-http-json`, proven equal by `crates/native-http-json/tests/it/answer_key.rs` |
 
 How the `.py` files reach a release: `tools/package-release.ps1` copies the data folders named in
 `packaging/data-folders.toml` beside the program through `tools/data_folders.py copy`. The

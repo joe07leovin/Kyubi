@@ -5,6 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lib]
+test = false
+
+[[bin]]
+name = "kyubi-context-bench"
+test = false
+
 [dependencies]
 kyubi-adapter-contract.workspace = true
 anyhow.workspace = true

@@ -9,6 +9,7 @@ publish.workspace = true
 package = true
 [[bin]]
 name = "native-http-in"
+test = false
 path = "src/main.rs"
 [dependencies]
 kyubi-package.workspace = true

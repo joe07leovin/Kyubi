@@ -68,7 +68,7 @@ through a loopback broker, the Sparkplug births/aliases/sequence/death rules, th
 seal-before-acknowledge rule, the broker behaviours and the measured rate:
 
 ```powershell
-python tools/build_setup.py -- cargo test -p native-mqtt-in --test subscribe -- --nocapture
+python tools/build_setup.py -- cargo test -p native-mqtt-in --test main -- subscribe:: --nocapture
 ```
 
 Expect `test result: ok. 21 passed`, a line

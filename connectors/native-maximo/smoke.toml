@@ -12,7 +12,8 @@ ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
 # The shared business suite, run by the generic package over every profile folder.
 contract_package = "native-http-json"
-contract_test = "conformance"
+contract_test = "main"
+contract_module = "conformance"
 contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
 settings = "connectors/native-maximo/settings.json"

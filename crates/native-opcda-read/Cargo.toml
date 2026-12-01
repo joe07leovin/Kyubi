@@ -9,6 +9,7 @@ description = "Read-only OPC DA source package (Windows COM/DCOM): flat browse, 
 package = true
 [[bin]]
 name = "native-opcda-read"
+test = false
 path = "src/main.rs"
 [dependencies]
 kyubi-package.workspace = true

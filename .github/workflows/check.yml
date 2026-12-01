@@ -56,7 +56,7 @@ jobs:
       - name: Architecture
         id: architecture
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: python3 tools/build_setup.py -- cargo test --locked -p kyubi-connectors --test architecture
+        run: python3 tools/build_setup.py -- cargo test --locked -p kyubi-connectors --test main architecture::
       - name: Affected run
         id: affected
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -120,7 +120,7 @@ jobs:
       - name: Architecture
         id: architecture
         if: ${{ !cancelled() }}
-        run: cargo test --locked -p kyubi-connectors --test architecture
+        run: cargo test --locked -p kyubi-connectors --test main architecture::
       - name: Tests
         id: tests
         if: ${{ !cancelled() }}

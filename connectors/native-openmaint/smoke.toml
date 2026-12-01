@@ -13,7 +13,8 @@ ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
 # The shared business suite, run by the generic package over every profile folder.
 contract_package = "native-http-json"
-contract_test = "conformance"
+contract_test = "main"
+contract_module = "conformance"
 contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
 settings = "connectors/native-openmaint/settings.json"
@@ -38,7 +39,8 @@ manifest_command = ["{root}/target/debug/native-http-json{suffix}", "--package-m
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-http-json"]]
 prerequisite_commands = [["{python}", "-c", "import os,sys; sys.exit(0 if os.environ.get('KYUBI_OPENMAINT_ENDPOINT') and os.environ.get('OPENMAINT_SESSION') else 1)"]]
 contract_package = "native-http-json"
-contract_test = "conformance"
+contract_test = "main"
+contract_module = "conformance"
 contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 # No simulator: this stand-in only announces the real server named by the environment.
 simulator_command = ["{python}", "-c", "import os,time; print('READY ' + os.environ['KYUBI_OPENMAINT_ENDPOINT'], flush=True); time.sleep(10**9)"]

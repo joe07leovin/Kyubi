@@ -12,12 +12,14 @@ family = "mqtt"
 
 [[bin]]
 name = "kyubi-broker"
+test = false
 path = "src/main.rs"
 
 # The witness package a box's write gateway runs: the lease frame contract on its pipes, this
 # broker's lease on the network.
 [[bin]]
 name = "kyubi-broker-witness"
+test = false
 path = "src/bin/witness.rs"
 
 [dependencies]

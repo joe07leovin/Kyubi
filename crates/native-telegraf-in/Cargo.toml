@@ -10,6 +10,7 @@ publish.workspace = true
 package = true
 [[bin]]
 name = "native-telegraf-in"
+test = false
 path = "src/main.rs"
 [dependencies]
 kyubi-package.workspace = true

@@ -10,6 +10,17 @@ publish.workspace = true
 package = true
 family = "websocket"
 
+[lib]
+test = false
+
+[[bin]]
+name = "native-websocket"
+test = false
+
+[[bin]]
+name = "native-websocket-write"
+test = false
+
 [dependencies]
 kyubi-websocket-framing = { path = "../kyubi-websocket-framing" }
 thiserror.workspace = true

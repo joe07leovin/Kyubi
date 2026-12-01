@@ -48,7 +48,7 @@ with runpy.run_path(str(root/'tools/smoke/storage.py'))['temporary_evidence']('p
   env=os.environ.copy()
   env.update(CARGO_INCREMENTAL='0',CARGO_BUILD_JOBS='2',KYUBI_SKIP_DOCKER_TESTS='1',KYUBI_PLC4X_RECEIPT=str(receipt_path),KYUBI_PLC4X_DOCKER=docker,KYUBI_PLC4X_JAR=str(managed),KYUBI_PLC4X_NETWORK=network,KYUBI_PLC4X_IMAGE=image,KYUBI_PLC4X_CONTAINER=child)
   with (fixture/'host-test.log').open('wb') as log:
-   r=subprocess.run(['cargo','test','--locked','--offline','-p','kyubi-connectors','--test','package_driver_host','--','--nocapture'],env=env,cwd=root,stdout=log,stderr=subprocess.STDOUT)
+   r=subprocess.run(['cargo','test','--locked','--offline','-p','kyubi-connectors','--test','main','--','package_driver_host::','--nocapture'],env=env,cwd=root,stdout=log,stderr=subprocess.STDOUT)
   if r.returncode:raise RuntimeError('Host test failed; see '+str(fixture/'host-test.log'))
   print('PASS actual jar describe/close, CLI review/install/reopen and Rust-host Modbus read/close; fixture:',fixture)
  finally:

@@ -9,6 +9,17 @@ publish.workspace = true
 [package.metadata.kyubi]
 package = true
 
+[lib]
+test = false
+
+[[bin]]
+name = "native-grpc"
+test = false
+
+[[bin]]
+name = "native-grpc-write"
+test = false
+
 [dependencies]
 thiserror.workspace = true
 kyubi-core.workspace = true

@@ -8,7 +8,7 @@ Tech design only; no code in this commit. Language: Rust (no web change). Measur
 ## Problem
 
 - `crates/kyubi-core/src` is 5,929 lines (kit excluded) against `CORE_LINES_CAP` 6,100
-  (`crates/kyubi-connectors/tests/architecture.rs:126`), which may only go down. The approved
+  (`crates/kyubi-connectors/tests/it/architecture.rs:126`), which may only go down. The approved
   telemetry design adds `DataGapCounted`, `ExpectedCadence`, `SegmentRetired` and a log kind
   to the core: it would break the cap.
 - The core does three jobs: interfaces (ports), the concrete model (readings, gaps, positions,
@@ -111,7 +111,7 @@ once, one indirect call per access), or one designated instantiation crate.
 
 ## Guard, rule and architecture tests
 
-All in `crates/kyubi-connectors/tests/architecture.rs`. Per rules 16 approved here.
+All in `crates/kyubi-connectors/tests/it/architecture.rs`. Per rules 16 approved here.
 
 - **kyubi-log-format joins `CORE_FAMILY`** as new `Tier::Format`. `fold_core_family` (:333)
   folds it to the core, so every crate that may use the core may use it.

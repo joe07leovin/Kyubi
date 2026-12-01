@@ -79,7 +79,7 @@ Open Windows PowerShell in the checkout, with the standard Python 3.13 location:
 ```powershell
 $python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
 $env:KYUBI_TEST_PLUGIN_PYTHON = $python
-& $python tools/build_setup.py -- cargo test -p kyubi-sink-process --test installed
+& $python tools/build_setup.py -- cargo test -p kyubi-sink-process --test main -- installed::
 ```
 
 This installs a small destination package and runs it as a real process. The run takes a
@@ -121,7 +121,7 @@ The same checks run unchanged for every destination package, for example Postgre
 its loopback simulator:
 
 ```powershell
-& $python tools/build_setup.py -- cargo test -p native-postgres --test conformance installed_sink_shared_contract
+& $python tools/build_setup.py -- cargo test -p native-postgres --test main conformance::installed_sink_shared_contract
 ```
 
 Expect `test result: ok. 1 passed`.

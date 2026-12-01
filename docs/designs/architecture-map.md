@@ -354,7 +354,7 @@ flowchart BT
 The allowed direction is downward only. Adapter binaries (L6A) may use L0-L3 but never L4 or L5.
 The dotted lines are the violations listed in section 7.
 
-### 3.2 What the guard (`crates/kyubi-connectors/tests/architecture.rs`) actually enforces
+### 3.2 What the guard (`crates/kyubi-connectors/tests/it/architecture.rs`) actually enforces
 
 The guard reads `cargo metadata` with resolve (`:256`) and counts normal dependencies, leaving out
 optional `test-support`-only ones (`:303-317`).
@@ -403,10 +403,10 @@ optional `test-support`-only ones (`:303-317`).
   - no vendor profile name in the `kyubi-http*` crates (`:3297-3360`)
   - no document `Kind::` in eight model files (`:3362-3417`)
 - **Other guards:**
-  - `crates/kyubi-core/tests/adapter_agnostic.rs:17-111` scans production `.rs` literals and
+  - `crates/kyubi-core/tests/it/adapter_agnostic.rs:17-111` scans production `.rs` literals and
     identifiers for vendor and protocol words (`:20-23`). It bans "influxdb" but not "influx",
     and does not scan comments or `.toml` files.
-  - `crates/kyubi-generator/tests/architecture.rs:125` bans pack words in the generator.
+  - `crates/kyubi-generator/tests/it/architecture.rs:125` bans pack words in the generator.
 
 **What the guard cannot see:**
 1. `include_str!` reaches into another crate's files (role-screen into sql-sink, section 7.1).
@@ -611,7 +611,7 @@ The same-named `kyubi-source-process/src/lib.rs:1256` is an unrelated byte check
 - **Two copies:**
   - `ontology/ont-001.json` is the source (Python tooling, `tools/seed_ontology/`).
   - `context/dictionary/ont-001.toml` says it is "Generated from ontology/ont-001.json".
-  - Tests alone keep them equal (`crates/kyubi-context/tests/dictionary.rs:15,44`).
+  - Tests alone keep them equal (`crates/kyubi-context/tests/it/dictionary.rs:15,44`).
 - **Runtime reads:**
   - `kyubi-collector/src/ontology.rs:87`, which `.expect`s the folder: a panic if it is missing.
   - `kyubi-collector/src/channels.rs:175,232`

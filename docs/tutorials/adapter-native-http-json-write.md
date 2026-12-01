@@ -37,7 +37,7 @@ or 503 with `Retry-After`, at most `max_attempts`) and the rate limit (`requests
 ## Try it
 
 ```sh
-cargo test -p native-http-json-write --test cards
+cargo test -p native-http-json-write --test main -- cards::
 ```
 
 You see `test result: ok. 7 passed`. The tests open the openMAINT profile against the
@@ -50,7 +50,7 @@ stand-in and check that:
 - 60 commands at once give 60 cards, one per code.
 
 ```sh
-cargo test -p native-http-json-write --test core
+cargo test -p native-http-json-write --test main -- core::
 cargo test -p kyubi-http-common
 ```
 

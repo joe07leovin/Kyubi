@@ -9,6 +9,10 @@ publish.workspace = true
 [package.metadata.kyubi]
 package = true
 
+[[bin]]
+name = "native-parquet"
+test = false
+
 [dependencies]
 thiserror.workspace = true
 async-trait.workspace = true

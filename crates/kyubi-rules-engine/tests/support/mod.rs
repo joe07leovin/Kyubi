@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, reason = "fixtures name their failures")]
 use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing};
 use kyubi_core::{
     ChannelAddress, DeviceId, EdgeId, Hash32, LogId, LogKind, MonoNs, PayloadEncoding, RawReading,

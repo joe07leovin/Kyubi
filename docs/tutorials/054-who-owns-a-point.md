@@ -53,7 +53,7 @@ the approval; the box that takes over carries the other box's hold, once.
 ## Try it: a rounded read-back confirms
 
 ```
-cargo test -p kyubi-command --test execution -- rounded
+cargo test -p kyubi-command --test main -- execution::rounded
 ```
 
 Expect `test result: ok. 1 passed`: a device that keeps one count less than it was sent confirms
@@ -76,8 +76,8 @@ security key.* Each writable point says who writes it and, when it has one, its 
 ## Try it: commissioning, and a write only while the point holds its value
 
 ```
-cargo test -p native-modbus-write --test fence
-cargo test -p kyubi-gateway --test commission_walk
+cargo test -p native-modbus-write --test main -- fence::
+cargo test -p kyubi-gateway --test main -- commission_walk::
 ```
 
 Expect `test result: ok. 7 passed` and then `ok. 1 passed`. The walk runs the gateway with two

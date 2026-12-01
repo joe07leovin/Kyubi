@@ -15,6 +15,7 @@ test-support = []
 
 [[bin]]
 name = "kyubi-kafka-adapter"
+test = false
 path = "src/main.rs"
 
 [dependencies]

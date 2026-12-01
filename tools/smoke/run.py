@@ -298,11 +298,28 @@ def install(case, variables, cli, exercise=None):
     return [rule["label"] for rule in manifest.get("compatibility", {}).get("speaks", [])]
 
 
+def contract_selection(case):
+    """The package, test target and module filter that hold a case's shared contract.
+
+    A case that names no package uses the source suite, which is the `conformance` module of
+    the package's one integration-test executable, `main`. A case that names its package names
+    its target (`contract_test`) and, when the target holds several test files as modules, the
+    module (`contract_module`).
+    """
+    if "contract_package" not in case:
+        return "kyubi-source-process", case.get("contract_test", "main"), case.get("contract_module", "conformance")
+    return case["contract_package"], case.get("contract_test", "conformance"), case.get("contract_module")
+
+
+def contract_filter(case):
+    module = contract_selection(case)[2]
+    return [module + "::"] if module else []
+
+
 def build_contract(case=None):
     case = case or {}
     artifact = Path(expand(case.get("contract_artifact", str(CONTRACT)), dict(root=ROOT, suffix=".exe" if os.name == "nt" else "")))
-    package = case.get("contract_package", "kyubi-source-process")
-    target = case.get("contract_test", "conformance")
+    package, target, _ = contract_selection(case)
     key = (package, target, str(artifact))
     if key in CONTRACTS_BUILT:
         return
@@ -352,7 +369,7 @@ def qualify_sources(plan, variables, cli, fixture_environment):
     # The shared qualification requires disposable state beneath its temporary root.
     # Keep that guard while allowing the parent evidence directory to be configured.
     environment.update({key: str(variables["work"]) for key in ("TEMP", "TMP", "TMPDIR")})
-    result = subprocess.run([str(CONTRACT), "--include-ignored", "--nocapture"], cwd=ROOT, env=environment,
+    result = subprocess.run([str(CONTRACT), *contract_filter({}), "--include-ignored", "--nocapture"], cwd=ROOT, env=environment,
                             capture_output=True, timeout=POLICY["command_seconds"])
     log = Path(variables["work"]) / "qualification.log"
     log.write_bytes(result.stdout + result.stderr)
@@ -675,7 +692,7 @@ def exercise_names(case, variables, cli, owned, environment):
     """File evidence uses the normal install, config and review command paths."""
     contract = expand(case["contract_artifact"], variables)
     if contract not in CONTRACTS_RUN:
-        print(command([contract, "--nocapture"]), end="", flush=True)
+        print(command([contract, *contract_filter(case), "--nocapture"]), end="", flush=True)
         CONTRACTS_RUN.add(contract)
     sample = ROOT / case["names"]["sample"]
     original = sample.read_bytes()
@@ -750,7 +767,7 @@ def exercise_business(case, variables, cli, owned, environment):
     """Same installed-package/WAL smoke, with business delivery instead of signals."""
     contract = expand(case["contract_artifact"], variables)
     if contract not in CONTRACTS_RUN:
-        print(command([contract, "--nocapture"]), end="", flush=True)
+        print(command([contract, *contract_filter(case), "--nocapture"]), end="", flush=True)
         CONTRACTS_RUN.add(contract)
     settings = json.loads((ROOT / case["business"]["settings"]).read_text(encoding="utf-8"))
     with socket.socket() as listener:

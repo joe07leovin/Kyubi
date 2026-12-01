@@ -6,6 +6,10 @@ rust-version.workspace = true
 publish.workspace = true
 [package.metadata.kyubi]
 package = true
+[[bin]]
+name = "native-http-json"
+test = false
+
 [dependencies]
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true

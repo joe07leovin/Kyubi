@@ -9,6 +9,7 @@ publish.workspace = true
 package = true
 [[bin]]
 name = "native-webhook"
+test = false
 path = "src/main.rs"
 [dependencies]
 kyubi-credentials.workspace = true

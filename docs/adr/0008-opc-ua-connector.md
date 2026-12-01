@@ -1127,7 +1127,7 @@ sampling_interval_ms = 500
 - **Prosys Simulation Server is optional and manual.** The milestone test
   has a variant for it, `#[ignore]`d and never required: with `PROSYS_URL`
   set (for example `opc.tcp://localhost:53530/OPCUA/SimulationServer`),
-  `cargo test -p kyubi-bin --test milestone -- --ignored` runs it
+  the ignored milestone rehearsal runs it (it has since been renamed; the OPC UA rehearsals live in `crates/kyubi-connectors/tests/it/`)
   through the proxy against the default simulation nodes Counter and
   Random, with security `None`. Without `PROSYS_URL` it prints a note and
   returns. Not yet run against a real Prosys server.

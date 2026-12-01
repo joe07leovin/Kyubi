@@ -16,10 +16,10 @@ From the checkout, with the pinned toolchain:
 
 ```powershell
 cargo test --locked -p kyubi-kafka --features test-support -- every_value_kind readings_and_context_sets a_saved_payload_shape
-cargo test --locked -p kyubi-clr --test writer -- nothing_is_confirmed_silently
-cargo test --locked -p kyubi-sink-process --test resume_in_force
-cargo test --locked -p native-webhook --test conformance -- confirmed_context
-cargo test --locked -p kyubi-bin --test output_agrees -- kafka_sends webhook_posts
+cargo test --locked -p kyubi-clr --test main -- writer::nothing_is_confirmed_silently
+cargo test --locked -p kyubi-sink-process --test main -- resume_in_force::
+cargo test --locked -p native-webhook --test main -- conformance::confirmed_context
+cargo test --locked -p kyubi-bin --test main -- output_agrees::kafka_sends output_agrees::webhook_posts
 python tools/smoke/run.py --case kafka-loopback
 ```
 

@@ -56,6 +56,9 @@ command = ["{python}", "-m", "unittest", "tools.smoke.test_run", "tools.smoke.te
 [checks.smoke-reporting]
 command = ["{python}", "-m", "unittest", "tools.tests.test_smoke_reporting"]
 
+[checks.build-footprint]
+command = ["{python}", "-m", "unittest", "tools.tests.test_build_footprint"]
+
 [checks.stress]
 command = ["{python}", "-m", "unittest", "tools.stress.test_stress"]
 
@@ -67,6 +70,11 @@ command = ["{python}", "-m", "unittest", "tools.tests.test_sbom"]
 
 [checks.brand]
 command = ["{python}", "-m", "unittest", "tools.tests.test_brand_images"]
+
+[[inputs]]
+paths = ["tools/build_footprint.py", "tools/build-footprint.json", "tools/tests/test_build_footprint.py"]
+reason = "Build footprint guard: test link targets, stale target names, feature sets and crypto providers."
+checks = ["build-footprint"]
 
 [[inputs]]
 paths = ["docs/research/language-source-matches.json", "docs/research/language-sources.md", "tools/tests/test_language_survey.py", "ontology/ont-001.json"]

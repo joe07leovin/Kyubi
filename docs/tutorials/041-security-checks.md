@@ -21,7 +21,7 @@ screens ship, their web parts are all in it.
 ## Shaking every parser
 
 ```powershell
-cargo test -p kyubi-clr --test contract hostile
+cargo test -p kyubi-clr --test main contract::hostile
 ```
 
 Every CLR language is shaken with hostile input as part of the proof it already passes;

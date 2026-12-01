@@ -59,7 +59,7 @@ clippy: ## Run Clippy with strict warnings-as-errors and OPC UA write bans
 	$(CARGO) clippy --locked --all-targets --all-features -- -D warnings
 
 test-arch: ## Verify hexagonal architecture boundaries (zero-I/O core, isolated adapters)
-	$(CARGO) test --test architecture
+	$(CARGO) test -p kyubi-connectors --test main architecture::
 
 test-kat: ## Run cross-language Python Known-Answer Tests (SHA-256 & CRC-32C parity)
 	$(PYTHON) -I tools/kat/check.py

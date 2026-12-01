@@ -47,7 +47,7 @@ Now a real destination package, run as its own process, behind a far side the te
 up and slows down:
 
 ```powershell
-& $python tools/build_setup.py -- cargo test -p kyubi-sink-process --test installed unregistered_installed_package_delivery_contract
+& $python tools/build_setup.py -- cargo test -p kyubi-sink-process --test main installed::unregistered_installed_package_delivery_contract
 ```
 
 Expect `test result: ok. 1 passed` after about a minute. In that run, 4,000 records go

@@ -231,7 +231,7 @@ fn read_document(
     settings: &Settings,
 ) -> Result<kyubi_documents::Read, kyubi_documents::Refused> {
     // A unit test's program cannot be the confined child: it reads in place. The child itself,
-    // with the same findings, is proved in crates/kyubi-bin/tests/confined_plc.rs.
+    // with the same findings, is proved in crates/kyubi-bin/tests/it/confined_plc.rs.
     let Some(reader) = confined_for(kind, bytes).filter(|_| !cfg!(test)) else {
         return kyubi_documents::read(kind, bytes, settings);
     };

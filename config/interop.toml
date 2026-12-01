@@ -12,6 +12,6 @@ features = ["qos0", "qos1", "retained", "will", "tls", "password"]
 part = "kyubi-broker"
 side = "server"
 # Owner 2026-11-29: a broker Kyubi ships accepts what plants use. Tested against the client
-# above in crates/kyubi-broker/tests/interop.rs.
+# above in crates/kyubi-broker/tests/it/interop.rs.
 versions = ["3.1.1", "5"]
 features = ["qos0", "qos1", "retained", "will", "tls", "password", "lease-retained"]

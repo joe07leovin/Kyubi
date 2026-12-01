@@ -126,8 +126,8 @@ def tests(plan, suite):
                 options = ['--format=pretty', '--color=never', '--test-threads=1']
                 if command.get('ignored'):
                     options.append('--ignored')
-                if command.get('filter'):
-                    options.append(command['filter'])
+                filters = command.get('filter') or []
+                options.extend([filters] if isinstance(filters, str) else filters)
                 listing = run([exe, *options, '--list'], cwd=cwd, capture_output=True).stdout
                 names = re.findall(r'^(.+): test$', listing, re.M)
                 completed = subprocess.run([exe, *options], cwd=cwd, capture_output=True, text=True,

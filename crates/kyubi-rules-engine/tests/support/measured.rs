@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, reason = "fixtures name their failures")]
 //! One captured model shared by the measurement and equivalence cases: `points` things
 //! spread over `groups` kinds, each with one `quantity` reading point on its own channel.
 use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing};
@@ -62,7 +63,7 @@ pub fn captured_as(
     for i in 0..points {
         let kind = format!("group-{}", i % groups);
         let id = format!("member-{i}");
-        let mut channel = crate::support::channel();
+        let mut channel = super::support::channel();
         channel.address =
             ChannelAddress::new(format!("value-{}", (i + shift) % points)).expect("address");
         snapshot
@@ -114,7 +115,7 @@ pub fn captured_as(
 }
 /// One reading of `channel` sealed at `wall` with source time `origin`.
 pub fn reading(channel: &SourceChannel, wall: i64, origin: i64, value: i64) -> Record {
-    let mut r = crate::support::reading(wall, value);
+    let mut r = super::support::reading(wall, value);
     if let Record::RawPayload(raw) = &mut r {
         raw.channel = channel.clone();
         raw.t_origin = Some(kyubi_core::TimestampMs::new(origin));

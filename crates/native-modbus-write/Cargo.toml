@@ -9,6 +9,13 @@ publish.workspace = true
 [package.metadata.kyubi]
 package = true
 
+[lib]
+test = false
+
+[[bin]]
+name = "native-modbus-write"
+test = false
+
 [dependencies]
 kyubi-package.workspace = true
 kyubi-adapter-contract.workspace = true

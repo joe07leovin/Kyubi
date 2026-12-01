@@ -214,7 +214,7 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
 - `crates/kyubi-role-screen/src/front_door_documents.rs`: `declare` keeps the refusals.
   `front_door.rs`: `declare_items` after the mapping and link reviews; the start-up run's actor.
   `front_door_declared.rs`: the "not in the outputs" list with `place_fits`.
-- `crates/kyubi-connectors/tests/architecture.rs`: the new crate in `NEW`; the document-kind
+- `crates/kyubi-connectors/tests/it/architecture.rs`: the new crate in `NEW`; the document-kind
   guard reads the moved files (item 2). The view in `kyubi-engine-api/src/views.rs` and the web files above.
 - `crates/kyubi-base/src/model_show.rs`: `Model::build` / `Model::declare` get "declared kind
   stays". Today the row's kind wins (`get_or_insert_with`).

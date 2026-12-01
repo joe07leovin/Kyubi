@@ -83,7 +83,7 @@ Callers on origin/main today (whole-repo search, tasks/done history excluded as 
 - `.github/checks.toml` lines 4, 11, 14, 20, 23, 1182, 1186 (several `--test` per entry
   become one `--test main` with the module filters);
 - `.github/workflows/check.yml:59` and `:123`, `chaos.yml:49`, `storage-contract.yml:48`;
-- `tools/repeat-load.toml` lines 16-17 and 28-29 (`"--test","session"`), 37-38
+- `tools/repeat-load.toml` lines 16-17 and 28-29 (array form, target `session`), 37-38
   (`setup`, `configuration_input`, `fixture_package`), 46-47 (`profiles`), 49-50
   (`--test profiles --test conformance`);
 - `tools/affected.py:139`, `tools/rules-rollback.py:17`, `tools/stress/rules.py:3` (docstring

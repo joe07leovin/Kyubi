@@ -1,3 +1,8 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "fixtures name their failures"
+)]
 //! Shared helpers for the OPC UA tests against `opc-plc` (ADR 0008,
 //! "Testing"). Each test binary uses a part of them.
 

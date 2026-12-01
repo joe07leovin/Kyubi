@@ -1,3 +1,8 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "fixtures name their failures"
+)]
 //! Observe the actual LogReplay port without changing stored envelopes.
 use kyubi_core::{
     BoxStream, ChainHead, Envelope, LogId, LogReplay, LogStoreError, SeqId,

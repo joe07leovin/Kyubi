@@ -45,7 +45,7 @@ jobs:
       - name: Accounting contract
         run: cargo test --locked -p kyubi-observation-contract
       - name: Framing, old logs, seek, hostile streams and configured budgets
-        run: cargo test --locked -p kyubi-wal --test compression
+        run: cargo test --locked -p kyubi-wal --test main compression::
       - name: Reporting, actual encryption and million-input soak
         run: cargo test --locked -p kyubi-collector --lib reporting
       - name: Independent write readback

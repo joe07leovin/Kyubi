@@ -9,6 +9,7 @@ description = "Read-only Siemens S7 source package: S7comm over ISO-on-TCP; Read
 package = true
 [[bin]]
 name = "native-s7-read"
+test = false
 path = "src/main.rs"
 [dependencies]
 kyubi-package.workspace = true

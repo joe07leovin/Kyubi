@@ -9,6 +9,9 @@ publish.workspace = true
 [package.metadata.kyubi]
 family = "websocket"
 
+[lib]
+test = false
+
 [dependencies]
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "time"] }

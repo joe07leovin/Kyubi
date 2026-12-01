@@ -8,6 +8,7 @@ publish.workspace = true
 
 [[bin]]
 name = "kyubi-fins-adapter"
+test = false
 path = "src/main.rs"
 
 [dependencies]

@@ -60,5 +60,5 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out
 For the engine's side of pausing:
 
 ```powershell
-cargo test --locked -p kyubi-rules-engine --test pause
+cargo test --locked -p kyubi-rules-engine --test main -- pause::
 ```

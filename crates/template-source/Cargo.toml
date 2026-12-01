@@ -9,6 +9,7 @@ publish.workspace = true
 package = true
 [[bin]]
 name = "template-source"
+test = false
 path = "src/main.rs"
 [dependencies]
 kyubi-package.workspace = true

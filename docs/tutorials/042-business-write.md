@@ -111,7 +111,7 @@ creates nothing twice.
 
 ```sh
 cargo test -p native-http-json-write          # the package against an openMAINT stand-in
-cargo test -p kyubi-gateway --test business_write   # the gateway end to end
+cargo test -p kyubi-gateway --test main -- business_write::   # the gateway end to end
 ```
 
 The second test runs the gateway with its installed packages, asks for a work order, approves

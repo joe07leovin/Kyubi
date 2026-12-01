@@ -182,7 +182,7 @@ Where one differs from the text above, this section wins.
 
 ## Probe result (step 1, 2026-10-31)
 
-`crates/kyubi-connectors/tests/history_probe.rs`, against the pinned
+`crates/kyubi-connectors/tests/it/history_probe.rs`, against the pinned
 `opc-plc` (v2.12.48), anonymous, security None, node `StepUp`:
 
 | Check | Answer |

@@ -88,8 +88,8 @@ compare-and-swap at the witness.
 
 ## The proof (as built)
 
-`crates/kyubi-broker/tests/partition.rs` (broker witness) and
-`crates/kyubi-lease/tests/partition.rs` (Kubernetes Lease against a fake API server with a
+`crates/kyubi-broker/tests/it/partition.rs` (broker witness) and
+`crates/kyubi-lease/tests/it/partition.rs` (Kubernetes Lease against a fake API server with a
 `resourceVersion` compare-and-swap). In each, two boxes run the gateway's lease keeper and a
 writer, each with its own folder and its own TCP link to the witness. They write to one
 disposable target that keeps the highest fencing number on its own disk.
@@ -108,7 +108,7 @@ disposable target that keeps the highest fencing number on its own disk.
 
 ### With real processes
 
-`crates/kyubi-gateway/tests/lease_walk.rs` runs the same walk with two `kyubi-gateway`
+`crates/kyubi-gateway/tests/it/lease_walk.rs` runs the same walk with two `kyubi-gateway`
 processes, each with its own state folder and installed packages. The broker runs as its own
 `kyubi-broker` process, and each box reaches it through the pinned `kyubi-broker-witness`
 package and its own TCP proxy on the machine's network address. The target is a device that

@@ -146,7 +146,7 @@ when translation is the slowest step; do not add sleeps to manufacture a pass.
 It checks semantic round trips, hostile admission, loss/order/duplication through a
 swap and each reading's preceding revision. Use the existing memory log fixture for
 portable logic and the real WAL on supported storage for durable qualification.
-See `crates/kyubi-clr/tests/contract.rs` for JSON and CSV fixture assembly and the
+See `crates/kyubi-clr/tests/it/contract.rs` for JSON and CSV fixture assembly and the
 concurrent old-append/swap case; the core also tests 20,000 compiled channels.
 
 The host owns `Runtime`, not a wire decoder. It serializes durable old-table appends,

@@ -9,6 +9,7 @@ description = "Read-only Modbus source package: Modbus TCP and RTU through a TCP
 package = true
 [[bin]]
 name = "native-modbus-read"
+test = false
 path = "src/main.rs"
 [dependencies]
 kyubi-package.workspace = true

@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, reason = "fixtures name their failures")]
 //! Fault boundary over the existing store: persist a prefix, then fail or hang.
 use kyubi_core::{
     BoxStream, ChainHead, Envelope, LogId, LogReplay, LogStore, LogStoreError, Record, SeqId,

@@ -67,7 +67,7 @@ architecture guard reads the cards and fails when one does not
    `kyubi_payload::wire::emitted` (MQTT JSON); no package keeps its own copy, and the
    architecture guard (`what_a_body_holds_has_exactly_three_answers`) refuses a fourth. Of two
    lines for one part the body holds only the last, so
-   only the last is answered. `crates/kyubi-bin/tests/output_agrees.rs` ties emitted, the real
+   only the last is answered. `crates/kyubi-bin/tests/it/output_agrees.rs` ties emitted, the real
    body's keys and the package's Describe answer, both ways, for all three. Every package that
    answers describe itself runs `conformance::describe_claims_only_what_is_written` in its
    tests (a package that takes lines must answer the last line's field for a part with two

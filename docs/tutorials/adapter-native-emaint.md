@@ -51,7 +51,7 @@ The shared business suite for eMaint alone (login, query body, decode and
 mapping):
 
 ```sh
-KYUBI_HTTP_JSON_SUITE=native-emaint:0 cargo test -p native-http-json --test conformance -- --skip every_profile_passes_the_shared_suite
+KYUBI_HTTP_JSON_SUITE=native-emaint:0 cargo test -p native-http-json --test main -- conformance:: --skip every_profile_passes_the_shared_suite
 ```
 
 (On PowerShell set `$env:KYUBI_HTTP_JSON_SUITE = "native-emaint:0"` first.)

@@ -10,6 +10,7 @@ publish.workspace = true
 package = true
 [[bin]]
 name = "native-mtconnect"
+test = false
 path = "src/main.rs"
 [dependencies]
 time.workspace = true

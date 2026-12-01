@@ -9,7 +9,11 @@ publish.workspace = true
 package = true
 [[bin]]
 name = "native-mysql"
+test = false
 path = "src/main.rs"
+[lib]
+test = false
+
 [dependencies]
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true

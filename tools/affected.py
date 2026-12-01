@@ -122,6 +122,9 @@ def main() -> int:
     BUDGET["clean_if_low"](profile="debug")
     packages = [arg for crate in affected for arg in ("-p", crate)]
     results = []
+    # Manifests and tracked files only: the test link targets stay under the recorded number
+    # and no caller names a test target that is not one (docs/designs/build-footprint.md).
+    results.append(step("footprint", [sys.executable, "tools/build_footprint.py", "check"]))
     if sys.platform == "win32":
         # cargo fmt passes every target's absolute path to rustfmt. Checking the full workspace
         # in one invocation can exceed Windows' process command-line length.
@@ -136,7 +139,7 @@ def main() -> int:
         results.append(step("clippy", ["cargo", "clippy", "--locked", "--all-targets", *packages,
                                        "--", "-D", "warnings"]))
     results.append(step("architecture", ["cargo", "test", "--locked", "-p", "kyubi-connectors",
-                                         "--test", "architecture"]))
+                                         "--test", "main", "architecture::"]))
     if packages:
         results.append(step("tests", ["cargo", "test", "--locked", "--no-fail-fast", *packages]))
     for check in sorted(selected.checks):

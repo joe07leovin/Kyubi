@@ -1,3 +1,8 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "fixtures name their failures"
+)]
 //! One bounded installation policy for the CLI wire and real-process fixtures.
 use std::{
     net::SocketAddr,

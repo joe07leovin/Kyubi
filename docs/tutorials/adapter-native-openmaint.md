@@ -55,7 +55,7 @@ PASS native-openmaint/deep
 ```
 
 The proof that the records match the old runner is a test:
-`cargo test -p native-http-json --test answer_key` (inside the same
+`cargo test -p native-http-json --test main -- answer_key::` (inside the same
 `build_setup.py --` prefix) prints `test result: ok. 7 passed`. With
 `KYUBI_TEST_PLUGIN_PYTHON` set to your interpreter, one of those tests also
 runs the old Python connector live and compares unusual numbers, text and

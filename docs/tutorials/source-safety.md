@@ -21,7 +21,7 @@ Try the disposable process simulator (no controller or broker needed):
 
 ```sh
 export KYUBI_TEST_PLUGIN_PYTHON="$(command -v python3)"
-python tools/build_setup.py -- cargo test -p kyubi-source-process --test session host_controls_
+python tools/build_setup.py -- cargo test -p kyubi-source-process --test main session::host_controls_
 ```
 
 The floor and fifty-connection cases pass. Fifty independent processes targeting
@@ -46,7 +46,7 @@ its claim or turn it into a successful command.
 Try the logical ledger/restart case without a device:
 
 ```sh
-python tools/build_setup.py -- cargo test -p kyubi-command --test execution uncertain_timeout_releases_once_but_retains_identity_across_replay
+python tools/build_setup.py -- cargo test -p kyubi-command --test main execution::uncertain_timeout_releases_once_but_retains_identity_across_replay
 ```
 
 Expect one passing test: the claim stays held before its deadline, is released

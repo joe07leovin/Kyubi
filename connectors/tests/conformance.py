@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--java", type=Path, required=True)
     parser.add_argument("--jar", type=Path, required=True)
     parser.add_argument("--test", type=Path, help="Built Rust conformance test executable")
+    parser.add_argument("--module", default="conformance", help="Module of the executable that holds the shared suite")
     parser.add_argument("--mixed-reload-only", action="store_true", help="Run the normal CLI mixed-collector flow instead of repeating package qualification")
     parser.add_argument("--console-runner", type=Path, help="Built disposable Windows console fixture for mixed reload")
     args = parser.parse_args()
@@ -158,7 +159,7 @@ bytes=''' + str(len(raw)) + "\n"
                     from mixed_reload import exercise
                     exercise(root, fixture, args.console_runner, env, cases["cases"][1]["definition"], cases["cases"][2]["definition"], mixed_policy, request_timeout_ms, cases["deadline_ms"])
                 else:
-                    result = subprocess.run([str(args.test), "--include-ignored", "--nocapture"], env=env, capture_output=True, timeout=180)
+                    result = subprocess.run([str(args.test), args.module + "::", "--include-ignored", "--nocapture"], env=env, capture_output=True, timeout=180)
                     (fixture / "conformance.log").write_bytes(result.stdout + result.stderr)
                     print((result.stdout + result.stderr).decode(errors="replace"))
                     assert result.returncode == 0, "See disposable conformance.log"

@@ -282,12 +282,12 @@ v1 files stay plain Parquet that any reader opens; the offline check keeps readi
   `max_ledger_rows`), `versions.toml` (a `carries` entry), new `formats.toml` (`family = "row"`).
 - `context/formats/readable-row.toml` (v3, shared with PostgreSQL): no `[[gap_field]]`, no
   `gaps` table, no `[not_sent]`. Becomes `readable-row@4`; v3 is no longer shipped.
-- `crates/kyubi-clr/tests/writer.rs:36-37` (`readable-row@3` as the row-profile example) moves
+- `crates/kyubi-clr/tests/it/writer.rs:36-37` (`readable-row@3` as the row-profile example) moves
   to `readable-row@4`.
 - `context/edge/parquet-readings.toml` → `parquet-tables@2` naming each table's fields from the
   profile (as `influx-series@2` does).
-- `crates/kyubi-bin/tests/output_agrees.rs:688` (`native_parquet::file`), and the output guard in
-  `crates/kyubi-connectors/tests/architecture.rs` (hole-60-rest, around 1613) which Parquet joins.
+- `crates/kyubi-bin/tests/it/output_agrees.rs:688` (`native_parquet::file`), and the output guard in
+  `crates/kyubi-connectors/tests/it/architecture.rs` (hole-60-rest, around 1613) which Parquet joins.
 
 ## Why
 

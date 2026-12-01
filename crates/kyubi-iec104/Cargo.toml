@@ -8,6 +8,7 @@ publish.workspace = true
 
 [[bin]]
 name = "kyubi-iec104-adapter"
+test = false
 path = "src/main.rs"
 
 [dependencies]

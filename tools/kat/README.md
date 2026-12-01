@@ -7,8 +7,8 @@ The freeze guidance below applies after a format is released.
 
 `kat.py` is an independent implementation of canonical encoding v1
 (`docs/adr/0002-canonical-hash-encoding.md`). It computes the expected hashes
-used by the known-answer tests (`crates/kyubi-wal/tests/known_answer.rs`,
-`crates/kyubi-history-contract/tests/known_answer.rs` and others), so the Rust encoder is
+used by the known-answer tests (`crates/kyubi-wal/tests/it/known_answer.rs`,
+`crates/kyubi-history-contract/tests/it/known_answer.rs` and others), so the Rust encoder is
 checked against the spec rather than against its own output.
 
 ## Regenerate
@@ -30,7 +30,7 @@ envelope 2's gap), a `GapRecovery` (record type 6) with outcome
 two conflicts and the first one in full. The script also prints the storage bytes of each of those envelopes,
 and one WAL frame, segment header and manifest
 (`docs/adr/0003-wal-storage-format.md`). The WAL values are checked by
-`crates/kyubi-wal/tests/known_answer.rs`.
+`crates/kyubi-wal/tests/it/known_answer.rs`.
 
 ## When to use it
 
@@ -48,8 +48,8 @@ they are frozen from the first real data onwards.
 Amendment 9 adds a separate Write-log genesis and four command audit envelopes
 (request, approval, second request, refusal). `command_*` output is pinned in
 `crates/kyubi-command-contract/tests/fixtures/command-v1.txt` and checked by
-`crates/kyubi-command-contract/tests/command_known_answer.rs`. Existing output and fixtures 1–10 remain frozen.
+`crates/kyubi-command-contract/tests/it/command_known_answer.rs`. Existing output and fixtures 1–10 remain frozen.
 
 Amendment 16 adds the `counted_*` lines: a `DiskLow` gap (record type 2) and an `Overflow` gap
 with its count (record type 66, `DataGapCounted`), on their own chain, checked by
-`crates/kyubi-core/tests/source_known_answer.rs`.
+`crates/kyubi-core/tests/it/source_known_answer.rs`.

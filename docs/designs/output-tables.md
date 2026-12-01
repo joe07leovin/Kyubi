@@ -3,7 +3,7 @@
 Found on the plant 2026-11-29: the database output paused on the contract its own set-up
 signed ("contract broken: `reading.quality` was text, is now integer"). The table was drawn
 twice: once in the package's layout (what it creates), once in the edge schema (what the
-contract is made from and checked against). Reproduced by `crates/kyubi-bin/tests/pilot_walk.rs`.
+contract is made from and checked against). Reproduced by `crates/kyubi-bin/tests/it/pilot_walk.rs`.
 
 ## Rules
 
@@ -24,7 +24,7 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
    dialect's type names (they do not collide). `postgres-context` is gone.
 5. **Kept, not copies:** `context-site.toml` (a site's own tables: `existing = true`, described as
    they are) and `context-renamed.toml` (a test layout).
-6. **Agreement is tested.** `crates/kyubi-sql-sink/tests/edge_agrees.rs`: for every SQL package
+6. **Agreement is tested.** `crates/kyubi-sql-sink/tests/it/edge_agrees.rs`: for every SQL package
    with a `sql.toml`, every shipped layout, every edge field whose part the readings table
    carries: the field says `layout_column`, and the type the dialect creates reads, through the
    edge `[native]` table, as the field's `described` type. A layout or edge change that breaks
@@ -88,7 +88,7 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
   not sent with why. `kafka-json@4` and `webhook-json@4` take the profile's fields from one
   shared file (`context/edge/fields/readable-json.toml`) and keep only their own addressing; a
   contract signed on version 3 is refused and signed again.
-- Every non-SQL output has an agreement test (`crates/kyubi-bin/tests/output_agrees.rs`): each
+- Every non-SQL output has an agreement test (`crates/kyubi-bin/tests/it/output_agrees.rs`): each
   package's own encoder, its bytes read back in the target's terms, compared with its edge schema.
 
 ## A new edge schema version and signed contracts

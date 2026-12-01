@@ -8,6 +8,9 @@ rust-version.workspace = true
 publish.workspace = true
 [package.metadata.kyubi]
 package = true
+[lib]
+test = false
+
 [features]
 package = ["dep:async-trait", "dep:kyubi-clr", "dep:kyubi-plant-source", "dep:kyubi-fs", "dep:kyubi-write-process", "dep:kyubi-core", "dep:kyubi-package"]
 # A scriptable in-process HTTP/1.1 server for the tests of every HTTP-family package.

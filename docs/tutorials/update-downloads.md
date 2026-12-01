@@ -9,7 +9,7 @@ release. Download failure leaves the installed version and site data unchanged.
 From this checkout, run the disposable loopback fixture through the real command:
 
 ```text
-cargo test --locked -p kyubi-bin --test update_download
+cargo test --locked -p kyubi-bin --test main -- update_download::
 ```
 
 It copies Kyubi into its own temporary program folder and starts a local server that accepts

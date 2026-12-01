@@ -104,13 +104,16 @@ class Contract(unittest.TestCase):
             def build(argv, **kwargs):
                 calls.append(argv)
                 return json.dumps(dict(reason="compiler-artifact", executable=str(compiled), target=dict(name="business_contract")))
-            case = dict(contract_package="example-package", contract_test="business_contract", contract_artifact=str(artifact))
+            case = dict(contract_package="example-package", contract_test="business_contract", contract_module="contract", contract_artifact=str(artifact))
             with patch.dict(RUN["build_contract"].__globals__, command=build, PREBUILT=False, CONTRACTS_BUILT=set()):
                 RUN["build_contract"](case)
                 RUN["build_contract"](case)
             self.assertEqual(len(calls), 1)
             self.assertIn("example-package", calls[0])
             self.assertIn("business_contract", calls[0])
+            self.assertEqual(RUN["contract_filter"](case), ["contract::"])
+            self.assertEqual(RUN["contract_selection"]({}), ("kyubi-source-process", "main", "conformance"))
+            self.assertEqual(RUN["contract_selection"](dict(contract_package="kyubi-cx-names")), ("kyubi-cx-names", "conformance", None))
             self.assertEqual(artifact.read_bytes(), compiled.read_bytes())
 
     def test_housekeeping_failure_warns_once_and_does_not_stop_smoke(self):

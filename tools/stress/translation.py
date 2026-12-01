@@ -20,13 +20,13 @@ def main():
     args = parser.parse_args()
     executable = args.binary
     if executable is None:
-        build = subprocess.run(['cargo', 'test', '-p', 'kyubi-clr', '--test', 'contract',
+        build = subprocess.run(['cargo', 'test', '-p', 'kyubi-clr', '--test', 'main',
                                 '--no-run', '--message-format=json'], cwd=ROOT,
                                text=True, capture_output=True, check=True)
         artifacts = [json.loads(line) for line in build.stdout.splitlines()]
         executable = Path(next(a['executable'] for a in artifacts
                                if a.get('reason') == 'compiler-artifact'
-                               and a['target']['name'] == 'contract' and a.get('executable')))
+                               and a['target']['name'] == 'main' and 'kyubi-clr' in a['package_id'] and a.get('executable')))
     policy = tomllib.loads((ROOT / 'tools/stress/settings.toml').read_text())
     meter_type = runpy.run_path(str(ROOT / 'tools/stress/measurement.py'))['Meter']
     args.output.mkdir(parents=True, exist_ok=True)
@@ -34,7 +34,7 @@ def main():
     failure = None
     with (args.output / 'tests.log').open('w') as output:
         process = subprocess.Popen([str(executable.resolve()), '--exact',
-                                    'twenty_thousand_channels_compile_and_swap', '--nocapture'],
+                                    'contract::twenty_thousand_channels_compile_and_swap', '--nocapture'],
                                    cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + policy['counting_seconds']
         try:

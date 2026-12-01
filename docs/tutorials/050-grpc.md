@@ -7,7 +7,7 @@ A service definition works like a menu. It names the calls a service accepts and
 From the repository root on the build machine, run the installed-package qualification against its loopback simulator.
 
 ```shell
-python3 tools/build_setup.py -- cargo test --manifest-path crates/native-grpc/Cargo.toml --test installed -- --nocapture
+python3 tools/build_setup.py -- cargo test --manifest-path crates/native-grpc/Cargo.toml --test main -- installed:: --nocapture
 ```
 
 On Windows, use `py -3` for `python3`. The test installs the source in a temporary site, browses its points and reads into a disposable sealed log. Look for `test installed_contract ... ok` and `1 passed`.

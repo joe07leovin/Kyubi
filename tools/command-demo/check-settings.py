@@ -78,7 +78,7 @@ def check(out, image, binary):
                    KYUBI_TEST_KYUBI_BINARY=str(binary.resolve()))
         with (out / "rehearsal.log").open("w", encoding="utf-8") as log:
             result = subprocess.run(["cargo", "+" + version, "test", "--locked", "-p", "kyubi-gateway",
-                                     "--test", "configuration_input", "--test", "fixture_package", "configured_broker_dispatch_uses_reviewed_settings",
+                                     "--test", "main", "--test", "fixture_package", "configuration_input::configured_broker_dispatch_uses_reviewed_settings",
                                      "--", "--nocapture"], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
         if result.returncode:
             raise RuntimeError("Rehearsal failed; inspect " + str(out / "rehearsal.log"))

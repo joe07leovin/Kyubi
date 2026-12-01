@@ -7,6 +7,13 @@ rust-version.workspace = true
 publish.workspace = true
 [package.metadata.kyubi]
 package = true
+[lib]
+test = false
+
+[[bin]]
+name = "native-http-json-write"
+test = false
+
 [dependencies]
 kyubi-package.workspace = true
 kyubi-adapter-contract.workspace = true

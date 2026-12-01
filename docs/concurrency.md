@@ -77,10 +77,10 @@ recovered Uncertain state. This changes no encoding and never reissues a write.
 The Windows real-WAL regression covers both restarts and the live-state guard.
 
 - `tools/command-demo/rehearse.py`: real principals, Busy and round trip.
-- `crates/kyubi-command/tests/execution.rs`: ownership, replay and independent targets.
-- `crates/kyubi-command/tests/concurrency.rs`
-- `crates/kyubi-wal/tests/open.rs`: second-writer refusal and reader access.
-- `crates/kyubi-wal/tests/reader.rs`: durable publication while writes are active.
+- `crates/kyubi-command/tests/it/execution.rs`: ownership, replay and independent targets.
+- `crates/kyubi-command/tests/it/concurrency.rs`
+- `crates/kyubi-wal/tests/it/open.rs`: second-writer refusal and reader access.
+- `crates/kyubi-wal/tests/it/reader.rs`: durable publication while writes are active.
 - `crates/kyubi-bin/src/mapping_import.rs`: CSV/XLSX two-engineer stale-base tests.
 
 [Command boundaries](command-gateway.md) · Roadmap

@@ -15,7 +15,8 @@ ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
 # The shared business suite, run by the generic package over every profile.
 contract_package = "native-http-json"
-contract_test = "conformance"
+contract_test = "main"
+contract_module = "conformance"
 contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
 settings = "connectors/native-sap/settings-equipment.json"
@@ -41,7 +42,8 @@ ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
 # The shared business suite, run by the generic package over every profile.
 contract_package = "native-http-json"
-contract_test = "conformance"
+contract_test = "main"
+contract_module = "conformance"
 contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
 settings = "connectors/native-sap/settings-orders-v2.json"
@@ -67,7 +69,8 @@ ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
 # The shared business suite, run by the generic package over every profile.
 contract_package = "native-http-json"
-contract_test = "conformance"
+contract_test = "main"
+contract_module = "conformance"
 contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
 settings = "connectors/native-sap/settings-orders-retiring.json"
@@ -89,7 +92,8 @@ ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
 # The shared business suite, run by the generic package over every profile.
 contract_package = "native-http-json"
-contract_test = "conformance"
+contract_test = "main"
+contract_module = "conformance"
 contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
 settings = "connectors/native-sap/settings-costs-v2.json"
@@ -115,7 +119,8 @@ ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
 # The shared business suite, run by the generic package over every profile.
 contract_package = "native-http-json"
-contract_test = "conformance"
+contract_test = "main"
+contract_module = "conformance"
 contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
 settings = "connectors/native-sap/settings-costs-retiring.json"

@@ -3,7 +3,7 @@
 //! The test runs itself again as a child whose standard error refuses every write with "no
 //! space": `/dev/full` on Linux (no root needed), or a file on a filled small volume named by
 //! `KYUBI_SMALL_VOLUME` elsewhere (macOS: an `hdiutil` image, no admin; Windows: a small VHD,
-//! which needs an administrator; see crates/kyubi-fs/tests/small_volume.rs). Without either
+//! which needs an administrator; see crates/kyubi-fs/tests/it/small_volume.rs). Without either
 //! the test says so and passes.
 //!
 //! - With Kyubi's output (`kyubi_base::output`) the child logs thousands of lines and ends well.

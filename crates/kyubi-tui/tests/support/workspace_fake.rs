@@ -1,4 +1,9 @@
 #![allow(dead_code)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "fixture fakes name their failures"
+)]
 use kyubi_context::mapping_review::ReviewSession;
 use kyubi_context::mapping_revision::ExportMetadata;
 use kyubi_context::mapping_rules::RawMappingRow;

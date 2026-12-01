@@ -48,7 +48,7 @@ Open Windows PowerShell in the checkout, with the standard Python 3.13 location:
 ```powershell
 $python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
 $env:KYUBI_TEST_PLUGIN_PYTHON = $python
-& $python tools/build_setup.py -- cargo test -p kyubi-sink-process --test installed
+& $python tools/build_setup.py -- cargo test -p kyubi-sink-process --test main -- installed::
 ```
 
 This installs a small destination package, runs it as a real process against its own
@@ -76,7 +76,7 @@ The same checks run unchanged for every destination package, for example the
 PostgreSQL destination against its loopback simulator:
 
 ```powershell
-& $python tools/build_setup.py -- cargo test -p native-postgres --test conformance installed_sink_shared_contract
+& $python tools/build_setup.py -- cargo test -p native-postgres --test main conformance::installed_sink_shared_contract
 ```
 
 Expect `test result: ok. 1 passed`.
@@ -132,9 +132,9 @@ function, and it must name what the database needs for that to be safe (for exam
 Try it against each database's loopback simulator:
 
 ```powershell
-& $python tools/build_setup.py -- cargo test -p native-postgres --test conformance hostile
-& $python tools/build_setup.py -- cargo test -p native-mysql --test conformance hostile
-& $python tools/build_setup.py -- cargo test -p native-sqlserver --test conformance hostile
+& $python tools/build_setup.py -- cargo test -p native-postgres --test main conformance::hostile
+& $python tools/build_setup.py -- cargo test -p native-mysql --test main conformance::hostile
+& $python tools/build_setup.py -- cargo test -p native-sqlserver --test main conformance::hostile
 ```
 
 Expect `test result: ok` each time (two tests for PostgreSQL and MySQL, which also run the

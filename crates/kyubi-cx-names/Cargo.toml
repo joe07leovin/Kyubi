@@ -6,6 +6,13 @@ rust-version.workspace = true
 publish.workspace = true
 [package.metadata.kyubi]
 package = true
+[lib]
+test = false
+
+[[bin]]
+name = "kyubi-cx-names"
+test = false
+
 [dependencies]
 kyubi-adapter-contract.workspace = true
 kyubi-core.workspace = true

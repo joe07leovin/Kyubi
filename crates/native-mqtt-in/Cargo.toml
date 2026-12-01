@@ -12,6 +12,7 @@ family = "mqtt"
 
 [[bin]]
 name = "native-mqtt-in"
+test = false
 path = "src/main.rs"
 
 [dependencies]

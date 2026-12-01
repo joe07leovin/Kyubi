@@ -6,9 +6,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-[[test]]
-name = "package_driver_host"
-path = "../../connectors/java-plc4x/tests/host.rs"
+[[bin]]
+name = "kyubi-opcua-adapter"
+test = false
 
 [dependencies]
 kyubi-credentials.workspace = true

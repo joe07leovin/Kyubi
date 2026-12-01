@@ -26,8 +26,8 @@ matches for review. Save reviewed choices as layout settings in the installed pa
 For the load, discovery, recovery and rejection examples:
 
 ```powershell
-python tools/build_setup.py -- cargo test -p kyubi-sql-sink --test site_mapping
-python tools/build_setup.py -- cargo test -p kyubi-context --test dictionary
+python tools/build_setup.py -- cargo test -p kyubi-sql-sink --test main -- site_mapping::
+python tools/build_setup.py -- cargo test -p kyubi-context --test main -- dictionary::
 ```
 
 Expect three site tests and nineteen dictionary tests to pass. The site suite delivers

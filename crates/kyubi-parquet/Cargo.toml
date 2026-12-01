@@ -12,6 +12,9 @@ unsafe_code = "forbid"
 unwrap_used = "deny"
 expect_used = "deny"
 
+[lib]
+test = false
+
 [dependencies]
 kyubi-presentation = { workspace = true, features = ["arrow"] }
 kyubi-core.workspace = true

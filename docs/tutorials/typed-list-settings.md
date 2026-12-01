@@ -7,7 +7,7 @@ longer guesses from help text or an example that happens to be empty.
 ## Try the disposable checks on the build machine
 
 ```text
-cargo test --locked -p kyubi-adapter-contract --test typed_lists
+cargo test --locked -p kyubi-adapter-contract --test main -- typed_lists::
 cd web
 npm test -- src/features/setup/fields.test.ts src/features/setup/ConnectionStep.test.tsx
 ```

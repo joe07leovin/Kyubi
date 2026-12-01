@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "kyubi-command-inbox"
+test = false
+
 [dependencies]
 kyubi-package.workspace = true
 kyubi-adapter-contract.workspace = true

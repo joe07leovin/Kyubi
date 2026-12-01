@@ -1,6 +1,6 @@
 """Measure the evaluator's bounded fixtures with the shared owned-process meter.
 
-Build with cargo test --release -p kyubi-rules-engine --test bounds --no-run,
+Build with cargo test --release -p kyubi-rules-engine --test main --no-run,
 then pass the printed executable path. The executable owns only disposable fixtures.
 """
 import argparse
@@ -35,7 +35,7 @@ def main():
     )
     args.output.mkdir(parents=True, exist_ok=True)
     child = smoke["Owned"](
-        [str(args.executable.resolve()), "--ignored", "--nocapture", "--test-threads=1", args.case],
+        [str(args.executable.resolve()), "--ignored", "--nocapture", "--test-threads=1", "bounds::" + args.case],
         args.output / "tests.log",
     )
     meter = measure["Meter"](psutil, policy, None)

@@ -40,7 +40,7 @@ Run the end-to-end check. It starts the in-repo broker, installs the Sparkplug w
 runs the real gateway and plays the device:
 
 ```powershell
-python tools/build_setup.py -- cargo test -p kyubi-gateway --test write_path
+python tools/build_setup.py -- cargo test -p kyubi-gateway --test main -- write_path::
 ```
 
 It ends with `test result: ok. 1 passed`. What it walks through, in order:

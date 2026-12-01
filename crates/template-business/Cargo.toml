@@ -6,6 +6,13 @@ rust-version.workspace = true
 publish.workspace = true
 [package.metadata.kyubi]
 package = true
+[lib]
+test = false
+
+[[bin]]
+name = "template-business"
+test = false
+
 [dependencies]
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true

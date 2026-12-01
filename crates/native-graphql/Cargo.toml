@@ -10,6 +10,17 @@ publish.workspace = true
 package = true
 family = "websocket"
 
+[lib]
+test = false
+
+[[bin]]
+name = "native-graphql"
+test = false
+
+[[bin]]
+name = "native-graphql-write"
+test = false
+
 [dependencies]
 thiserror.workspace = true
 kyubi-websocket-framing = { path = "../kyubi-websocket-framing" }

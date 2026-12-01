@@ -8,7 +8,8 @@ simulator_command = ["{root}/target/debug/template-business{suffix}", "--simulat
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
 contract_package = "template-business"
-contract_test = "conformance"
+contract_test = "main"
+contract_module = "conformance"
 contract_artifact = "{root}/target/debug/template-business-contract{suffix}"
 [case.business]
 settings = "connectors/template-business/settings.json"

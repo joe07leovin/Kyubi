@@ -9,7 +9,11 @@ publish.workspace = true
 package = true
 [[bin]]
 name = "native-notify"
+test = false
 path = "src/main.rs"
+[lib]
+test = false
+
 [dependencies]
 kyubi-package.workspace = true
 kyubi-http-sink = { path = "../kyubi-http-sink" }

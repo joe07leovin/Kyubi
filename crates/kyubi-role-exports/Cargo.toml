@@ -6,6 +6,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[lib]
+test = false
+
 [dependencies]
 kyubi-collector.workspace = true
 kyubi-base = { path = "../kyubi-base" }

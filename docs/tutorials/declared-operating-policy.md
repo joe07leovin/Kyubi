@@ -10,7 +10,7 @@ cargo test --locked -p kyubi-gateway dispatch_
 cargo test --locked -p kyubi-gateway global_dispatch_setting
 cargo test --locked -p kyubi-documents seal_queue
 cargo test --locked -p kyubi-role-screen queue_policy_tests
-cargo test --locked -p kyubi-sql-sink --test credential_metadata
+cargo test --locked -p kyubi-sql-sink --test main -- credential_metadata::
 ```
 
 Expect each matching test to pass. The gateway fixture chooses a different global rate and

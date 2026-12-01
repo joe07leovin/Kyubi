@@ -27,7 +27,7 @@ connects to your plant.
 
 ```powershell
 $py = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
-& $py tools/build_setup.py -- cargo test -p kyubi-mqtt --test kokonoe_sparkplug templates:: -- --nocapture
+& $py tools/build_setup.py -- cargo test -p kyubi-mqtt --test main kokonoe_sparkplug::templates:: -- --nocapture
 ```
 
 Expect `test result: ok. 14 passed` and these lines from the load and flood cases
@@ -50,7 +50,7 @@ generated from the Eclipse Tahu `sparkplug_b.proto`:
 
 ```powershell
 $env:KYUBI_SPARKPLUG_TRANSCRIPT = "$env:TEMP\sparkplug-templates.jsonl"
-& $py tools/build_setup.py -- cargo test -p kyubi-mqtt --test kokonoe_sparkplug templates_follow -- --nocapture
+& $py tools/build_setup.py -- cargo test -p kyubi-mqtt --test main kokonoe_sparkplug::templates_follow -- --nocapture
 & $py -m pip install -q protobuf grpcio-tools
 & $py tools/kokonoe-sparkplug-check/check.py --file $env:KYUBI_SPARKPLUG_TRANSCRIPT --expect-templates
 Remove-Item Env:KYUBI_SPARKPLUG_TRANSCRIPT
@@ -72,7 +72,7 @@ The installed package passes the same delivery and context contracts (kill,
 broker down, restart, replica, a context change) with templates switched on:
 
 ```powershell
-& $py tools/build_setup.py -- cargo test -p kyubi-mqtt --test installed installed_sparkplug_contracts_pass_with_templates_on -- --nocapture
+& $py tools/build_setup.py -- cargo test -p kyubi-mqtt --test main installed::installed_sparkplug_contracts_pass_with_templates_on -- --nocapture
 ```
 
 Expect `test result: ok. 1 passed`.

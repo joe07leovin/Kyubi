@@ -9,6 +9,7 @@ description = "Read-only Rockwell Logix source package: EtherNet/IP CIP Read Tag
 package = true
 [[bin]]
 name = "native-cip-read"
+test = false
 path = "src/main.rs"
 [dependencies]
 kyubi-package.workspace = true
