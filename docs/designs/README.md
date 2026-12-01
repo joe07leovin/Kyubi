@@ -62,3 +62,4 @@
 - [The dictionary as a thesaurus on numbers](thesaurus.md)
 - [The model in a time-series store](timeseries-model.md)
 - [Writes to a real plant: row 31](write-ownership.md)
+- [clr-inputs.md](clr-inputs.md): the CLR behind inputs (inbound cutover). Parked until the CLR in front of outputs has merged.
