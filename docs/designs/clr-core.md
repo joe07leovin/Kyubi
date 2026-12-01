@@ -95,7 +95,10 @@ works from the workspace, not from lists:
   attributes a reference reaches resolved at the row's effective time, the row's signature, the removal
   meaning of a closed row) are the only form the SQL tables (`context_layout`, `current`, `derive`) read.
   Version 6 writes them; the version 4 and 5 tables keep their rows, read and never rewritten, and a saved
-  format of either is carried to 6.
+  format of either is carried to 6. The Sparkplug output likewise writes its metrics (`Writer::metrics`)
+  and its template model (`Writer::templates`, `kyubi_clr::output::TemplateModel`: definitions, instances,
+  engineering properties and each point's birth metric with no record yet, built from the sealed context
+  set under `sparkplug-b@3`'s `[templates]`), and only converts them to its codec.
 - The set of model types the guard names is read from the workspace (`model_types`): the types the CLR's
   record holds and the files that define them (the context set and its rows), the sample reading, the typed
   values, the forms the writer returns, and an output's own record that carries one. `Snapshot` and

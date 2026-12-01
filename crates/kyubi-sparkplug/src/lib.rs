@@ -203,6 +203,16 @@ impl DataType {
             .filter_map(|datatype| Some((Self::name_of(datatype.code())?, datatype.carries()?)))
     }
 
+    /// Each datatype this codec writes, by its specification name, with its proto code: what the
+    /// composition root injects beside [`Self::value_kinds`]
+    /// (`kyubi_clr::output::Formats::with_metric_codes`), so a template definition's version
+    /// covers its members' codes without the CLR holding this table.
+    pub fn codes() -> impl Iterator<Item = (&'static str, u32)> {
+        Self::WRITTEN
+            .into_iter()
+            .filter_map(|datatype| Some((Self::name_of(datatype.code())?, datatype.code())))
+    }
+
     /// The datatypes a metric property is written as ([`PropertyValue`]'s; the specification
     /// has no bytes or template property).
     pub const PROPERTY: [Self; 10] = [

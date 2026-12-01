@@ -30,7 +30,7 @@ $py = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
 & $py tools/build_setup.py -- cargo test -p kyubi-mqtt --test kokonoe_sparkplug templates:: -- --nocapture
 ```
 
-Expect `test result: ok. 14 passed` and these lines from the load and flood cases
+Expect `test result: ok. 16 passed` and these lines from the load and flood cases
 (20,000 points over 500 things of 20 kinds; your numbers will vary a little):
 
 ```text
@@ -88,12 +88,21 @@ Templates are a layout setting. Replace the publisher's `layout.toml` the way
 shape = "templates"
 ```
 
-The same section holds the pacing (`rebirth_pace_ms`), the broker's packet limit
-(`max_birth_bytes`, also the publisher's packet budget), `max_members`,
-`max_name_bytes`, the definition name prefix (`_types_/`), which context types and
-attributes hold thing, kind, member, measure and unit (and, if your schema pack
-projects them, unit name, low and high limits and meaning), and the property names
-(`engUnit`, `engLow`, `engHigh`, `Documentation`).
+The same section holds only the session: the pacing (`rebirth_pace_ms`), the
+broker's packet limit (`max_birth_bytes`, also the publisher's packet budget) and
+how many rebirth requests are kept (`rebirth_requests_kept`).
+
+What the template model is belongs to the output's format, `sparkplug-b@3`
+(`context/formats/sparkplug-b.toml`, section `[templates]`), and Kyubi's writer
+builds it: `max_members`, `max_name_bytes`, the definition name prefix (`_types_/`),
+which context types and attributes hold thing, kind, member and measure
+(`[templates.model]`), which mapping facts give the unit, its display name, the low
+and high limits, the role and the meaning (`[templates.facts]`), the property names
+(`semanticRole`, `engUnit`, `engLow`, `engHigh`, `Documentation`,
+`[templates.properties]`), and the properties of a point with no value yet (`unit`,
+`mappingVersion`, `pointId`, `[templates.unrecorded]`). A connection saved with
+`sparkplug-b@2` is carried to `sparkplug-b@3` when you upgrade; the bytes on the
+wire are the same.
 
 ## What a Sparkplug host shows (Ignition with MQTT Engine)
 
@@ -121,8 +130,8 @@ projects them, unit name, low and high limits and meaning), and the property nam
   `max_name_bytes`, or with nothing left when folded: the destination does not open,
   and says which, e.g. `Sparkplug kind name "a/b" refused: holds '/', '+', '#' or a
   control character`. The name is never changed silently.
-- More members on one kind than `max_members`: `Sparkplug kind "tank" has 10000
-  members; the layout allows 1000`.
+- More members on one kind than the format's `max_members`: `Sparkplug kind "tank"
+  has 10000 members; the layout allows 1000`.
 - One measure with two value types on one kind: `Sparkplug kind "tank" member
   "level" has two datatypes`.
 - A birth over the broker's limit: `Sparkplug DBIRTH gis-k0-t0 for kind "kind0" is

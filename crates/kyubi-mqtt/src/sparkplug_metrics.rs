@@ -6,8 +6,9 @@ use kyubi_clr::output::{Cell, MetricList};
 use kyubi_sparkplug::{DataType, Metric, MetricValue, Property, PropertyValue};
 
 /// What the formats a Sparkplug output loads its profile through carry: the codec's datatypes
-/// (each with the value kind it carries, and the kinds a property carries) and the Sparkplug
-/// language whose quality table the quality property is written from.
+/// (each with the value kind it carries, the kinds a property carries, and each one's code, which
+/// a template definition's version covers) and the Sparkplug language whose quality table the
+/// quality property is written from.
 ///
 /// # Errors
 /// The shipped output-format settings or the language do not read.
@@ -21,7 +22,8 @@ pub fn formats() -> Result<kyubi_clr::output::Formats, String> {
                 include_str!("../../../context/languages/sparkplug-b.json"),
             )?,
         )
-        .with_metric_datatypes(DataType::value_kinds(), DataType::property_kinds()))
+        .with_metric_datatypes(DataType::value_kinds(), DataType::property_kinds())
+        .with_metric_codes(DataType::codes()))
 }
 
 /// The one metric of `list` as the codec writes it: nameless and without alias (the session
@@ -42,6 +44,18 @@ pub fn metric(list: &MetricList, announced: DataType) -> Result<Metric, String> 
         Some(name) => datatype(name)?,
         None => announced,
     };
+    converted(metric, written)
+}
+
+/// One CLR metric as the codec writes it, under `written`: nameless and without alias.
+///
+/// # Errors
+/// Its value or a property does not fit its datatype, or a property names a datatype the codec
+/// does not write.
+pub(crate) fn converted(
+    metric: &kyubi_clr::output::Metric,
+    written: DataType,
+) -> Result<Metric, String> {
     Ok(Metric {
         name: None,
         alias: None,
@@ -49,20 +63,33 @@ pub fn metric(list: &MetricList, announced: DataType) -> Result<Metric, String> 
         datatype: written,
         is_historical: false,
         value: value(metric.value(), written)?,
-        properties: metric
-            .properties()
-            .iter()
-            .map(|p| {
-                Ok(Property {
-                    key: p.name().to_owned(),
-                    value: property(p.value(), datatype(p.datatype())?)?,
-                })
-            })
-            .collect::<Result<_, String>>()?,
+        properties: properties(metric.properties())?,
     })
 }
 
-fn datatype(name: &str) -> Result<DataType, String> {
+/// The CLR's properties as the codec's, in order.
+///
+/// # Errors
+/// A property names a datatype the codec does not write, or its value does not fit it.
+pub(crate) fn properties(
+    properties: &[kyubi_clr::output::Property],
+) -> Result<Vec<Property>, String> {
+    properties
+        .iter()
+        .map(|p| {
+            Ok(Property {
+                key: p.name().to_owned(),
+                value: property(p.value(), datatype(p.datatype())?)?,
+            })
+        })
+        .collect()
+}
+
+/// The codec's datatype of a CLR datatype name.
+///
+/// # Errors
+/// The codec does not write it.
+pub(crate) fn datatype(name: &str) -> Result<DataType, String> {
     DataType::from_name(name)
         .ok_or_else(|| format!("datatype `{name}` is not one this Sparkplug codec writes"))
 }

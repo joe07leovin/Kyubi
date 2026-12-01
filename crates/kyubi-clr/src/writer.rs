@@ -20,8 +20,8 @@ use crate::Error;
 use crate::measures::{LabelKey, Measures};
 use crate::output::{
     Addressing, Compiled, ContractRef, Disposition, EncodedMessage, Formats, MetricList, ModelSet,
-    OutputRecord, ReadContext, Refused, Shape, TypedRow, encode_label_row, encode_message,
-    encode_metrics, encode_model, encode_row,
+    OutputRecord, ReadContext, Refused, Shape, TemplateOutcome, TemplatePoints, TypedRow,
+    encode_label_row, encode_message, encode_metrics, encode_model, encode_row, encode_templates,
 };
 
 /// The shipped output-format settings (config/output-formats.toml), or the package's pinned
@@ -576,6 +576,87 @@ impl Writer {
         Self::each_from(&self.read_as(), reader, envelopes, |record| {
             encode_metrics(record, &self.profile).map(|m| vec![m])
         })
+    }
+
+    /// The template model of each context set among `envelopes` (under the profile's
+    /// `[templates]`), for `points` (the output's points in its session's alias order): one item
+    /// per context set, the model or why it is refused. Records that hold no context set have
+    /// none; a record that does not read is the batch's refusal.
+    ///
+    /// # Errors
+    /// The writer is not open, or the format writes no templates.
+    pub fn templates(
+        &self,
+        envelopes: &[Envelope],
+        points: &TemplatePoints,
+    ) -> Result<Batch<TemplateOutcome>, Error> {
+        let reader = self
+            .reader
+            .clone()
+            .ok_or(Error::Document("the writer is not open"))?;
+        self.templates_from(reader, envelopes, points)
+    }
+
+    /// [`Writer::templates`] read from `reader` (one a batch of this writer left, or the one
+    /// in force before the first of `envelopes`): each context set is read at its own position.
+    /// The writer's own reader is left as it is.
+    ///
+    /// # Errors
+    /// `reader` reads another log, or the format writes no templates.
+    pub fn templates_from(
+        &self,
+        mut reader: ReadContext,
+        envelopes: &[Envelope],
+        points: &TemplatePoints,
+    ) -> Result<Batch<TemplateOutcome>, Error> {
+        if self
+            .reader
+            .as_ref()
+            .is_some_and(|r| r.log() != reader.log())
+        {
+            return Err(Error::Document("the reader reads another log"));
+        }
+        // The format writes templates at all, whether or not a context set is among them.
+        if self.profile.profile().templates.is_none() {
+            return Err(Error::Document("the format writes no templates"));
+        }
+        let mut items = Vec::new();
+        for envelope in envelopes {
+            let at = envelope.id();
+            match OutputRecord::from_envelope(envelope, self.contract.clone(), &mut reader) {
+                Ok(record) => {
+                    if let Some(snapshot) = record.context() {
+                        items.push((at, encode_templates(&self.profile, Some(snapshot), points)?));
+                    }
+                }
+                Err(e) => {
+                    return Ok(Batch {
+                        items,
+                        refused: Some((at, e.to_string())),
+                        not_sent: Vec::new(),
+                        reader,
+                        labelled: BTreeSet::new(),
+                    });
+                }
+            }
+        }
+        Ok(Batch {
+            items,
+            refused: None,
+            not_sent: Vec::new(),
+            reader,
+            labelled: BTreeSet::new(),
+        })
+    }
+
+    /// The template form of `points` before any context set: no kinds, only each point's birth
+    /// metric with no record yet (what a flat birth and a birth before the model is known
+    /// carry).
+    ///
+    /// # Errors
+    /// The format writes no templates.
+    pub fn unrecorded(&self, points: &TemplatePoints) -> Result<TemplateOutcome, Error> {
+        encode_templates(&self.profile, None, points)
     }
 
     fn each<T>(

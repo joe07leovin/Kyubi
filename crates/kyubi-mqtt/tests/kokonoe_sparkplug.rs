@@ -584,6 +584,7 @@ mod schema_fixture;
 
 mod templates {
     use super::*;
+    use kyubi_clr::output::{TemplateRefused, TemplateRules};
     use kyubi_context_contract::context::{Level, Path as Levels, ResolvedContext};
     use kyubi_context_contract::context_rows::{Snapshot, Thing};
     use kyubi_mqtt::kokonoe_sparkplug::{MetricValue, PropertyValue};
@@ -598,6 +599,24 @@ mod templates {
         let mut t = Layout::default().sparkplug.unwrap();
         t.shape = Shape::Templates;
         t
+    }
+
+    /// The shipped Sparkplug format's template section: where the model's facts live.
+    pub(super) fn rules() -> TemplateRules {
+        kyubi_mqtt::package::sparkplug_writer(None)
+            .unwrap()
+            .profile()
+            .profile()
+            .templates
+            .clone()
+            .unwrap()
+    }
+
+    /// `snapshot` sealed in the sample log, as the package finds it in its evidence.
+    pub(super) fn sealed_context(snapshot: &Snapshot) -> Envelope {
+        kyubi_core::Chain::new(sample_log())
+            .append(Record::of(snapshot).unwrap())
+            .unwrap()
     }
 
     /// One point of a site: thing, its kind, signal, its measure, encoding.
@@ -662,7 +681,7 @@ mod templates {
     /// The context model as the schema pack projects it: one thing per
     /// equipment with its kind, one point per channel with its measure.
     pub(super) fn snapshot(version: &str, points: &[Pt]) -> Snapshot {
-        let b = layout().model;
+        let b = rules().model;
         let mut snap = Snapshot::new(version.into(), 1000);
         // The two types the things below use, declared as a sealed snapshot requires.
         snap.schema.insert(
@@ -713,10 +732,10 @@ mod templates {
             .map(|p| {
                 (
                     channel(p).id(),
-                    kyubi_mqtt::kokonoe_template::Engineering {
-                        unit: p.unit.clone(),
-                        ..Default::default()
-                    },
+                    p.unit
+                        .iter()
+                        .map(|u| (kyubi_context::engineering::UNIT_CODE.to_owned(), u.clone()))
+                        .collect(),
                 )
             })
             .collect();
@@ -1006,7 +1025,10 @@ mod templates {
             ),
             (channel(&site[2]).id(), level("6")),
             (channel(&site[3]).id(), facts(&[(e::MEANING, "Running")])),
-            (channel(&site[4]).id(), facts(&[(e::UNIT_NAME, "litre per second")])),
+            (
+                channel(&site[4]).id(),
+                facts(&[(e::UNIT_NAME, "litre per second")]),
+            ),
         ])
     }
 
@@ -1033,10 +1055,7 @@ mod templates {
             ),
         ])
         .await;
-        let facts: BTreeMap<_, _> = pinned_facts(&site)
-            .into_iter()
-            .map(|(c, f)| (c, kyubi_mqtt::kokonoe_template::Engineering::from_row(&f)))
-            .collect();
+        let facts = pinned_facts(&site);
         let mut out = Vec::new();
         let mut line = |m: &kyubi_mqtt::kokonoe_sparkplug::SparkplugMessage| {
             let hex: String = sparkplug_proto::encode(&m.payload)
@@ -1079,7 +1098,10 @@ mod templates {
         // Re-pin on purpose only (a deliberate wire change), then review the diff.
         if std::env::var_os("KYUBI_WRITE_PINS").is_some() {
             std::fs::write(&pinned, got.join("\n") + "\n").unwrap();
-            panic!("re-pinned {}: review the diff, then run again without KYUBI_WRITE_PINS", pinned.display());
+            panic!(
+                "re-pinned {}: review the diff, then run again without KYUBI_WRITE_PINS",
+                pinned.display()
+            );
         }
         let want = std::fs::read_to_string(&pinned).unwrap();
         let want: Vec<&str> = want.lines().collect();
@@ -1116,7 +1138,7 @@ mod templates {
         };
         let with = face()
             .with_templates(flat.clone())
-            .with_context(&snapshot("v1", &small_site()))
+            .with_context(&sealed_context(&snapshot("v1", &small_site())))
             .unwrap();
         assert!(with.rebirth_wanted().is_none());
         assert_eq!(run(with), run(face()));
@@ -1124,13 +1146,13 @@ mod templates {
 
     fn names_refused(points: &[Pt], t: TemplateLayout) -> TemplateError {
         templated(points, t)
-            .with_context(&snapshot("v1", points))
+            .with_context(&sealed_context(&snapshot("v1", points)))
             .unwrap_err()
     }
 
     #[test]
     fn hostile_kind_and_member_names_are_refused_at_layout_time_with_the_cause() {
-        let long = "k".repeat(usize::try_from(layout().max_name_bytes).unwrap() + 1);
+        let long = "k".repeat(usize::try_from(rules().max_name_bytes).unwrap() + 1);
         for (kind, measure, cause) in [
             ("a/b", "level", "'/'"),
             ("tank+", "level", "'+'"),
@@ -1146,7 +1168,10 @@ mod templates {
             };
             let err = names_refused(&[p], layout());
             let text = err.to_string();
-            assert!(matches!(err, TemplateError::Name { .. }), "{text}");
+            assert!(
+                matches!(err, TemplateError::Refused(TemplateRefused::Name { .. })),
+                "{text}"
+            );
             assert!(text.contains(cause), "{kind:?}/{measure:?}: {text}");
             assert!(text.len() < 300, "the name is cut in the message");
         }
@@ -1159,7 +1184,7 @@ mod templates {
             .collect();
         let err = names_refused(&points, layout());
         assert!(
-            matches!(&err, TemplateError::TooManyMembers { kind, limit: 1000, .. } if kind == "tank"),
+            matches!(&err, TemplateError::Refused(TemplateRefused::TooManyMembers { kind, limit: 1000, .. }) if kind == "tank"),
             "{err}"
         );
     }
@@ -1206,7 +1231,7 @@ mod templates {
     #[tokio::test]
     async fn load_20000_points_500_things_20_kinds_births_fit_and_ddata_keeps_the_stress_rate() {
         let plant = plant();
-        let model = snapshot("v1", &plant);
+        let model = sealed_context(&snapshot("v1", &plant));
         let mut f = templated(&plant, layout()).with_context(&model).unwrap();
         let births = f.birth(BdSeq::new(0), TimestampMs::new(1_700_000_000_000));
         assert_eq!(births.len(), 501);
@@ -1238,7 +1263,7 @@ mod templates {
         // One thing's DBIRTH (values and evidence per member) is larger than its
         // NBIRTH: a limit between the two is refused naming the DBIRTH's kind.
         let one = &plant[..40];
-        let one_model = snapshot("v1", one);
+        let one_model = sealed_context(&snapshot("v1", one));
         let mut f1 = templated(one, layout()).with_context(&one_model).unwrap();
         let b1: Vec<usize> = f1
             .birth(BdSeq::new(0), TimestampMs::new(i64::MAX))
@@ -1313,7 +1338,7 @@ mod templates {
     ) -> SparkplugPublisher<Fake> {
         let mut face = templated(points, t);
         if let Some(s) = sealed {
-            face = face.with_context(s).unwrap();
+            face = face.with_context(&sealed_context(s)).unwrap();
         }
         let file = PositionFile::new(dir.path().join("sparkplug.pos"));
         SparkplugPublisher::open(fake.clone(), face, file, sample_log(), config())
@@ -1552,13 +1577,17 @@ mod templates {
         let mut site = small_site();
         site.truncate(1);
         let f = templated(&site, layout())
-            .with_context(&snapshot("v1", &site))
+            .with_context(&sealed_context(&snapshot("v1", &site)))
             .unwrap();
         let model = f.templates().unwrap();
-        let tank = &model.kinds["tank"].members["level"];
-        assert_eq!(tank.engineering.unit.as_deref(), Some("m"));
+        let tank = &model.kinds()["tank"].members()["level"];
+        let unit = tank.properties().iter().find(|p| p.name() == "engUnit");
         assert_eq!(
-            tank.engineering.low, None,
+            unit.map(kyubi_clr::output::Property::value),
+            Some(&kyubi_clr::output::Cell::Text("m".into()))
+        );
+        assert!(
+            !tank.properties().iter().any(|p| p.name() == "engLow"),
             "no limit in the model, none published"
         );
     }
@@ -1864,7 +1893,7 @@ mod templates {
             fields[engineering::MEANING],
             "Level: How full a tank or vessel is."
         );
-        let facts = kyubi_mqtt::kokonoe_template::Engineering::from_row(&fields);
+        let facts = fields.clone();
         // The 20,000-point plant, every point with those mapped facts.
         let plant = plant();
         let all = plant
@@ -1873,7 +1902,7 @@ mod templates {
             .collect();
         let mut f = templated(&plant, layout())
             .with_engineering(all)
-            .with_context(&snapshot("v1", &plant))
+            .with_context(&sealed_context(&snapshot("v1", &plant)))
             .unwrap();
         let births = f.birth(BdSeq::new(0), TimestampMs::new(1));
         let keys = |m: &kyubi_mqtt::kokonoe_sparkplug::Metric| -> Vec<String> {

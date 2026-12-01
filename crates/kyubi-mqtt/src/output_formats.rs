@@ -36,7 +36,8 @@ impl OutputLayer {
                 .with_metric_datatypes(
                     kyubi_sparkplug::DataType::value_kinds(),
                     kyubi_sparkplug::DataType::property_kinds(),
-                ),
+                )
+                .with_metric_codes(kyubi_sparkplug::DataType::codes()),
             samples: Sources::shipped(),
         })
     }
