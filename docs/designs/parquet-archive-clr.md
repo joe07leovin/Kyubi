@@ -175,7 +175,9 @@ between a check and the delete in which a part a writer is about to confirm can 
   after a merge, so what it counted against the old filter is never set against the new names.
   A folder is opened through `kyubi_fs::PlainDir`, which refuses a link in the same call that
   opens it (unix: `openat` with `O_NOFOLLOW | O_DIRECTORY`; Windows: `CreateFileW` on the
-  reparse point itself, then the handle is checked), and is listed, and its children opened,
+  reparse point itself with list and read-attribute rights, then the handle is checked; a child is
+  opened by `NtCreateFile` relative to the parent's handle, so a parent swapped for a junction
+  after it was opened is not followed), and is listed, and its children opened,
   through that handle: a link, or on Windows a reparse point that stands for another path (a
   symbolic link, a junction or mount point: the tag name-surrogate bit), is neither entered nor
   listed, and a link swapped in for a folder since it was seen is not followed, with no check
