@@ -3,6 +3,8 @@
 # Seal requests waiting at once; document-service restart.
 seal_queue = 16
 document_bytes = 16777216
+# Largest upload receipt read back; a receipt is a digest, a name and a kind.
+receipt_bytes = 4096
 pages = 400
 page_chars = 200000
 xml_nodes = 200000

@@ -18,6 +18,8 @@ pub struct Settings {
     pub seal_queue: std::num::NonZeroUsize,
     /// Largest document read.
     pub document_bytes: usize,
+    /// Largest upload receipt file read back (a receipt holds a digest, a name and a kind).
+    pub receipt_bytes: std::num::NonZeroUsize,
     /// Most pages read from one PDF.
     pub pages: usize,
     /// Largest text kept from one page.

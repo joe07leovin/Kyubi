@@ -341,3 +341,31 @@ fn an_attachment_is_an_uploaded_text_document_read_by_its_version_within_the_bou
     std::fs::write(&stored, bytes).unwrap();
     assert_eq!(attached(&kept.version).err(), Some(api::Error::Unavailable));
 }
+
+#[test]
+fn an_attached_csv_and_markdown_file_keep_their_type() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    ask_setup::data_keys(&config);
+    let max = usize::try_from(setup(&ports).upload_bytes).unwrap();
+    let alice = person("alice");
+    let keep = |name: &str, text: &str| {
+        let file = api::DocumentUpload {
+            name: name.into(),
+            kind: None,
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(text.as_bytes()),
+        };
+        run(ports.upload(&alice, file)).unwrap().version
+    };
+    let csv = keep("trips.csv", "pump,trip_c\nP-1,80\nP-2,85\n");
+    let markdown = keep("notes.md", "# Pump notes\nPump 1 trips above 80 C.\n");
+    let plain = keep("pumps.txt", "Pump 1 trips above 80 C.\n");
+    let media = |version: &str| ports.documents.attached(version, max).unwrap().media_type;
+    assert_eq!(media(&csv), "text/csv");
+    assert_eq!(media(&markdown), "text/markdown");
+    assert_eq!(media(&plain), "text/plain");
+}

@@ -56,6 +56,10 @@ pub struct FakeSettings {
     pub cell_bytes: NonZeroUsize,
     /// Largest document one upload may carry (the real engine's `document_bytes`).
     pub document_bytes: NonZeroUsize,
+    /// Most distinct documents kept at once (the real engine's `documents`).
+    pub documents_max: NonZeroUsize,
+    /// Most Ask rule drafts kept at once (the real engine's `drafts`).
+    pub drafts_max: NonZeroUsize,
 }
 impl FakeSettings {
     /// Load the small bundled simulator, not production runtime state.
@@ -193,7 +197,12 @@ impl FakeEngine {
         });
         Ok(Arc::new(Self {
             plant,
-            ask: crate::fake_ask::AskSim::new(config.at_ms, config.document_bytes.get())?,
+            ask: crate::fake_ask::AskSim::new(
+                config.at_ms,
+                config.document_bytes.get(),
+                config.documents_max.get(),
+                config.drafts_max.get(),
+            )?,
             packages: crate::fake_packages::PackagesSim::new(),
             config,
             snapshot,

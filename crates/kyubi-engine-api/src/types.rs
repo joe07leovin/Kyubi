@@ -217,6 +217,16 @@ pub enum Reason {
         "A change to who may approve already waits for admins' signatures: sign or discard it first."
     )]
     PolicyChangeWaiting,
+    /// A kept file that could not be read back because the disk failed.
+    #[error(
+        "A kept file could not be read from the disk: ask the site's administrator to check the Kyubi computer's disk and its free space."
+    )]
+    DocumentStoreDisk,
+    /// A file whose type the site's Ask settings do not accept.
+    #[error(
+        "That type of file cannot be attached to a question: use one of the types listed in Ask set-up."
+    )]
+    UploadTypeNotAllowed,
 }
 impl Reason {
     /// Every reason, for reply budgets and tests.
@@ -262,6 +272,8 @@ impl Reason {
         Self::RecoveryKeyWrong,
         Self::NoSiteName,
         Self::PolicyChangeWaiting,
+        Self::DocumentStoreDisk,
+        Self::UploadTypeNotAllowed,
     ];
 }
 impl From<Reason> for Error {

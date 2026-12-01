@@ -1579,7 +1579,9 @@
     "key_not_taken",
     "recovery_key_wrong",
     "no_site_name",
-    "policy_change_waiting"
+    "policy_change_waiting",
+    "document_store_disk",
+    "upload_type_not_allowed"
   ],
   "refusal": {
     "code": "required_level_empty",

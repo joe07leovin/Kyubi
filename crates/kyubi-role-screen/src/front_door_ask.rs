@@ -44,6 +44,18 @@ pub(crate) struct AskJobs {
 pub(crate) type Attached =
     Arc<dyn Fn(&str, usize) -> Result<kyubi_base::role::AskDocument, api::Error> + Send + Sync>;
 
+/// A document is taken only when its media type is one the site's `[uploads] media_types` lists.
+fn allowed(
+    document: &kyubi_base::role::AskDocument,
+    media_types: &[String],
+) -> Result<(), api::Error> {
+    if media_types.contains(&document.media_type) {
+        Ok(())
+    } else {
+        Err(api::Error::Refused(api::Reason::UploadTypeNotAllowed))
+    }
+}
+
 /// A sentence's names checked: errors in plain words, and names the model does not have yet.
 pub(crate) type NameCheck =
     Arc<dyn Fn(&str) -> Result<crate::front_door::RuleNames, api::Error> + Send + Sync>;
@@ -126,7 +138,10 @@ impl AskJobs {
             }
             unique
                 .iter()
-                .map(|d| attached(&d.0.to_string(), settings.uploads.max_bytes.get()))
+                .map(|d| {
+                    let document = attached(&d.0.to_string(), settings.uploads.max_bytes.get())?;
+                    allowed(&document, &settings.uploads.media_types).map(|()| document)
+                })
                 .collect()
         })
         .await
@@ -809,6 +824,64 @@ mod tests {
                 .await
                 .unwrap_err(),
             api::Error::Unsupported
+        );
+    }
+
+    #[test]
+    fn only_the_types_the_settings_list_are_taken() {
+        let document = |media_type: &str| kyubi_base::role::AskDocument {
+            name: "file".into(),
+            media_type: media_type.into(),
+            text: String::new(),
+        };
+        let listed = ["text/plain".to_owned(), "text/csv".to_owned()];
+        assert_eq!(allowed(&document("text/csv"), &listed), Ok(()));
+        assert_eq!(
+            allowed(&document("text/markdown"), &listed),
+            Err(api::Error::Refused(api::Reason::UploadTypeNotAllowed))
+        );
+        assert_eq!(
+            allowed(&document("text/html"), &[]),
+            Err(api::Error::Refused(api::Reason::UploadTypeNotAllowed))
+        );
+    }
+
+    #[tokio::test]
+    async fn an_attachment_of_a_type_the_settings_do_not_list_is_refused_with_its_question() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("kyubi.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]\nid = \"box-a\"\nstate_dir = {:?}\n",
+                dir.path().join("state")
+            ),
+        )
+        .unwrap();
+        let kept = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        let jobs = AskJobs::new(
+            config.clone(),
+            Arc::new(NoKeys),
+            &kyubi_base::role::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                &config,
+            )),
+        )
+        .with_port(Arc::new(Reading::default()))
+        .with_attached(Arc::new(|_, _| {
+            Ok(kyubi_base::role::AskDocument {
+                name: "page.html".into(),
+                media_type: "text/html".into(),
+                text: "<p>hot</p>".into(),
+            })
+        }));
+        let asked = api::AskSentence {
+            sentence: "Flag a hot pump".into(),
+            attachments: vec![kept],
+        };
+        assert_eq!(
+            jobs.start(&caller("anna"), asked).await.unwrap_err(),
+            api::Error::Refused(api::Reason::UploadTypeNotAllowed)
         );
     }
 

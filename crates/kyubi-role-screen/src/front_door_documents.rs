@@ -305,6 +305,34 @@ struct Attached {
     name: String,
 }
 
+/// The media type a kept file is read as, from the ending of its name: the text types Ask
+/// accepts (the site's `[uploads] media_types` decide which are taken); any other text file is
+/// plain text.
+fn media_type_of(name: &str) -> &'static str {
+    const BY_ENDING: [(&str, &str); 3] = [
+        (".csv", "text/csv"),
+        (".md", "text/markdown"),
+        (".markdown", "text/markdown"),
+    ];
+    let lower = name.to_ascii_lowercase();
+    BY_ENDING
+        .iter()
+        .find(|(ending, _)| lower.ends_with(ending))
+        .map_or("text/plain", |(_, media)| media)
+}
+
+/// What an attached file's read from the store says to the asker: a file larger than the limit
+/// is over budget, a disk that could not be read is its own refusal in plain words.
+fn attach_error(e: kyubi_documents::store::StoreError) -> api::Error {
+    use kyubi_documents::store::StoreError;
+    match e {
+        StoreError::Missing(_) => api::Error::NotFound,
+        StoreError::Damaged(_) => api::Error::Unavailable,
+        StoreError::Budget => api::Error::Budget,
+        StoreError::Disk(_) => api::Error::Refused(api::Reason::DocumentStoreDisk),
+    }
+}
+
 /// An accepted upload waiting to be sealed (audit N04): what it is, never its bytes.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Receipt {
@@ -325,7 +353,12 @@ struct ReceiptScan {
 }
 
 impl ReceiptScan {
-    fn batch(&mut self, dir: &Path, limit: usize) -> Vec<(Receipt, PathBuf)> {
+    fn batch(
+        &mut self,
+        dir: &Path,
+        limit: usize,
+        receipt_bytes: std::num::NonZeroUsize,
+    ) -> Vec<(Receipt, PathBuf)> {
         if self.entries.is_none() {
             self.entries = std::fs::read_dir(dir).ok();
         }
@@ -346,10 +379,7 @@ impl ReceiptScan {
             if !path.extension().is_some_and(|ext| ext == "json") {
                 continue;
             }
-            let Ok(bytes) = kyubi_fs::read_bounded(
-                &path,
-                std::num::NonZeroUsize::new(4096).unwrap_or(std::num::NonZeroUsize::MIN),
-            ) else {
+            let Ok(bytes) = kyubi_fs::read_bounded(&path, receipt_bytes) else {
                 continue;
             };
             let Ok(receipt) = serde_json::from_slice::<Receipt>(&bytes) else {
@@ -860,9 +890,11 @@ impl DocumentSide {
         }
         drop(take);
         refused.extend(rejected);
-        let receipts = folders
-            .receipts
-            .batch(&self.receipts, folders.entries_per_refresh);
+        let receipts = folders.receipts.batch(
+            &self.receipts,
+            folders.entries_per_refresh,
+            settings.receipt_bytes,
+        );
         found.extend(self.take_receipts(receipts, store, settings, at_ms, &mut refused));
         if let Ok(mut shared) = self.shared.write() {
             shared.refused = refused;
@@ -870,10 +902,6 @@ impl DocumentSide {
         found
     }
 
-    /// Take one uploaded file of its kind (said, or guessed from its name and first bytes): it
-    /// is read and kept encrypted in the document store at once, and the engine seals it and
-    /// proposes where it belongs. Nothing is written in plaintext (audit N03): without the
-    /// site's data keys the upload is refused. The same bytes again are known, not kept twice.
     /// A document attached to an Ask question, kept or waiting to be sealed: its name and text,
     /// at most `max_bytes`, its bytes checked against its version by the store.
     ///
@@ -890,7 +918,7 @@ impl DocumentSide {
             None => {
                 kyubi_fs::read_bounded(
                     &self.receipts.join(format!("{version}.json")),
-                    std::num::NonZeroUsize::new(4096).unwrap_or(std::num::NonZeroUsize::MIN),
+                    self.settings.receipt_bytes,
                 )
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Receipt>(&bytes).ok())
@@ -903,18 +931,19 @@ impl DocumentSide {
         let bytes = self
             .store
             .get_bounded(&ring, version, max_bytes)
-            .map_err(|e| match e {
-                kyubi_documents::store::StoreError::Missing(_) => api::Error::NotFound,
-                kyubi_documents::store::StoreError::Damaged(_) => api::Error::Unavailable,
-                _ => api::Error::Budget,
-            })?;
+            .map_err(attach_error)?;
+        let media_type = media_type_of(&name).to_owned();
         Ok(kyubi_base::role::AskDocument {
             name,
-            media_type: "text/plain".into(),
+            media_type,
             text: String::from_utf8(bytes.to_vec()).map_err(|_| api::Error::InvalidRequest)?,
         })
     }
 
+    /// Take one uploaded file of its kind (said, or guessed from its name and first bytes): it
+    /// is read and kept encrypted in the document store at once, and the engine seals it and
+    /// proposes where it belongs. Nothing is written in plaintext (audit N03): without the
+    /// site's data keys the upload is refused. The same bytes again are known, not kept twice.
     pub(crate) fn upload(
         &self,
         file: &api::DocumentUpload,
@@ -1936,6 +1965,42 @@ async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> R
     // A person's decision and what it declares are rare: recorded at once, so every reader in
     // another process sees them, not after the next nine decisions.
     wal.record_acked_head().await.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod attach_tests {
+    use super::*;
+    use kyubi_documents::store::StoreError;
+
+    #[test]
+    fn a_file_keeps_its_own_type_from_its_name() {
+        assert_eq!(media_type_of("levels.csv"), "text/csv");
+        assert_eq!(media_type_of("LEVELS.CSV"), "text/csv");
+        assert_eq!(media_type_of("notes.md"), "text/markdown");
+        assert_eq!(media_type_of("notes.markdown"), "text/markdown");
+        assert_eq!(media_type_of("pumps.txt"), "text/plain");
+        assert_eq!(media_type_of("shift.log"), "text/plain");
+    }
+
+    #[test]
+    fn a_disk_that_fails_is_told_apart_from_a_file_over_the_limit() {
+        let disk = attach_error(StoreError::Disk("the read failed".into()));
+        assert_eq!(disk, api::Error::Refused(api::Reason::DocumentStoreDisk));
+        assert_eq!(attach_error(StoreError::Budget), api::Error::Budget);
+        assert_ne!(disk, api::Error::Budget);
+        assert!(
+            api::Reason::DocumentStoreDisk.to_string().contains("disk"),
+            "plain words name the disk"
+        );
+        assert_eq!(
+            attach_error(StoreError::Missing("v".into())),
+            api::Error::NotFound
+        );
+        assert_eq!(
+            attach_error(StoreError::Damaged("v".into())),
+            api::Error::Unavailable
+        );
+    }
 }
 
 #[cfg(test)]

@@ -3065,6 +3065,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-data-sql",
+ "kyubi-documents",
  "kyubi-engine-api",
  "kyubi-fs",
  "kyubi-http-authorization",

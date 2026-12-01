@@ -1,5 +1,6 @@
 //! Ask's setup in the simulator: the provider chosen, whether a key was given (never the key)
 //! and reviews held until applied. No file, store or network.
+use kyubi_documents::{Kind, filing::guess_kind};
 use kyubi_engine_api::*;
 use sha2::{Digest as _, Sha256};
 use std::{collections::BTreeMap, sync::Mutex};
@@ -11,6 +12,10 @@ pub(crate) struct AskSim {
     uploads: Uploads,
     /// Largest document one upload may carry.
     document_bytes: usize,
+    /// Most distinct documents kept (the real engine's `documents`).
+    documents_max: usize,
+    /// Most rule drafts kept (the real engine's `drafts`); the oldest finished one makes room.
+    drafts_max: usize,
     state: Mutex<State>,
 }
 
@@ -23,6 +28,8 @@ struct State {
     documents: BTreeMap<String, (String, Vec<u8>)>,
     /// Rule drafts by job id, each the asking caller's alone.
     drafts: BTreeMap<String, (Caller, AskDraftView)>,
+    /// The number the next draft's id takes; ids are never reused.
+    next_draft: u64,
 }
 
 const STEP: &str = "Start a local chat server on this computer, CPU only: llama-server -m <model.gguf> -ngl 0 --port 8080. Kyubi does not download the model: get a GGUF model from a publisher you trust and check its SHA-256 against theirs.";
@@ -53,11 +60,18 @@ fn digest(bytes: &[u8]) -> Digest {
 }
 
 impl AskSim {
-    pub(crate) fn new(at_ms: i64, document_bytes: usize) -> Result<Self, Error> {
+    pub(crate) fn new(
+        at_ms: i64,
+        document_bytes: usize,
+        documents_max: usize,
+        drafts_max: usize,
+    ) -> Result<Self, Error> {
         Ok(Self {
             at_ms,
             uploads: shipped_uploads()?,
             document_bytes,
+            documents_max,
+            drafts_max,
             state: Mutex::new(State {
                 provider: AskProvider::Off,
                 key_stored: false,
@@ -65,16 +79,22 @@ impl AskSim {
                 reviews: BTreeMap::new(),
                 documents: BTreeMap::new(),
                 drafts: BTreeMap::new(),
+                next_draft: 1,
             }),
         })
     }
 
     /// Back to the state it started in: off, no key, no reviews, no documents.
     pub(crate) fn reset(&self) -> Result<(), Error> {
-        let fresh = Self::new(self.at_ms, self.document_bytes)?
-            .state
-            .into_inner()
-            .map_err(|_| Error::Unavailable)?;
+        let fresh = Self::new(
+            self.at_ms,
+            self.document_bytes,
+            self.documents_max,
+            self.drafts_max,
+        )?
+        .state
+        .into_inner()
+        .map_err(|_| Error::Unavailable)?;
         *self.state.lock().map_err(|_| Error::Unavailable)? = fresh;
         Ok(())
     }
@@ -187,23 +207,23 @@ impl AskSim {
         {
             return Err(Error::InvalidRequest);
         }
-        let lower = name.to_ascii_lowercase();
-        let text = [".txt", ".log", ".csv", ".md"]
-            .iter()
-            .any(|e| lower.ends_with(e));
-        let kind = match file.kind {
-            Some(word) if !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase()) => word,
-            None if text && std::str::from_utf8(&bytes).is_ok() => "logbook".into(),
-            _ => return Err(Error::InvalidRequest),
-        };
+        // The real engine's one reading of a kind: said, else guessed from name and bytes.
+        let kind = match file.kind.as_deref() {
+            Some(word) => Kind::parse(word),
+            None => guess_kind(&name, &bytes),
+        }
+        .ok_or(Error::InvalidRequest)?
+        .as_str()
+        .to_owned();
         let version = digest(&bytes).0.to_string();
-        let known = self
-            .state
-            .lock()
-            .map_err(|_| Error::Unavailable)?
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let known = state.documents.contains_key(&version);
+        if !known && state.documents.len() >= self.documents_max {
+            return Err(Error::Budget);
+        }
+        state
             .documents
-            .insert(version.clone(), (name.clone(), bytes))
-            .is_some();
+            .insert(version.clone(), (name.clone(), bytes));
         Ok(DocumentUploaded {
             version,
             name,
@@ -246,7 +266,19 @@ impl AskSim {
         }
         let read = self.attached(ask.attachments)?;
         let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
-        let id = format!("ask-{}", state.drafts.len() + 1);
+        if state.drafts.len() >= self.drafts_max {
+            let oldest = state
+                .drafts
+                .iter()
+                .filter(|(_, (_, view))| view.state != AskState::Drafting)
+                .filter_map(|(id, _)| Some((id.strip_prefix("ask-")?.parse::<u64>().ok()?, id)))
+                .min()
+                .map(|(_, id)| id.clone())
+                .ok_or(Error::TryLater)?;
+            state.drafts.remove(&oldest);
+        }
+        let id = format!("ask-{}", state.next_draft);
+        state.next_draft += 1;
         let view = AskDraftView {
             sentence,
             state: AskState::Ready,
@@ -299,5 +331,70 @@ impl AskSim {
         }
         view.state = AskState::Kept;
         Ok(view.clone())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use base64::Engine as _;
+
+    fn upload(name: &str, text: &str) -> DocumentUpload {
+        DocumentUpload {
+            name: name.into(),
+            kind: None,
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(text),
+        }
+    }
+
+    #[test]
+    fn a_flood_of_documents_and_drafts_keeps_memory_bounded() {
+        let sim = AskSim::new(0, 1024, 3, 2).unwrap();
+        let caller = Caller::anonymous();
+        let mut kept = 0;
+        for i in 0..500 {
+            match sim.keep_document(upload(&format!("log-{i}.txt"), &format!("line {i}\n"))) {
+                Ok(_) => kept += 1,
+                Err(e) => assert_eq!(e, Error::Budget),
+            }
+        }
+        assert_eq!(kept, 3, "only the configured number of documents is kept");
+        // The same bytes again are known, not a new document.
+        assert!(
+            sim.keep_document(upload("log-0.txt", "line 0\n"))
+                .unwrap()
+                .known
+        );
+        for i in 0..500 {
+            let ask = AskSentence {
+                sentence: format!("Flag hot pump {i}"),
+                attachments: vec![],
+            };
+            let job = sim.start_rule(&caller, ask).unwrap();
+            assert!(sim.rule_draft(&caller, &job).is_ok());
+        }
+        let state = sim.state.lock().unwrap();
+        assert_eq!(state.documents.len(), 3);
+        assert_eq!(state.drafts.len(), 2);
+        assert!(state.drafts.contains_key("ask-500"), "the newest is kept");
+        assert!(!state.drafts.contains_key("ask-1"), "the oldest made room");
+    }
+
+    #[test]
+    fn a_kind_is_read_by_the_engines_own_function() {
+        let sim = AskSim::new(0, 1024, 10, 10).unwrap();
+        let kept = sim.keep_document(upload("notes.md", "# Notes\n")).unwrap();
+        assert_eq!(kept.kind, "logbook");
+        assert_eq!(
+            sim.keep_document(upload("page.html", "<p>x</p>")).err(),
+            Some(Error::InvalidRequest)
+        );
+        let said = DocumentUpload {
+            kind: Some("not-a-kind".into()),
+            ..upload("a.txt", "a")
+        };
+        assert_eq!(sim.keep_document(said).err(), Some(Error::InvalidRequest));
     }
 }
