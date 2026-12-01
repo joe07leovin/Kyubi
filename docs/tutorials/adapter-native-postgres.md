@@ -1,6 +1,6 @@
 # Query PostgreSQL readings
 
-Like a filing cabinet with an index beside each original receipt, this destination keeps the exact evidence of every record and, beside it, the rows its format writes: readings, gaps and context sets, each in its own table. The adapter uses PostgreSQL 16 transactions. It creates `kyubi_evidence`, `kyubi_evidence_readings_v4`, `kyubi_evidence_gaps_v4` and `kyubi_evidence_context_sets_v4` by default. Both rows commit together; an identical replay inserts neither twice. TimescaleDB is supported as an ordinary-table shape; this does not create a hypertable.
+Like a filing cabinet with an index beside each original receipt, this destination keeps the exact evidence of every record and, beside it, the rows its format writes: readings, gaps and context sets, each in its own table. The adapter uses PostgreSQL 16 transactions. It creates `kyubi_evidence`, `kyubi_evidence_readings_v5`, `kyubi_evidence_gaps_v5`, `kyubi_evidence_context_sets_v5` and `kyubi_evidence_labels_v5` by default. Both rows commit together; an identical replay inserts neither twice. TimescaleDB is supported as an ordinary-table shape; this does not create a hypertable.
 
 ## Try it
 
@@ -19,12 +19,12 @@ The plain query used against the sample is:
 
 ```sql
 SELECT point, source_time_ms, value_i64, quality, log_id, position
-FROM kyubi_evidence_readings_v4
+FROM kyubi_evidence_readings_v5
 WHERE point='temperature' AND source_time_ms BETWEEN 1700000000000 AND 1700000001000
 ORDER BY source_time_ms;
 ```
 
-The query check returns temperature values 21, 22 and 23 with distinct evidence positions. It prints `PASS: one point over a time range returns typed values; replay keeps 3 evidence and 3 readable rows`. Log and position identify the exact original bytes. The setup's `format` is `readable-row@4`: the `_v4` in each table's name is the format's version, so a later version writes new tables and leaves these, and every row in them, as they are. A record kind the format does not send (a check result, a settings change) keeps only its evidence; "Will send" shows it with why. A saved `payload_shape` or `layout` from an earlier version is carried over once, as a recorded upgrade.
+The query check returns temperature values 21, 22 and 23 with distinct evidence positions. It prints `PASS: one point over a time range returns typed values; replay keeps 3 evidence and 3 readable rows`. Log and position identify the exact original bytes. The setup's `format` is `readable-row@5`: the `_v5` in each table's name is the format's version, so a later version writes new tables and leaves these, and every row in them, as they are; a saved version 4 `format` is carried to version 5 once, and the version 4 tables keep their rows. Each reading row holds its measure (`measure_concept`, `measure_label`, `measure_label_source`), and each label once in `kyubi_evidence_labels_v5`, numbered and dated when it took effect. A record kind the format does not send (a check result, a settings change) keeps only its evidence; "Will send" shows it with why. A saved `payload_shape` or `layout` from an earlier version is carried over once, as a recorded upgrade.
 
 Source time stays NULL when absent; observation time is a separate field. Asset, semantic kind, measure, unit and sort are not fields in the delivered raw record, so this adapter does not invent them. Record-kind codes remain available. Each value lands in the column of its kind (`value_i64`, `value_u64`, `value_f64`, `value_bool`, `value_text`, `value_bytes`), never narrowed; a value the database cannot hold (NaN where it has none, text with NUL in PostgreSQL) is written as no value and recorded as a loss, and stays exact in the evidence.
 
@@ -43,8 +43,8 @@ column the format does not write is not answered and adds no column.
 
 When the site owns the database (a reviewed site layout with `existing = true`), Kyubi never
 makes or changes a table there. The site makes the output's tables first: the evidence table
-(named by the `table` setting) and each table of the format (`<table>_readings_v4`,
-`<table>_context_sets_v4`, `<table>_gaps_v4` for `readable-row@4`). Open the output once before
+(named by the `table` setting) and each table of the format (`<table>_readings_v5`,
+`<table>_context_sets_v5`, `<table>_gaps_v5`, `<table>_labels_v5` for `readable-row@5`). Open the output once before
 they are there: it does not open, and its message names every missing table, then
 `Make them with:` and the statements that make them, exactly the ones Kyubi runs on a database it
 owns. A database administrator runs those statements as they are (for example with `psql -c`),

@@ -424,9 +424,15 @@ pub struct OutputRecord {
     thing: Option<String>,
     index: Result<Arc<ContextIndex>, &'static str>,
     contract: ContractRef,
+    /// The measure the reading's channel measures, as the output's composition root gave it.
+    measure: Option<crate::measures::Measured>,
+    /// The number and labels version its label is written to the labels table under, when this
+    /// is the first reading of it the target does not hold yet.
+    labelled: Option<(u64, String)>,
 }
 
-/// Which written shape a record is: a reading, a context set or a gap.
+/// Which written shape a record is: a reading, a context set or a gap; or a label row, written
+/// beside the first reading of a measure's label the target does not hold yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Shape {
@@ -436,6 +442,10 @@ pub enum Shape {
     Context,
     /// A gap (values of a channel may be missing), written with the profile's `gap_field`s.
     Gap,
+    /// A measure's label in the output's language, written with the profile's `label_field`s
+    /// to its labels table: never a record of its own, always beside the reading that first
+    /// carries it.
+    Label,
 }
 
 impl OutputRecord {
@@ -501,6 +511,8 @@ impl OutputRecord {
             thing: None,
             index: read.at(position),
             contract,
+            measure: None,
+            labelled: None,
         };
         if let kyubi_core::Record::DataGap(gap) = envelope.record() {
             record.shape = Some(Shape::Gap);
@@ -563,6 +575,35 @@ impl OutputRecord {
     #[must_use]
     pub fn named(mut self, site_name: Option<&str>) -> Self {
         self.site_name = site_name.map(str::to_owned);
+        self
+    }
+
+    /// The same record, a reading carrying its channel's measure (one lookup by its point id in
+    /// what the output's composition root gave): any other record is unchanged.
+    #[must_use]
+    pub fn measured(mut self, measures: &crate::measures::Measures) -> Self {
+        if self.shape == Some(Shape::Reading) {
+            self.measure = self
+                .point_id
+                .as_deref()
+                .and_then(|point| measures.of(point))
+                .cloned();
+        }
+        self
+    }
+
+    /// The reading's measure, when its channel has one.
+    pub fn measure(&self) -> Option<&crate::measures::Measured> {
+        self.measure.as_ref()
+    }
+
+    /// The same record, its measure's label written to the labels table under `number` (in the
+    /// labels `version`) beside it.
+    #[must_use]
+    pub(crate) fn labelled(mut self, number: u64, version: &str) -> Self {
+        if self.measure.is_some() {
+            self.labelled = Some((number, version.to_owned()));
+        }
         self
     }
 
@@ -717,6 +758,20 @@ pub enum Part {
     GapLost,
     Contract,
     ContractVersion,
+    /// The permanent number of the meaning the reading's channel measures (the thesaurus).
+    Measure,
+    /// That measure's label in the output's language.
+    MeasureLabel,
+    /// The step that supplied that label (`output`, `site`, `dictionary`, `alias`).
+    MeasureLabelSource,
+    /// A label row's language (empty for the dictionary's own wording).
+    MeasureLanguage,
+    /// A label row's number: after the last one of its meaning and language.
+    LabelSequence,
+    /// A label row's labels version: a digest of the labels written together.
+    LabelsVersion,
+    /// When a label row's label took effect: its sealed label-in-force time.
+    LabelSince,
 }
 
 impl Part {
@@ -728,11 +783,35 @@ impl Part {
         )
     }
 
+    /// A part only a label row has.
+    fn of_label(self) -> bool {
+        matches!(
+            self,
+            Self::MeasureLanguage | Self::LabelSequence | Self::LabelsVersion | Self::LabelSince
+        )
+    }
+
+    /// A reading's measure: written in the reading and in its label row.
+    fn of_measure(self) -> bool {
+        matches!(
+            self,
+            Self::Measure | Self::MeasureLabel | Self::MeasureLabelSource
+        )
+    }
+
     /// Whether a field of `shape` may write this part: a shape's own parts and the parts every
-    /// record has (a gap also its channel's identity and device).
+    /// record has (a gap also its channel's identity and device; a label row its reading's
+    /// measure).
     fn fits(self, shape: Shape) -> bool {
+        if self.of_label() {
+            return shape == Shape::Label;
+        }
         match shape {
             Shape::Reading => !self.of_context_record() && !self.of_gap(),
+            Shape::Label => {
+                self.of_measure()
+                    || (!self.of_reading() && !self.of_context_record() && !self.of_gap())
+            }
             Shape::Context => !self.of_reading() && !self.of_gap(),
             // A gap's value is no value and its quality bad (what may be missing is not known);
             // its channel's unit is its point's.
@@ -779,6 +858,9 @@ impl Part {
                 | Self::Status
                 | Self::MessageCount
                 | Self::Context
+                | Self::Measure
+                | Self::MeasureLabel
+                | Self::MeasureLabelSource
         )
     }
 }
@@ -918,6 +1000,10 @@ pub struct FieldRule {
     /// as data); a longer value is no value and a recorded loss, never cut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_bytes: Option<usize>,
+    /// Row label fields: part of the labels table's own key. Two rows never share the key's
+    /// cells, so two hosts writing at once can never give two labels one number.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub key: bool,
 }
 
 /// The output form a profile produces.
@@ -973,6 +1059,9 @@ pub struct RowTables {
     /// The table of gaps (a profile with gap fields names it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gaps: Option<String>,
+    /// The table of measure labels (a profile with label fields names it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<String>,
 }
 
 /// A write profile: how one output format writes a record. Data, versioned, fingerprinted.
@@ -1020,6 +1109,11 @@ pub struct WriteProfile {
     /// refused).
     #[serde(default, rename = "gap_field", skip_serializing_if = "Vec::is_empty")]
     pub gap_fields: Vec<FieldRule>,
+    /// A label row's fields (row profiles), in output order: one row per measure label the
+    /// target does not hold yet, beside the reading that first carries it; none: no labels table
+    /// (each reading still carries its measure's number and label where its fields say so).
+    #[serde(default, rename = "label_field", skip_serializing_if = "Vec::is_empty")]
+    pub label_fields: Vec<FieldRule>,
     /// The record kinds (the kinds table's names) this format declares it does not send, each
     /// with why, which the screens show. Nothing is dropped silently: a record no field writes
     /// and this does not name is refused (a recorded loss the host sets aside).
@@ -1343,7 +1437,13 @@ fn natural_type(part: Part, rules: &ValueRules) -> Option<ColumnType> {
         | Part::ContextThings
         | Part::GapLost => C::U64,
         Part::Kind | Part::Quality | Part::GapCause => C::U8,
-        Part::NativeStatus => C::U32,
+        Part::NativeStatus | Part::Measure => C::U32,
+        Part::MeasureLabel
+        | Part::MeasureLabelSource
+        | Part::MeasureLanguage
+        | Part::LabelsVersion => C::Text,
+        Part::LabelSequence => C::U64,
+        Part::LabelSince => C::TimeMs,
         Part::SourceTime
         | Part::ObservedTime
         | Part::Time
@@ -1443,7 +1543,10 @@ impl Compiled {
         if profile.fields.is_empty() {
             return Err(Error::Document("a write profile writes at least one field"));
         }
-        if profile.fields.len() + profile.context_fields.len() + profile.gap_fields.len()
+        if profile.fields.len()
+            + profile.context_fields.len()
+            + profile.gap_fields.len()
+            + profile.label_fields.len()
             > limits.max_fields
         {
             return Err(Error::Budget("write profile fields"));
@@ -1522,14 +1625,36 @@ impl Compiled {
                     || t.context.is_some() == profile.context_fields.is_empty()
                     || t.gaps.as_deref() == Some("")
                     || t.gaps.is_some() == profile.gap_fields.is_empty()
+                    || t.labels.as_deref() == Some("")
+                    || t.labels.is_some() == profile.label_fields.is_empty()
                 {
                     return Err(Error::Document(
-                        "a row profile names its readings table, and a context or gaps table when it writes those records",
+                        "a row profile names its readings table, and a context, gaps or labels table when it writes those rows",
                     ));
                 }
             }
             (_, Some(_)) => return Err(Error::Document("only a row profile names tables")),
             _ => {}
+        }
+        if !profile.label_fields.is_empty() && family != Family::Row {
+            return Err(Error::Document("only a row profile writes label rows"));
+        }
+        // A key is a labels table's own: what keeps two hosts from giving two labels one number.
+        let keyed = |part: Part| profile.label_fields.iter().any(|f| f.key && f.part == part);
+        if profile
+            .fields
+            .iter()
+            .chain(&profile.context_fields)
+            .chain(&profile.gap_fields)
+            .any(|f| f.key)
+            || (!profile.label_fields.is_empty()
+                && ![Part::Measure, Part::MeasureLanguage, Part::LabelSequence]
+                    .into_iter()
+                    .all(keyed))
+        {
+            return Err(Error::Document(
+                "a labels table is keyed by the measure, its language and the label's number, and only a labels table names a key",
+            ));
         }
         let check = |f: &FieldRule, shape: Shape| -> Result<(), Error> {
             if !f.part.fits(shape) {
@@ -1633,6 +1758,10 @@ impl Compiled {
         let gap_tree = build_tree(&profile.gap_fields, family, limits, |f| {
             check(f, Shape::Gap)
         })?;
+        // Label rows are rows only: their fields are checked, no JSON tree is kept.
+        build_tree(&profile.label_fields, family, limits, |f| {
+            check(f, Shape::Label)
+        })?;
         for (kind, why) in &profile.not_sent {
             // The words are bounded with the whole profile (`max_profile_bytes`).
             if kind.is_empty() || why.trim().is_empty() {
@@ -1646,6 +1775,7 @@ impl Compiled {
             &profile.fields,
             &profile.context_fields,
             &profile.gap_fields,
+            &profile.label_fields,
         ] {
             if family == Family::Row
                 && fields.iter().filter(|f| f.role == Some(Role::Time)).count() > 1
@@ -1707,6 +1837,7 @@ impl Compiled {
             Shape::Reading => &self.profile.fields,
             Shape::Context => &self.profile.context_fields,
             Shape::Gap => &self.profile.gap_fields,
+            Shape::Label => &self.profile.label_fields,
         }
         .iter()
         .map(|f| f.name.as_str())
@@ -1720,6 +1851,7 @@ impl Compiled {
             Shape::Reading => &self.profile.fields,
             Shape::Context => &self.profile.context_fields,
             Shape::Gap => &self.profile.gap_fields,
+            Shape::Label => &self.profile.label_fields,
         }
         .iter()
         .filter(|f| f.path.is_none())
@@ -2730,6 +2862,8 @@ fn part_cell(
     let time = |v: Option<i64>| v.map_or(Cell::Null(C::TimeMs), Cell::TimeMs);
     let snapshot = record.context.as_ref();
     let gap = record.gap.as_ref();
+    let measure = record.measure.as_ref();
+    let labelled = record.labelled.as_ref();
     Ok(match field.part {
         Part::Site => Cell::Text(record.site.clone()),
         Part::SiteName => text(&record.site_name),
@@ -2809,6 +2943,16 @@ fn part_cell(
         Part::GapLost => gap
             .and_then(|g| g.lost)
             .map_or(Cell::Null(C::U64), |l| Cell::U64(l.values)),
+        // A channel without a measure has none: no value, never a loss.
+        Part::Measure => measure.map_or(Cell::Null(C::U32), |m| Cell::U32(m.label.concept.get())),
+        Part::MeasureLabel => {
+            measure.map_or(Cell::Null(C::Text), |m| Cell::Text(m.label.text.clone()))
+        }
+        Part::MeasureLabelSource => measure.map_or(Cell::Null(C::Text), |m| Cell::Text(m.source())),
+        Part::MeasureLanguage => measure.map_or(Cell::Null(C::Text), |m| Cell::Text(m.key().1)),
+        Part::LabelSince => measure.map_or(Cell::Null(C::TimeMs), |m| Cell::TimeMs(m.since_ms)),
+        Part::LabelSequence => labelled.map_or(Cell::Null(C::U64), |(n, _)| Cell::U64(*n)),
+        Part::LabelsVersion => labelled.map_or(Cell::Null(C::Text), |(_, v)| Cell::Text(v.clone())),
     })
 }
 
@@ -2828,6 +2972,8 @@ fn fields_of<'a>(
         Some(Shape::Context) => Ok((Shape::Context, &profile.context_tree, &p.context_fields)),
         Some(Shape::Gap) => Ok((Shape::Gap, &profile.gap_tree, &p.gap_fields)),
         Some(Shape::Reading) => Ok((Shape::Reading, &profile.tree, &p.fields)),
+        // Never a record's own shape: a label row is written beside its reading.
+        Some(Shape::Label) => Err(Refused::Kind("label")),
     }
 }
 
@@ -3042,6 +3188,7 @@ fn address(
         role: None,
         kinds: None,
         max_bytes: None,
+        key: false,
     };
     let mut ignored = Vec::new();
     let mut l = Losses {
@@ -3127,6 +3274,35 @@ pub fn encode_row(record: &OutputRecord, profile: &Compiled) -> Result<TypedRow,
         return Err(Refused::Family(profile.profile.family));
     }
     let (shape, _, fields) = fields_of(record, profile)?;
+    row_of(record, profile, shape, fields)
+}
+
+/// The label row written beside `record`: its measure's label under the number the target
+/// takes next, when this is the first reading of that label the target does not hold yet (none
+/// otherwise, and none for a profile with no labels table).
+///
+/// # Errors
+/// The profile is not a `row` profile, or the row is over its bound.
+pub fn encode_label_row(
+    record: &OutputRecord,
+    profile: &Compiled,
+) -> Result<Option<TypedRow>, Refused> {
+    if profile.profile.family != Family::Row {
+        return Err(Refused::Family(profile.profile.family));
+    }
+    if record.labelled.is_none() || profile.profile.label_fields.is_empty() {
+        return Ok(None);
+    }
+    row_of(record, profile, Shape::Label, &profile.profile.label_fields).map(Some)
+}
+
+/// `record` as the cells of `fields`, a row of `shape`'s table.
+fn row_of(
+    record: &OutputRecord,
+    profile: &Compiled,
+    shape: Shape,
+    fields: &[FieldRule],
+) -> Result<TypedRow, Refused> {
     let tables = profile
         .profile
         .tables
@@ -3136,6 +3312,7 @@ pub fn encode_row(record: &OutputRecord, profile: &Compiled) -> Result<TypedRow,
         Shape::Reading => tables.readings.clone(),
         Shape::Context => tables.context.clone().ok_or(Refused::Kind("context"))?,
         Shape::Gap => tables.gaps.clone().ok_or(Refused::Kind("gap"))?,
+        Shape::Label => tables.labels.clone().ok_or(Refused::Kind("label"))?,
     };
     let kind = record.value.as_ref().map(kind_name);
     if let Some(kind) = kind

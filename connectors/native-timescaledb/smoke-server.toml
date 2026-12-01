@@ -7,11 +7,11 @@ format = "pipe"
 probe = ["docker", "exec", "{owner}", "psql", "-h", "127.0.0.1", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 1"]
 observe = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT log_id || '|' || position || '|' || evidence FROM kyubi_evidence ORDER BY CAST(position AS NUMERIC(20))"]
 initialize = [["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "CREATE EXTENSION IF NOT EXISTS timescaledb"]]
-readable_query = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'READABLE|' || point || '|' || value_kind || '|' || COALESCE(CAST(value_f64 AS TEXT),CAST(value_i64 AS TEXT),CAST(value_u64 AS TEXT),value_text,'') FROM kyubi_evidence_readings_v4 WHERE point='temperature' AND source_time_ms BETWEEN 1700000000000 AND 1700000001000 ORDER BY COALESCE(source_time_ms,observed_time_ms),position"]
-readable_count = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'COUNT|' || CAST(COUNT(*) AS TEXT) FROM kyubi_evidence_readings_v4"]
-feature_query = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'HYPERTABLE|'||hypertable_name FROM timescaledb_information.hypertables WHERE hypertable_name='kyubi_evidence_readings_v4'"]
+readable_query = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'READABLE|' || point || '|' || value_kind || '|' || COALESCE(CAST(value_f64 AS TEXT),CAST(value_i64 AS TEXT),CAST(value_u64 AS TEXT),value_text,'') FROM kyubi_evidence_readings_v5 WHERE point='temperature' AND source_time_ms BETWEEN 1700000000000 AND 1700000001000 ORDER BY COALESCE(source_time_ms,observed_time_ms),position"]
+readable_count = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'COUNT|' || CAST(COUNT(*) AS TEXT) FROM kyubi_evidence_readings_v5"]
+feature_query = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'HYPERTABLE|'||hypertable_name FROM timescaledb_information.hypertables WHERE hypertable_name='kyubi_evidence_readings_v5'"]
 
-feature_expect = "HYPERTABLE|kyubi_evidence_readings_v4"
+feature_expect = "HYPERTABLE|kyubi_evidence_readings_v5"
 [environment]
 PGPASSWORD = "Fixture-secret-123!"
 POSTGRES_DB = "kyubi"

@@ -8,7 +8,7 @@ minimum = "14"
 maximum = "18.99"
 [[serves]]
 level = "postgresql-14-18"
-shape = "readable-row@4"
+shape = "readable-row@5"
 
 # Settings an earlier version saved: carried once into this version as a recorded upgrade.
 [[carries]]
@@ -16,8 +16,15 @@ setting = "payload_shape"
 to = "format"
 # Every earlier form is written as the format's rows now; each record's sealed evidence is still
 # kept under its log and position, and its log, position and hash travel with every row.
-values = { "readable-evidence-v2" = "readable-row@4", "sealed-sql-row-v1" = "readable-row@4", "timescaledb-ordinary-table-v1" = "readable-row@4" }
+values = { "readable-evidence-v2" = "readable-row@5", "sealed-sql-row-v1" = "readable-row@5", "timescaledb-ordinary-table-v1" = "readable-row@5" }
 why = "one format setting now names the write profile each record is written in"
+[[carries]]
+setting = "format"
+to = "format"
+# Version 5 carries each reading's measure and keeps a labels table; the version 4 tables keep
+# their rows as they are (read, never rewritten), and new rows go to the version 5 tables.
+values = { "readable-row@4" = "readable-row@5" }
+why = "the format now writes each reading's measure by number and label, and a labels table"
 [[carries]]
 setting = "layout"
 to = "model"

@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(deny_unknown_fields)]
 struct Data {
     table: String,
+    /// The SQL profile's type a text cell of a table's own key is declared with (bounded, so a
+    /// database can key it).
+    key_text: String,
     audit: Vec<AuditColumn>,
 }
 
@@ -28,12 +31,17 @@ struct AuditColumn {
 /// One table rows of one profile table are written to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RowTable {
-    /// The profile's table (`readings`, `gaps`, `context_sets`).
+    /// The profile's table (`readings`, `gaps`, `context_sets`, `labels`).
     pub table: String,
     /// What the target calls it.
     pub name: String,
-    /// The profile's cells in order, each with the target's type.
-    cells: Vec<(String, ColumnType, String)>,
+    /// Which shape its rows are.
+    pub shape: Shape,
+    /// The profile's cells in order, each with the target's type and the record part it holds.
+    cells: Vec<(String, ColumnType, String, Part)>,
+    /// The table's own key (the profile's `key` fields), in profile order; empty: keyed by the
+    /// record's log and position, as every other table.
+    key: Vec<String>,
     /// The profile's time column: what a time-partitioned target partitions by.
     time: Option<String>,
     /// The cell holding the point's id: what a reading refers to the point register by.
@@ -85,6 +93,7 @@ impl RowTables {
                 &written.context_fields,
             ),
             (Shape::Gap, tables.gaps.as_ref(), &written.gap_fields),
+            (Shape::Label, tables.labels.as_ref(), &written.label_fields),
         ];
         let identifier = |name: &str| -> Result<(), Error> {
             crate::table(name).map_err(|_| invalid(format!("{name} is not a plain name")))?;
@@ -108,8 +117,14 @@ impl RowTables {
                 )));
             }
         }
+        let key_text = plan.types.get(&data.key_text).ok_or_else(|| {
+            invalid(format!(
+                "this database profile has no {} type for a key's text",
+                data.key_text
+            ))
+        })?;
         let mut out = Vec::new();
-        for (_, table, fields) in shapes {
+        for (shape, table, fields) in shapes {
             let Some(table) = table else { continue };
             if fields.is_empty() {
                 continue;
@@ -119,6 +134,7 @@ impl RowTables {
             let mut cells = Vec::new();
             let mut time = None;
             let mut point = None;
+            let mut key = Vec::new();
             for field in fields {
                 identifier(&field.name)?;
                 if audit.contains(field.name.as_str()) {
@@ -148,12 +164,24 @@ impl RowTables {
                 if field.part == Part::PointId && field.path.is_none() {
                     point = Some(field.name.clone());
                 }
-                cells.push((field.name.clone(), column, native.to_owned()));
+                // A text cell of the table's own key takes the SQL profile's bounded key text.
+                let native = if field.key {
+                    key.push(field.name.clone());
+                    match column {
+                        ColumnType::Text => key_text.clone(),
+                        _ => native.to_owned(),
+                    }
+                } else {
+                    native.to_owned()
+                };
+                cells.push((field.name.clone(), column, native, field.part));
             }
             out.push(RowTable {
                 table: table.clone(),
                 name,
+                shape,
                 cells,
+                key,
                 time,
                 point,
             });
@@ -163,6 +191,11 @@ impl RowTables {
             audit: data.audit,
             types: plan.types.clone(),
         })
+    }
+
+    /// The table the format writes measure labels to, when it has one.
+    pub fn labels(&self) -> Option<&RowTable> {
+        self.tables.iter().find(|t| t.shape == Shape::Label)
     }
 
     pub fn tables(&self) -> &[RowTable] {
@@ -199,7 +232,10 @@ impl RowTables {
     }
 
     /// The identifiers a statement of the SQL profile takes for `table`: `{readings}` its name,
-    /// `{columns}`, `{definitions}`, `{keys}`, `{identity_log}` and `{identity_position}`.
+    /// `{columns}`, `{definitions}`, `{keys}` (its own key, else the record's log and position),
+    /// `{identity_log}` and `{identity_position}`; for a table with its own key, the same as a
+    /// keyed table's statement takes them (`{current_table}`, `{current_definitions}`,
+    /// `{current_keys}`, `{current_references}`).
     ///
     /// # Errors
     /// An audit column's type is not in the SQL profile.
@@ -210,22 +246,31 @@ impl RowTables {
             columns.push(a.column.clone());
             definitions.push(format!("{} {}", a.column, self.sql_type(&a.sql_type)?));
         }
-        for (name, _, native) in &table.cells {
+        for (name, _, native, _) in &table.cells {
             columns.push(name.clone());
             definitions.push(format!("{name} {native}"));
         }
-        let keys: Vec<&str> = self
-            .audit
-            .iter()
-            .filter(|a| a.key)
-            .map(|a| a.column.as_str())
-            .collect();
+        let keys: Vec<&str> = if table.key.is_empty() {
+            self.audit
+                .iter()
+                .filter(|a| a.key)
+                .map(|a| a.column.as_str())
+                .collect()
+        } else {
+            table.key.iter().map(String::as_str).collect()
+        };
         let mut out = BTreeMap::from([
             ("readings".into(), table.name.clone()),
             ("columns".into(), columns.join(",")),
             ("definitions".into(), definitions.join(", ")),
             ("keys".into(), keys.join(",")),
         ]);
+        if table.keyed() {
+            out.insert("current_table".into(), table.name.clone());
+            out.insert("current_definitions".into(), definitions.join(", "));
+            out.insert("current_keys".into(), keys.join(","));
+            out.insert("current_references".into(), String::new());
+        }
         for (role, header) in [
             ("identity_log", "kyubi-log-genesis"),
             ("identity_position", "kyubi-position"),
@@ -265,7 +310,7 @@ impl RowTables {
         if cells.len() != table.cells.len() {
             return Err(invalid(format!("a {} row has other cells", table.table)));
         }
-        for (cell, (name, column, _)) in cells.iter().zip(&table.cells) {
+        for (cell, (name, column, _, _)) in cells.iter().zip(&table.cells) {
             if cell.name() != name || cell.column_type() != *column {
                 return Err(invalid(format!("{} is not the cell {name}", cell.name())));
             }
@@ -301,9 +346,25 @@ impl RowTables {
             table
                 .cells
                 .iter()
-                .map(|(name, _, native)| (name.clone(), native.clone())),
+                .map(|(name, _, native, _)| (name.clone(), native.clone())),
         );
         Ok(out)
+    }
+}
+
+impl RowTable {
+    /// Whether the table has its own key (a labels table): its rows are written by the SQL
+    /// profile's keyed statements, and a row whose key is taken fails its batch, never skipped.
+    pub fn keyed(&self) -> bool {
+        !self.key.is_empty()
+    }
+
+    /// The column holding `part`, when the table writes it.
+    pub fn column(&self, part: Part) -> Option<&str> {
+        self.cells
+            .iter()
+            .find(|(_, _, _, p)| *p == part)
+            .map(|(name, ..)| name.as_str())
     }
 }
 
@@ -369,7 +430,7 @@ mod tests {
     }
 
     fn profile() -> Result<Compiled, String> {
-        kyubi_clr::writer::Writer::shipped("readable-row@4").map(|w| w.profile().clone())
+        kyubi_clr::writer::Writer::shipped("readable-row@5").map(|w| w.profile().clone())
     }
 
     #[test]
@@ -381,9 +442,10 @@ mod tests {
         assert_eq!(
             names,
             [
-                "kyubi_evidence_readings_v4",
-                "kyubi_evidence_context_sets_v4",
-                "kyubi_evidence_gaps_v4"
+                "kyubi_evidence_readings_v5",
+                "kyubi_evidence_context_sets_v5",
+                "kyubi_evidence_gaps_v5",
+                "kyubi_evidence_labels_v5"
             ]
         );
         let readings = tables.readings().map_err(|e| e.to_string())?;
@@ -395,6 +457,18 @@ mod tests {
         assert!(bindings["definitions"].contains("value_bytes bytea"));
         assert_eq!(readings.time.as_deref(), Some("source_time_ms"));
         assert_eq!(readings.point.as_deref(), Some("point_id"));
+        assert!(bindings["definitions"].contains("measure_concept numeric(20,0)"));
+        assert!(!readings.keyed());
+        // The labels table is keyed by the measure, its language and the label's number, its
+        // language a bounded text a database can key.
+        let labels = tables.labels().ok_or("a labels table")?;
+        assert!(labels.keyed());
+        let bindings = tables.bindings(labels).map_err(|e| e.to_string())?;
+        assert_eq!(bindings["keys"], "concept,language,sequence");
+        assert_eq!(bindings["current_keys"], "concept,language,sequence");
+        assert!(bindings["definitions"].contains("language VARCHAR(256)"));
+        assert!(bindings["definitions"].contains("label text"));
+        assert_eq!(labels.column(Part::LabelSequence), Some("sequence"));
         Ok(())
     }
 

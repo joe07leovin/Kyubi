@@ -1080,7 +1080,39 @@ fn a_row_has_one_time_column_per_shape_and_names_its_tables() {
     let no_context_table = text.replace("context = \"context_sets\"\n", "");
     refused(
         formats().load(no_context_table.as_bytes()),
-        "a row profile names its readings table, and a context or gaps table when it writes those records",
+        "a row profile names its readings table, and a context, gaps or labels table when it writes those rows",
+    );
+    // Label rows: their own table, keyed by the measure, its language and the label's number;
+    // only a labels table names a key, and a label row's own parts are never a reading's.
+    let no_labels_table = text.replace("labels = \"labels\"\n", "");
+    refused(
+        formats().load(no_labels_table.as_bytes()),
+        "a row profile names its readings table, and a context, gaps or labels table when it writes those rows",
+    );
+    let unkeyed = text.replace(
+        "name = \"sequence\"\npart = \"label_sequence\"\ntype = \"u64\"\nkey = true",
+        "name = \"sequence\"\npart = \"label_sequence\"\ntype = \"u64\"",
+    );
+    assert_ne!(unkeyed, text);
+    let keyed_reading = text.replace(
+        "name = \"measure_label\"\npart = \"measure_label\"\ntype = \"text\"\n[[field]]",
+        "name = \"measure_label\"\npart = \"measure_label\"\ntype = \"text\"\nkey = true\n[[field]]",
+    );
+    assert_ne!(keyed_reading, text);
+    for keyed in [unkeyed, keyed_reading] {
+        refused(
+            formats().load(keyed.as_bytes()),
+            "a labels table is keyed by the measure, its language and the label's number, and only a labels table names a key",
+        );
+    }
+    let label_part_in_reading = text.replace(
+        "name = \"measure_label_source\"\npart = \"measure_label_source\"",
+        "name = \"measure_label_source\"\npart = \"label_sequence\"",
+    );
+    assert_ne!(label_part_in_reading, text);
+    refused(
+        formats().load(label_part_in_reading.as_bytes()),
+        "a field writes only its own record's parts (a reading's, a context set's or a gap's)",
     );
 }
 

@@ -44,37 +44,41 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
 
 ## Measures by number (thesaurus)
 
-- **Readings name their measure by number** (`measure_concept`). Its label, in the output's
-  language, is in the labels table (`{table}_labels`): one row per label a meaning and language
-  had, numbered in order (`sequence`) and dated when the label took effect (`since_ms`: the time
-  of the label's `LabelInForce` record in the definitions log, sent with the label; never the
-  output's clock, never a guess; docs/designs/thesaurus.md, "When a label took effect"). The
-  current label is the highest number; the label a reading was shown under is the last one dated
-  at or before the reading's `observed_time_ms`, and for a reading older than the meaning's first
-  row, that first row's label (the label in force when Kyubi first knew the meaning). A label
-  that comes back is a new row. Two hosts that open at once cannot give two labels one number:
-  the meaning, language and number are the table's key, the loser's insert is refused, and it
-  writes its label under the next number when it opens again.
-- **No labels table, the label stays with the reading.** An output whose tables are the site's
-  (`existing`), or whose profile cannot create the table (`context_current_prepare`), writes
-  `measure_label` and `measure_label_source` in each reading beside the number
-  (`labels_kept_apart`, current.rs). Never a bare number with its label lost.
-- **Older readings tables.** A readings table written before the number existed has
-  `measure_label` (and `measure_label_source`) filled and no `measure_concept`. When the output
-  opens, `measure_concept` is added and filled where it resolves: the reading's channel measures
-  that meaning now and the reading's label is that meaning's current label. Each fill is said in
-  what arrived and in the program's log (`backfill_measures`, profile.rs). It runs once per
-  channel: each channel's fill is recorded as done in the migrations table (`{table}_migrations`,
-  one row per channel, named by a digest of the channel), so a later open fills nothing again for
-  it and a channel mapped later is still filled at its first open. The two label columns
-  are kept, never dropped: older rows keep their text; on an output with a labels table new rows
-  leave them empty.
-- **History split, said.** A reading whose stored label is not its channel's current label (the
-  label changed before this version, or the channel measured another meaning then) cannot be
-  resolved from what the table holds: it keeps only its label and no number. A query by
-  `measure_concept` misses those rows; read them by `measure_label`. A labels table made before
-  the rows were numbered (no `sequence`, `since_ms`) is not read: drop it and the output makes it
-  again.
+The measure is carried by the format itself (`readable-row@5`, `sql-row@5`), written only by the
+CLR writer like every other cell (owner decision, hole 60; context/formats/README.md):
+
+- **Every reading row holds its measure.** `measure_concept` (the meaning's permanent number),
+  `measure_label` (its label in the output's language) and `measure_label_source` (the step that
+  supplied it). The output's composition root gives the writer each channel's label and when it
+  took effect, from the mapping rows (`MEASURE_LABEL`, `MEASURE_LABEL_SINCE`), as it gives the
+  things its selection admits (`Writer::measuring`); the writer looks a reading's channel up
+  once. A channel that measures no known meaning has none of the three (no value, never a loss).
+  A label that changes later never changes a reading already written: each row keeps the label
+  it was written under.
+- **The labels table is a format table** (`[tables] labels`, its `[[label_field]]`s), written as
+  `<table>_labels_v<version>`: one row per label a meaning and language had, beside the first
+  reading of it the target does not hold yet, numbered in order (`sequence`, after the newest the
+  table holds, read when the output opens) under the version of the labels written together
+  (`version`, a digest of exactly what they hold), and dated when the label took effect
+  (`since_ms`: the time of its `LabelInForce` record in the definitions log, sent with the label;
+  never the output's clock, never a guess; docs/designs/thesaurus.md, "When a label took
+  effect"). The current label is the highest number; the label a reading was shown under is in
+  the reading itself, and the last one dated at or before its `observed_time_ms`. A label that
+  comes back is a new row; the same label again adds nothing.
+- **Two hosts never give two labels one number.** The meaning, language and number are the
+  labels table's own key (the profile's `key` fields; the language a bounded text, `key_text` in
+  crates/kyubi-sql-sink/rows.toml). The table is made as a keyed table
+  (`context_current_prepare`) and its rows written by the profile's `keyed_put`, a plain insert:
+  the second host's row is refused by the key, its whole batch fails (nothing of it written), and
+  it opens again, reads the newest number anew and writes its label under the next one. A label
+  row carried by a record already written (another host wrote the reading) is still written.
+- **Version 4 rows stay as they are.** Rows written under `readable-row@4` or `sql-row@4` (and
+  any `{table}_readings`, `{table}_labels` or `{table}_migrations` an earlier version made) are
+  never altered, filled or rewritten: no ALTER, no UPDATE. They stay readable where they are; a
+  saved `format` of version 4 is carried to version 5 once, as a recorded upgrade, and new rows go
+  to the version 5 tables.
+- **A site-owned database** holds the labels table already, made by the site from the statement
+  the output names when it refuses to open, as every other table of the format.
 
 ## Not covered here (checked, left)
 
@@ -115,7 +119,7 @@ the output resumes from its bookmark once the new mapping is signed.
 ## Rows from the CLR (hole 60)
 
 PostgreSQL, TimescaleDB, MySQL, MariaDB and SQL Server write only these rows (hole 60): one
-`format` setting (`readable-row@4` or `sql-row@4`), one table per profile table named
+`format` setting (`readable-row@5` or `sql-row@5`), one table per profile table named
 `<table>_<profile table>_v<version>` (`crates/kyubi-sql-sink/rows.toml`), keyed by the record's
 log and position, the audit set as columns before the cells, each cell of the target's own type.
 A new format version writes new tables; the old ones and every row in them stay as they are. The

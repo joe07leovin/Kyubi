@@ -109,7 +109,7 @@ impl DeliveryFactory for Factory {
         Ok(Box::new(Session(sink)))
     }
 }
-/// The signed contract maps `<table>_readings_v4.value_f64`: the target must still have it.
+/// The signed contract maps `<table>_readings_v5.value_f64`: the target must still have it.
 struct Maps(String);
 impl ContractCheck for Maps {
     fn cite(&self) -> String {
@@ -147,7 +147,7 @@ fn sink(name: &str, port: u16, table: &'static str, dir: &std::path::Path) -> Pr
         positions,
     )
     .unwrap()
-    .contracted(Arc::new(Maps(format!("{table}_readings_v4"))))
+    .contracted(Arc::new(Maps(format!("{table}_readings_v5"))))
 }
 
 fn settings(port: u16, table: &str) -> kyubi_adapter_contract::connection_setup::SetupDraft {
@@ -252,7 +252,7 @@ async fn a_dropped_mapped_column_pauses_only_that_output_and_it_resumes_from_its
     assert_eq!(rows(&client, "example_a").await, 3);
     // The mapped column is dropped on example-a's table; more records arrive.
     client
-        .batch_execute("ALTER TABLE example_a_readings_v4 DROP COLUMN value_f64")
+        .batch_execute("ALTER TABLE example_a_readings_v5 DROP COLUMN value_f64")
         .await
         .unwrap();
     log.append(kyubi_core::testing::sample_records(4..7))
@@ -274,7 +274,7 @@ async fn a_dropped_mapped_column_pauses_only_that_output_and_it_resumes_from_its
     assert_eq!(rows(&client, "example_b").await, 6);
     // Restored: example-a resumes from its bookmark, nothing lost or repeated.
     client
-        .batch_execute("ALTER TABLE example_a_readings_v4 ADD COLUMN value_f64 double precision")
+        .batch_execute("ALTER TABLE example_a_readings_v5 ADD COLUMN value_f64 double precision")
         .await
         .unwrap();
     while a.turn(&mut log, &mut *sa).await.unwrap() {}
@@ -321,9 +321,9 @@ async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_bac
     // A line names a column the format does not write: the rows are the format's, never
     // reshaped, so no such column is made.
     sink.lines(vec![
-        line("value", "example_m_readings_v4.measured"),
-        line("signal", "example_m_readings_v4.point"),
-        line("time", "example_m_readings_v4.source_time_ms"),
+        line("value", "example_m_readings_v5.measured"),
+        line("signal", "example_m_readings_v5.point"),
+        line("time", "example_m_readings_v5.source_time_ms"),
     ]);
     sink.deliver(kyubi_core::testing::sealed_chain(&log, 3))
         .await
@@ -334,7 +334,7 @@ async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_bac
     let task = tokio::spawn(connection);
     let columns: Vec<String> = client
         .query(
-            "SELECT column_name::text FROM information_schema.columns WHERE table_name = 'example_m_readings_v4'",
+            "SELECT column_name::text FROM information_schema.columns WHERE table_name = 'example_m_readings_v5'",
             &[],
         )
         .await
@@ -454,16 +454,16 @@ async fn a_site_owned_database_refuses_naming_the_missing_tables_and_the_set_up_
         missing,
         [
             "site_o",
-            "site_o_context_sets_v4",
-            "site_o_gaps_v4",
-            "site_o_readings_v4"
+            "site_o_context_sets_v5",
+            "site_o_gaps_v5",
+            "site_o_readings_v5"
         ]
     );
     assert!(
         walked
             .rows
             .iter()
-            .any(|(t, n)| t == "site_o_readings_v4" && *n == 3),
+            .any(|(t, n)| t == "site_o_readings_v5" && *n == 3),
         "{:?}",
         walked.rows
     );

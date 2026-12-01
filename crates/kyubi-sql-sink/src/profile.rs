@@ -12,16 +12,6 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
 };
-/// The one-time change by which older readings gain their measure's number (`backfill_measures`).
-const MEASURES_BY_NUMBER: &str = "measures-by-number";
-
-/// The one-time fill of one channel's older readings, as the migrations table names it: the
-/// change and a digest of the channel (a channel id may be longer than the name column).
-fn fill_of(point: &str) -> String {
-    use sha2::{Digest as _, Sha256};
-    let digest = kyubi_fs::hex::encode(&Sha256::digest(point.as_bytes()));
-    format!("{MEASURES_BY_NUMBER}/{}", &digest[..32])
-}
 /// SQL lifecycle and row statements supplied by a reviewed profile.
 #[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -112,6 +102,12 @@ pub struct SqlPlan {
     pub rollback: Option<String>,
     /// Row statements in their required order.
     pub put: Vec<String>,
+    /// The statement writing one row of a table with its own key (a format's labels table,
+    /// made by `context_current_prepare`) over `{readings}`, `{columns}` and `{values}`: a plain
+    /// insert, so a row whose key is taken fails its batch, never skipped; absent: this profile
+    /// writes no such table (an output whose format has one does not open).
+    #[serde(default)]
+    pub keyed_put: Option<String>,
     /// Zero-based history statement positions. None: legacy profile, refused for fold receipts.
     /// An explicitly empty set declares that every statement writes evidence/current state.
     pub history_put: Option<BTreeSet<usize>>,
@@ -408,11 +404,8 @@ pub struct Planned<D> {
     writer: kyubi_clr::writer::Writer,
     /// The tables its rows are written to.
     rows: crate::rows::RowTables,
-    /// Each measured channel's measure with its label, written to the labels table, and when
-    /// they were taken.
-    labels: Vec<(String, kyubi_context_contract::ConceptLabel, i64)>,
-    /// When the output opened (this host's clock): dates a one-time change, never a label.
-    opened_ms: i64,
+    /// Each measured channel's measure, by point id: its label and when that label took effect.
+    measures: BTreeMap<String, kyubi_clr::measures::Measured>,
 }
 impl<D: Driver> Planned<D> {
     /// Capture the table binding and immutable data plan.
@@ -468,9 +461,110 @@ impl<D: Driver> Planned<D> {
             registering: Default::default(),
             writer,
             rows,
-            labels: Vec::new(),
-            opened_ms: 0,
+            measures: BTreeMap::new(),
         })
+    }
+    /// What the writer writes of each channel's measure: its number and label in every reading,
+    /// and, where the format has a labels table, the number each label that table does not hold
+    /// as its meaning and language's newest yet is written under (after that newest), read from
+    /// the table now. Two hosts that read the same newest number both take the next: the table's
+    /// key refuses the second's row, its batch fails, and it opens again and reads anew.
+    async fn numbered(&mut self) -> Result<kyubi_clr::measures::Measures, Error> {
+        use kyubi_clr::{measures::Measures, output::Part};
+        let measures = Measures::new(self.measures.clone());
+        let Some(table) = self.rows.labels().cloned() else {
+            return Ok(measures);
+        };
+        let column = |part: Part| {
+            table.column(part).map(str::to_owned).ok_or_else(|| {
+                Error::Detail(format!(
+                    "{}: the format writes no {part:?} there",
+                    table.name
+                ))
+            })
+        };
+        let (concept, language, sequence, label, source) = (
+            column(Part::Measure)?,
+            column(Part::MeasureLanguage)?,
+            column(Part::LabelSequence)?,
+            column(Part::MeasureLabel)?,
+            column(Part::MeasureLabelSource)?,
+        );
+        let name = table.name.clone();
+        let mut numbers = BTreeMap::new();
+        for measured in self.measures.values() {
+            let key = measured.key();
+            if numbers.contains_key(&key) {
+                continue;
+            }
+            // The meaning and language, bound once per place they are named. Each answer is
+            // text in every dialect (CONCAT, CASE), as a profile's queries answer.
+            let of = |b: &mut Binder<'_>| -> Result<String, Error> {
+                Ok(format!(
+                    "{concept}={} AND {language}={}",
+                    b.value(Param::Unsigned(u64::from(key.0.get())))?,
+                    b.value(Param::Text(key.1.clone()))?
+                ))
+            };
+            let mut b = Binder::new(&self.plan);
+            let newest = format!(
+                "SELECT CONCAT('', MAX({sequence})) FROM {name} WHERE {}",
+                of(&mut b)?
+            );
+            let newest: u64 = match self.driver.query(&newest, &b.params).await? {
+                Some(n) if !n.trim().is_empty() => n.trim().parse().map_err(|_| {
+                    Error::Detail(format!("{name}: the newest label number {n} is no number"))
+                })?,
+                _ => 0,
+            };
+            if newest > 0 {
+                let mut b = Binder::new(&self.plan);
+                let held = format!(
+                    "SELECT CASE WHEN COUNT(*)>0 THEN '1' ELSE '0' END FROM {name} WHERE {} AND \
+                     {sequence}={} AND {label}={} AND {source}={}",
+                    of(&mut b)?,
+                    b.value(Param::Unsigned(newest))?,
+                    b.value(Param::Text(measured.label.text.clone()))?,
+                    b.value(Param::Text(measured.source()))?,
+                );
+                if self.driver.query(&held, &b.params).await?.as_deref() == Some("1") {
+                    // Held already as the newest: nothing new, no number taken.
+                    numbers.insert(key, None);
+                    continue;
+                }
+            }
+            numbers.insert(key, Some(newest.saturating_add(1)));
+        }
+        let version = Measures::version_of(self.measures.values().map(|m| &m.label));
+        Ok(measures.numbered(
+            numbers
+                .into_iter()
+                .filter_map(|(key, number)| Some((key, number?)))
+                .collect(),
+            version,
+        ))
+    }
+    /// The statement that makes `table` from the SQL profile: a table keyed by its own key (a
+    /// labels table) as a keyed table is made (`context_current_prepare`), any other by the
+    /// `prepare` statements naming `{readings}`.
+    fn table_statements(&self, table: &crate::rows::RowTable) -> Result<Vec<String>, Error> {
+        let mut bindings = self.base()?;
+        bindings.extend(self.rows.bindings(table)?);
+        if table.keyed() {
+            let template = self.plan.context_current_prepare.as_ref().ok_or_else(|| {
+                Error::Detail(format!(
+                    "this database profile cannot make {}, a table keyed by its own key",
+                    table.name
+                ))
+            })?;
+            return Ok(vec![render(template, &bindings)?]);
+        }
+        self.plan
+            .prepare
+            .iter()
+            .filter(|sql| sql.contains("{readings}"))
+            .map(|sql| render(sql, &bindings))
+            .collect()
     }
     async fn confirm_context(
         &mut self,
@@ -548,16 +642,7 @@ impl<D: Driver> Planned<D> {
             if self.exists(&table.name).await? {
                 continue;
             }
-            let mut bindings = base.clone();
-            bindings.extend(self.rows.bindings(&table)?);
-            for sql in self
-                .plan
-                .prepare
-                .iter()
-                .filter(|sql| sql.contains("{readings}"))
-            {
-                make.push(render(sql, &bindings)?);
-            }
+            make.extend(self.table_statements(&table)?);
             missing.push(table.name);
         }
         if missing.is_empty() {
@@ -658,95 +743,33 @@ impl<D: Driver> Planned<D> {
         }
         Ok(())
     }
-    /// Readings written before readings named their measure by number carry only its label
-    /// (`measure_label`). Where that label is the current label of the channel's measure, the
-    /// reading gains the measure's number: a change to stored readings, said in what arrived and
-    /// in the program's log. A reading whose label is not the current one keeps only its label
-    /// (docs/designs/output-tables.md, "Measures by number").
-    async fn backfill_measures(&mut self) -> Result<(), Error> {
-        use crate::layout::Field;
-        if !crate::current::labels_kept_apart(&self.layout, &self.plan) || self.labels.is_empty() {
-            return Ok(());
-        }
-        let column = |field| {
-            self.layout
-                .column
-                .iter()
-                .find(|c| c.field == field)
-                .map(|c| c.name.clone())
-        };
-        let (Some(number), Some(label), Some(channel)) = (
-            column(Field::MeasureConcept),
-            column(Field::MeasureLabel),
-            column(Field::PointIdentity),
-        ) else {
-            return Ok(());
-        };
-        // Once per channel: each channel's fill is recorded as done when it ends, so a later open
-        // fills nothing again for it (readings written since name their measure by number
-        // already), and a channel mapped later is still filled at its first open.
-        let readings = self.layout.table(&self.table)?;
-        let mut created = false;
-        for (point, measure, _) in self.labels.clone() {
-            let Some(migration) = crate::current::migration(
-                &self.layout,
-                &self.table,
-                &self.plan,
-                &fill_of(&point),
-                self.opened_ms,
-            )?
-            else {
-                return Ok(());
-            };
-            if !created {
-                self.driver.statement(&migration.create).await?;
-                created = true;
-            }
-            let (done, asked) = &migration.done;
-            let done: u64 = self
-                .driver
-                .query(done, asked)
-                .await?
-                .and_then(|n| n.trim().parse().ok())
-                .unwrap_or(0);
-            if done > 0 {
-                continue;
-            }
-            let mut b = Binder::new(&self.plan);
-            let concept = b.value(Param::Unsigned(u64::from(measure.concept.get())))?;
-            let text = b.value(Param::Text(measure.text.clone()))?;
-            let id = b.value(Param::Text(point.clone()))?;
-            let update = format!(
-                "UPDATE {readings} SET {number}={concept} WHERE {number} IS NULL AND {label}={text} AND {channel}={id}"
-            );
-            let mut count = Binder::new(&self.plan);
-            let count_sql = format!(
-                "SELECT COUNT(*) FROM {readings} WHERE {number} IS NULL AND {label}={} AND {channel}={}",
-                count.value(Param::Text(measure.text.clone()))?,
-                count.value(Param::Text(point.clone()))?,
-            );
-            let found: u64 = self
-                .driver
-                .query(&count_sql, &count.params)
-                .await?
-                .and_then(|n| n.trim().parse().ok())
-                .unwrap_or(0);
-            if found > 0 {
-                self.driver.execute(&update, &b.params).await?;
-                let said = format!(
-                    "{readings}: {found} older readings of {point} labelled \"{}\" now name measure #{}",
-                    measure.text, measure.concept
-                );
-                eprintln!("{said}");
-                self.reports.push(said);
-            }
-            let (mark, said) = &migration.mark;
-            self.driver.execute(mark, said).await?;
-        }
-        Ok(())
-    }
     fn base(&self) -> Result<BTreeMap<String, String>, Error> {
         layout_bindings(&self.layout, &self.table, &self.plan)
+    }
+    /// Write each row the format writes of `row` (none for a kind it declares not sent): by
+    /// `template` (the `put` statement naming `{readings}`), or, for a table with its own key (a
+    /// label's), by the profile's keyed statement, so a key another host took fails the batch and
+    /// is never skipped. No `template` writes only the keyed rows.
+    async fn write_typed(&mut self, template: Option<&str>, row: &Row) -> Result<(), Error> {
+        for typed in &row.typed {
+            let table = self.rows.of(typed)?;
+            let statement = if table.keyed() {
+                self.plan.keyed_put.as_deref().ok_or_else(|| {
+                    Error::Detail(format!(
+                        "this database profile cannot write {}, a table keyed by its own key",
+                        table.name
+                    ))
+                })?
+            } else {
+                match template {
+                    Some(template) => template,
+                    None => continue,
+                }
+            };
+            let (sql, params) = self.bind_row(statement, row, typed)?;
+            self.driver.execute(&sql, &params).await?;
+        }
+        Ok(())
     }
     /// Render one statement writing `typed` (a row of the format): its table's identifiers, its
     /// values in column order, the record's own values (`{log}`, `{position}`, ...) and, for a
@@ -1077,14 +1100,8 @@ impl<D: Driver> Database for Planned<D> {
         self.lines = lines.to_vec();
         self.prepare().await
     }
-    fn labels(
-        &mut self,
-        labels: Vec<(String, kyubi_context_contract::ConceptLabel, i64)>,
-        opened_ms: i64,
-    ) -> bool {
-        self.labels = labels;
-        self.opened_ms = opened_ms;
-        crate::current::labels_kept_apart(&self.layout, &self.plan)
+    fn measures(&mut self, measures: BTreeMap<String, kyubi_clr::measures::Measured>) {
+        self.measures = measures;
     }
     async fn prepare(&mut self) -> Result<(), Error> {
         self.plan.identifiers(&self.layout, &self.table)?;
@@ -1127,15 +1144,8 @@ impl<D: Driver> Database for Planned<D> {
             if self.layout.existing {
                 continue;
             }
-            let mut bindings = self.base()?;
-            bindings.extend(self.rows.bindings(table)?);
-            for sql in self
-                .plan
-                .prepare
-                .iter()
-                .filter(|sql| sql.contains("{readings}"))
-            {
-                self.driver.statement(&render(sql, &bindings)?).await?;
+            for sql in self.table_statements(table)? {
+                self.driver.statement(&sql).await?;
             }
         }
         // Context tables Kyubi creates are made with the first snapshot (preflight), under the
@@ -1172,21 +1182,11 @@ impl<D: Driver> Database for Planned<D> {
                 }
             }
         }
-        // The labels of the measures readings name by number: a row when one is new.
-        let labels: Vec<_> = self
-            .labels
-            .iter()
-            .map(|(_, label, since)| (label.clone(), *since))
-            .collect();
-        for (sql, params) in crate::current::labels(&self.layout, &self.table, &self.plan, &labels)?
-        {
-            if params.is_empty() {
-                self.driver.statement(&sql).await?;
-            } else {
-                self.driver.execute(&sql, &params).await?;
-            }
-        }
-        self.backfill_measures().await
+        // Each reading's measure, and each label the labels table does not hold yet, numbered
+        // from what it holds now: written by the format, beside the first reading of it.
+        let measures = self.numbered().await?;
+        self.writer = self.writer.clone().measuring(measures);
+        Ok(())
     }
     async fn preflight(&mut self, row: &Row) -> Result<(), Error> {
         if let Some(snapshot) = &row.context {
@@ -1239,7 +1239,10 @@ impl<D: Driver> Database for Planned<D> {
                     self.driver.execute(&sql, &params).await?;
                 }
                 self.confirm_context(&layout, row).await?;
-                return Ok(());
+                // A label this record carries that the labels table does not hold yet (it is
+                // first in this output's delivery, the record itself written before): written
+                // now, never lost with the replay.
+                return self.write_typed(None, row).await;
             }
         }
         for (sql, params) in
@@ -1264,25 +1267,21 @@ impl<D: Driver> Database for Planned<D> {
             self.driver.execute(&sql, &params).await?;
             self.registering.extend(channel);
         }
-        let history = self.plan.history(row.folded)?;
-        for (index, template) in (if self.layout.existing {
+        let history = self.plan.history(row.folded)?.cloned();
+        let statements = if self.layout.existing {
             self.plan.put_existing.as_ref().unwrap_or(&self.plan.put)
         } else {
             &self.plan.put
-        })
-        .iter()
-        .enumerate()
-        {
+        }
+        .clone();
+        for (index, template) in statements.iter().enumerate() {
             // A statement naming `{readings}` writes each row the format writes of this record
             // (none for a kind it declares not sent): the format decides, never this plan.
             if template.contains("{readings}") {
-                for typed in &row.typed {
-                    let (sql, params) = self.bind_row(template, row, typed)?;
-                    self.driver.execute(&sql, &params).await?;
-                }
+                self.write_typed(Some(template), row).await?;
                 continue;
             }
-            if history.is_some_and(|set| set.contains(&index)) {
+            if history.as_ref().is_some_and(|set| set.contains(&index)) {
                 continue;
             }
             let (sql, params) = self.bind(template, row)?;
@@ -2098,7 +2097,7 @@ mod register_tests {
     }
     /// The shipped PostgreSQL format's writer, open on the sample log.
     fn writer() -> kyubi_clr::writer::Writer {
-        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@4").unwrap();
+        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@5").unwrap();
         writer.open(kyubi_core::testing::sample_log());
         writer
     }
@@ -2130,264 +2129,6 @@ mod register_tests {
         row.readable.point_id = Some(channel.into());
         row.position = position.into();
         row
-    }
-    /// A label change is a new label row under a new version, never a change to a reading: the
-    /// reading keeps the measure's number, and a replay of a position already written after the
-    /// label changed is still the identical evidence (docs/designs/thesaurus.md).
-    #[tokio::test]
-    async fn a_label_change_adds_a_label_row_and_a_replayed_reading_is_identical_evidence() {
-        use kyubi_context_contract::{ConceptLabel, LabelSource};
-        let plan: SqlPlan =
-            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
-        let layout = crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
-        let measure = std::num::NonZeroU32::new(151).unwrap();
-        let label = |text: &str| ConceptLabel {
-            concept: measure,
-            language: Some("pt".into()),
-            text: text.into(),
-            source: LabelSource::Output,
-        };
-        let mut database =
-            Planned::with_layout(Recorder::default(), plan, layout, "fixture").unwrap();
-        let mut row = reading("ch-1", "2");
-        row.readable.measure = Some(measure);
-        assert!(database.labels(vec![("ch-1".into(), label("Temperatura"), 1_000)], 1_000));
-        database.prepare().await.unwrap();
-        database.begin().await.unwrap();
-        database.put(&row).await.unwrap();
-        database.commit().await.unwrap();
-        assert!(database.labels(
-            vec![("ch-1".into(), label("Temperatura do ar"), 2_000)],
-            2_000
-        ));
-        database.prepare().await.unwrap();
-        // The same position again, after the label changed: identical evidence, accepted.
-        database.begin().await.unwrap();
-        database.put(&row).await.unwrap();
-        database.commit().await.unwrap();
-        assert_eq!(database.driver.evidence.len(), 1);
-        let sent = |prefix: &str| -> Vec<Vec<Param>> {
-            database
-                .driver
-                .bound
-                .iter()
-                .filter(|(sql, _)| sql.starts_with(prefix))
-                .map(|(_, params)| params.clone())
-                .collect()
-        };
-        let labels = sent("INSERT INTO fixture_labels ");
-        assert_eq!(labels.len(), 2);
-        assert_eq!(labels[0][0], Param::Unsigned(151));
-        // concept, language, the meaning twice for the next number, version, label, source, then
-        // the date: the sealed time of its label-in-force record, as given
-        assert_eq!(labels[0][5], Param::Text("Temperatura".into()));
-        assert_eq!(labels[1][5], Param::Text("Temperatura do ar".into()));
-        assert_eq!(labels[1][7], Param::Integer(2_000));
-        assert_ne!(labels[0][4], labels[1][4], "a new label is a new version");
-        let readings = sent("INSERT INTO fixture_context_readings ");
-        assert!(!readings.is_empty());
-        assert!(
-            readings.iter().all(|r| *r == readings[0]),
-            "the reading row never changes"
-        );
-        assert!(
-            readings[0]
-                .iter()
-                .any(|p| matches!(p, Param::Unsigned(151) | Param::Integer(151))),
-            "{:?}",
-            readings[0]
-        );
-        assert!(
-            !readings[0]
-                .iter()
-                .any(|p| matches!(p, Param::Text(t) if t.contains("Temperatura")))
-        );
-    }
-    /// A real SQL engine behind the driver port (SQLite, in memory).
-    struct Sqlite(rusqlite::Connection);
-    fn sqlite_values(params: &[Param]) -> Vec<rusqlite::types::Value> {
-        params
-            .iter()
-            .map(|p| match p {
-                Param::Text(t) => rusqlite::types::Value::Text(t.clone()),
-                Param::Integer(n) => rusqlite::types::Value::Integer(*n),
-                Param::Unsigned(n) => rusqlite::types::Value::Integer(i64::try_from(*n).unwrap()),
-                Param::Null => rusqlite::types::Value::Null,
-                other => panic!("{other:?}"),
-            })
-            .collect()
-    }
-    #[async_trait]
-    impl Driver for Sqlite {
-        fn parameters(&mut self) -> Option<&mut dyn crate::Parameters> {
-            Some(self)
-        }
-        async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
-            crate::Parameters::query_bound(self, sql, &[]).await
-        }
-        async fn statement(&mut self, sql: &str) -> Result<(), Error> {
-            self.0.execute_batch(sql).unwrap();
-            Ok(())
-        }
-    }
-    #[async_trait]
-    impl crate::Parameters for Sqlite {
-        async fn execute_bound(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
-            self.0
-                .execute(sql, rusqlite::params_from_iter(sqlite_values(params)))
-                .unwrap();
-            Ok(())
-        }
-        async fn query_bound(
-            &mut self,
-            sql: &str,
-            params: &[Param],
-        ) -> Result<Option<String>, Error> {
-            Ok(self
-                .0
-                .query_row(
-                    sql,
-                    rusqlite::params_from_iter(sqlite_values(params)),
-                    |r| r.get::<_, i64>(0),
-                )
-                .ok()
-                .map(|n| n.to_string()))
-        }
-    }
-    /// Readings an older Kyubi wrote with only the measure's label gain its number where that
-    /// label is the channel's current one; others keep only their label. The change is said.
-    #[tokio::test]
-    async fn older_readings_gain_the_measures_number_from_their_label_where_it_resolves() {
-        use kyubi_context_contract::{ConceptLabel, LabelSource};
-        let plan: SqlPlan =
-            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
-        let layout = crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
-        let db = rusqlite::Connection::open_in_memory().unwrap();
-        db.execute_batch(
-            "CREATE TABLE fixture_context_readings (position TEXT, point_id TEXT, measure_concept INTEGER, measure_label TEXT);
-             INSERT INTO fixture_context_readings VALUES
-               ('1', 'ch-1', NULL, 'Temperatura'),
-               ('2', 'ch-1', NULL, 'Temperatura antiga'),
-               ('3', 'ch-2', NULL, 'Temperatura'),
-               ('4', 'ch-1', NULL, NULL);",
-        )
-        .unwrap();
-        let mut database = Planned::with_layout(Sqlite(db), plan, layout, "fixture").unwrap();
-        let label = ConceptLabel {
-            concept: std::num::NonZeroU32::new(151).unwrap(),
-            language: Some("pt".into()),
-            text: "Temperatura".into(),
-            source: LabelSource::Output,
-        };
-        assert!(database.labels(vec![("ch-1".into(), label, 1_000)], 1_000));
-        database.backfill_measures().await.unwrap();
-        let numbers: Vec<(String, Option<i64>)> = database
-            .driver
-            .0
-            .prepare(
-                "SELECT position, measure_concept FROM fixture_context_readings ORDER BY position",
-            )
-            .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert_eq!(
-            numbers,
-            [
-                ("1".into(), Some(151)),
-                ("2".into(), None),
-                ("3".into(), None),
-                ("4".into(), None)
-            ]
-        );
-        assert_eq!(database.reports.len(), 1, "{:?}", database.reports);
-        assert!(database.reports[0].contains("1 older readings of ch-1"));
-        // Done once: a second open finds nothing left to fill and says nothing more.
-        database.backfill_measures().await.unwrap();
-        assert_eq!(database.reports.len(), 1);
-    }
-    /// The fill runs once per channel: each channel's is recorded as done in the migrations
-    /// table, so a later open (this session again, or another one) runs no UPDATE for it: an
-    /// older-looking row put in after it keeps its label only. A channel mapped later is still
-    /// filled at its first open. Rows stay readable.
-    #[tokio::test]
-    async fn older_readings_are_filled_once_per_channel_never_at_every_open() {
-        use kyubi_context_contract::{ConceptLabel, LabelSource};
-        let plan: SqlPlan =
-            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
-        let layout = crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("destination.sqlite");
-        let open = || rusqlite::Connection::open(&file).unwrap();
-        open()
-            .execute_batch(
-                "CREATE TABLE fixture_context_readings (position TEXT, point_id TEXT, measure_concept INTEGER, measure_label TEXT);
-                 INSERT INTO fixture_context_readings VALUES ('1', 'ch-1', NULL, 'Temperatura');
-                 INSERT INTO fixture_context_readings VALUES ('3', 'ch-2', NULL, 'Caudal');",
-            )
-            .unwrap();
-        let label = |concept, text: &str| ConceptLabel {
-            concept: std::num::NonZeroU32::new(concept).unwrap(),
-            language: Some("pt".into()),
-            text: text.into(),
-            source: LabelSource::Output,
-        };
-        let session = |channels: &[(&str, u32, &str)]| {
-            let mut database =
-                Planned::with_layout(Sqlite(open()), plan.clone(), layout.clone(), "fixture")
-                    .unwrap();
-            let labels = channels
-                .iter()
-                .map(|(channel, concept, text)| ((*channel).into(), label(*concept, text), 1_000))
-                .collect();
-            assert!(database.labels(labels, 1_000));
-            database
-        };
-        let numbers = || -> Vec<(String, Option<i64>)> {
-            open()
-                .prepare(
-                    "SELECT position, measure_concept FROM fixture_context_readings ORDER BY position",
-                )
-                .unwrap()
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-                .unwrap()
-                .map(Result::unwrap)
-                .collect()
-        };
-        let mut first = session(&[("ch-1", 151, "Temperatura")]);
-        first.backfill_measures().await.unwrap();
-        assert_eq!(
-            numbers(),
-            [("1".into(), Some(151)), ("3".into(), None)],
-            "only the mapped channel"
-        );
-        let again =
-            "INSERT INTO fixture_context_readings VALUES ('2', 'ch-1', NULL, 'Temperatura')";
-        open().execute_batch(again).unwrap();
-        first.backfill_measures().await.unwrap();
-        // ch-2 is mapped later: its older readings are filled at its first open, ch-1's not again.
-        let mut second = session(&[("ch-1", 151, "Temperatura"), ("ch-2", 7, "Caudal")]);
-        second.backfill_measures().await.unwrap();
-        assert_eq!(
-            numbers(),
-            [
-                ("1".into(), Some(151)),
-                ("2".into(), None),
-                ("3".into(), Some(7))
-            ],
-            "a channel mapped later is filled once; a filled one never again"
-        );
-        let mut third = session(&[("ch-1", 151, "Temperatura"), ("ch-2", 7, "Caudal")]);
-        third.backfill_measures().await.unwrap();
-        assert_eq!(
-            first.reports.len() + second.reports.len() + third.reports.len(),
-            2
-        );
-        let done: i64 = open()
-            .query_row("SELECT COUNT(*) FROM fixture_migrations", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(done, 2, "one record per channel");
     }
     #[derive(Default)]
     struct Rows {
@@ -2473,14 +2214,14 @@ mod register_tests {
         // The context set's own row of the format, after the plant model's tables.
         assert_eq!(
             items.last().unwrap().place,
-            "INSERT INTO fixture_context_sets_v4"
+            "INSERT INTO fixture_context_sets_v5"
         );
         // A reading previews its row (and its channel's register entry when one is kept).
         let reading = rows.iter().find(|r| r.context.is_none()).unwrap();
         let items = database.preview(&lines, reading).unwrap();
         assert_eq!(
             items.last().unwrap().place,
-            "INSERT INTO fixture_readings_v4"
+            "INSERT INTO fixture_readings_v5"
         );
     }
     #[tokio::test]
@@ -2509,9 +2250,9 @@ mod register_tests {
         let sent = database.driver.sent.join("\n");
         assert!(!sent.contains("ADD COLUMN"), "{sent}");
         assert!(!sent.contains("measured"), "{sent}");
-        for table in ["readings", "context_sets", "gaps"] {
+        for table in ["readings", "context_sets", "gaps", "labels"] {
             assert!(
-                sent.contains(&format!("CREATE TABLE IF NOT EXISTS fixture_{table}_v4 (")),
+                sent.contains(&format!("CREATE TABLE IF NOT EXISTS fixture_{table}_v5 (")),
                 "{sent}"
             );
         }
@@ -2531,7 +2272,7 @@ mod register_tests {
             first.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(),
             ["{\"position\":5}", "{\"position\":4}"]
         );
-        assert!(first.iter().all(|i| i.place == "fixture_readings_v4"));
+        assert!(first.iter().all(|i| i.place == "fixture_readings_v5"));
         let (_, next) = database.arrived(two, next).await.unwrap();
         let (last, end) = database.arrived(two, next).await.unwrap();
         assert_eq!(last.len(), 1);
@@ -2736,7 +2477,7 @@ mod register_tests {
     async fn the_format_decides_what_each_record_writes_and_every_position_keeps_its_evidence() {
         use kyubi_core::*;
         let mut db = bound(
-            "readable-row@4",
+            "readable-row@5",
             include_str!("../../../connectors/native-postgres/sql.toml"),
         );
         let log = kyubi_core::testing::sample_log();
@@ -2788,15 +2529,15 @@ mod register_tests {
                     .is_some()
             })
             .count();
-        assert_eq!(inserts(&db, "fixture_context_sets_v4").len(), contexts);
-        assert_eq!(inserts(&db, "fixture_gaps_v4").len(), 1);
+        assert_eq!(inserts(&db, "fixture_context_sets_v5").len(), contexts);
+        assert_eq!(inserts(&db, "fixture_gaps_v5").len(), 1);
         assert_eq!(
-            inserts(&db, "fixture_readings_v4").len(),
+            inserts(&db, "fixture_readings_v5").len(),
             envelopes.len() - contexts - 2,
             "every reading, and nothing the format declares not sent"
         );
         // Each row is keyed by the record's log and position, as its evidence is.
-        let gap = inserts(&db, "fixture_gaps_v4")[0];
+        let gap = inserts(&db, "fixture_gaps_v5")[0];
         assert_eq!(gap[0], Param::Text(log.genesis().to_string()));
         assert_eq!(
             gap[1],
@@ -2818,15 +2559,15 @@ mod register_tests {
         let envelopes = kyubi_clr::writer::matrix::readings(&log, &values);
         for (format, profile) in [
             (
-                "readable-row@4",
+                "readable-row@5",
                 include_str!("../../../connectors/native-postgres/sql.toml"),
             ),
             (
-                "sql-row@4",
+                "sql-row@5",
                 include_str!("../../../connectors/native-mysql/sql.toml"),
             ),
             (
-                "sql-row@4",
+                "sql-row@5",
                 include_str!("../../../connectors/native-sqlserver/sql.toml"),
             ),
         ] {
@@ -2835,7 +2576,7 @@ mod register_tests {
             crate::deliver(&mut db, &log, envelopes.clone())
                 .await
                 .unwrap();
-            let readings = inserts(&db, "fixture_readings_v4");
+            let readings = inserts(&db, "fixture_readings_v5");
             assert_eq!(readings.len(), values.len(), "{format}");
             let keeps_non_finite = format.starts_with("readable");
             for ((value, params), row) in values.iter().zip(&readings).zip(&rows) {
@@ -2881,12 +2622,12 @@ mod register_tests {
         let hostile = "x'); DROP TABLE fixture; --";
         let envelopes = kyubi_clr::writer::matrix::readings(&log, &[Typed::Utf8(hostile.into())]);
         let mut db = bound(
-            "readable-row@4",
+            "readable-row@5",
             include_str!("../../../connectors/native-postgres/sql.toml"),
         );
         crate::deliver(&mut db, &log, envelopes).await.unwrap();
         assert!(db.driver.sent.iter().all(|(sql, _)| !sql.contains("DROP")));
-        let readings = inserts(&db, "fixture_readings_v4");
+        let readings = inserts(&db, "fixture_readings_v5");
         assert_eq!(
             cell(&db, readings[0], "value_text"),
             &Param::Text(hostile.into())
@@ -2907,7 +2648,7 @@ mod register_tests {
         let values: Vec<Typed> = (0..2_000).map(|n| Typed::F64(f64::from(n))).collect();
         let envelopes = kyubi_clr::writer::matrix::readings(&log, &values);
         let mut db = bound(
-            "readable-row@4",
+            "readable-row@5",
             include_str!("../../../connectors/native-postgres/sql.toml"),
         );
         let mut per_batch = Vec::new();
@@ -2919,7 +2660,7 @@ mod register_tests {
         // Begin, commit, and per record its evidence, its read-backs and its one row: the same
         // for the last batch as for the first (the session's own channels are registered once).
         assert!(per_batch.windows(2).all(|w| w[0] == w[1]), "{per_batch:?}");
-        assert_eq!(inserts(&db, "fixture_readings_v4").len(), values.len());
+        assert_eq!(inserts(&db, "fixture_readings_v5").len(), values.len());
     }
     /// What one delivery of `values` through `format` and `profile` confirmed and lost.
     async fn delivered_lost(
@@ -2937,7 +2678,7 @@ mod register_tests {
             .unwrap();
         assert_eq!(through, envelopes.last().unwrap().id(), "confirmed");
         assert_eq!(
-            inserts(&db, "fixture_readings_v4").len(),
+            inserts(&db, "fixture_readings_v5").len(),
             values.len(),
             "every row written"
         );
@@ -2949,7 +2690,7 @@ mod register_tests {
     async fn a_postgresql_text_holding_nul_is_counted_as_one_lost_value_on_delivery() {
         use kyubi_clr::seal::Typed;
         let lost = delivered_lost(
-            "readable-row@4",
+            "readable-row@5",
             include_str!("../../../connectors/native-postgres/sql.toml"),
             &[Typed::Utf8("ok".into()), Typed::Utf8("a\0b".into())],
         )
@@ -2970,7 +2711,7 @@ mod register_tests {
     async fn a_mysql_non_finite_number_is_counted_as_a_lost_value_on_delivery() {
         use kyubi_clr::seal::Typed;
         let lost = delivered_lost(
-            "sql-row@4",
+            "sql-row@5",
             include_str!("../../../connectors/native-mysql/sql.toml"),
             &[
                 Typed::F64(1.5),
@@ -2987,7 +2728,7 @@ mod register_tests {
         // PostgreSQL keeps them: nothing lost.
         assert_eq!(
             delivered_lost(
-                "readable-row@4",
+                "readable-row@5",
                 include_str!("../../../connectors/native-postgres/sql.toml"),
                 &[Typed::F64(f64::NAN)],
             )
@@ -3000,7 +2741,7 @@ mod register_tests {
         use kyubi_clr::seal::Typed;
         let values: Vec<Typed> = (0..10_000).map(|_| Typed::F64(f64::NAN)).collect();
         let lost = delivered_lost(
-            "sql-row@4",
+            "sql-row@5",
             include_str!("../../../connectors/native-mysql/sql.toml"),
             &values,
         )
@@ -3027,7 +2768,7 @@ mod register_tests {
 mod existing_tests {
     use super::*;
     fn writer() -> kyubi_clr::writer::Writer {
-        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@4").unwrap();
+        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@5").unwrap();
         writer.open(kyubi_core::testing::sample_log());
         writer
     }
@@ -3225,8 +2966,7 @@ mod existing_tests {
                     table: "fixture".into(),
                     registered: Default::default(),
                     registering: Default::default(),
-                    labels: Vec::new(),
-                    opened_ms: 0,
+                    measures: BTreeMap::new(),
                     names: Default::default(),
                     moved: Default::default(),
                     linked: Default::default(),
@@ -3277,8 +3017,7 @@ mod existing_tests {
                 table: "fixture".into(),
                 registered: Default::default(),
                 registering: Default::default(),
-                labels: Vec::new(),
-                opened_ms: 0,
+                measures: BTreeMap::new(),
                 names: Default::default(),
                 moved: Default::default(),
                 linked: Default::default(),
@@ -3290,3 +3029,7 @@ mod existing_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "profile_measure_tests.rs"]
+mod measure_tests;

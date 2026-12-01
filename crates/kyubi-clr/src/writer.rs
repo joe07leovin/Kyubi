@@ -17,10 +17,11 @@ use kyubi_core::{Envelope, LogId, SeqId};
 use serde::Deserialize;
 
 use crate::Error;
+use crate::measures::{LabelKey, Measures};
 use crate::output::{
     Addressing, Compiled, ContractRef, Disposition, EncodedMessage, Formats, MetricList,
-    OutputRecord, ReadContext, Refused, Shape, TypedRow, encode_message, encode_metrics,
-    encode_row,
+    OutputRecord, ReadContext, Refused, Shape, TypedRow, encode_label_row, encode_message,
+    encode_metrics, encode_row,
 };
 
 /// The shipped output-format settings (config/output-formats.toml), or the package's pinned
@@ -136,6 +137,9 @@ pub struct Batch<T> {
     /// Records the profile declares not sent: position, kind name and why.
     pub not_sent: Vec<NotSent>,
     reader: ReadContext,
+    /// The labels this batch writes to the labels table, by meaning and language: held by the
+    /// target once it confirms the batch.
+    labelled: BTreeSet<LabelKey>,
 }
 
 impl<T> Batch<T> {
@@ -145,12 +149,15 @@ impl<T> Batch<T> {
     }
 }
 
-/// How a writer reads each record: its profile, contract, site name and selection.
+/// How a writer reads each record: its profile, contract, site name, selection and measures,
+/// and the labels the target holds already.
 struct ReadAs<'a> {
     profile: &'a Compiled,
     contract: &'a ContractRef,
     site_name: Option<&'a str>,
     admitted: Option<&'a BTreeSet<String>>,
+    measures: Option<&'a Measures>,
+    labelled: &'a BTreeSet<LabelKey>,
 }
 
 /// A record the profile declares not sent, as the screens show it.
@@ -176,6 +183,10 @@ pub struct Writer {
     site_name: Option<String>,
     /// The things this output's selection admits; none: every thing a context set holds.
     admitted: Option<std::sync::Arc<BTreeSet<String>>>,
+    /// Each channel's measure and the number each new label takes; none: no measure is written.
+    measures: Option<std::sync::Arc<Measures>>,
+    /// The labels confirmed batches wrote to the labels table since the measures were given.
+    labelled: BTreeSet<LabelKey>,
     /// What the batches committed since the package last took it were written without.
     lost: crate::lost::LossTally,
 }
@@ -197,6 +208,8 @@ impl Writer {
             },
             site_name: None,
             admitted: None,
+            measures: None,
+            labelled: BTreeSet::new(),
             lost: crate::lost::LossTally::default(),
         })
     }
@@ -319,6 +332,18 @@ impl Writer {
         self
     }
 
+    /// The same writer writing each reading's measure (its number, label and the label's
+    /// source, where the profile's fields say so) from `measures`, one lookup by the reading's
+    /// point id, and, for a profile with a labels table, each label the target does not hold yet
+    /// once, beside the first reading of it, under the number `measures` gives it. The labels
+    /// written so far are forgotten: `measures` says what the target holds now.
+    #[must_use]
+    pub fn measuring(mut self, measures: Measures) -> Self {
+        self.measures = Some(std::sync::Arc::new(measures));
+        self.labelled.clear();
+        self
+    }
+
     pub fn profile(&self) -> &Compiled {
         &self.profile
     }
@@ -381,6 +406,7 @@ impl Writer {
     /// written without.
     pub fn commit<T: crate::lost::Written>(&mut self, batch: &Batch<T>) {
         self.reader = Some(batch.reader.clone());
+        self.labelled.extend(batch.labelled.iter().cloned());
         self.lost
             .count(batch.items.iter().map(|(at, item)| (*at, item)));
     }
@@ -468,13 +494,16 @@ impl Writer {
         })
     }
 
-    /// `envelopes` as typed rows.
+    /// `envelopes` as typed rows: each record's row, and beside the first reading of a measure's
+    /// label the target does not hold yet, that label's row.
     ///
     /// # Errors
     /// The writer is not open.
     pub fn rows(&self, envelopes: &[Envelope]) -> Result<Batch<TypedRow>, Error> {
         self.each(envelopes, |record| {
-            encode_row(record, &self.profile).map(|r| vec![r])
+            let mut rows = vec![encode_row(record, &self.profile)?];
+            rows.extend(encode_label_row(record, &self.profile)?);
+            Ok(rows)
         })
     }
 
@@ -529,6 +558,32 @@ impl Writer {
             contract: &self.contract,
             site_name: self.site_name.as_deref(),
             admitted: self.admitted.as_deref(),
+            measures: self.measures.as_deref(),
+            labelled: &self.labelled,
+        }
+    }
+
+    /// `record` carrying its channel's measure, and, when it is the first reading of a label
+    /// the target does not hold yet (neither confirmed nor earlier in this batch), the number
+    /// that label is written under; with the label's meaning and language then.
+    fn measured(
+        how: &ReadAs<'_>,
+        batch: &BTreeSet<LabelKey>,
+        record: OutputRecord,
+    ) -> (OutputRecord, Option<LabelKey>) {
+        let Some(measures) = how.measures else {
+            return (record, None);
+        };
+        let record = record.measured(measures);
+        let Some(key) = record.measure().map(crate::measures::Measured::key) else {
+            return (record, None);
+        };
+        if how.labelled.contains(&key) || batch.contains(&key) {
+            return (record, None);
+        }
+        match measures.number(&key) {
+            Some(number) => (record.labelled(number, measures.version()), Some(key)),
+            None => (record, None),
         }
     }
 
@@ -540,6 +595,7 @@ impl Writer {
     ) -> Result<Batch<T>, Error> {
         let mut items = Vec::with_capacity(envelopes.len());
         let mut not_sent = Vec::new();
+        let mut labelled = BTreeSet::new();
         for envelope in envelopes {
             let at = envelope.id();
             let record =
@@ -554,9 +610,11 @@ impl Writer {
                             refused: Some((at, e.to_string())),
                             not_sent,
                             reader,
+                            labelled,
                         });
                     }
                 };
+            let (record, label) = Self::measured(how, &labelled, record);
             let result = match how.profile.disposition(&record) {
                 Disposition::Written => encode(&record).map_err(|e| e.to_string()),
                 Disposition::NotSent(why) => {
@@ -570,13 +628,17 @@ impl Writer {
                 Disposition::Refused(why) => Err(why),
             };
             match result {
-                Ok(written) => items.extend(written.into_iter().map(|item| (at, item))),
+                Ok(written) => {
+                    items.extend(written.into_iter().map(|item| (at, item)));
+                    labelled.extend(label);
+                }
                 Err(why) => {
                     return Ok(Batch {
                         items,
                         refused: Some((at, why)),
                         not_sent,
                         reader,
+                        labelled,
                     });
                 }
             }
@@ -586,6 +648,7 @@ impl Writer {
             refused: None,
             not_sent,
             reader,
+            labelled,
         })
     }
 }

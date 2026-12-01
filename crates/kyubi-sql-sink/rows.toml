@@ -8,6 +8,10 @@
 # them, as they are (docs/designs/output-tables.md, "When a table's shape changes").
 table = "{table}_{rows}_v{version}"
 
+# A text cell of a table's own key (a labels table's language) is declared with this type of the SQL
+# profile's `[types]`: bounded, so every database can key it (an unbounded text cannot be a key).
+key_text = "short_text"
+
 # The audit set (kyubi_clr::output::Audit::headers) as columns, before the profile's cells. The
 # first two are the row's key, the same two the evidence table is keyed by; `sql_type` names a
 # type from the SQL profile's `[types]`. The contract travels in the profile's own cells.

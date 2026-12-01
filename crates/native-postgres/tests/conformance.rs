@@ -114,7 +114,7 @@ async fn encrypted_wal_keeps_readable_postgres_fields() {
             entry["sql"]
                 .as_str()
                 .unwrap()
-                .contains("INSERT INTO kyubi_evidence_readings_v4")
+                .contains("INSERT INTO kyubi_evidence_readings_v5")
         })
         .unwrap();
     let parameters = readable["params"].as_array().unwrap();

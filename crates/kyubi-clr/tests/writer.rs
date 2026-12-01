@@ -33,8 +33,8 @@ fn a_format_is_written_only_as_served_at_its_own_version_and_family() {
     assert!(refused("readable-json", JSON, &served(&["readable-json"])).contains("no version"));
     assert!(refused("no-such@1", JSON, &served(&["no-such@1"])).contains("not shipped"));
     // A row profile for a transport that sends messages.
-    let rows = served(&["readable-row@4"]);
-    assert!(refused("readable-row@4", JSON, &rows).contains("this output sends"));
+    let rows = served(&["readable-row@5"]);
+    assert!(refused("readable-row@5", JSON, &rows).contains("this output sends"));
     assert!(Writer::selected(None, "family = \"tea\"\n", &serves).is_err());
     assert!(Writer::selected(None, JSON, &[]).is_err());
 }
@@ -273,4 +273,125 @@ fn an_admitting_writer_writes_only_the_admitted_things_of_a_context_set() {
     let point = kyubi_context_contract::testing::channel().id().to_string();
     let one = things(writer().admitting([point].into()));
     assert!(one > 0 && one <= all, "{one} of {all}");
+}
+
+/// The shared evidence fixture's context set, then readings of its known point (`values`, in
+/// order): the same log every time, so a longer run repeats a shorter one's records exactly.
+fn readings_in_context(values: &[kyubi_clr::seal::Typed]) -> Vec<kyubi_core::Envelope> {
+    use kyubi_core::{MonoNs, RawReading, Record, RunId, TimestampMs};
+    let mut chain = kyubi_core::Chain::new(kyubi_core::testing::sample_log());
+    let mut context = kyubi_context_contract::testing::snapshot("approved-a", 1000, "temperature");
+    context.transition(None).unwrap();
+    let mut out = vec![chain.append(Record::of(&context).unwrap()).unwrap()];
+    for (n, value) in values.iter().enumerate() {
+        let (encoding, payload) = kyubi_clr::seal::seal(value);
+        let at = 1_500 + i64::try_from(n).unwrap();
+        let mut channel = kyubi_context_contract::testing::channel();
+        channel.encoding = encoding;
+        out.push(
+            chain
+                .append(Record::RawPayload(RawReading {
+                    channel,
+                    payload,
+                    run: RunId::new(1),
+                    t_wall: TimestampMs::new(at),
+                    t_mono: MonoNs::new(0),
+                    t_origin: Some(TimestampMs::new(at)),
+                    source_id: None,
+                    source_quality: None,
+                    late: None,
+                }))
+                .unwrap(),
+        );
+    }
+    out
+}
+
+/// A measuring writer writes each reading's measure (number, label, its source) from what its
+/// composition root gave, one lookup by point id; a label the target does not hold yet is one
+/// label row beside the first reading of it, under the number given, dated by its sealed time;
+/// once the batch is confirmed it is not written again, and a channel without a measure has none.
+#[test]
+fn a_measuring_writer_writes_each_readings_measure_and_each_new_label_once() {
+    use kyubi_clr::measures::{Measured, Measures};
+    use kyubi_clr::output::{Cell, Shape};
+    use kyubi_clr::seal::Typed;
+    use kyubi_context_contract::{ConceptLabel, LabelSource};
+    let point = kyubi_context_contract::testing::channel().id().to_string();
+    let label = ConceptLabel {
+        concept: std::num::NonZeroU32::new(151).unwrap(),
+        language: Some("pt".into()),
+        text: "Temperatura".into(),
+        source: LabelSource::Output,
+    };
+    let measured = Measured {
+        label: label.clone(),
+        since_ms: 1_000,
+    };
+    let key = measured.key();
+    let measures = Measures::new(std::collections::BTreeMap::from([(point, measured)])).numbered(
+        std::collections::BTreeMap::from([(key, 7)]),
+        Measures::version_of([&label]),
+    );
+    let mut writer = Writer::shipped("readable-row@5")
+        .unwrap()
+        .measuring(measures);
+    writer.open(kyubi_core::testing::sample_log());
+    let envelopes = readings_in_context(&[Typed::I64(1), Typed::I64(2)]);
+    let cell = |row: &kyubi_clr::output::TypedRow, name: &str| {
+        row.cells()
+            .iter()
+            .find(|c| c.name() == name)
+            .unwrap()
+            .cell()
+            .clone()
+    };
+    let batch = writer.rows(&envelopes).unwrap();
+    let readings: Vec<_> = batch
+        .items
+        .iter()
+        .filter(|(_, r)| r.shape() == Shape::Reading)
+        .collect();
+    assert_eq!(readings.len(), 2);
+    for (_, row) in &readings {
+        assert_eq!(cell(row, "measure_concept"), Cell::U64(151));
+        assert_eq!(cell(row, "measure_label"), Cell::Text("Temperatura".into()));
+        assert_eq!(
+            cell(row, "measure_label_source"),
+            Cell::Text("output".into())
+        );
+    }
+    let labels: Vec<_> = batch
+        .items
+        .iter()
+        .filter(|(_, r)| r.shape() == Shape::Label)
+        .collect();
+    assert_eq!(labels.len(), 1, "one label row, beside the first reading");
+    let (at, row) = labels[0];
+    assert_eq!(*at, readings[0].0);
+    assert_eq!(row.table(), "labels");
+    assert_eq!(cell(row, "sequence"), Cell::U64(7));
+    assert_eq!(cell(row, "language"), Cell::Text("pt".into()));
+    assert_eq!(cell(row, "since_ms"), Cell::TimeMs(1_000));
+    // Encoded again before confirmation: the same rows. Confirmed: never written again.
+    assert_eq!(
+        writer.rows(&envelopes).unwrap().items.len(),
+        batch.items.len()
+    );
+    writer.commit(&batch);
+    let more = readings_in_context(&[Typed::I64(1), Typed::I64(2), Typed::I64(3)]);
+    let after = writer.rows(&more[3..]).unwrap();
+    assert_eq!(after.items.len(), 1);
+    assert_eq!(after.items[0].1.shape(), Shape::Reading);
+    // A writer given no measures writes none: no value, never a loss.
+    let mut plain = Writer::shipped("readable-row@5").unwrap();
+    plain.open(kyubi_core::testing::sample_log());
+    let batch = plain.rows(&envelopes).unwrap();
+    assert_eq!(batch.items.len(), 3);
+    for (_, row) in &batch.items {
+        if row.shape() == Shape::Reading {
+            assert!(matches!(cell(row, "measure_concept"), Cell::Null(_)));
+            assert!(row.losses().is_empty(), "{:?}", row.losses());
+        }
+    }
 }

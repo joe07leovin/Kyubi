@@ -35,6 +35,9 @@ history_put = [1]
 # "What arrived": one readings row as JSON text, newest first (read-only).
 readings_arrived = "SELECT JSON_OBJECT('log_id', log_id, 'position', position) FROM {readings} ORDER BY log_id DESC, position DESC LIMIT 1 OFFSET {offset}"
 put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON DUPLICATE KEY UPDATE log_id=log_id", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON DUPLICATE KEY UPDATE {identity_log}={identity_log}"]
+# A row of a table with its own key (the format's labels table): a plain insert, so a key another
+# host took first fails the batch and this output opens again, never skipped.
+keyed_put = "INSERT INTO {readings} ({columns}) VALUES ({values})"
 begin = "START TRANSACTION"
 commit = "COMMIT"
 rollback = "ROLLBACK"

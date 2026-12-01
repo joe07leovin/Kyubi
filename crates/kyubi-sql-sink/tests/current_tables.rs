@@ -406,14 +406,14 @@ fn every_reading_refers_to_a_registered_channel_and_keeps_it_when_its_signal_lea
         &layout,
         "fixture",
         &plan,
-        "fixture_readings_v4",
+        "fixture_readings_v5",
         "log_id,point_id",
     )
     .unwrap()
     .unwrap();
     assert!(exists.is_none());
     assert!(
-        fk[0].contains("ADD CONSTRAINT fixture_readings_v4_point_fk FOREIGN KEY (log_id,point_id) REFERENCES fixture_point_register (log,id) NOT VALID"),
+        fk[0].contains("ADD CONSTRAINT fixture_readings_v5_point_fk FOREIGN KEY (log_id,point_id) REFERENCES fixture_point_register (log,id) NOT VALID"),
         "{fk:?}"
     );
     // Channels: the pump's and the tank's named signals, and one nobody named yet.

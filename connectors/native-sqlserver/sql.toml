@@ -35,6 +35,9 @@ history_put = [1]
 # "What arrived": one readings row as JSON text, newest first (read-only).
 readings_arrived = "SELECT (SELECT * FROM {readings} ORDER BY log_id DESC, position DESC OFFSET {offset} ROWS FETCH NEXT 1 ROWS ONLY FOR JSON PATH, WITHOUT_ARRAY_WRAPPER)"
 put = ["IF NOT EXISTS (SELECT 1 FROM {table} WITH (UPDLOCK,HOLDLOCK) WHERE log_id={log} AND position={position}) INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence})", "IF NOT EXISTS (SELECT 1 FROM {readings} WITH (UPDLOCK,HOLDLOCK) WHERE {identity_log}={log} AND {identity_position}={position}) INSERT INTO {readings} ({columns}) VALUES ({values})"]
+# A row of a table with its own key (the format's labels table): a plain insert, so a key another
+# host took first fails the batch and this output opens again, never skipped.
+keyed_put = "INSERT INTO {readings} ({columns}) VALUES ({values})"
 begin = "SET XACT_ABORT ON; BEGIN TRANSACTION"
 commit = "COMMIT TRANSACTION"
 rollback = "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION"

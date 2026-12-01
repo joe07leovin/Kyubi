@@ -10,6 +10,8 @@ pub mod labels;
 pub mod layout;
 /// What delivered records were written without, counted the same way by every output.
 pub mod lost;
+/// The measure each channel measures, as an output writes it (number, label, labels table).
+pub mod measures;
 /// The outbound half: output records, write profiles and the three sealed output forms.
 pub mod output;
 /// Language profiles and codec port.

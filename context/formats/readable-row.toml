@@ -4,8 +4,11 @@
 # (docs/designs/output-tables.md). InfluxDB writes influx-row, MySQL and SQL Server sql-row.
 # Version 4: gaps are written (their own `gaps` table) and every other record kind is declared
 # not sent, with why; PostgreSQL and the files output take the same rows.
+# Version 5: every reading carries its measure's number and label, and each label the target
+# does not hold yet is written once to its own `labels` table (docs/designs/output-tables.md,
+# "Measures by number"). Version 4 tables keep their rows as they are, never rewritten.
 id = "readable-row"
-version = 4
+version = 5
 label = "Readable row"
 family = "row"
 
@@ -28,6 +31,7 @@ unit = "unit"
 readings = "readings"
 context = "context_sets"
 gaps = "gaps"
+labels = "labels"
 
 # Each target's own type per column type, so no value is cut: PostgreSQL has no unsigned types,
 # so u8 is smallint and u64 numeric(20,0) (0 to 18446744073709551615 exactly); times are whole
@@ -134,6 +138,23 @@ name = "contract_version"
 part = "contract_version"
 type = "u64"
 
+# The thesaurus (docs/designs/output-tables.md, "Measures by number"): the number of the meaning
+# the channel measures, and its label in the output's language with the step that supplied it,
+# in every reading; no value for a channel that measures no known meaning.
+[[field]]
+name = "measure_concept"
+part = "measure"
+type = "u64"
+role = "tag"
+[[field]]
+name = "measure_label"
+part = "measure_label"
+type = "text"
+[[field]]
+name = "measure_label_source"
+part = "measure_label_source"
+type = "text"
+
 [[context_field]]
 name = "context_version"
 part = "context_version"
@@ -195,6 +216,45 @@ role = "tag"
 name = "contract_version"
 part = "contract_version"
 type = "u64"
+
+# A measure's label, once per label the target does not hold yet, beside the first reading of it
+# (its labels table): numbered after the last one of its meaning and language, dated when the
+# label took effect (its sealed label-in-force time, never a host's clock). The meaning, language
+# and number are the table's key, so two hosts writing at once can never give two labels one
+# number: the second insert is refused, and that output opens again and takes the next.
+[[label_field]]
+name = "concept"
+part = "measure"
+type = "u64"
+key = true
+[[label_field]]
+name = "language"
+part = "measure_language"
+type = "text"
+key = true
+max_bytes = 256
+[[label_field]]
+name = "sequence"
+part = "label_sequence"
+type = "u64"
+key = true
+[[label_field]]
+name = "version"
+part = "labels_version"
+type = "text"
+[[label_field]]
+name = "label"
+part = "measure_label"
+type = "text"
+[[label_field]]
+name = "source"
+part = "measure_label_source"
+type = "text"
+[[label_field]]
+name = "since_ms"
+part = "label_since"
+type = "time_ms"
+role = "time"
 
 # The record kinds this format does not send, each with why (shown on the output's screens).
 [not_sent]
