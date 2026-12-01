@@ -23,9 +23,45 @@ pub(crate) enum FeedOutcome {
     Done,
     Terminal(String),
 }
+/// What a source's status says of its trouble, and when that trouble began.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct SourceFault {
+    /// The current failure cause, if any.
+    pub cause: Option<String>,
+    /// When the source tries again.
+    pub next_try: Option<kyubi_core::TimestampMs>,
+    /// When the current fault began: a cause, a link that is down, or an outage the adapter
+    /// saw; none once it reads again.
+    pub down_since: Option<kyubi_core::TimestampMs>,
+    /// The adapter's own start of an outage (its host-observed loss), until a reading ends it.
+    outage: Option<kyubi_core::TimestampMs>,
+    link: Option<kyubi_adapter_contract::operations::LinkState>,
+}
+impl SourceFault {
+    /// A fault as the screens show a source's: a cause, a link down, closed or failed, or an
+    /// outage the adapter saw.
+    fn faulty(&self) -> bool {
+        use kyubi_adapter_contract::operations::LinkState;
+        self.cause.is_some()
+            || self.outage.is_some()
+            || matches!(
+                self.link,
+                Some(LinkState::Down | LinkState::Closed | LinkState::Failed)
+            )
+    }
+    /// The shared rule. The adapter dates an outage from when it last heard the source, which
+    /// may be before the link was seen down: the fault began then at the latest.
+    fn mark(&mut self, now: kyubi_core::TimestampMs) {
+        let faulty = self.faulty();
+        crate::ops_metrics::fault_start(&mut self.down_since, faulty, now);
+        if let (Some(start), Some(outage)) = (self.down_since, self.outage) {
+            self.down_since = Some(kyubi_core::TimestampMs::new(start.get().min(outage.get())));
+        }
+    }
+}
 #[derive(Debug)]
 pub(crate) struct DeviceState {
-    pub retry: std::sync::Mutex<(Option<String>, Option<kyubi_core::TimestampMs>)>,
+    pub fault: std::sync::Mutex<SourceFault>,
     pub id: DeviceId,
     pub metrics: crate::ops_metrics::LinkMetrics,
     pub epoch: std::sync::atomic::AtomicU64,
@@ -33,7 +69,6 @@ pub(crate) struct DeviceState {
     pub payload_bytes: std::sync::atomic::AtomicU64,
     pub last_received: std::sync::atomic::AtomicI64,
     pub sealed_through: std::sync::atomic::AtomicI64,
-    pub down_since: std::sync::atomic::AtomicI64,
     link: AtomicU8,
     history_link: tokio::sync::watch::Sender<kyubi_adapter_contract::operations::LinkState>,
     pub reconfiguring: AtomicBool,
@@ -45,7 +80,7 @@ pub(crate) struct DeviceState {
 impl DeviceState {
     pub fn new(id: DeviceId, clock: crate::engine_ports::Clock) -> Self {
         Self {
-            retry: Default::default(),
+            fault: Default::default(),
             id,
             metrics: crate::ops_metrics::LinkMetrics::new(clock),
             epoch: Default::default(),
@@ -53,7 +88,6 @@ impl DeviceState {
             payload_bytes: Default::default(),
             last_received: std::sync::atomic::AtomicI64::new(i64::MIN),
             sealed_through: std::sync::atomic::AtomicI64::new(i64::MIN),
-            down_since: std::sync::atomic::AtomicI64::new(i64::MIN),
             link: AtomicU8::new(0),
             history_link: tokio::sync::watch::channel(
                 kyubi_adapter_contract::operations::LinkState::Connecting,
@@ -559,24 +593,35 @@ async fn previous_source(
     }
 }
 
+impl DeviceState {
+    /// Change what the status says of this source's trouble, and keep when it began.
+    fn change_fault(&self, change: impl FnOnce(&mut SourceFault)) {
+        let now = self.metrics.now();
+        let mut fault = self
+            .fault
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        change(&mut fault);
+        fault.mark(now);
+    }
+}
 impl kyubi_adapter_contract::operations::LinkObserver for DeviceState {
     fn retry(&self, cause: Option<&str>, next_try: Option<kyubi_core::TimestampMs>) {
-        if let Ok(mut state) = self.retry.lock() {
-            *state = (cause.map(str::to_owned), next_try);
-        }
+        self.change_fault(|fault| {
+            fault.cause = cause.map(str::to_owned);
+            fault.next_try = next_try;
+        });
     }
 
     fn versions(&self, versions: &[kyubi_adapter_contract::adapter_versions::PeerVersion]) {
         kyubi_adapter_contract::operations::LinkObserver::versions(&self.metrics, versions);
     }
     fn outage_since(&self, since: Option<kyubi_core::TimestampMs>) {
-        self.down_since.store(
-            since.map_or(i64::MIN, kyubi_core::TimestampMs::get),
-            Ordering::Release,
-        );
+        self.change_fault(|fault| fault.outage = since);
     }
     fn link(&self, state: kyubi_adapter_contract::operations::LinkState) {
         kyubi_adapter_contract::operations::LinkObserver::link(&self.metrics, state);
+        self.change_fault(|fault| fault.link = Some(state));
         self.history_link.send_replace(state);
     }
 }
@@ -647,6 +692,51 @@ mod tests {
         tokio::time::advance(Duration::from_millis(1)).await;
         waiter.await.unwrap().unwrap();
         stop.cancel();
+    }
+    /// A clock the test moves by hand.
+    #[derive(Debug, Default)]
+    struct Hand(std::sync::atomic::AtomicI64);
+    impl crate::engine_ports::WallClock for Hand {
+        fn now(&self) -> TimestampMs {
+            TimestampMs::new(self.0.load(Ordering::Acquire))
+        }
+    }
+    #[test]
+    fn a_down_source_has_one_start_per_outage_and_none_once_it_reads() {
+        use kyubi_adapter_contract::operations::{LinkObserver, LinkState};
+        let hand = Arc::new(Hand::default());
+        let state = DeviceState::new(DeviceId::new("press").unwrap(), hand.clone());
+        let since = || state.fault.lock().unwrap().down_since;
+        state.link(LinkState::Up);
+        assert_eq!(since(), None);
+        // It cannot connect: down from the first time the engine sees it so.
+        hand.0.store(1_000, Ordering::Release);
+        state.retry(Some("refused"), Some(TimestampMs::new(6_000)));
+        assert_eq!(since(), Some(TimestampMs::new(1_000)));
+        // Still the same outage: tries again, link drops, its start does not move.
+        hand.0.store(2_000, Ordering::Release);
+        state.link(LinkState::Down);
+        state.retry(Some("refused again"), Some(TimestampMs::new(7_000)));
+        assert_eq!(since(), Some(TimestampMs::new(1_000)));
+        // It reads again: no start.
+        hand.0.store(3_000, Ordering::Release);
+        state.retry(None, None);
+        state.link(LinkState::Up);
+        assert_eq!(since(), None);
+        // A later link loss is a new outage, from when the adapter last heard it.
+        hand.0.store(9_000, Ordering::Release);
+        state.link(LinkState::Down);
+        assert_eq!(since(), Some(TimestampMs::new(9_000)));
+        state.outage_since(Some(TimestampMs::new(8_500)));
+        assert_eq!(since(), Some(TimestampMs::new(8_500)));
+        state.link(LinkState::Up);
+        assert_eq!(
+            since(),
+            Some(TimestampMs::new(8_500)),
+            "an outage lasts until a reading"
+        );
+        state.outage_since(None);
+        assert_eq!(since(), None);
     }
     struct EmptyReplay(LogId);
     impl kyubi_core::LogReplay for EmptyReplay {

@@ -712,7 +712,13 @@ impl Plant {
                 state.languages.exact(language, *id)?,
             )),
             LookQuery::OutputContracts {} => {
-                crate::fake_contracts::edited(&state.contracts).map(LookReply::OutputContracts)
+                crate::fake_contracts::edited(&state.contracts).map(|mut view| {
+                    // The simulated engine holds its paused outputs from the plant's start.
+                    for output in &mut view.outputs {
+                        output.paused_since_ms = output.paused.as_ref().map(|_| at);
+                    }
+                    LookReply::OutputContracts(view)
+                })
             }
             LookQuery::SourceContracts {} => {
                 let items = Self::named(&state, at);

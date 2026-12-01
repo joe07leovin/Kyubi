@@ -446,20 +446,21 @@ impl Inputs {
             .map(|s| {
                 let at = s.last_received.load(Ordering::Acquire);
                 let metrics = s.metrics.snapshot();
-                let retry = s.retry.lock().map(|v| v.clone()).unwrap_or_default();
+                let fault = s
+                    .fault
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone();
                 SourceStatus {
-                    diagnostic: retry.0,
-                    next_try: retry.1,
+                    diagnostic: fault.cause,
+                    next_try: fault.next_try,
                     sealed_through: {
                         let at = s.sealed_through.load(Ordering::Acquire);
                         (at != i64::MIN).then(|| TimestampMs::new(at))
                     },
                     peer_versions: metrics.peer_versions,
                     device: s.id.clone(),
-                    down_since: {
-                        let at = s.down_since.load(Ordering::Acquire);
-                        (at != i64::MIN).then(|| TimestampMs::new(at))
-                    },
+                    down_since: fault.down_since,
                     epoch: {
                         let value = s.epoch.load(Ordering::Acquire);
                         (value > 0).then(|| kyubi_core::RunId::new(value))
@@ -989,12 +990,15 @@ mod tests {
                 .unwrap()
                 .contains("No destination-confirmed position")
         );
+        // No position confirmed yet is a fault with a real start: when the output opened.
+        assert!(inputs.capture(Phase::Running).faces[0].down_since.is_some());
         face.delivered(Some(SeqId::FIRST));
         assert_eq!(
             inputs.capture(Phase::Running).faces[0].acknowledged,
             Some(SeqId::FIRST)
         );
         assert_eq!(inputs.capture(Phase::Running).faces[0].diagnostic, None);
+        assert_eq!(inputs.capture(Phase::Running).faces[0].down_since, None);
         face.link(LinkState::Down);
         assert_eq!(inputs.capture(Phase::Running).faces[0].puback, None);
     }

@@ -23,6 +23,10 @@ pub struct OutputContractView {
     pub proposal: Option<ContractView>,
     /// Why the host holds this output's deliveries ("contract broken: ..."), when it does.
     pub paused: Option<String>,
+    /// When the engine began holding it (its start of this hold); none when it does not hold
+    /// it, or has not seen it. A later hold of the same output has a later time.
+    #[serde(default)]
+    pub paused_since_ms: Option<i64>,
     /// The mapped fields the last check could not check against the target itself: Kyubi's
     /// own writer makes them (the target cannot describe itself), or the first write creates
     /// them. Empty: every field was checked against the target, or no check ran yet.

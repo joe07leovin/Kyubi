@@ -53,6 +53,8 @@ pub fn fit_view(fit: &Fit) -> api::FitView {
 pub struct Checked {
     /// Why it holds deliveries ("contract broken: ..."), when it does.
     pub paused: Option<String>,
+    /// When the engine began holding it.
+    pub paused_since_ms: Option<i64>,
     /// The mapped fields it could not check against the target itself.
     pub unchecked: Vec<api::UncheckedFieldView>,
 }
@@ -69,13 +71,18 @@ pub fn output_view(
     schema: Option<&EdgeSchema>,
     central: &Central,
 ) -> api::OutputContractView {
-    let Checked { paused, unchecked } = checked;
+    let Checked {
+        paused,
+        paused_since_ms,
+        unchecked,
+    } = checked;
     api::OutputContractView {
         output: output.into(),
         contract: contract.map(contract_view),
         fit: fit_view(fit),
         proposal: proposal.map(contract_view),
         paused,
+        paused_since_ms,
         unchecked,
         parts: central
             .parts()

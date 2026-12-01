@@ -910,7 +910,7 @@ export const languageTermsPage = object<LanguageTermsPage>({
 
 export const outputContractsView = object<OutputContractsView>({
   outputs: list(object<OutputContractView>({
-    output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),
+    output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text), paused_since_ms: nullable(count),
     unchecked: absent(list(object<UncheckedField>({ field: text, why: oneOf(['self_made', 'created'] as const) })), []),
     parts: list(mapPart),
     fields: list(mapField),

@@ -1076,6 +1076,8 @@ export interface OutputContractView {
   readonly fit: FitView;
   readonly proposal: ContractView | null;
   readonly paused: string | null;
+  /** When the engine began holding it; null when it does not, or has not seen it. */
+  readonly paused_since_ms: number | null;
   /** Mapped fields the last check could not check against the target itself (never "takes everything"). */
   readonly unchecked: readonly UncheckedField[];
   readonly parts: readonly MapPart[];

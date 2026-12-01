@@ -75,7 +75,7 @@ describe('Site', () => {
     const healthy = { ...sources, sources: sources.sources.map((source) => ({ ...source, state: 'up' as const, cause: null })) };
     const db: DestinationView = { id: 'test-db', profile: { ...profile, protocol: 'SQL' }, state: 'up', cause: null, at_ms: AT, backlog: 12, down_since_ms: null };
     const reason = 'contract broken: `reading.quality` was text, is now integer';
-    const held = { outputs: [{ output: 'test-db', contract: null, fit: { state: 'unknown' }, proposal: null, paused: reason, parts: [], fields: [], objects: [], schema: null, template: null }] };
+    const held = { outputs: [{ output: 'test-db', contract: null, fit: { state: 'unknown' }, proposal: null, paused: reason, paused_since_ms: AT - 60_000, parts: [], fields: [], objects: [], schema: null, template: null }] };
     const { node } = engineFor({ 'look:sources': ok({ ...healthy, overview: { ...healthy.overview, outputs: [db] } }), 'look:output_contracts': ok(held) }, <SiteScreen />);
     const { container } = render(node);
     // The banner says held until fixed with the reason (never "stopped", never merely "late"),
@@ -86,6 +86,8 @@ describe('Site', () => {
     expect(banner.textContent).not.toContain(en.r3.stoppedAt('test-db'));
     expect(banner.textContent).toContain(en.r3.outputReaches('test-db'));
     expect(banner.textContent).not.toContain(sources.overview.collector);
+    // Since when the engine holds it, so a later hold of the same output shows again.
+    expect(banner.querySelector('time')?.getAttribute('dateTime')).toBe(new Date(AT - 60_000).toISOString());
     // The detail's badge says held until fixed, in the fault colour, and how to fix it.
     const badge = await screen.findByText(en.site.states.held);
     expect(badge.className).toContain('state-fault');

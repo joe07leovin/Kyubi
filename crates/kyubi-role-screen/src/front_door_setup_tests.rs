@@ -1579,8 +1579,59 @@ fn a_contract_signed_on_another_edge_schema_version_says_re_sign() {
     };
     let one = &view.outputs[0];
     assert_eq!(one.paused.as_deref(), Some(resign.as_str()));
+    // Not seen by the engine yet: no start is made up.
+    assert_eq!(one.paused_since_ms, None);
     assert!(one.proposal.is_none(), "no proposal on another version");
     assert!(one.fields.is_empty(), "no map on another version");
+    // The engine holds it from when it decided to: that start reaches the contracts view, so a
+    // later hold of the same output is told apart from this one.
+    let held = |since: i64| kyubi_adapter_contract::operations::Snapshot {
+        storage: None,
+        version: 1,
+        instance: kyubi_core::SeqId::FIRST,
+        at: kyubi_core::TimestampMs::new(since),
+        phase: kyubi_adapter_contract::operations::Phase::Running,
+        sealed_values: 0,
+        sealed_payload_bytes: 0,
+        sealed_gaps: 0,
+        values_rate: None,
+        payload_rate: None,
+        append: None,
+        worst_append: None,
+        append_failures: 0,
+        raw_head: None,
+        sources: vec![],
+        decision: None,
+        faces: vec![kyubi_adapter_contract::operations::FaceStatus {
+            peer_versions: vec![],
+            name: "example-db".into(),
+            broker: None,
+            link: None,
+            acknowledged: None,
+            backlog_records: None,
+            puback: None,
+            puback_at: None,
+            down_since: Some(kyubi_core::TimestampMs::new(since)),
+            diagnostic: Some(resign.clone()),
+            state: Some("held".into()),
+            next_try: None,
+            sizes: None,
+            unchecked: Vec::new(),
+        }],
+    };
+    let since = |at: i64| {
+        kyubi_collector::operations::write(&kyubi_collector::state::dir(&config), &held(at))
+            .unwrap();
+        let api::LookReply::OutputContracts(view) = ports
+            .look_now(api::LookQuery::OutputContracts {}, budget())
+            .unwrap()
+        else {
+            panic!("not the contracts")
+        };
+        view.outputs[0].paused_since_ms
+    };
+    assert_eq!(since(7_000), Some(7_000));
+    assert_eq!(since(9_000), Some(9_000), "a later hold has its own start");
     let lines: Vec<api::PreviewLine> = contract
         .line
         .iter()

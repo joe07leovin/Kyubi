@@ -409,6 +409,11 @@ impl Ports {
                 face.and_then(|face| face.diagnostic.clone())
                     .filter(|cause| cause.starts_with("contract "))
             });
+            // The engine's start of this hold, as it keeps it for every output fault.
+            let paused_since_ms = paused
+                .as_ref()
+                .and(face)
+                .and_then(|face| face.down_since.map(kyubi_core::TimestampMs::get));
             let unchecked = face
                 .map(|face| {
                     face.unchecked
@@ -430,7 +435,11 @@ impl Ports {
                 signed.as_ref(),
                 &f.fit,
                 proposal.as_ref(),
-                kyubi_output_mapping::Checked { paused, unchecked },
+                kyubi_output_mapping::Checked {
+                    paused,
+                    paused_since_ms,
+                    unchecked,
+                },
                 schema,
                 &central,
             ));
