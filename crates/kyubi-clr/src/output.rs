@@ -1611,7 +1611,12 @@ impl Compiled {
 
     fn new(profile: WriteProfile, formats: &Formats) -> Result<Self, Error> {
         let limits = formats.limits;
-        if profile.fields.is_empty() {
+        // A profile writes something: a reading's fields, or (a documents profile) only a
+        // context set's, or a gap's.
+        if profile.fields.is_empty()
+            && profile.context_fields.is_empty()
+            && profile.gap_fields.is_empty()
+        {
             return Err(Error::Document("a write profile writes at least one field"));
         }
         if profile.fields.len()
@@ -3080,6 +3085,7 @@ fn fields_of<'a>(
         None => Err(Refused::Kind("record")),
         Some(Shape::Context) if p.context_fields.is_empty() => Err(Refused::Kind("context")),
         Some(Shape::Gap) if p.gap_fields.is_empty() => Err(Refused::Kind("gap")),
+        Some(Shape::Reading) if p.fields.is_empty() => Err(Refused::Kind("reading")),
         Some(Shape::Context) => Ok((Shape::Context, &profile.context_tree, &p.context_fields)),
         Some(Shape::Gap) => Ok((Shape::Gap, &profile.gap_tree, &p.gap_fields)),
         Some(Shape::Reading) => Ok((Shape::Reading, &profile.tree, &p.fields)),

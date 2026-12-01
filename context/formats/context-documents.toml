@@ -56,6 +56,7 @@ part = "model_valid_to"
 type = "time_ms"
 
 [not_sent]
+RawPayload = "a reading; the output's own format sends it"
 DataGap = "a gap; the output's own format sends it"
 DataGapCounted = "a gap; the output's own format sends it"
 CheckResult = "a check's outcome on an earlier record; the log view shows it"
