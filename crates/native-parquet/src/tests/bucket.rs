@@ -426,11 +426,6 @@ async fn a_merge_under_the_hold_keeps_every_row_and_link_and_leaves_no_dead_part
     let (report, last) = remover.remove(&hold, again.clone()).await.unwrap();
     assert!(report.deleted > 0 && report.merged == 0, "{report:?}");
     remover.resume(&hold, &last, &report).await.unwrap();
-    // One run lists at most `max_list_pages` pages; the operator runs it again for the rest.
-    let mut more = report.more;
-    while more {
-        more = remover.removal(&hold).await.unwrap().more;
-    }
     let resume = faulty
         .seen
         .lock()
@@ -446,6 +441,11 @@ async fn a_merge_under_the_hold_keeps_every_row_and_link_and_leaves_no_dead_part
         "the resume names the merge's last version"
     );
     assert!(!resume.refused);
+    // One run lists at most `max_list_pages` pages; the operator runs it again for the rest.
+    let mut more = report.more;
+    while more {
+        more = remover.removal(&hold).await.unwrap().more;
+    }
     assert_eq!(links(&w).await, links_before, "chain links changed");
     let named_now = named(&w).await;
     let all = parts(&memory);
