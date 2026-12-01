@@ -16,6 +16,15 @@ pub struct VolumeBytes {
     /// Bytes available to this caller.
     pub available: u64,
 }
+/// Whether a reparse tag is a name surrogate (bit 29: a symbolic link, a junction or mount point),
+/// which stands for another path and so must not be followed. Other tags (a cloud-files
+/// placeholder of OneDrive, a deduplicated file, a WIM or an NFS node) keep the object's own name
+/// and bytes in place: they are listed like any file or folder.
+#[must_use]
+pub const fn is_name_surrogate_tag(tag: u32) -> bool {
+    tag & 0x2000_0000 != 0
+}
+
 /// Observe the actual existing directory's filesystem without scanning its contents.
 pub fn volume_bytes(directory: &Path) -> io::Result<VolumeBytes> {
     if !directory.metadata()?.is_dir() {
@@ -208,6 +217,12 @@ mod windows_account;
 
 mod account;
 pub use account::{Account, give_to, owned_by};
+
+mod plain_dir;
+#[cfg(unix)]
+mod plain_dir_unix;
+pub use plain_dir::{DirEntry, EntryKind, PlainDir, stands_for_another_path};
+
 pub mod calendar;
 pub mod free_space;
 pub mod hex;
@@ -534,6 +549,23 @@ mod settled_tests {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// Only a tag that stands for another path is a name surrogate; the tags of cloud-file
+    /// placeholders, deduplicated files and the like are not.
+    #[test]
+    fn only_symlinks_and_junctions_are_name_surrogates() {
+        for (tag, surrogate) in [
+            (0xA000_000C_u32, true), // symbolic link
+            (0xA000_0003, true),     // mount point (junction)
+            (0x9000_701A, false),    // cloud files placeholder (OneDrive)
+            (0x8000_0013, false),    // data deduplication
+            (0x8000_0017, false),    // WIM
+            (0x8000_0014, false),    // hierarchical storage
+        ] {
+            assert_eq!(is_name_surrogate_tag(tag), surrogate, "{tag:#x}");
+        }
+    }
+
     #[test]
     fn a_copied_descriptor_cannot_extend_a_dropped_lease() {
         let dir = tempfile::tempdir().unwrap();

@@ -281,6 +281,270 @@ pub(super) fn filesystem(dir: &Path) -> io::Result<String> {
     Ok(String::from_utf16_lossy(&name[..end]).to_ascii_lowercase())
 }
 
+/// An open plain folder: a handle opened on the folder itself (a reparse point is opened as
+/// the link it is, never followed), checked to be a folder that stands for itself, and listed
+/// through that handle.
+pub(super) struct PlainDir {
+    file: std::fs::File,
+    /// Entries of the last read of the handle not yet given out.
+    pending: std::collections::VecDeque<crate::DirEntry>,
+    /// Whether the next read starts the listing again.
+    first: bool,
+    finished: bool,
+}
+
+/// Bytes of one read of a folder's entries (a `u64` buffer, so entries are 8-aligned).
+const READ_WORDS: usize = 8 * 1024;
+
+/// Rights every folder handle is opened with: listing, and reading the attribute tag the check
+/// below needs (`GetFileInformationByHandleEx` with `FileAttributeTagInfo` fails without it).
+fn folder_access() -> u32 {
+    use windows_sys::Win32::Storage::FileSystem::{FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES};
+    FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES
+}
+
+pub(super) fn open(path: &Path) -> io::Result<Option<PlainDir>> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    let file = match std::fs::OpenOptions::new()
+        .access_mode(folder_access())
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    plain(file)
+}
+
+/// `Some` when the open handle is a folder that stands for itself.
+fn plain(file: std::fs::File) -> io::Result<Option<PlainDir>> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
+        FileAttributeTagInfo, GetFileInformationByHandleEx,
+    };
+    // SAFETY: FILE_ATTRIBUTE_TAG_INFO is two integers, valid when all zero.
+    let mut info: FILE_ATTRIBUTE_TAG_INFO = unsafe { std::mem::zeroed() };
+    // SAFETY: the handle is open and owned by `file`; `info` is a valid output of the size given.
+    let read = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileAttributeTagInfo,
+            std::ptr::addr_of_mut!(info).cast(),
+            std::mem::size_of::<FILE_ATTRIBUTE_TAG_INFO>() as u32,
+        )
+    };
+    if read == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let plain = info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0
+        && !crate::stands_for_another_path(
+            info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0,
+            || Ok(Some(info.ReparseTag)),
+        );
+    Ok(plain.then(|| PlainDir {
+        file,
+        pending: std::collections::VecDeque::new(),
+        first: true,
+        finished: false,
+    }))
+}
+
+impl PlainDir {
+    /// Open `name` relative to this folder's handle (`RootDirectory`), so a parent swapped for a
+    /// junction after it was opened is never followed: the name is looked up in the folder the
+    /// handle holds. The child itself is opened as the link it may be (`FILE_OPEN_REPARSE_POINT`)
+    /// and refused by the tag check.
+    pub(super) fn open_child(&self, name: &str) -> io::Result<Option<PlainDir>> {
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Wdk::{
+            Foundation::OBJECT_ATTRIBUTES,
+            Storage::FileSystem::{
+                FILE_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_REPARSE_POINT,
+                FILE_SYNCHRONOUS_IO_NONALERT, NtCreateFile,
+            },
+        };
+        use windows_sys::Win32::{
+            Foundation::{
+                OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, STATUS_NOT_A_DIRECTORY,
+                STATUS_OBJECT_NAME_NOT_FOUND, STATUS_OBJECT_PATH_NOT_FOUND, STATUS_SUCCESS,
+                UNICODE_STRING,
+            },
+            Storage::FileSystem::{
+                FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+                SYNCHRONIZE,
+            },
+            System::IO::IO_STATUS_BLOCK,
+        };
+        let mut units: Vec<u16> = name.encode_utf16().collect();
+        let bytes = units
+            .len()
+            .checked_mul(2)
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "folder name too long"))?;
+        let name = UNICODE_STRING {
+            Length: bytes,
+            MaximumLength: bytes,
+            Buffer: units.as_mut_ptr(),
+        };
+        let attributes = OBJECT_ATTRIBUTES {
+            Length: std::mem::size_of::<OBJECT_ATTRIBUTES>() as u32,
+            RootDirectory: self.file.as_raw_handle(),
+            ObjectName: &name,
+            Attributes: OBJ_CASE_INSENSITIVE,
+            SecurityDescriptor: std::ptr::null(),
+            SecurityQualityOfService: std::ptr::null(),
+        };
+        let mut handle = std::ptr::null_mut();
+        let mut status_block = IO_STATUS_BLOCK::default();
+        // SAFETY: every pointer is to a live local; `RootDirectory` is the open handle owned by
+        // `self.file`, which outlives the call; the name buffer holds `Length` bytes.
+        let status = unsafe {
+            NtCreateFile(
+                &mut handle,
+                folder_access() | SYNCHRONIZE,
+                &attributes,
+                &mut status_block,
+                std::ptr::null(),
+                FILE_ATTRIBUTE_NORMAL,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                FILE_OPEN,
+                FILE_OPEN_REPARSE_POINT | FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
+                std::ptr::null(),
+                0,
+            )
+        };
+        if status != STATUS_SUCCESS {
+            if [
+                STATUS_OBJECT_NAME_NOT_FOUND,
+                STATUS_OBJECT_PATH_NOT_FOUND,
+                STATUS_NOT_A_DIRECTORY,
+            ]
+            .contains(&status)
+            {
+                return Ok(None);
+            }
+            // SAFETY: a plain conversion of a status code, no pointers.
+            let code = unsafe { RtlNtStatusToDosError(status) };
+            return Err(io::Error::from_raw_os_error(code as i32));
+        }
+        // SAFETY: NtCreateFile succeeded, so `handle` is a new open handle that nothing else owns.
+        let file = unsafe { std::fs::File::from_raw_handle(handle) };
+        plain(file)
+    }
+
+    /// Read the next run of entries from the handle into `pending`.
+    fn fill(&mut self) -> io::Result<()> {
+        use windows_sys::Win32::{
+            Foundation::ERROR_NO_MORE_FILES,
+            Storage::FileSystem::{
+                FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ID_BOTH_DIR_INFO,
+                FileIdBothDirectoryInfo, FileIdBothDirectoryRestartInfo,
+                GetFileInformationByHandleEx,
+            },
+        };
+        let mut buffer = vec![0u64; READ_WORDS];
+        let bytes = buffer.len() * std::mem::size_of::<u64>();
+        let class = if std::mem::take(&mut self.first) {
+            FileIdBothDirectoryRestartInfo
+        } else {
+            FileIdBothDirectoryInfo
+        };
+        // SAFETY: the handle is open and owned by `self.file`; the buffer is valid for `bytes`.
+        let read = unsafe {
+            GetFileInformationByHandleEx(
+                self.file.as_raw_handle(),
+                class,
+                buffer.as_mut_ptr().cast(),
+                bytes as u32,
+            )
+        };
+        if read == 0 {
+            let e = io::Error::last_os_error();
+            if e.raw_os_error() == i32::try_from(ERROR_NO_MORE_FILES).ok() {
+                self.finished = true;
+                return Ok(());
+            }
+            return Err(e);
+        }
+        let base = buffer.as_ptr().cast::<u8>();
+        let name_at = std::mem::offset_of!(FILE_ID_BOTH_DIR_INFO, FileName);
+        let mut at = 0usize;
+        loop {
+            if at + name_at > bytes {
+                return Err(io::Error::other("a folder listing is cut short"));
+            }
+            // SAFETY: `at` is where the previous entry said the next one begins, inside the
+            // buffer (checked above); the struct is plain integers, read without alignment.
+            let info: FILE_ID_BOTH_DIR_INFO =
+                unsafe { std::ptr::read_unaligned(base.add(at).cast()) };
+            let length = info.FileNameLength as usize;
+            if at + name_at + length > bytes {
+                return Err(io::Error::other("a folder listing is cut short"));
+            }
+            let mut units = vec![0u16; length / 2];
+            // SAFETY: the name's `length` bytes are inside the buffer (checked above) and `units`
+            // holds `length / 2` units; the regions do not overlap.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    base.add(at + name_at),
+                    units.as_mut_ptr().cast::<u8>(),
+                    length / 2 * 2,
+                );
+            }
+            if let Ok(name) = String::from_utf16(&units)
+                && name != "."
+                && name != ".."
+            {
+                let flagged = info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0;
+                // For a reparse point the entry's extended-attribute size is its tag.
+                let surrogate = crate::stands_for_another_path(flagged, || Ok(Some(info.EaSize)));
+                let kind = if surrogate {
+                    crate::EntryKind::Other
+                } else if info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
+                    crate::EntryKind::Dir
+                } else {
+                    crate::EntryKind::File
+                };
+                // FILETIME counts 100 ns from 1601; the Unix epoch is 11_644_473_600 s later.
+                let modified_ms = (info.LastWriteTime / 10_000) - 11_644_473_600_000;
+                self.pending.push_back(crate::DirEntry {
+                    name,
+                    kind,
+                    len: u64::try_from(info.EndOfFile).unwrap_or_default(),
+                    modified_ms,
+                });
+            }
+            if info.NextEntryOffset == 0 {
+                break;
+            }
+            at += info.NextEntryOffset as usize;
+        }
+        Ok(())
+    }
+}
+
+impl Iterator for PlainDir {
+    type Item = io::Result<crate::DirEntry>;
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if let Some(entry) = self.pending.pop_front() {
+                return Some(Ok(entry));
+            }
+            if self.finished {
+                return None;
+            }
+            if let Err(e) = self.fill() {
+                self.finished = true;
+                return Some(Err(e));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod private_file_tests {
