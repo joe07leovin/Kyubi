@@ -31,12 +31,9 @@ impl OutputLayer {
         model: BTreeMap<String, Definition>,
     ) -> Result<Self, kyubi_clr::Error> {
         Ok(Self {
-            formats: Formats::new(settings, languages)?
-                .with_context_model(model)
-                .with_metric_datatypes(
-                    kyubi_sparkplug::DataType::value_kinds(),
-                    kyubi_sparkplug::DataType::property_kinds(),
-                ),
+            formats: crate::sparkplug_metrics::with_codec(
+                Formats::new(settings, languages)?.with_context_model(model),
+            ),
             samples: Sources::shipped(),
         })
     }

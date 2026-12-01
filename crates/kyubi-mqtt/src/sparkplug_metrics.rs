@@ -12,16 +12,24 @@ use kyubi_sparkplug::{DataType, Metric, MetricValue, Property, PropertyValue};
 /// # Errors
 /// The shipped output-format settings or the language do not read.
 pub fn formats() -> Result<kyubi_clr::output::Formats, String> {
-    Ok(kyubi_clr::writer::shipped_formats()
-        .map_err(|e| e.to_string())?
-        .with_language(
-            "sparkplug-b",
-            &kyubi_sink_process::data::text(
-                "sparkplug-b.json",
-                include_str!("../../../context/languages/sparkplug-b.json"),
-            )?,
-        )
-        .with_metric_datatypes(DataType::value_kinds(), DataType::property_kinds()))
+    Ok(with_codec(
+        kyubi_clr::writer::shipped_formats()
+            .map_err(|e| e.to_string())?
+            .with_language(
+                "sparkplug-b",
+                &kyubi_sink_process::data::text(
+                    "sparkplug-b.json",
+                    include_str!("../../../context/languages/sparkplug-b.json"),
+                )?,
+            ),
+    ))
+}
+
+/// `formats` carrying the codec's datatypes (each with the value kind it carries, and the kinds
+/// a property carries): the codec's one table, injected wherever this output loads a profile.
+#[must_use]
+pub fn with_codec(formats: kyubi_clr::output::Formats) -> kyubi_clr::output::Formats {
+    formats.with_metric_datatypes(DataType::value_kinds(), DataType::property_kinds())
 }
 
 /// The one metric of `list` as the codec writes it: nameless and without alias (the session
