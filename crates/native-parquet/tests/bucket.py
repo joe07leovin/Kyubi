@@ -8,7 +8,7 @@ runs against one.
 """
 from email.utils import formatdate
 from hashlib import sha256
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sys
 import time
@@ -98,6 +98,6 @@ class Bucket(BaseHTTPRequestHandler):
         pass
 
 
-server = HTTPServer(("127.0.0.1", 0), Bucket)
+server = ThreadingHTTPServer(("127.0.0.1", 0), Bucket)
 print(server.server_port, flush=True)
 server.serve_forever()

@@ -272,6 +272,8 @@ async fn a_signed_removal_holds_every_writer_and_deletes_only_unnamed_parts() {
         );
     }
     remover.resume(&hold, &last, &report).await.unwrap();
+    // A's gate stays open from here on.
+    gate.release.add_permits(tokio::sync::Semaphore::MAX_PERMITS / 2);
     run(&mut a, &envelopes[40..80], 10).await;
     run(&mut b, &envelopes[40..120], 9).await;
     for name in named(&b).await {
@@ -442,10 +444,8 @@ async fn a_merge_under_the_hold_keeps_every_row_and_link_and_leaves_no_dead_part
     assert_eq!(links(&w).await, links_before, "chain links changed");
     let named_now = named(&w).await;
     let all = parts(&memory);
-    assert!(
-        all.iter().all(|n| named_now.contains(n)),
-        "a dead part is left"
-    );
+    let dead: Vec<&String> = all.iter().filter(|n| !named_now.contains(*n)).collect();
+    assert!(dead.is_empty(), "dead parts are left: {dead:?}");
     assert!(
         all.len() * 10 < parts_before,
         "{} parts from {parts_before}",

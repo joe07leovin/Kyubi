@@ -642,7 +642,9 @@ impl Archive {
                 .rposition(|p| p.table == new.table)
                 .filter(|&i| {
                     let p = &m.open.parts[i];
-                    p.key == new.key
+                    // The ledger and raw copy are filed by their part's first position, so
+                    // the active one is the table's newest whatever its key.
+                    (p.key == new.key || new.table == LEDGER || new.table == RAW)
                         && p.format == new.format
                         && (p.bytes as usize) < self.config.file_bytes
                         && (p.rows as usize) < self.policy.max_rows
