@@ -30,7 +30,7 @@ a driver choice inside the package, not the package's name.
 Two architecture tests list crates by hand: `the_plain_text_loopback_rule_lives_once` and
 `message_outputs_send_only_what_the_clr_writer_builds`. A new output would have to be added to
 both lists, a shared change the test forbids, and an output left off a list escapes its check.
-Fix, on `main-work/hole-60-rest`: both tests discover crates from the workspace (`cargo
+Fix, on `main-work/hole-60-rest` after origin/main is merged into it (the loopback test and `adapter_write::plain_text_allowed` exist only on main at 558c798ca): both tests discover crates from the workspace (`cargo
 metadata` members) instead of a written list. The fault counts in the result; the output build
 starts only after that fix is merged.
 
