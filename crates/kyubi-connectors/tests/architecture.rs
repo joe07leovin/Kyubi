@@ -2486,6 +2486,17 @@ impl<'ast> syn::visit::Visit<'ast> for CodecBuilds {
         }
         syn::visit::visit_expr_call(self, node);
     }
+    fn visit_macro(&mut self, node: &'ast syn::Macro) {
+        // What `vec![..]`, `format!(..)` and the like build is built.
+        if let Ok(args) = node.parse_body_with(
+            syn::punctuated::Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated,
+        ) {
+            for arg in &args {
+                syn::visit::Visit::visit_expr(self, arg);
+            }
+        }
+        syn::visit::visit_macro(self, node);
+    }
     fn visit_ident(&mut self, ident: &'ast syn::Ident) {
         let name = ident.to_string();
         self.arrow |= self.arrow_file
