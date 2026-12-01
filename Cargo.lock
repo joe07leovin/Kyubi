@@ -3101,6 +3101,7 @@ dependencies = [
  "kyubi-fs",
  "kyubi-http-authorization",
  "kyubi-output-mapping",
+ "kyubi-people-service",
  "kyubi-process",
  "kyubi-schema-choices",
  "kyubi-security",
@@ -3127,6 +3128,7 @@ dependencies = [
 name = "kyubi-fs"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "rustix 1.1.6",
  "serde",
  "sha2 0.11.0",
@@ -3664,6 +3666,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-people-service"
+version = "0.1.0"
+dependencies = [
+ "kyubi-fs",
+ "kyubi-security",
+ "kyubi-wal",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "kyubi-plant-source"
 version = "0.1.0"
 dependencies = [
@@ -3966,6 +3982,7 @@ dependencies = [
  "kyubi-mapping-csv",
  "kyubi-observation-contract",
  "kyubi-output-mapping",
+ "kyubi-people-service",
  "kyubi-profiler",
  "kyubi-register-map",
  "kyubi-sandbox",
@@ -4102,6 +4119,7 @@ dependencies = [
  "kyubi-credentials",
  "kyubi-fs",
  "kyubi-security",
+ "libc",
  "ring",
  "rsa 0.10.0",
  "serde",
@@ -4111,6 +4129,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "windows-sys 0.61.2",
  "x509-cert 0.3.0",
  "zeroize",
 ]

@@ -31,6 +31,7 @@ termtree = "1"
 indicatif = "0.18"
 kyubi-fs = { path = "crates/kyubi-fs" }
 kyubi-security = { path = "crates/kyubi-security" }
+kyubi-people-service = { path = "crates/kyubi-people-service" }
 kyubi-opcua-common = { path = "crates/kyubi-opcua-common" }
 kyubi-opcua-write = { path = "crates/kyubi-opcua-write" }
 kyubi-command-mqtt = { path = "crates/kyubi-command-mqtt" }

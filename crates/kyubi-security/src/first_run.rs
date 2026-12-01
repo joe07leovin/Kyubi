@@ -108,9 +108,6 @@ pub enum FirstRunError {
     /// Finishing needs "I have stored it".
     #[error("confirm that the recovery key is stored first")]
     NotStored,
-    /// The name or password is not right.
-    #[error("the name or password is not right")]
-    WrongSignIn,
     /// The state or the key store could not be read or written.
     #[error("the set-up state is not available")]
     Unavailable,
@@ -141,7 +138,9 @@ struct Code {
 #[serde(deny_unknown_fields)]
 struct Admin {
     name: String,
+    #[serde(default)]
     salt: String,
+    #[serde(default)]
     hash: String,
     rounds: u32,
 }
@@ -501,41 +500,59 @@ impl FirstRun {
         })
     }
 
-    /// Check a sign-in; returns the admin's name.
+    /// The first admin's name, once made.
     ///
     /// # Errors
-    /// Wrong name or password (counted), locked, or no admin yet.
-    pub fn sign_in(
-        &self,
-        name: &str,
-        password: &str,
-        now_ms: i64,
-    ) -> Result<String, FirstRunError> {
+    /// The state cannot be read.
+    pub fn admin_name(&self) -> Result<Option<String>, FirstRunError> {
+        Ok(self.load()?.admin.map(|a| a.name))
+    }
+
+    /// The first admin's password as kept, for the people store to carry over (once). None when
+    /// there is no admin, or the people store has them already (released).
+    ///
+    /// # Errors
+    /// The state cannot be read.
+    pub fn admin_credentials(&self) -> Result<Option<AdminCredentials>, FirstRunError> {
+        Ok(self
+            .load()?
+            .admin
+            .filter(|a| !a.hash.is_empty())
+            .map(|a| AdminCredentials {
+                name: a.name,
+                salt: a.salt,
+                hash: a.hash,
+                rounds: a.rounds,
+            }))
+    }
+
+    /// The people store holds the admin now: the password stays nowhere else.
+    ///
+    /// # Errors
+    /// The state cannot be written.
+    pub fn release_admin_secret(&self) -> Result<(), FirstRunError> {
         self.with(|state| {
-            if state.tries.locked(now_ms, &self.policy) {
-                return Err(FirstRunError::Locked);
+            if let Some(admin) = state.admin.as_mut() {
+                admin.salt = String::new();
+                admin.hash = String::new();
             }
-            let admin = state.admin.clone().ok_or(FirstRunError::NotYet)?;
-            let salt = kyubi_fs::hex::decode(&admin.salt).ok_or(FirstRunError::Unavailable)?;
-            let hash = kyubi_fs::hex::decode(&admin.hash).ok_or(FirstRunError::Unavailable)?;
-            let rounds = NonZeroU32::new(admin.rounds).ok_or(FirstRunError::Unavailable)?;
-            let password_ok = password.len() <= self.policy.password_bytes
-                && ring::pbkdf2::verify(
-                    ring::pbkdf2::PBKDF2_HMAC_SHA256,
-                    rounds,
-                    &salt,
-                    password.as_bytes(),
-                    &hash,
-                )
-                .is_ok();
-            let name_ok = bool::from(name.trim().as_bytes().ct_eq(admin.name.as_bytes()));
-            if !(password_ok && name_ok) {
-                state.tries.wrong(now_ms, &self.policy);
-                return Err(FirstRunError::WrongSignIn);
-            }
-            state.tries = Tries::default();
-            Ok(admin.name)
+            Ok(())
         })
+    }
+}
+
+/// The first admin's password hash, handed to the people store.
+#[derive(Clone)]
+pub struct AdminCredentials {
+    pub name: String,
+    pub salt: String,
+    pub hash: String,
+    pub rounds: u32,
+}
+
+impl std::fmt::Debug for AdminCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AdminCredentials(..)")
     }
 }
 

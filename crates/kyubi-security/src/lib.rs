@@ -5,7 +5,9 @@ pub mod first_run;
 pub mod issue;
 pub mod keyring;
 pub mod keys;
+pub mod local;
 pub mod pem_file;
+pub mod people;
 pub mod release;
 pub mod secret_store;
 use kyubi_adapter_contract::connection_setup::{SetupReport, SetupReview};
@@ -655,5 +657,6 @@ pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
     vec![
         kyubi_core::kinds::owner::<keyring::Encrypted>(),
         kyubi_core::kinds::owner::<approval::trust::TrustRecord>(),
+        kyubi_core::kinds::owner::<people::PeopleChange>(),
     ]
 }

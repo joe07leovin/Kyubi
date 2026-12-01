@@ -42,11 +42,8 @@ fn the_whole_first_run_once() {
     );
     assert_eq!(run.issue_recovery().unwrap_err(), FirstRunError::Finished);
     assert_eq!(run.finish(true).unwrap_err(), FirstRunError::Finished);
-    // Sign-in works; the state file holds no code, password or key.
-    assert_eq!(
-        run.sign_in("Anna Müller", PASSWORD, NOW).unwrap(),
-        "Anna Müller"
-    );
+    // The state file holds no code, password or key once the admin is handed over.
+    run.release_admin_secret().unwrap();
     let text = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
     for secret in [
         code.as_str(),
@@ -187,33 +184,20 @@ fn hostile_names_codes_and_passwords_are_refused() {
 }
 
 #[test]
-fn sign_in_counts_wrong_tries_and_locks() {
-    let (_dir, run) = first_run();
-    assert_eq!(
-        run.sign_in("Anna", PASSWORD, NOW).unwrap_err(),
-        FirstRunError::NotYet
-    );
+fn the_admins_password_is_handed_over_once_and_then_kept_nowhere_here() {
+    let (dir, run) = first_run();
+    assert!(run.admin_credentials().unwrap().is_none());
     let code = run.new_code(NOW).unwrap();
     run.create_admin(&code, "Anna", PASSWORD, NOW).unwrap();
-    assert_eq!(
-        run.sign_in("anna", PASSWORD, NOW).unwrap_err(),
-        FirstRunError::WrongSignIn
-    );
-    for _ in 1..Policy::default().tries {
-        assert_eq!(
-            run.sign_in("Anna", "wrong password!", NOW).unwrap_err(),
-            FirstRunError::WrongSignIn
-        );
-    }
-    assert_eq!(
-        run.sign_in("Anna", PASSWORD, NOW).unwrap_err(),
-        FirstRunError::Locked
-    );
-    assert_eq!(
-        run.sign_in("Anna", PASSWORD, NOW + Policy::default().try_window_ms)
-            .unwrap(),
-        "Anna"
-    );
+    let kept = run.admin_credentials().unwrap().unwrap();
+    assert_eq!(kept.name, "Anna");
+    assert!(!kept.hash.is_empty());
+    run.release_admin_secret().unwrap();
+    assert!(run.admin_credentials().unwrap().is_none());
+    assert_eq!(run.admin_name().unwrap().as_deref(), Some("Anna"));
+    assert_eq!(run.step().unwrap(), Step::Recovery);
+    let text = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
+    assert!(!text.contains(&kept.hash) && !text.contains(&kept.salt));
 }
 
 #[test]

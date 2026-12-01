@@ -25,6 +25,8 @@ ring = "0.17"
 base64 = "0.22"
 # Constant-time comparison of the one-time code and the recovery check.
 subtle = "2"
+# The people policy (people.toml).
+toml.workspace = true
 
 [features]
 # Test only: hold an opener of the secret store where it has seen no key (audit N05).
@@ -37,8 +39,15 @@ tempfile.workspace = true
 toml.workspace = true
 
 # No missing_docs: a doc stays only where it says what the code cannot (comment audit 2026-11-30).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_System_Threading", "Win32_System_IO", "Win32_System_Services", "Win32_Security_Authorization"] }
+
+# Win32 and libc calls are isolated in local/{unix,windows}.rs, with a safety comment at each call.
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

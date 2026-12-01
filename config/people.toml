@@ -1,0 +1,43 @@
+# Who can sign in here, and how fast it may be tried (kyubi-security people::Policy).
+# Site data: copy beside the configuration and change; these are the shipped defaults.
+
+# How long a reset link or code lives, in milliseconds (1 hour).
+code_life_ms = 3600000
+# Longest code taken as typed (the printed form with dashes and spaces), in bytes.
+code_typed_bytes = 32
+
+# Wrong password tries for one name before a wait begins.
+tries = 5
+# The first wait, doubled for each further wrong try, up to the longest wait (milliseconds).
+wait_base_ms = 30000
+wait_max_ms = 900000
+# A name's wrong tries are forgotten after this long without one (milliseconds).
+forget_after_ms = 1800000
+# Wrong tries from one address in one window.
+address_tries = 20
+window_ms = 60000
+# Password hashes running at once; others are told to try again.
+hash_slots = 2
+
+# Redeems of a reset code from one address, and from the whole box, in one window.
+redeem_per_address = 10
+redeem_per_box = 60
+redeem_window_ms = 60000
+
+# Most names and addresses the limits remember at once.
+limits_max = 10000
+
+# Bounds: password length in characters and bytes, name length, people, store file size.
+password_chars = 12
+password_bytes = 256
+name_chars = 64
+people_max = 10000
+state_bytes = 4194304
+
+# The local channel: largest frame and how long one request may take, in bytes and milliseconds.
+frame_bytes = 4096
+deadline_ms = 5000
+
+# Who may use `kyubi people` on this box: "root" (root, or an elevated Administrator) or
+# "service-account" (also the service's own account, for `kubectl exec`; weaker, said on start).
+local_admin = "root"
