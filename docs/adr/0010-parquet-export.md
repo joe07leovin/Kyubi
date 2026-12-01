@@ -19,7 +19,9 @@ Parquet file per profile table that has rows (`readings.parquet`, `gaps.parquet`
 by its `[native.parquet]`. The destination is a new directory: claimed first (an existing one is
 refused), each file staged beside it and moved in when the whole range is written; a record the
 format refuses fails the export, records it declares not sent are skipped, and a value it writes as
-no value (text holding NUL) is reported as a loss. An encrypted site seals each file. The site's
+no value (text holding NUL) is reported as a loss. The range's readings resolve their context
+against the context set in force where the range starts (the newest one sealed before it, read as
+if the log had been read from its start), never an empty one. An encrypted site seals each file. The site's
 `parquet-columns.toml` and `quality-words.toml` no longer shape the export. The columns, file
 layout and CLI slice below are the earlier reading.
 
