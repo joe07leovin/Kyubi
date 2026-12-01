@@ -567,10 +567,10 @@ async fn a_replay_further_back_than_the_archive_checks_is_held_with_its_reason()
     run(&mut a, &envelopes, 64).await;
     let before = std::fs::read(dir.join(MANIFEST)).unwrap();
     let error = a.deliver(&envelopes[..10]).await.unwrap_err();
-    let kyubi_sink_process::Error::Held(held) = *error
-        .downcast::<kyubi_sink_process::Error>()
-        .expect("a package error")
-    else {
+    let Ok(error) = error.downcast::<kyubi_sink_process::Error>() else {
+        panic!("a replay too far back is not a package error");
+    };
+    let kyubi_sink_process::Error::Held(held) = *error else {
         panic!("a replay too far back is not held");
     };
     assert!(

@@ -153,7 +153,9 @@ async fn after_a_restart_names_are_read_a_few_chapters_a_commit_and_only_then_is
     }
     // The first commit read the first `sweep` chapters only: the stray was there at the end of
     // it, and it went once every chapter was read.
-    let removed_at = removed_at.expect("the debris was never removed");
+    let Some(removed_at) = removed_at else {
+        panic!("the debris was never removed");
+    };
     assert!(
         removed_at as u64 >= chapters.div_ceil(sweep),
         "removed after {removed_at} commits with {chapters} chapters"

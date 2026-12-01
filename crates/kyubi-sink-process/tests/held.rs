@@ -121,11 +121,13 @@ async fn run_until_delivered(on_deliver: bool) -> (Arc<Factory>, Arc<Seen>) {
             stop.send(true).unwrap();
         }
     };
-    let (result, ()) = tokio::time::timeout(Duration::from_secs(30), async {
+    let Ok((result, ())) = tokio::time::timeout(Duration::from_secs(30), async {
         tokio::join!(sink.run(&mut log, shutdown), watch)
     })
     .await
-    .expect("a held output delivers again once it is not held");
+    else {
+        panic!("a held output delivers again once it is not held");
+    };
     result.unwrap();
     (factory, seen)
 }
