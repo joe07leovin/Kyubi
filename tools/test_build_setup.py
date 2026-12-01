@@ -72,7 +72,9 @@ class BuildSetup(unittest.TestCase):
                 "sccache_dir": "~/c", "sccache_gb": 20}
         env = {"PATH": "x"}
         triple = SimpleNamespace(stdout="host: x86_64-unknown-linux-gnu\n", returncode=0)
-        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {"HOME": home}),                 patch.object(setup["sys"], "platform", "linux"), patch("subprocess.run", return_value=triple),                 patch("shutil.which", side_effect=lambda name, path=None: "/bin/" + name if name in ("mold", "ld.mold") else None):
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {"HOME": home}), \
+                patch.object(setup["sys"], "platform", "linux"), patch("subprocess.run", return_value=triple), \
+                patch("shutil.which", side_effect=lambda name, path=None: "/bin/" + name if name in ("mold", "ld.mold") else None):
             setup["host_environment"](env, host)
         flags = env["CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"]
         self.assertIn("-fuse-ld=mold", flags)
@@ -88,14 +90,12 @@ class BuildSetup(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "Linux linker and POSIX file limits")
     def test_a_linker_and_sccache_outside_path_are_found_in_tool_dirs_or_the_build_fails(self):
         setup = runpy.run_path(str(SCRIPT))
-        triple = SimpleNamespace(stdout="host: x86_64-unknown-linux-gnu
-", returncode=0)
+        triple = SimpleNamespace(stdout="host: x86_64-unknown-linux-gnu\n", returncode=0)
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {"HOME": home}):
             tools = Path(home) / "tools/bin"
             tools.mkdir(parents=True)
             for name in ("mold", "sccache"):
-                (tools / name).write_text("#!/bin/sh
-")
+                (tools / name).write_text("#!/bin/sh\n")
                 (tools / name).chmod(0o755)
             host = {"name": "t", "linker": "mold", "tool_dirs": ["~/tools/bin"], "sccache_dir": "~/c"}
             env = {"PATH": "/nonexistent"}
