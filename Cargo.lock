@@ -3278,6 +3278,7 @@ dependencies = [
  "kyubi-protocol",
  "kyubi-sink-process",
  "reqwest",
+ "rustls",
  "thiserror 2.0.21",
 ]
 

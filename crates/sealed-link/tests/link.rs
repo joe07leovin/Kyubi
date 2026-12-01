@@ -555,7 +555,13 @@ async fn the_shared_http_builder_trusts_exactly_the_private_authority_it_is_give
     // The private authority is trusted, so the handshake completes and the server answers
     // that no client certificate was presented.
     assert_eq!(
-        trusting.post(&fixture.endpoint).body("{}").send().await.unwrap().status(),
+        trusting
+            .post(&fixture.endpoint)
+            .body("{}")
+            .send()
+            .await
+            .unwrap()
+            .status(),
         reqwest::StatusCode::UNAUTHORIZED
     );
     let stranger = identity("CN=stranger", true, false, None);
@@ -567,7 +573,14 @@ async fn the_shared_http_builder_trusts_exactly_the_private_authority_it_is_give
     .no_proxy()
     .build()
     .unwrap();
-    assert!(distrusting.post(&fixture.endpoint).body("{}").send().await.is_err());
+    assert!(
+        distrusting
+            .post(&fixture.endpoint)
+            .body("{}")
+            .send()
+            .await
+            .is_err()
+    );
 }
 #[tokio::test(flavor = "multi_thread")]
 async fn tls_forgery_cross_site_revocation_and_oversized_body_are_refused() {
