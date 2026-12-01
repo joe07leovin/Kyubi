@@ -286,7 +286,6 @@ pub(super) fn filesystem(dir: &Path) -> io::Result<String> {
 /// through that handle.
 pub(super) struct PlainDir {
     file: std::fs::File,
-    path: std::path::PathBuf,
     /// Entries of the last read of the handle not yet given out.
     pending: std::collections::VecDeque<crate::DirEntry>,
     /// Whether the next read starts the listing again.
@@ -297,14 +296,17 @@ pub(super) struct PlainDir {
 /// Bytes of one read of a folder's entries (a `u64` buffer, so entries are 8-aligned).
 const READ_WORDS: usize = 8 * 1024;
 
+/// Rights every folder handle is opened with: listing, and reading the attribute tag the check
+/// below needs (`GetFileInformationByHandleEx` with `FileAttributeTagInfo` fails without it).
+const FOLDER_ACCESS: u32 = windows_sys::Win32::Storage::FileSystem::FILE_LIST_DIRECTORY
+    | windows_sys::Win32::Storage::FileSystem::FILE_READ_ATTRIBUTES;
+
 pub(super) fn open(path: &Path) -> io::Result<Option<PlainDir>> {
     use windows_sys::Win32::Storage::FileSystem::{
-        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
-        FILE_LIST_DIRECTORY, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        FileAttributeTagInfo, GetFileInformationByHandleEx,
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     };
     let file = match std::fs::OpenOptions::new()
-        .access_mode(FILE_LIST_DIRECTORY)
+        .access_mode(FOLDER_ACCESS)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
         .open(path)
@@ -312,6 +314,15 @@ pub(super) fn open(path: &Path) -> io::Result<Option<PlainDir>> {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
+    };
+    plain(file)
+}
+
+/// `Some` when the open handle is a folder that stands for itself.
+fn plain(file: std::fs::File) -> io::Result<Option<PlainDir>> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
+        FileAttributeTagInfo, GetFileInformationByHandleEx,
     };
     // SAFETY: FILE_ATTRIBUTE_TAG_INFO is two integers, valid when all zero.
     let mut info: FILE_ATTRIBUTE_TAG_INFO = unsafe { std::mem::zeroed() };
@@ -334,7 +345,6 @@ pub(super) fn open(path: &Path) -> io::Result<Option<PlainDir>> {
         );
     Ok(plain.then(|| PlainDir {
         file,
-        path: path.to_owned(),
         pending: std::collections::VecDeque::new(),
         first: true,
         finished: false,
@@ -342,8 +352,86 @@ pub(super) fn open(path: &Path) -> io::Result<Option<PlainDir>> {
 }
 
 impl PlainDir {
+    /// Open `name` relative to this folder's handle (`RootDirectory`), so a parent swapped for a
+    /// junction after it was opened is never followed: the name is looked up in the folder the
+    /// handle holds. The child itself is opened as the link it may be (`FILE_OPEN_REPARSE_POINT`)
+    /// and refused by the tag check.
     pub(super) fn open_child(&self, name: &str) -> io::Result<Option<PlainDir>> {
-        open(&self.path.join(name))
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Wdk::{
+            Foundation::OBJECT_ATTRIBUTES,
+            Storage::FileSystem::{
+                FILE_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_REPARSE_POINT,
+                FILE_SYNCHRONOUS_IO_NONALERT, NtCreateFile,
+            },
+        };
+        use windows_sys::Win32::{
+            Foundation::{
+                OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, STATUS_NOT_A_DIRECTORY,
+                STATUS_OBJECT_NAME_NOT_FOUND, STATUS_OBJECT_PATH_NOT_FOUND, STATUS_SUCCESS,
+                UNICODE_STRING,
+            },
+            Storage::FileSystem::{
+                FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+                SYNCHRONIZE,
+            },
+            System::IO::IO_STATUS_BLOCK,
+        };
+        let mut units: Vec<u16> = name.encode_utf16().collect();
+        let bytes = units
+            .len()
+            .checked_mul(2)
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "folder name too long"))?;
+        let name = UNICODE_STRING {
+            Length: bytes,
+            MaximumLength: bytes,
+            Buffer: units.as_mut_ptr(),
+        };
+        let attributes = OBJECT_ATTRIBUTES {
+            Length: std::mem::size_of::<OBJECT_ATTRIBUTES>() as u32,
+            RootDirectory: self.file.as_raw_handle(),
+            ObjectName: &name,
+            Attributes: OBJ_CASE_INSENSITIVE,
+            SecurityDescriptor: std::ptr::null(),
+            SecurityQualityOfService: std::ptr::null(),
+        };
+        let mut handle = std::ptr::null_mut();
+        let mut status_block = IO_STATUS_BLOCK::default();
+        // SAFETY: every pointer is to a live local; `RootDirectory` is the open handle owned by
+        // `self.file`, which outlives the call; the name buffer holds `Length` bytes.
+        let status = unsafe {
+            NtCreateFile(
+                &mut handle,
+                FOLDER_ACCESS | SYNCHRONIZE,
+                &attributes,
+                &mut status_block,
+                std::ptr::null(),
+                FILE_ATTRIBUTE_NORMAL,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                FILE_OPEN,
+                FILE_OPEN_REPARSE_POINT | FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
+                std::ptr::null(),
+                0,
+            )
+        };
+        if status != STATUS_SUCCESS {
+            if [
+                STATUS_OBJECT_NAME_NOT_FOUND,
+                STATUS_OBJECT_PATH_NOT_FOUND,
+                STATUS_NOT_A_DIRECTORY,
+            ]
+            .contains(&status)
+            {
+                return Ok(None);
+            }
+            // SAFETY: a plain conversion of a status code, no pointers.
+            let code = unsafe { RtlNtStatusToDosError(status) };
+            return Err(io::Error::from_raw_os_error(code as i32));
+        }
+        // SAFETY: NtCreateFile succeeded, so `handle` is a new open handle that nothing else owns.
+        let file = unsafe { std::fs::File::from_raw_handle(handle) };
+        plain(file)
     }
 
     /// Read the next run of entries from the handle into `pending`.

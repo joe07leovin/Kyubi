@@ -251,6 +251,27 @@ mod tests {
         assert!(outside.join("secret").exists());
     }
 
+    /// The parent was swapped for a link after it was opened: a child is looked up in the folder
+    /// the handle holds, never through the path, so the link's target is not entered.
+    #[test]
+    fn a_parent_swapped_for_a_link_after_it_was_opened_keeps_children_inside() {
+        let temp = tempfile::tempdir().unwrap();
+        let outside = temp.path().join("outside");
+        std::fs::create_dir_all(outside.join("child")).unwrap();
+        std::fs::write(outside.join("child").join("escaped"), b"x").unwrap();
+        let parent = temp.path().join("parent");
+        std::fs::create_dir_all(parent.join("child")).unwrap();
+        std::fs::write(parent.join("child").join("inside"), b"x").unwrap();
+        let dir = PlainDir::open(&parent).unwrap().unwrap();
+        let moved = temp.path().join("moved");
+        std::fs::rename(&parent, &moved).unwrap();
+        link(&parent, &outside);
+        let child = dir.open_child("child").unwrap().unwrap();
+        let listed: Vec<String> = names(child).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(listed, ["inside"], "the opened parent's own child");
+        unlink(&parent);
+    }
+
     #[test]
     fn an_empty_folder_lists_nothing() {
         let temp = tempfile::tempdir().unwrap();
