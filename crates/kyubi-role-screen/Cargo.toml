@@ -53,7 +53,7 @@ serde_json.workspace = true
 sha2.workspace = true
 getrandom = { version = "0.4", features = ["sys_rng"] }
 ring = "0.17"
-base64 = "0.22"
+base64.workspace = true
 toml.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true

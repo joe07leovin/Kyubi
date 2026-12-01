@@ -837,7 +837,7 @@ checksum = "b96a46ad395a5e00676eddaca4a45ed78b29c08be5a878d35e4b071c625637dd"
 dependencies = [
  "ansi-str",
  "console",
- "crossterm 0.29.0",
+ "crossterm",
  "unicode-segmentation",
  "unicode-width 0.2.0",
 ]
@@ -1008,22 +1008,6 @@ name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
-
-[[package]]
-name = "crossterm"
-version = "0.28.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "829d955a0bb380ef178a640b91779e3987da38c9aea133b20614cfed8cdea9c6"
-dependencies = [
- "bitflags 2.13.2",
- "crossterm_winapi",
- "mio",
- "parking_lot",
- "rustix 0.38.44",
- "signal-hook",
- "signal-hook-mio",
- "winapi",
-]
 
 [[package]]
 name = "crossterm"
@@ -2480,7 +2464,7 @@ dependencies = [
  "async-trait",
  "clap",
  "comfy-table",
- "crossterm 0.28.1",
+ "crossterm",
  "futures-core",
  "indicatif",
  "kyubi-adapter-contract",
@@ -2651,7 +2635,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "crossterm 0.28.1",
+ "crossterm",
  "futures-core",
  "kyubi-adapter-contract",
  "kyubi-business",
@@ -2796,7 +2780,7 @@ dependencies = [
  "kyubi-security",
  "kyubi-source-process",
  "proptest",
- "rand 0.8.8",
+ "rand 0.10.3",
  "serde",
  "serde_json",
  "syn 2.0.119",
@@ -2946,7 +2930,7 @@ name = "kyubi-documents"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "calamine",
  "flate2",
  "kyubi-ask",
@@ -3072,7 +3056,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "getrandom 0.4.3",
  "hyper",
  "hyper-util",
@@ -3250,7 +3234,7 @@ dependencies = [
 name = "kyubi-http-authorization"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
 ]
 
 [[package]]
@@ -3931,7 +3915,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "clap",
  "getrandom 0.4.3",
  "kyubi-adapter-contract",
@@ -4086,7 +4070,7 @@ dependencies = [
 name = "kyubi-security"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "getrandom 0.4.3",
  "kyubi-adapter-contract",
  "kyubi-core",
@@ -4280,7 +4264,7 @@ dependencies = [
 name = "kyubi-tui"
 version = "0.1.0"
 dependencies = [
- "crossterm 0.28.1",
+ "crossterm",
  "kyubi-adapter-contract",
  "kyubi-context",
  "kyubi-context-contract",
@@ -5027,7 +5011,7 @@ name = "native-notify"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "kyubi-adapter-contract",
  "kyubi-core",
  "kyubi-credentials",
@@ -5076,7 +5060,7 @@ version = "0.1.0"
 dependencies = [
  "arrow-array",
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "futures-util",
  "kyubi-adapter-contract",
@@ -6258,7 +6242,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "567584a3b0e6a8203c23de40b4861497266725eb5363dbfd18a1edd603cca9f0"
 dependencies = [
  "cfg-if",
- "crossterm 0.29.0",
+ "crossterm",
  "instability",
  "ratatui-core",
 ]

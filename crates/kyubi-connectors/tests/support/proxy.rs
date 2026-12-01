@@ -651,7 +651,7 @@ fn rewrite_chunk(links: &Links, chunk: Vec<u8>) -> Vec<u8> {
     use opcua::types::{
         BinaryEncodable, DataChangeNotification, ExtensionObject, PublishResponse, StatusCode,
     };
-    use rand::Rng;
+    use rand::RngExt;
     let Ok(mut rewriter) = links.rewriter.lock() else {
         return chunk;
     };
@@ -687,10 +687,10 @@ fn rewrite_chunk(links: &Links, chunk: Vec<u8>) -> Vec<u8> {
             continue;
         };
         for item in change.monitored_items.iter_mut().flatten() {
-            if !rewriter.rng.gen_bool(rewriter.probability) {
+            if !rewriter.rng.random_bool(rewriter.probability) {
                 continue;
             }
-            let (status, nulled) = choices[rewriter.rng.gen_range(0..choices.len())];
+            let (status, nulled) = choices[rewriter.rng.random_range(0..choices.len())];
             rewritten.push(Rewritten {
                 client_handle: item.client_handle,
                 original: match item.value.value {

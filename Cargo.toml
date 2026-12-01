@@ -105,7 +105,7 @@ kyubi-tui = { path = "crates/kyubi-tui" }
 # Terminal UI for mapping review (ADR 0019 step 2).
 ratatui = "0.30.2"
 unicode-width = "=0.2.0"
-crossterm = "0.28"
+crossterm = "0.29"
 # MQTT client for Kokonoe's MQTT face (ADR 0014, ADR 0018); TLS via rustls,
 # one broker-facing adapter behind the KokonoeTransport port.
 rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider"] }
@@ -140,7 +140,7 @@ proptest = "1"
 regex = "1"
 # Tests only: certificates with validity to the second, which async-opcua's
 # own builder cannot make. The versions async-opcua already uses.
-rand = "0.8"
+rand = "0.10"
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 serde = { version = "1", features = ["derive"] }
 # Already locked cryptographic memory-clearing primitive; no new package resolution.
@@ -153,6 +153,7 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-n
 # Native recovery of the existing local SQLite business outbox; no DB server.
 rusqlite = { version = "=0.41.1", features = ["bundled", "limits", "hooks"] }
 sha2 = "0.11"
+base64 = "0.23"
 tempfile = "3"
 tracing = "0.1"
 tracing-core = "0.1"
