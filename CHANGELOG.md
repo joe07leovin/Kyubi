@@ -3,6 +3,13 @@
 Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
+## 2026-12-01
+- A lost password has a way back: `kyubi people list|reset|disable|enable` on the box (root, or an
+  elevated Administrator) gives a one-time link; the person opens it and sets their own password.
+  No password is ever shown or sent. Works while the service runs (over a local channel only the
+  service manager can stand behind) and while it is stopped. Every change is sealed in the access
+  log. (docs/tutorials/reset-a-password.md; build step 1 of hole 81)
+
 ## 2026-11-19
 - The rules engine works only on what changed (results sealed on change, a full checkpoint now
   and then, flat read tables built from the plant model): on the laptop a second with 5 % of

@@ -163,6 +163,9 @@ def stage_linux(archive: Path, root: Path, values: dict) -> None:
     unit.parent.mkdir(parents=True, exist_ok=True)
     unit.write_text(render((PACKAGING / "linux/kyubi.service").read_text(encoding="utf-8"), values),
                     encoding="utf-8")
+    socket = unit.with_name(f"{values['name']}-local.socket")
+    socket.write_text(render((PACKAGING / "linux/kyubi-local.socket").read_text(encoding="utf-8"), values),
+                      encoding="utf-8")
     docs = root / values["docs"].lstrip("/")
     docs.mkdir(parents=True, exist_ok=True)
     install = program / "install.md"

@@ -178,11 +178,13 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 34] = [
+const NEW: [&str; 35] = [
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
     "kyubi-payload",
+    // Who can sign in: the people store's one writer, offline and over the local channel.
+    "kyubi-people-service",
     "kyubi-schema-choices",
     "kyubi-strict",
     "kyubi-context-hub",

@@ -620,3 +620,26 @@ now export v6; strict v1-v5 readers supply frozen pre-v6 inspection values while
 retaining exact original revision bytes/hashes/custom settings. A missing v6 group
 or field fails, not silently defaulting. Use the upgraded binary for new revisions.
 No settings database schema, WAL record or immutable evidence format changes.
+
+## People and sign-in recovery (people.toml)
+
+`people.toml` beside the configuration; every key has a shipped default (config/people.toml) and
+an unknown key is refused. Read when the service starts and by `kyubi people`. Design:
+docs/designs/sign-in-recovery.md. Tutorial: docs/tutorials/reset-a-password.md.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `code_life_ms` | 3600000 | How long a reset link lives (1 hour). A new link or a disable ends it earlier. |
+| `code_typed_bytes` | 32 | Longest typed code taken; longer is refused unread. |
+| `tries`, `wait_base_ms`, `wait_max_ms`, `forget_after_ms` | 5, 30000, 900000, 1800000 | Wrong password tries of one name before a wait; the wait doubles each further wrong try up to the longest; tries are forgotten after this long without one. Never a permanent lock. |
+| `address_tries`, `window_ms` | 20, 60000 | Wrong tries from one address in one window. |
+| `hash_slots` | 2 | Password hashes at once; others are told to try again. |
+| `redeem_per_address`, `redeem_per_box`, `redeem_window_ms` | 10, 60, 60000 | Reset-code tries per address and per box in one window. Past a limit the try is refused and sealed. |
+| `limits_max` | 10000 | Most names and addresses remembered by the limits. |
+| `password_chars`, `password_bytes`, `name_chars`, `people_max`, `state_bytes` | 12, 256, 64, 10000, 4194304 | Bounds. |
+| `frame_bytes`, `deadline_ms` | 4096, 5000 | Local channel: largest request, and how long one may take. |
+| `local_admin` | `"root"` | Who may use `kyubi people`: `"root"` (root, or an elevated Administrator) or `"service-account"` (also the service's own account, for `kubectl exec`; weaker, said on start and in `kyubi people list`). |
+
+The people store is `people.json` in the state folder, owned by the service account and written
+only by the service (or by `kyubi people` while it is stopped). Every change is one record in the
+access log; a store edited outside Kyubi holds password sign-in until `kyubi people` seals it again.

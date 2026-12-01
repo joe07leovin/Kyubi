@@ -54,7 +54,7 @@ flowchart TB
 ## Working now
 
 - Install as a service on Windows, Linux (.deb/.rpm), macOS (.pkg), container and Helm; browser
-  first-run wizard; signed self-update with roll-back and bounded downloads; deploy scripts and a starter historian.
+  first-run wizard; a lost password reset by `kyubi people reset` on the box (a one-time link, the person sets their own); signed self-update with roll-back and bounded downloads; deploy scripts and a starter historian.
 - 37 adapter packages (one `card.toml` each under connectors/). Plant in: OPC UA, OPC DA,
   MQTT and Sparkplug B, Modbus, Siemens S7, Rockwell CIP, Mitsubishi MC, Omron FINS, IEC 104,
   BACnet, DNP3, MTConnect. Data in: HTTP in and fetch, Telegraf, any SQL database. Business
