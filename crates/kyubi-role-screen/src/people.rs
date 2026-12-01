@@ -56,8 +56,11 @@ pub(crate) fn policy(config: &Path) -> anyhow::Result<Policy> {
     }
 }
 
+/// The access log's folder, in the state folder.
+const ACCESS_LOG: &str = "access-log";
+
 fn access_dir(config: &Path) -> PathBuf {
-    kyubi_collector::state::dir(config).join("access-log")
+    kyubi_collector::state::dir(config).join(ACCESS_LOG)
 }
 
 fn log_config(
@@ -100,20 +103,25 @@ impl Seal for PortsSeal {
     }
 }
 
-/// The offline seal: the command opens the access log itself (the service is stopped). Every
-/// file the log makes is given to the service account as it is made; a folder made before the
-/// log opens is given to it too.
+/// The offline seal: the command opens the access log itself (the service is stopped), only
+/// through its folder `held` (held by its handle and checked before this is called): every
+/// file is opened, made, renamed and removed through that handle, never following a link, and
+/// every file the log makes is given to `account` through its own handle as it is made.
 pub(crate) fn open_offline_log(
     config: &Path,
     owners: &kyubi_core::KindOwners,
-    owner: Arc<dyn kyubi_wal::FileOwner>,
+    account: &kyubi_fs::Account,
+    held: kyubi_fs::HeldDir,
 ) -> Result<Box<dyn kyubi_people_service::offline::OfflineLog>, SealError> {
     let fail = |e: &dyn std::fmt::Display| SealError(e.to_string());
-    let dir = access_dir(config);
-    std::fs::create_dir_all(&dir)
-        .and_then(|()| owner.own(&dir))
-        .map_err(|e| fail(&format!("cannot make the access log folder: {e}")))?;
-    let storage: Arc<dyn kyubi_wal::Storage> = Arc::new(kyubi_wal::OwnedStorage::new(owner));
+    if held.path() != access_dir(config) {
+        return Err(fail(&format!(
+            "{} is not the access log folder",
+            held.path().display()
+        )));
+    }
+    let storage: Arc<dyn kyubi_wal::Storage> =
+        Arc::new(kyubi_wal::HeldStorage::new(held, account.clone()));
     let wal = log_config(config, owners, storage).map_err(|e| fail(&e))?;
     Ok(Box::new(kyubi_people_service::wal_seal::WalSeal::open(
         wal,
@@ -303,20 +311,15 @@ fn offline(
 ) -> anyhow::Result<Reply> {
     let account = service_account(state)?;
     let who = || kyubi_security::local::local_admin(policy.local_admin, state);
-    let open_log = |account: &kyubi_fs::Account| {
-        open_offline_log(
-            &context.config,
-            &context.owners,
-            Arc::new(kyubi_people_service::owner::ServiceAccountOwner::new(
-                account.clone(),
-            )),
-        )
+    let open_log = |account: &kyubi_fs::Account, held: kyubi_fs::HeldDir| {
+        open_offline_log(&context.config, &context.owners, account, held)
     };
     let offline = kyubi_people_service::offline::Offline {
         dir: state,
         policy: *policy,
         account: &account,
         identity: &who,
+        log: Path::new(ACCESS_LOG),
         open_log: &open_log,
     };
     offline.run(request, wall_ms()).map_err(|e| anyhow!("{e}"))

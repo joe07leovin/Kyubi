@@ -6721,54 +6721,53 @@ fn people_records_are_sealed_through_the_access_log_thread_and_the_last_one_read
     assert_eq!(again.last().unwrap(), Some(a_change("Rui", 2)));
 }
 
+#[cfg(unix)]
 #[test]
-fn the_offline_seal_opens_the_access_log_itself_and_hands_every_file_it_makes_to_the_owner() {
-    // Files are told apart by identity (a file made under a temporary name and renamed is the
-    // same file): what was handed over, as the files it was.
-    struct Counting(std::sync::Mutex<Vec<(u64, PathBuf)>>);
-    impl kyubi_wal::FileOwner for Counting {
-        fn own(&self, path: &Path) -> std::io::Result<()> {
-            use std::os::unix::fs::MetadataExt as _;
-            let id = std::fs::metadata(path)?.ino();
-            self.0.lock().unwrap().push((id, path.to_owned()));
-            Ok(())
-        }
-    }
+fn the_offline_seal_opens_the_access_log_only_through_its_held_folder() {
     let dir = tempfile::tempdir().unwrap();
     let config = config_in(dir.path());
-    let owner = Arc::new(Counting(Default::default()));
-    let seal = crate::people::open_offline_log(&config, &people_owners(), owner.clone()).unwrap();
+    let state = kyubi_collector::state::dir(&config);
+    std::fs::create_dir_all(&state).unwrap();
+    let account = kyubi_fs::Account::current();
+    let held =
+        || kyubi_fs::HeldDir::make_within(&state, Path::new("access-log"), &account).unwrap();
+    let seal =
+        crate::people::open_offline_log(&config, &people_owners(), &account, held()).unwrap();
     let position = seal.seal(&a_change("Ana", 1)).unwrap();
     assert!(position >= 1);
     assert_eq!(seal.last().unwrap(), Some(a_change("Ana", 1)));
     seal.close().unwrap();
-    let handed = owner.0.lock().unwrap().clone();
-    assert!(!handed.is_empty(), "no file was handed over");
-    // Everything the log made under its folder went through the owner.
-    let mut made = Vec::new();
-    let mut folders = vec![seal.dir()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).unwrap() {
-            let path = entry.unwrap().path();
-            if std::fs::symlink_metadata(&path).unwrap().is_dir() {
-                folders.push(path);
-            } else {
-                made.push(path);
-            }
-        }
-    }
+    let log = seal.dir();
+    let made: Vec<PathBuf> = std::fs::read_dir(&log)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
     assert!(!made.is_empty(), "the log made no file");
-    for file in made.iter().filter(|p| p.is_file()) {
-        use std::os::unix::fs::MetadataExt as _;
-        let id = std::fs::metadata(file).unwrap().ino();
+    for file in &made {
         assert!(
-            handed.iter().any(|(handed_id, _)| *handed_id == id),
-            "{} was not handed over",
+            kyubi_fs::owned_by(file, &account).unwrap(),
+            "{} is not the account's",
             file.display()
         );
     }
-    // A reader that finds the log afterwards (the service starting) sees the record.
-    let reopened = crate::people::open_offline_log(&config, &people_owners(), owner).unwrap();
+    // The folder swapped for a link after it was held: the log is read and written in the
+    // folder that was held, and nothing behind the link changes.
+    let again = held();
+    let moved = dir.path().join("moved");
+    std::fs::rename(&log, &moved).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), &log).unwrap();
+    let reopened =
+        crate::people::open_offline_log(&config, &people_owners(), &account, again).unwrap();
     assert_eq!(reopened.last().unwrap(), Some(a_change("Ana", 1)));
+    reopened.seal(&a_change("Rui", 2)).unwrap();
     reopened.close().unwrap();
+    assert_eq!(
+        std::fs::read_dir(outside.path()).unwrap().count(),
+        0,
+        "a file was written behind the link"
+    );
+    // A held folder that is not the access log's is refused before anything is opened.
+    let other = kyubi_fs::HeldDir::make_within(&state, Path::new("other"), &account).unwrap();
+    assert!(crate::people::open_offline_log(&config, &people_owners(), &account, other).is_err());
 }

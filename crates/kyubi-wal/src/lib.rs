@@ -54,7 +54,7 @@ pub use recovery::{
     SegmentInfo, SparseIndex, open, open_read_only,
 };
 pub use segment::{Open, Sealed, Segment};
-pub use storage::{FileOwner, LockGuard, OsStorage, OwnedStorage, Storage, StorageFile};
+pub use storage::{HeldStorage, LockGuard, OsStorage, Storage, StorageFile};
 pub use verified::Verified;
 pub use writer::{Importing, Mode, Published, Sealing, WalWriter};
 

@@ -96,3 +96,75 @@ impl PlainDir {
 fn whole<T: TryInto<i64>>(value: T) -> i64 {
     value.try_into().unwrap_or_default()
 }
+
+/// Opening a file by name in a held folder: the name itself is never followed, and a pipe swapped
+/// in opens at once (non-blocking, no controlling terminal) to be refused by its type.
+const FILE: OFlags = OFlags::NOFOLLOW
+    .union(OFlags::NONBLOCK)
+    .union(OFlags::NOCTTY)
+    .union(OFlags::CLOEXEC);
+
+/// Files and folders a held folder makes are its owner's only (the access log is private).
+const PRIVATE_FILE: u32 = 0o600;
+const PRIVATE_DIR: u32 = 0o700;
+
+/// The folder itself, opened again through its own handle (`.` is never a link).
+pub(crate) fn again(fd: &OwnedFd) -> io::Result<PlainDir> {
+    rustix::fs::openat(fd, ".", OPEN, Mode::empty())
+        .map(PlainDir::from_fd)
+        .map_err(Into::into)
+}
+
+pub(crate) fn make_child(dir: &OwnedFd, name: &str) -> io::Result<()> {
+    rustix::fs::mkdirat(dir, name, Mode::from_raw_mode(PRIVATE_DIR)).map_err(Into::into)
+}
+
+/// Make `name`, failing if anything (a link too) is there.
+pub(crate) fn create_file(dir: &OwnedFd, name: &str) -> io::Result<std::fs::File> {
+    let flags = OFlags::RDWR
+        .union(OFlags::CREATE)
+        .union(OFlags::EXCL)
+        .union(FILE);
+    let fd = rustix::fs::openat(dir, name, flags, Mode::from_raw_mode(PRIVATE_FILE))?;
+    Ok(std::fs::File::from(fd))
+}
+
+/// Open the plain file `name`: a link, a file with a second name, or anything that is not a
+/// regular file is refused (`crate::held_dir::refusal`), checked on the object that was opened.
+pub(crate) fn open_file(dir: &OwnedFd, name: &str, write: bool) -> io::Result<std::fs::File> {
+    let access = if write { OFlags::RDWR } else { OFlags::RDONLY };
+    let fd = match rustix::fs::openat(dir, name, access.union(FILE), Mode::empty()) {
+        Ok(fd) => fd,
+        Err(Errno::LOOP) => return Err(crate::held_dir::refused(name, true)),
+        Err(e) => return Err(e.into()),
+    };
+    let stat = rustix::fs::fstat(&fd)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        return Err(crate::held_dir::refused(name, false));
+    }
+    if stat.st_nlink != 1 {
+        return Err(crate::held_dir::refused(name, true));
+    }
+    Ok(std::fs::File::from(fd))
+}
+
+/// Rename within the folder; neither name is followed (a link at `to` is replaced, not written
+/// through).
+pub(crate) fn rename_in(dir: &OwnedFd, from: &str, to: &str) -> io::Result<()> {
+    rustix::fs::renameat(dir, from, dir, to).map_err(Into::into)
+}
+
+/// Remove the entry `name` (a link is removed itself, never what it names).
+pub(crate) fn remove_in(dir: &OwnedFd, name: &str) -> io::Result<()> {
+    rustix::fs::unlinkat(dir, name, AtFlags::empty()).map_err(Into::into)
+}
+
+pub(crate) fn sync(dir: &OwnedFd) -> io::Result<()> {
+    rustix::fs::fsync(dir).map_err(Into::into)
+}
+
+impl PlainDir {
+    pub(crate) fn into_handle(self) -> OwnedFd {
+        self.fd
+    }
+}

@@ -152,7 +152,15 @@ impl Drop for FileLease {
 impl FileLease {
     /// Acquire without a waiting queue; network/distributed leases are unsupported.
     pub fn acquire(path: &Path) -> io::Result<Self> {
-        let file = Self::open(path)?;
+        Self::hold(Self::open(path)?)
+    }
+
+    /// Acquire the lock of a lock file already open (one opened through a held folder, never
+    /// by a path that might name a link); no waiting queue.
+    ///
+    /// # Errors
+    /// [`io::ErrorKind::WouldBlock`] when another owner holds it.
+    pub fn hold(file: std::fs::File) -> io::Result<Self> {
         file.try_lock().map_err(|error| match error {
             std::fs::TryLockError::WouldBlock => {
                 io::Error::new(io::ErrorKind::WouldBlock, "destination already owned")
@@ -224,6 +232,8 @@ mod plain_dir_unix;
 pub use plain_dir::{DirEntry, EntryKind, PlainDir, stands_for_another_path};
 pub(crate) mod give_tree;
 pub use give_tree::{Refused, Why, give_within};
+pub(crate) mod held_dir;
+pub use held_dir::{HeldDir, refusal};
 
 pub mod calendar;
 pub mod free_space;

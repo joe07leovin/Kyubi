@@ -4,11 +4,15 @@
 //!
 //! 1. Who is asking, from the operating system: before anything is opened, repaired or made.
 //! 2. The service account, resolved; the lease taken.
-//! 3. The access log opened (its recovery may repair files, as root); every file of the log, the
-//!    lock and the store given back to the service account and checked. A file that cannot be
-//!    is a refusal before anything is sealed. Every one is reached from the state folder through
-//!    handles that never follow a link, and given through its own handle: a link, a file with
-//!    a second name or anything that is not a plain file or folder is refused, never given.
+//! 3. Before the access log is opened as root, its folder is held by its handle and it and every
+//!    file in it given to the service account through their own handles and checked: a link, a
+//!    file with a second name or anything that is not a plain file or folder is refused, never
+//!    opened or given. The log is then opened (its recovery may repair files) only through that
+//!    held handle, one plain name at a time, never following a link: a link swapped in after the
+//!    check is refused when it is opened, and the folder swapped for a link changes nothing,
+//!    because nothing is looked up through its path again. The lock and the store are given
+//!    back and checked the same way. Every one is reached from the state folder through handles
+//!    that never follow a link.
 //! 4. The next store staged (given to the account before it is named), its record sealed.
 //! 5. The log closed (its `ACKED` written), every file given back and checked again; only then
 //!    is the next store renamed into place. A file that is not the account's leaves the live
@@ -69,9 +73,10 @@ pub trait OfflineLog: Seal {
     fn close(&self) -> Result<(), SealError>;
 }
 
-/// Opens the access log, its new files given to the account.
-pub type OpenLog<'a> =
-    dyn Fn(&kyubi_fs::Account) -> Result<Box<dyn OfflineLog + 'a>, SealError> + 'a;
+/// Opens the access log in its folder, held and checked: every file of it, and every file it
+/// makes, only through that handle; new files given to the account.
+pub type OpenLog<'a> = dyn Fn(&kyubi_fs::Account, kyubi_fs::HeldDir) -> Result<Box<dyn OfflineLog + 'a>, SealError>
+    + 'a;
 
 /// What an offline change is made with.
 pub struct Offline<'a> {
@@ -82,6 +87,8 @@ pub struct Offline<'a> {
     pub account: &'a str,
     /// Proves, from the operating system, that this process is root or elevated, and who it is.
     pub identity: &'a dyn Fn() -> Result<Peer, ChannelError>,
+    /// The access log's folder, inside the state folder (plain names).
+    pub log: &'a Path,
     /// Opens the access log; called only after the identity, the account and the lease, and
     /// only for a change.
     pub open_log: &'a OpenLog<'a>,
@@ -155,16 +162,14 @@ impl Offline<'_> {
             );
             return Ok(reply);
         }
+        let state = kyubi_fs::HeldDir::open(self.dir).map_err(OfflineError::Refused)?;
         let lock = lock_path(&files.path());
-        ensure_lock(&lock, &account).map_err(|_| OfflineError::Change(PeopleError::Unavailable))?;
-        let lease = kyubi_fs::FileLease::acquire(&files.path()).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::WouldBlock {
-                OfflineError::ServiceRunning
-            } else {
-                OfflineError::Change(PeopleError::Unavailable)
-            }
-        })?;
-        let log = (self.open_log)(&account).map_err(OfflineError::Log)?;
+        let lease = take_lease(&state, &lock, &account)?;
+        // Before the log is opened as root: its folder held, it and everything in it checked
+        // and given through their own handles. The log is opened only through that handle.
+        let held = kyubi_fs::HeldDir::make_within(self.dir, self.log, &account)
+            .map_err(OfflineError::Refused)?;
+        let log = (self.open_log)(&account, held).map_err(OfflineError::Log)?;
         // An entry that is not there is nothing to give.
         let touched = [lock.clone(), files.path(), files.next_path(), log.dir()];
         // What the log's open made or repaired is the account's before anything is sealed.
@@ -227,14 +232,17 @@ fn by(peer: Peer) -> By {
 
 /// Whether a running service holds the store (its lease is taken). A lock file that does not
 /// exist is no service: the offline path makes it, given to the service account. Never creates
-/// anything.
+/// anything, and opens the lock only through the state folder's handle, never following a link
+/// (a link there is no service: the offline path then refuses it).
 pub fn service_holds_store(dir: &Path) -> bool {
     let lock = lock_path(&dir.join(kyubi_security::people::store::FILE));
-    let Ok(file) = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(lock)
-    else {
+    let Ok(state) = kyubi_fs::HeldDir::open(dir) else {
+        return false;
+    };
+    let Some(name) = lock.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    let Ok(file) = state.open_file(name, true) else {
         return false;
     };
     match file.try_lock() {
@@ -253,12 +261,42 @@ fn lock_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Make the lock file if there is none, under a temporary name given to the service account
-/// before it is renamed into place: it is never at its own name owned by root.
-fn ensure_lock(lock: &Path, account: &kyubi_fs::Account) -> std::io::Result<()> {
-    if lock.exists() {
-        return Ok(());
-    }
-    // The one safe-save, given to the account before it is named.
-    kyubi_fs::save_private_for(lock, b"", account)
+/// Take the store's lease through the state folder's handle: the lock file opened by its one
+/// plain name, never following a link, and made when there is none (given to the service
+/// account through its handle as it is made). A link, or a file with a second name, at the
+/// lock's name is refused.
+fn take_lease(
+    state: &kyubi_fs::HeldDir,
+    lock: &Path,
+    account: &kyubi_fs::Account,
+) -> Result<kyubi_fs::FileLease, OfflineError> {
+    use std::io::ErrorKind;
+    let unavailable = |_| OfflineError::Change(PeopleError::Unavailable);
+    let name = lock
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or(OfflineError::Change(PeopleError::Unavailable))?;
+    let refused = |e: std::io::Error| match kyubi_fs::refusal(&e) {
+        Some(why) => OfflineError::Refused(kyubi_fs::Refused {
+            path: lock.to_path_buf(),
+            why,
+        }),
+        None => OfflineError::Change(PeopleError::Unavailable),
+    };
+    let file = match state.open_file(name, true) {
+        Err(e) if e.kind() == ErrorKind::NotFound => match state.create_new(name, account) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                state.open_file(name, true).map_err(refused)?
+            }
+            made => made.map_err(unavailable)?,
+        },
+        opened => opened.map_err(refused)?,
+    };
+    kyubi_fs::FileLease::hold(file).map_err(|e| {
+        if e.kind() == ErrorKind::WouldBlock {
+            OfflineError::ServiceRunning
+        } else {
+            OfflineError::Change(PeopleError::Unavailable)
+        }
+    })
 }

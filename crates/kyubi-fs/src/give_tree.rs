@@ -70,6 +70,20 @@ pub(crate) enum Opened {
 /// # Errors
 /// The first entry refused (see [`Why`]).
 pub fn give_within(root: &Path, inside: &Path, account: &Account) -> Result<(), Refused> {
+    let (parent, at, last) = walk(root, inside)?;
+    give_frames(
+        vec![Frame {
+            dir: parent,
+            path: at,
+            names: vec![last],
+        }],
+        account,
+    )
+}
+
+/// The folder holding the last name of `inside`, reached from `root` through handles that never
+/// follow a link; its path; and that last name.
+pub(crate) fn walk(root: &Path, inside: &Path) -> Result<(PlainDir, PathBuf, String), Refused> {
     let refused = |path: &Path, why| Refused {
         path: path.to_path_buf(),
         why,
@@ -114,7 +128,7 @@ pub fn give_within(root: &Path, inside: &Path, account: &Account) -> Result<(), 
             Err(e) => return Err(refused(&at, Why::Failed(e))),
         };
     }
-    give_tree(parent, at, last, account)
+    Ok((parent, at, (*last).to_owned()))
 }
 
 /// Why a folder on the way did not open as a plain folder; only for the report, the open
@@ -132,14 +146,28 @@ struct Frame {
     names: Vec<String>,
 }
 
+/// The open folder `dir` (at `path`) and everything under it given to `account`, each entry
+/// through its own handle: the folder that was opened, never what its path names a moment later.
+pub(crate) fn give_open(
+    mut dir: PlainDir,
+    path: PathBuf,
+    account: &Account,
+) -> Result<(), Refused> {
+    let failed = |e| Refused {
+        path: path.clone(),
+        why: Why::Failed(e),
+    };
+    give(dir.inner().handle(), account, true).map_err(failed)?;
+    let names = (&mut dir)
+        .map(|entry| entry.map(|e| e.name))
+        .collect::<io::Result<Vec<_>>>()
+        .map_err(failed)?;
+    give_frames(vec![Frame { dir, path, names }], account)
+}
+
 /// Depth first, one open folder per level: a deep tree holds one handle per level, a wide one
 /// only its names.
-fn give_tree(parent: PlainDir, at: PathBuf, name: &str, account: &Account) -> Result<(), Refused> {
-    let mut stack = vec![Frame {
-        dir: parent,
-        path: at,
-        names: vec![name.to_owned()],
-    }];
+fn give_frames(mut stack: Vec<Frame>, account: &Account) -> Result<(), Refused> {
     loop {
         let Some(frame) = stack.last_mut() else {
             return Ok(());
@@ -184,13 +212,13 @@ fn give_tree(parent: PlainDir, at: PathBuf, name: &str, account: &Account) -> Re
 }
 
 #[cfg(windows)]
-fn open_to_give(parent: &PlainDir, name: &str) -> io::Result<Opened> {
+pub(crate) fn open_to_give(parent: &PlainDir, name: &str) -> io::Result<Opened> {
     parent.inner().open_to_give(name)
 }
 
 /// Give the open object, unless it already is the account's, and check it through the handle.
 #[cfg(windows)]
-fn give(file: &std::fs::File, account: &Account, directory: bool) -> io::Result<()> {
+pub(crate) fn give(file: &std::fs::File, account: &Account, directory: bool) -> io::Result<()> {
     use crate::windows_account::{give_handle, handle_owned_by};
     if handle_owned_by(file, account.sid())? {
         return Ok(());
@@ -206,7 +234,7 @@ fn give(file: &std::fs::File, account: &Account, directory: bool) -> io::Result<
 }
 
 #[cfg(unix)]
-fn open_to_give(parent: &PlainDir, name: &str) -> io::Result<Opened> {
+pub(crate) fn open_to_give(parent: &PlainDir, name: &str) -> io::Result<Opened> {
     use rustix::fs::{AtFlags, FileType, Mode, OFlags};
     use rustix::io::Errno;
     const DIR: OFlags = OFlags::RDONLY
@@ -263,8 +291,13 @@ fn open_to_give(parent: &PlainDir, name: &str) -> io::Result<Opened> {
 /// Give the open object, unless it already is the account's, and check it through the
 /// descriptor.
 #[cfg(unix)]
-fn give(fd: &std::os::fd::OwnedFd, account: &Account, _directory: bool) -> io::Result<()> {
-    let owned = |fd: &std::os::fd::OwnedFd| {
+pub(crate) fn give(
+    fd: impl std::os::fd::AsFd,
+    account: &Account,
+    _directory: bool,
+) -> io::Result<()> {
+    let fd = fd.as_fd();
+    let owned = |fd: std::os::fd::BorrowedFd<'_>| {
         rustix::fs::fstat(fd).map(|s| s.st_uid == account.uid() && s.st_gid == account.gid())
     };
     if owned(fd)? {

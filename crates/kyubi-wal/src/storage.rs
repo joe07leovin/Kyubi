@@ -197,6 +197,173 @@ impl StorageFile for OsFile {
     }
 }
 
+/// The operating system's files in one folder held by its handle ([`kyubi_fs::HeldDir`]), for
+/// the offline `kyubi people` change, made by root or an elevated Administrator in a folder the
+/// service account can write. Every file and folder is reached from the held handle one plain
+/// name at a time: a link in a name is never followed (a file opened is checked to be a regular
+/// file with one name, a folder to be a plain folder), and a folder swapped for a link after it
+/// was held changes nothing, because nothing is looked up through its path again. Every file
+/// and folder made is handed to the service account through its own handle before the log uses
+/// it. A path outside the held folder is refused. The log's format and writer are the same as
+/// with [`OsStorage`].
+pub struct HeldStorage {
+    dir: kyubi_fs::HeldDir,
+    account: kyubi_fs::Account,
+}
+
+fn outside(path: &Path, held: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        format!(
+            "{} is not in the held folder {}",
+            path.display(),
+            held.display()
+        ),
+    )
+}
+
+impl HeldStorage {
+    pub fn new(dir: kyubi_fs::HeldDir, account: kyubi_fs::Account) -> Self {
+        Self { dir, account }
+    }
+
+    /// The plain names of `path` below the held folder.
+    fn names<'p>(&self, path: &'p Path) -> io::Result<Vec<&'p str>> {
+        let inside = path
+            .strip_prefix(self.dir.path())
+            .map_err(|_| outside(path, self.dir.path()))?;
+        inside
+            .components()
+            .map(|part| match part {
+                std::path::Component::Normal(name) => name.to_str(),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| outside(path, self.dir.path()))
+    }
+
+    /// The folder `path` names, reached from the held folder through handles; `make` makes a
+    /// missing one (handed to the account).
+    fn folder(&self, path: &Path, make: bool) -> io::Result<Option<kyubi_fs::HeldDir>> {
+        let mut at: Option<kyubi_fs::HeldDir> = None;
+        for name in self.names(path)? {
+            let parent = at.as_ref().unwrap_or(&self.dir);
+            let child = match parent.open_child(name) {
+                Err(e) if make && e.kind() == io::ErrorKind::NotFound => {
+                    match parent.make_child(name, &self.account) {
+                        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+                        _ => parent.open_child(name)?,
+                    }
+                }
+                opened => opened?,
+            };
+            at = Some(child);
+        }
+        Ok(at)
+    }
+
+    /// Run `f` on the folder holding `path` and the last name of `path`.
+    fn at<R>(
+        &self,
+        path: &Path,
+        f: impl FnOnce(&kyubi_fs::HeldDir, &str) -> io::Result<R>,
+    ) -> io::Result<R> {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| outside(path, self.dir.path()))?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| outside(path, self.dir.path()))?;
+        let folder = self.folder(parent, false)?;
+        f(folder.as_ref().unwrap_or(&self.dir), name)
+    }
+}
+
+impl Storage for HeldStorage {
+    fn remembered(&self) -> bool {
+        true
+    }
+
+    fn create_new(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
+        let file = self.at(path, |dir, name| dir.create_new(name, &self.account))?;
+        Ok(Box::new(OsFile(file)))
+    }
+
+    fn open_rw(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
+        let file = self.at(path, |dir, name| dir.open_file(name, true))?;
+        Ok(Box::new(OsFile(file)))
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        if from.parent() != to.parent() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "a rename stays within one folder",
+            ));
+        }
+        let to = to
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| outside(to, self.dir.path()))?;
+        self.at(from, |dir, from| dir.rename(from, to))
+    }
+
+    fn remove_file(&self, path: &Path) -> io::Result<()> {
+        self.at(path, |dir, name| dir.remove(name))
+    }
+
+    fn sync_dir(&self, dir: &Path) -> io::Result<()> {
+        match self.folder(dir, false)? {
+            Some(folder) => folder.sync(),
+            None => self.dir.sync(),
+        }
+    }
+
+    fn open_read(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
+        let file = self.at(path, |dir, name| dir.open_file(name, false))?;
+        Ok(Box::new(OsFile(file)))
+    }
+
+    /// The held folder is there already (it was held); one below it is made through handles.
+    fn create_dir_all(&self, dir: &Path) -> io::Result<()> {
+        self.folder(dir, true).map(drop)
+    }
+
+    fn list_dir(&self, dir: &Path) -> io::Result<Vec<String>> {
+        match self.folder(dir, false)? {
+            Some(folder) => folder.names(),
+            None => self.dir.names(),
+        }
+    }
+
+    fn lock_exclusive(&self, path: &Path) -> io::Result<Box<dyn LockGuard>> {
+        let file = self.at(path, |dir, name| match dir.open_file(name, true) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                match dir.create_new(name, &self.account) {
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => dir.open_file(name, true),
+                    made => made,
+                }
+            }
+            opened => opened,
+        })?;
+        match file.try_lock() {
+            Ok(()) => Ok(Box::new(OsLock { file })),
+            Err(TryLockError::WouldBlock) => Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "lock is held by another writer",
+            )),
+            Err(TryLockError::Error(e)) => Err(e),
+        }
+    }
+
+    /// Only read: which file system the held folder is on.
+    fn filesystem(&self, dir: &Path) -> io::Result<String> {
+        self.names(dir)?;
+        OsStorage.filesystem(dir)
+    }
+}
+
 // Windows positional operations may complete partially. Retry only interrupted
 // reads/writes, never flushes. Check the entire offset range before touching I/O.
 #[cfg(any(windows, test))]
@@ -330,91 +497,5 @@ mod lock_tests {
             refused, 0,
             "{refused} of {taken} takes refused with nobody holding it"
         );
-    }
-}
-
-/// Gives a file just made to whoever must own it afterwards (the offline `kyubi people` change
-/// is made by root or an elevated Administrator, and the service account must be able to
-/// append and rename what it leaves). The default does nothing.
-pub trait FileOwner: Send + Sync {
-    /// Hand `path` over; an error makes the creation fail.
-    ///
-    /// # Errors
-    /// The file cannot be given away.
-    fn own(&self, path: &Path) -> io::Result<()>;
-}
-
-/// The operating system's files, each handed to a [`FileOwner`] as it is made: a file made
-/// under a temporary name is given away before it is renamed into place; one made in place
-/// is given away on creation. The log's format and writer are the same as with [`OsStorage`].
-pub struct OwnedStorage {
-    owner: std::sync::Arc<dyn FileOwner>,
-}
-
-impl OwnedStorage {
-    pub fn new(owner: std::sync::Arc<dyn FileOwner>) -> Self {
-        Self { owner }
-    }
-}
-
-impl Storage for OwnedStorage {
-    fn remembered(&self) -> bool {
-        true
-    }
-
-    fn create_new(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
-        let file = OsStorage.create_new(path)?;
-        if let Err(e) = self.owner.own(path) {
-            let _ = std::fs::remove_file(path);
-            return Err(e);
-        }
-        Ok(file)
-    }
-
-    fn open_rw(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
-        OsStorage.open_rw(path)
-    }
-
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
-        self.owner.own(from)?;
-        OsStorage.rename(from, to)
-    }
-
-    fn remove_file(&self, path: &Path) -> io::Result<()> {
-        OsStorage.remove_file(path)
-    }
-
-    fn sync_dir(&self, dir: &Path) -> io::Result<()> {
-        OsStorage.sync_dir(dir)
-    }
-
-    fn open_read(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
-        OsStorage.open_read(path)
-    }
-
-    fn create_dir_all(&self, dir: &Path) -> io::Result<()> {
-        let existed = dir.exists();
-        OsStorage.create_dir_all(dir)?;
-        if !existed {
-            self.owner.own(dir)?;
-        }
-        Ok(())
-    }
-
-    fn list_dir(&self, dir: &Path) -> io::Result<Vec<String>> {
-        OsStorage.list_dir(dir)
-    }
-
-    fn lock_exclusive(&self, path: &Path) -> io::Result<Box<dyn LockGuard>> {
-        let existed = path.exists();
-        let guard = OsStorage.lock_exclusive(path)?;
-        if !existed {
-            self.owner.own(path)?;
-        }
-        Ok(guard)
-    }
-
-    fn filesystem(&self, dir: &Path) -> io::Result<String> {
-        OsStorage.filesystem(dir)
     }
 }

@@ -69,6 +69,10 @@ impl PlainDir {
         &self.0
     }
 
+    pub(crate) fn into_inner(self) -> imp::PlainDir {
+        self.0
+    }
+
     /// Open the plain folder at `path`. `None` when there is none: it is gone, is not a folder,
     /// or is a link (the last component of the path is never followed).
     ///

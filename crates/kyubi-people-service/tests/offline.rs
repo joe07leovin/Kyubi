@@ -73,13 +73,11 @@ fn run_offline(
     fn boxed<'a>(log: MemLog<'a>) -> Result<Box<dyn OfflineLog + 'a>, SealError> {
         Ok(Box::new(log))
     }
-    let open = |_: &kyubi_fs::Account| {
+    let open = |_: &kyubi_fs::Account, held: kyubi_fs::HeldDir| {
         opened.fetch_add(1, Ordering::SeqCst);
-        let log = dir.join("access-log");
-        std::fs::create_dir_all(&log).map_err(|e| SealError(e.to_string()))?;
         boxed(MemLog {
             seal,
-            dir: log,
+            dir: held.path().to_path_buf(),
             after_seal,
             closed: AtomicBool::new(false),
         })
@@ -89,6 +87,7 @@ fn run_offline(
         policy: Policy::default(),
         account,
         identity,
+        log: Path::new("access-log"),
         open_log: &open,
     }
     .run(request, now)
@@ -331,7 +330,7 @@ fn untouched(path: &Path) {
 
 /// A link planted before the command runs: refused before anything is sealed, the store as it
 /// was, and the link's target never given to the account.
-fn refused_before_the_seal(plant: impl Fn(&Path, &Path)) {
+fn refused_before_the_seal(plant_in_log: bool, plant: impl Fn(&Path, &Path)) {
     let (dir, seal) = prepared();
     let (_outside, secret) = outside();
     let before = std::fs::read(dir.path().join("people.json")).expect("store");
@@ -354,6 +353,13 @@ fn refused_before_the_seal(plant: impl Fn(&Path, &Path)) {
         panic!("not refused: {result:?}");
     };
     assert!(matches!(refused.why, kyubi_fs::Why::Link), "{refused}");
+    if plant_in_log {
+        assert_eq!(
+            opened.load(Ordering::SeqCst),
+            0,
+            "the log was opened as root before its folder was checked"
+        );
+    }
     assert_eq!(seal.records().len(), sealed_before, "nothing sealed");
     assert_eq!(
         std::fs::read(dir.path().join("people.json")).expect("store"),
@@ -366,7 +372,7 @@ fn refused_before_the_seal(plant: impl Fn(&Path, &Path)) {
 
 #[test]
 fn a_planted_link_to_a_folder_in_the_log_is_refused_and_its_target_keeps_its_owner() {
-    refused_before_the_seal(|log, secret| {
+    refused_before_the_seal(true, |log, secret| {
         std::fs::create_dir_all(log).expect("log");
         std::os::unix::fs::symlink(secret.parent().expect("outside"), log.join("planted"))
             .expect("link");
@@ -375,7 +381,7 @@ fn a_planted_link_to_a_folder_in_the_log_is_refused_and_its_target_keeps_its_own
 
 #[test]
 fn a_planted_link_to_a_file_deeper_in_the_log_is_refused_and_its_target_keeps_its_owner() {
-    refused_before_the_seal(|log, secret| {
+    refused_before_the_seal(true, |log, secret| {
         std::fs::create_dir_all(log.join("sub")).expect("log");
         std::os::unix::fs::symlink(secret, log.join("sub").join("segment")).expect("link");
     });
@@ -383,14 +389,14 @@ fn a_planted_link_to_a_file_deeper_in_the_log_is_refused_and_its_target_keeps_it
 
 #[test]
 fn a_log_folder_that_is_itself_a_link_is_refused_and_its_target_keeps_its_owner() {
-    refused_before_the_seal(|log, secret| {
+    refused_before_the_seal(true, |log, secret| {
         std::os::unix::fs::symlink(secret.parent().expect("outside"), log).expect("link");
     });
 }
 
 #[test]
 fn a_store_file_that_is_a_link_is_refused_and_its_target_keeps_its_owner() {
-    refused_before_the_seal(|log, secret| {
+    refused_before_the_seal(false, |log, secret| {
         let next = log.parent().expect("state").join("people.json.next");
         std::os::unix::fs::symlink(secret, next).expect("link");
     });
@@ -596,4 +602,267 @@ fn the_channel_carries_a_list_and_a_reset_to_the_service_and_a_forged_server_get
     );
     stop.store(true, Ordering::SeqCst);
     thread.join().expect("thread");
+}
+
+// The real access log, opened as the command opens it: on its held folder, every file through
+// that handle. `between` runs after the folder was held and checked and before the log is opened
+// on it: the seam a test swaps a link in through.
+
+/// The access log's configuration on `storage`. The durability check of the file system is not
+/// what these tests prove (a temporary folder may be on tmpfs), so it is allowed.
+fn wal_config(log: &Path, storage: Arc<dyn kyubi_wal::Storage>) -> kyubi_wal::WalConfig {
+    kyubi_wal::WalConfig::builder(
+        log,
+        kyubi_core::LogId::access(kyubi_core::EdgeId::new("edge-1").expect("edge")),
+        kyubi_wal::LogMode::Sealing,
+        Arc::new(kyubi_core::testing::RecordingAlarms::new()),
+    )
+    .owners(Arc::new(kyubi_security::owners()))
+    .plaintext("test: the bytes are compared")
+    .allow_unsafe_storage(true)
+    .storage(storage)
+    .build()
+    .expect("config")
+}
+
+/// One offline reset of Anna on the real access log; `opened` counts the opens of the log.
+fn reset_on_the_log(
+    dir: &Path,
+    account: &str,
+    between: &dyn Fn(&Path),
+    opened: &AtomicUsize,
+) -> Result<Reply, OfflineError> {
+    let open = |account: &kyubi_fs::Account,
+                held: kyubi_fs::HeldDir|
+     -> Result<Box<dyn OfflineLog>, SealError> {
+        opened.fetch_add(1, Ordering::SeqCst);
+        let path = held.path().to_path_buf();
+        between(&path);
+        let storage = Arc::new(kyubi_wal::HeldStorage::new(held, account.clone()));
+        Ok(Box::new(kyubi_people_service::wal_seal::WalSeal::open(
+            wal_config(&path, storage),
+        )?))
+    };
+    Offline {
+        dir,
+        policy: Policy::default(),
+        account,
+        identity: &me,
+        log: Path::new("access-log"),
+        open_log: &open,
+    }
+    .run(&reset("Anna"), NOW + 2)
+}
+
+fn nothing(_: &Path) {}
+
+/// A state folder whose access log holds a sealed reset (made by the offline path itself).
+fn with_a_log(account: &str) -> tempfile::TempDir {
+    let (dir, _) = prepared();
+    let opened = AtomicUsize::new(0);
+    let reply = reset_on_the_log(dir.path(), account, &nothing, &opened).expect("reset");
+    assert!(matches!(reply, Reply::Reset { .. }), "{reply:?}");
+    dir
+}
+
+/// The newest segment of the access log.
+fn newest_segment(log: &Path) -> PathBuf {
+    let mut segments: Vec<PathBuf> = std::fs::read_dir(log)
+        .expect("log")
+        .map(|e| e.expect("entry").path())
+        .filter(|p| p.extension().is_some_and(|e| e == "seg"))
+        .collect();
+    segments.sort();
+    segments.pop().expect("a segment")
+}
+
+/// The newest segment replaced by a link to a copy of itself outside (a valid segment: the old
+/// path-following open would have appended to it). Returns the copy.
+fn swap_segment_for_a_link(log: &Path, outside: &Path) -> PathBuf {
+    let segment = newest_segment(log);
+    let copy = outside.join("copy.seg");
+    std::fs::copy(&segment, &copy).expect("copy");
+    std::fs::remove_file(&segment).expect("remove");
+    std::os::unix::fs::symlink(&copy, &segment).expect("link");
+    copy
+}
+
+/// Every name and byte in `dir`, and as root that each is still root's.
+fn snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let all = tree(dir);
+    for (name, _) in &all {
+        untouched(&dir.join(name));
+    }
+    untouched(dir);
+    all
+}
+
+#[test]
+fn a_segment_planted_as_a_link_is_refused_before_the_log_is_opened_and_its_target_is_untouched() {
+    let account = hostile_account();
+    let dir = with_a_log(&account);
+    let outside = tempfile::tempdir().expect("outside");
+    swap_segment_for_a_link(&dir.path().join("access-log"), outside.path());
+    let before = snapshot(outside.path());
+    let store = std::fs::read(dir.path().join("people.json")).expect("store");
+    let opened = AtomicUsize::new(0);
+    let result = reset_on_the_log(dir.path(), &account, &nothing, &opened);
+    let Err(OfflineError::Refused(refused)) = result else {
+        panic!("not refused: {result:?}");
+    };
+    assert!(matches!(refused.why, kyubi_fs::Why::Link), "{refused}");
+    assert_eq!(opened.load(Ordering::SeqCst), 0, "the log was opened");
+    assert_eq!(snapshot(outside.path()), before, "a byte outside changed");
+    assert_eq!(
+        std::fs::read(dir.path().join("people.json")).expect("store"),
+        store
+    );
+}
+
+#[test]
+fn a_log_folder_planted_as_a_link_is_refused_before_the_log_is_opened_and_nothing_behind_it_changes()
+ {
+    let account = hostile_account();
+    let (dir, _) = prepared();
+    let outside = tempfile::tempdir().expect("outside");
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("access-log")).expect("link");
+    let before = snapshot(outside.path());
+    let opened = AtomicUsize::new(0);
+    let result = reset_on_the_log(dir.path(), &account, &nothing, &opened);
+    let Err(OfflineError::Refused(refused)) = result else {
+        panic!("not refused: {result:?}");
+    };
+    assert!(matches!(refused.why, kyubi_fs::Why::Link), "{refused}");
+    assert_eq!(opened.load(Ordering::SeqCst), 0, "the log was opened");
+    assert_eq!(snapshot(outside.path()), before, "a byte outside changed");
+}
+
+/// The seam: the folder was held and checked, then a segment is swapped for a link before the
+/// log opens. The log's own recovery opens it only through the held handle: the link is
+/// refused, and nothing outside changes.
+#[test]
+fn a_segment_swapped_for_a_link_between_the_check_and_the_open_is_refused_and_its_target_is_untouched()
+ {
+    let account = hostile_account();
+    let dir = with_a_log(&account);
+    let outside = tempfile::tempdir().expect("outside");
+    let target = outside.path().to_path_buf();
+    let swap = move |log: &Path| {
+        swap_segment_for_a_link(log, &target);
+    };
+    let store = std::fs::read(dir.path().join("people.json")).expect("store");
+    let segment = std::fs::read(newest_segment(&dir.path().join("access-log"))).expect("segment");
+    let opened = AtomicUsize::new(0);
+    let result = reset_on_the_log(dir.path(), &account, &swap, &opened);
+    assert_eq!(opened.load(Ordering::SeqCst), 1);
+    // The copy is what the segment was: not one byte appended or repaired through the link.
+    let copy = std::fs::read(outside.path().join("copy.seg")).expect("copy");
+    assert_eq!(copy, segment, "a byte was written through the link");
+    snapshot(outside.path());
+    assert!(
+        matches!(result, Err(OfflineError::Log(_))),
+        "the log opened through a link: {result:?}"
+    );
+    assert_eq!(
+        std::fs::read(dir.path().join("people.json")).expect("store"),
+        store,
+        "nothing committed"
+    );
+}
+
+/// The seam: the folder was held and checked, then it is swapped for a link to a folder outside
+/// before the log opens. The log is read in the folder that was held; nothing behind the link
+/// changes, and nothing is sealed or committed (the access log's folder is no longer a plain
+/// folder when it is checked again, before the seal).
+#[test]
+fn a_log_folder_swapped_for_a_link_between_the_check_and_the_open_changes_nothing_behind_it() {
+    let account = hostile_account();
+    let dir = with_a_log(&account);
+    let outside = tempfile::tempdir().expect("outside");
+    let before = snapshot(outside.path());
+    let (state, target) = (dir.path().to_path_buf(), outside.path().to_path_buf());
+    let swap = move |log: &Path| {
+        std::fs::rename(log, state.join("moved")).expect("move");
+        std::os::unix::fs::symlink(&target, log).expect("link");
+    };
+    let store = std::fs::read(dir.path().join("people.json")).expect("store");
+    let opened = AtomicUsize::new(0);
+    let result = reset_on_the_log(dir.path(), &account, &swap, &opened);
+    assert_eq!(opened.load(Ordering::SeqCst), 1);
+    assert_eq!(snapshot(outside.path()), before, "a byte outside changed");
+    let Err(OfflineError::Refused(refused)) = result else {
+        panic!("not refused: {result:?}");
+    };
+    assert!(matches!(refused.why, kyubi_fs::Why::Link), "{refused}");
+    assert_eq!(
+        std::fs::read(dir.path().join("people.json")).expect("store"),
+        store,
+        "committed with the log folder a link"
+    );
+}
+
+/// The store's lock planted as a link to a file that does not exist: refused, and the file is
+/// never made (as root, it would be root's, anywhere).
+#[test]
+fn a_lock_planted_as_a_link_is_refused_and_nothing_is_made_behind_it() {
+    let account = hostile_account();
+    let (dir, _) = prepared();
+    let outside = tempfile::tempdir().expect("outside");
+    let lock = dir.path().join("people.json.lock");
+    let _ = std::fs::remove_file(&lock);
+    std::os::unix::fs::symlink(outside.path().join("made-by-root"), &lock).expect("link");
+    let before = snapshot(outside.path());
+    let opened = AtomicUsize::new(0);
+    let result = reset_on_the_log(dir.path(), &account, &nothing, &opened);
+    let Err(OfflineError::Refused(refused)) = result else {
+        panic!("not refused: {result:?}");
+    };
+    assert!(matches!(refused.why, kyubi_fs::Why::Link), "{refused}");
+    assert_eq!(opened.load(Ordering::SeqCst), 0, "the log was opened");
+    assert_eq!(
+        snapshot(outside.path()),
+        before,
+        "a file was made behind the link"
+    );
+    assert!(!kyubi_people_service::offline::service_holds_store(
+        dir.path()
+    ));
+}
+
+/// Root only: every file the offline change makes, repairs or keeps in the access log, the lock
+/// and the store, is the service account's ("nobody" here) and checked by owner; and the hostile
+/// cases above leave everything outside root's. Run with
+/// `sudo -E env "PATH=$PATH" CARGO_TARGET_DIR=/tmp/kyubi-root-target cargo test -p kyubi-people-service --test offline -- --include-ignored`.
+#[test]
+#[ignore = "needs root: see the doc comment for the command"]
+fn as_root_every_file_of_the_offline_change_is_the_service_accounts() {
+    use std::os::unix::fs::MetadataExt as _;
+    assert_eq!(
+        own_uid(),
+        0,
+        "this test proves the root path: run it as root"
+    );
+    let nobody = kyubi_fs::Account::resolve("nobody").expect("nobody resolves");
+    let dir = with_a_log("nobody");
+    // A second change on the log the first made: recovery and append, as root.
+    let opened = AtomicUsize::new(0);
+    reset_on_the_log(dir.path(), "nobody", &nothing, &opened).expect("second reset");
+    let log = dir.path().join("access-log");
+    let mut checked = vec![log.clone(), dir.path().join("people.json.lock")];
+    checked.extend(
+        std::fs::read_dir(&log)
+            .expect("log")
+            .map(|e| e.expect("entry").path()),
+    );
+    for path in &checked {
+        let m = std::fs::symlink_metadata(path).expect("examined");
+        assert_eq!(
+            (m.uid(), m.gid()),
+            (nobody.uid(), nobody.gid()),
+            "{} is not the service account's",
+            path.display()
+        );
+        assert!(!m.file_type().is_symlink());
+    }
+    assert!(checked.len() > 3, "the log made no file: {checked:?}");
 }
