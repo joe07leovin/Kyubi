@@ -2460,8 +2460,13 @@ fn names_any(types: &BTreeSet<String>, sig: &syn::Signature, block: &syn::Block)
 /// (`RecordBatch`, `ArrowWriter`, an Arrow array or builder) in a file that uses an Arrow or
 /// Parquet crate.
 struct CodecBuilds {
+    /// The types a metric holds in the Sparkplug codec ([`sparkplug_codec`]).
+    content: &'static BTreeSet<String>,
     arrow_file: bool,
     properties: bool,
+    /// A value of one of `content` built: a struct literal of one, or a path through one
+    /// (`DataType::of(..)`, `MetricValue::Int64(..)`, `DataType::Double`); a pattern is not.
+    sparkplug: bool,
     arrow: bool,
 }
 
@@ -2469,8 +2474,17 @@ impl<'ast> syn::visit::Visit<'ast> for CodecBuilds {
     fn visit_expr_struct(&mut self, node: &'ast syn::ExprStruct) {
         if let Some(last) = node.path.segments.last().map(|s| s.ident.to_string()) {
             self.properties |= last == "Property" || last == "TemplateValue";
+            self.sparkplug |= self.content.contains(&last);
         }
         syn::visit::visit_expr_struct(self, node);
+    }
+    fn visit_expr_path(&mut self, node: &'ast syn::ExprPath) {
+        let segments = &node.path.segments;
+        self.sparkplug |= segments
+            .iter()
+            .take(segments.len().saturating_sub(1))
+            .any(|s| self.content.contains(&s.ident.to_string()));
+        syn::visit::visit_expr_path(self, node);
     }
     fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
         if let syn::Expr::Path(path) = &*node.func {
@@ -2537,8 +2551,9 @@ fn uses_arrow(file: &syn::File) -> bool {
 ///   a context set): the engineering properties, the point identity, template definitions and
 ///   instances;
 /// - in a package that depends on the Sparkplug codec, a function that names a reading or a
-///   context set and a type a metric holds in the codec (`DataType`, `MetricValue`, ...): the
-///   template model built from the sealed set;
+///   context set and builds a value of a type a metric holds in the codec (`DataType::of(..)`,
+///   `MetricValue::..`; reading one in a pattern, as a decoder does, is not): the template model
+///   built from the sealed set;
 /// - Arrow records built in a function that names the read model (a Parquet file of readings).
 ///
 /// The CLR and the codec itself (its own conversions between its forms) are not read.
@@ -2592,8 +2607,10 @@ fn codec_builds(package: &Package, file: &syn::File) -> Vec<String> {
     let mut found = Vec::new();
     let mut judge = |name: &syn::Ident, sig: &syn::Signature, block: &syn::Block| {
         let mut builds = CodecBuilds {
+            content,
             arrow_file,
             properties: false,
+            sparkplug: false,
             arrow: false,
         };
         syn::visit::Visit::visit_signature(&mut builds, sig);
@@ -2609,7 +2626,7 @@ fn codec_builds(package: &Package, file: &syn::File) -> Vec<String> {
                 "fn {name} builds Sparkplug properties or templates outside the writer"
             ));
         }
-        if sparkplug && names_any(content, sig, block) && names(read_data_types()) {
+        if sparkplug && builds.sparkplug && names(read_data_types()) {
             found.push(format!(
                 "fn {name} builds Sparkplug metrics from a reading or a context set"
             ));
@@ -2905,7 +2922,7 @@ fn the_model_bytes_guard_catches_sparkplug_and_arrow_built_from_the_model() {
             "Arrow",
         ),
         (
-            format!("{arrow}fn column(r: &RawReading) -> ArrayRef {{ std::sync::Arc::new(Float64Array::from(vec![r.t_wall.get() as f64])) }}"),
+            format!("{arrow}fn column(e: &Envelope) -> ArrayRef {{ std::sync::Arc::new(Float64Array::from(vec![e.id().get() as f64])) }}"),
             "Arrow",
         ),
         (
@@ -2929,6 +2946,8 @@ fn the_model_bytes_guard_catches_sparkplug_and_arrow_built_from_the_model() {
         format!("{arrow}fn batch(rows: &[TypedRow]) -> RecordBatch {{ RecordBatch::try_from_iter(rows.iter().map(column)).unwrap() }}"),
         // No Arrow crate in the file: a type of its own.
         "fn f(e: &Envelope) -> LocalArray { LocalArray::new(e.id()) }".to_owned(),
+        // A decoder reads the codec's values in patterns, beside the readings it makes.
+        "fn read(p: &Payload, s: &Snapshot) -> Option<String> { match &p.value { Some(MetricValue::Template(t)) => t.template_ref.clone(), _ => None } }".to_owned(),
         // The codec's datatypes handed to the writer's loader name no reading or context set.
         "fn load(m: Model) -> Formats { Formats::new().with_metric_datatypes(DataType::value_kinds()) }".to_owned(),
         // Test code.
