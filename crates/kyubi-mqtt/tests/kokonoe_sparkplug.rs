@@ -1065,8 +1065,10 @@ mod templates {
             out.push(format!("{} {hex}", m.topic));
         };
         for identified in [false, true] {
-            let mut published = Layout::default();
-            published.context_identity = identified;
+            let published = Layout {
+                context_identity: identified,
+                ..Layout::default()
+            };
             let mut f = templated(&site, layout())
                 .with_engineering(facts.clone())
                 .with_layout(published.clone());
