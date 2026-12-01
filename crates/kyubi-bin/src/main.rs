@@ -24,11 +24,23 @@ fn main() -> std::process::ExitCode {
     if let Some(code) = kyubi_role_screen::confined_child(&args) {
         return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
+    // Before any thread or child: the local channel's endpoint the service manager passed is
+    // taken close-on-exec / not inheritable (whatever the roles and settings), and the process
+    // closes its memory to its own account.
+    let started = kyubi_security::local::adopt_at_start();
+    if let Err(e) = &started.hardened {
+        eprintln!("kyubi: the process could not close its memory to its own account: {e}");
+    }
+    // The screen role serves the channel; without it the endpoint is closed here.
+    #[cfg(feature = "screen")]
+    let screen = kyubi_role_screen::Screen::serving(started.endpoint);
+    #[cfg(not(feature = "screen"))]
+    drop(started);
     let roles: Vec<Box<dyn kyubi_base::role::Role>> = vec![
         #[cfg(feature = "central")]
         Box::new(kyubi_role_central::Central),
         #[cfg(feature = "screen")]
-        Box::new(kyubi_role_screen::Screen),
+        Box::new(screen),
         #[cfg(feature = "exports")]
         Box::new(kyubi_role_exports::Exports),
         #[cfg(feature = "terminal")]

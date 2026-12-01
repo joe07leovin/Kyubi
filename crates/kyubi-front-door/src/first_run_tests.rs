@@ -147,6 +147,21 @@ async fn the_wizard_runs_once_and_then_answers_gone() {
         body["code_digits"].as_u64(),
         Some(u64::from(b.run.code_digits()))
     );
+    // And checks the password as typed against the first run's own shortest password.
+    assert_eq!(
+        body["password_chars"].as_u64(),
+        u64::try_from(b.run.password_chars()).ok()
+    );
+    // The set-password page reads the people settings' shortest password, before any session.
+    let (status, rules) = call(&b.app, "GET", "/v1/people/rules", None, "").await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        rules["password_chars"].as_u64(),
+        u64::try_from(kyubi_security::people::port::PeoplePort::password_chars(
+            b._people.as_ref()
+        ))
+        .ok()
+    );
     let code = b.run.new_code(now()).unwrap();
     // A wrong code is refused and counted.
     let (status, body) = call(

@@ -185,6 +185,18 @@ impl Pipe {
         Self::adopt(value).map(Some)
     }
 
+    /// [`Pipe::from_host`], and the variable that named the handle is removed, so no child reads
+    /// it. Only from [`super::adopt_at_start`], while the process has one thread.
+    ///
+    /// # Errors
+    /// As [`Pipe::from_host`].
+    pub(super) fn take_from_host() -> io::Result<Option<Self>> {
+        let found = Self::from_host();
+        // SAFETY: called at process start, before any other thread exists (adopt_at_start).
+        unsafe { std::env::remove_var(HANDLE_ENV) };
+        found
+    }
+
     /// Own `handle` and switch inheritance off.
     ///
     /// # Errors

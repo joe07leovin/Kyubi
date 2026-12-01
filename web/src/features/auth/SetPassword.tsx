@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Unreachable, type Fetch } from '../../api/client';
 import type { Signed } from '../../api/firstRun';
-import { PeopleRefused, redeemCode } from '../../api/people';
+import { PeopleRefused, passwordChars, redeemCode } from '../../api/people';
 import { Brand } from '../../components/Brand';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { en } from '../../strings/en';
 
 const t = en.setPassword;
-/** The shortest password the box accepts, in characters. */
-const PASSWORD_CHARS = 12;
 const characters = (text: string) => Array.from(text).length;
 /** The page's own address, without the code. */
 export const SET_PASSWORD_ROUTE = '#/set-password';
@@ -45,6 +43,13 @@ export function SetPassword({ fetcher, onSigned }: { readonly fetcher?: Fetch | 
   const [password, setPassword] = useState('');
   const [shown, setShown] = useState(false);
   const [state, setState] = useState<State>({ kind: 'ready' });
+  // The shortest password, as the box's people settings say (null until told: the box checks).
+  const [least, setLeast] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    void passwordChars(fetcher).then((n) => { if (live) { setLeast(n); } });
+    return () => { live = false; };
+  }, [fetcher]);
   useEffect(() => {
     // The code leaves the address bar and the history at once, however the page was opened.
     if (window.location.hash !== SET_PASSWORD_ROUTE) {
@@ -52,8 +57,10 @@ export function SetPassword({ fetcher, onSigned }: { readonly fetcher?: Fetch | 
     }
   }, []);
   const code = linked === '' ? typed.trim() : linked;
-  const short = password.length > 0 && characters(password) < PASSWORD_CHARS;
-  const missing = [...(code === '' ? [t.needs.code] : []), ...(characters(password) < PASSWORD_CHARS ? [t.needs.password] : [])];
+  const tooShort = least !== null && characters(password) < least;
+  const short = password.length > 0 && tooShort;
+  const missing = [...(code === '' ? [t.needs.code] : []), ...(least !== null && tooShort ? [t.needs.password(least)] : []), ...(least === null && password === '' ? [t.needs.anyPassword] : [])];
+  const help = least === null ? null : t.passwordHelp(least);
   const submit = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     setState({ kind: 'working' });
@@ -84,8 +91,8 @@ export function SetPassword({ fetcher, onSigned }: { readonly fetcher?: Fetch | 
               {closed ? <p className="help">{t.askAgain}</p> : (
                 <form onSubmit={submit}>
                   {linked === '' ? <TextField id="set-password-code" label={t.code} value={typed} onChange={setTyped} placeholder={t.codeFormat} autoComplete="one-time-code" technical required /> : null}
-                  <TextField id="set-password-new" label={t.password} type={shown ? 'text' : 'password'} value={password} onChange={setPassword} autoComplete="new-password" error={short ? t.passwordHelp : null} required />
-                  {short ? null : <p className="help">{t.passwordHelp}</p>}
+                  <TextField id="set-password-new" label={t.password} type={shown ? 'text' : 'password'} value={password} onChange={setPassword} autoComplete="new-password" error={short ? help : null} required />
+                  {short || help === null ? null : <p className="help">{help}</p>}
                   <button type="button" className="linkish" aria-pressed={shown} onClick={() => { setShown(!shown); }}>{shown ? t.hide : t.show}</button>
                   <div className="step-foot">
                     {missing.length === 0 ? <span /> : <p id="set-password-why" className="help step-why">{t.why(missing)}</p>}

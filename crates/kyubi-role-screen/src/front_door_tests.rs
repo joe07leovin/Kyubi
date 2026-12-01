@@ -1889,6 +1889,7 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
         config: config.clone(),
         credentials: std::sync::Arc::new(crate::credential_tests::provider()),
         context: context.clone(),
+        endpoint: std::sync::Arc::default(),
     });
     let state = dir.path().join("role-state");
     std::fs::create_dir_all(&state).unwrap();
@@ -5964,12 +5965,13 @@ fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, Held) {
         &context(config),
         pinned,
         true,
-        |_, _, _| {
+        |_, _, _, _| {
             let (queue, receiver) = mpsc::sync_channel(capacity);
             entries = Some(receiver);
             Ok(AccessLog {
                 queue: Mutex::new(Some(queue)),
                 thread: Mutex::new(None),
+                reader: None,
                 closed: Mutex::new(None),
             })
         },
@@ -6701,29 +6703,26 @@ fn people_records_are_sealed_through_the_access_log_thread_and_the_last_one_read
     use kyubi_people_service::seal::Seal as _;
     let dir = tempfile::tempdir().unwrap();
     let config = config_in(dir.path());
-    let ports = ports(&config);
-    let closed = ports.access.closed().unwrap();
-    let seal = crate::people::PortsSeal {
-        ports,
-        config: config.clone(),
-        owners: people_owners(),
-    };
+    let door = ports(&config);
+    let closed = door.access.closed().unwrap();
+    let seal = crate::people::PortsSeal { ports: door };
     assert_eq!(seal.last().unwrap(), None, "nothing sealed yet");
     let first = seal.seal(&a_change("Ana", 1)).unwrap();
     let second = seal.seal(&a_change("Rui", 2)).unwrap();
     assert!(second > first, "{first} then {second}");
-    // A reader sees what is durable: the log is closed when its owner goes, as at a stop.
+    // Read through the writer's own reader: seen at once, before any ACKED is written.
+    assert_eq!(seal.last().unwrap(), Some(a_change("Rui", 2)));
+    // The log is closed when its owner goes, as at a stop; the next start reads it back.
     drop(seal);
     closed.recv_timeout(Duration::from_secs(20)).unwrap_err();
-    assert_eq!(
-        crate::people::last_people_change(&config, &people_owners()).unwrap(),
-        Some(a_change("Rui", 2))
-    );
+    let again = crate::people::PortsSeal {
+        ports: ports(&config),
+    };
+    assert_eq!(again.last().unwrap(), Some(a_change("Rui", 2)));
 }
 
 #[test]
 fn the_offline_seal_opens_the_access_log_itself_and_hands_every_file_it_makes_to_the_owner() {
-    use kyubi_people_service::seal::Seal as _;
     // Files are told apart by identity (a file made under a temporary name and renamed is the
     // same file): what was handed over, as the files it was.
     struct Counting(std::sync::Mutex<Vec<(u64, PathBuf)>>);
@@ -6738,11 +6737,11 @@ fn the_offline_seal_opens_the_access_log_itself_and_hands_every_file_it_makes_to
     let dir = tempfile::tempdir().unwrap();
     let config = config_in(dir.path());
     let owner = Arc::new(Counting(Default::default()));
-    let seal = crate::people::OfflineSeal::open(&config, &people_owners(), owner.clone()).unwrap();
+    let seal = crate::people::open_offline_log(&config, &people_owners(), owner.clone()).unwrap();
     let position = seal.seal(&a_change("Ana", 1)).unwrap();
     assert!(position >= 1);
-    seal.close();
     assert_eq!(seal.last().unwrap(), Some(a_change("Ana", 1)));
+    seal.close().unwrap();
     let handed = owner.0.lock().unwrap().clone();
     assert!(!handed.is_empty(), "no file was handed over");
     // Everything the log made under its folder went through the owner.
@@ -6757,7 +6756,7 @@ fn the_offline_seal_opens_the_access_log_itself_and_hands_every_file_it_makes_to
         );
     }
     // A reader that finds the log afterwards (the service starting) sees the record.
-    let reopened = crate::people::OfflineSeal::open(&config, &people_owners(), owner).unwrap();
+    let reopened = crate::people::open_offline_log(&config, &people_owners(), owner).unwrap();
     assert_eq!(reopened.last().unwrap(), Some(a_change("Ana", 1)));
-    reopened.close();
+    reopened.close().unwrap();
 }

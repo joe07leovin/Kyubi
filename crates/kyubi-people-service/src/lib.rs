@@ -5,7 +5,8 @@
 //! - [`offline`]: the same changes made by root or an elevated Administrator while the service
 //!   is stopped.
 //! - [`changer`]: seal first, save second, and the start-up check against the log.
-//! - [`seal::Seal`]: the access log, as a port.
+//! - [`seal::Seal`]: the access log, as a port; [`wal_seal::WalSeal`]: the log opened by the
+//!   offline path itself.
 
 pub mod changer;
 pub mod offline;
@@ -14,6 +15,7 @@ pub mod protocol;
 pub mod seal;
 pub mod serve;
 pub mod service;
+pub mod wal_seal;
 
 pub use protocol::{Reply, Request};
 pub use seal::{MemorySeal, Seal, SealError};

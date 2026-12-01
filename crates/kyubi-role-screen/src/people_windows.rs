@@ -6,13 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use kyubi_security::local::ChannelError;
 use kyubi_security::local::windows as channel;
-use kyubi_security::local::{ChannelError, Peer};
-
-/// Proof from the system that this command runs elevated, and as whom.
-pub(crate) fn identity() -> Result<Peer, ChannelError> {
-    channel::require_elevated()
-}
 
 /// One request to the service, over its pipe, checked before anything is sent.
 pub(crate) fn call(
@@ -38,12 +33,11 @@ pub(crate) fn call(
 pub(crate) fn serve_channel(
     _config: &Path,
     service: &Arc<kyubi_people_service::PeopleService>,
+    endpoint: &kyubi_security::local::PassedEndpoint,
     stop: Arc<AtomicBool>,
 ) {
-    if let Err(e) = channel::harden_process() {
-        tracing::warn!("the service could not close its memory to its own account: {e}");
-    }
-    let pipe = match channel::Pipe::from_host() {
+    // Taken (not inheritable) and the process hardened at program start: kyubi-bin's main.
+    let pipe = match endpoint.take() {
         Ok(Some(pipe)) => pipe,
         Ok(None) => {
             tracing::info!(

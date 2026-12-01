@@ -319,6 +319,11 @@ impl FirstRun {
         self.policy.code_digits
     }
 
+    /// The shortest password the first admin may choose, in characters.
+    pub fn password_chars(&self) -> usize {
+        self.policy.password_chars
+    }
+
     /// Where the first run is.
     ///
     /// # Errors

@@ -59,7 +59,7 @@ fn normal_role_registers_a_backend_even_when_http_is_disabled() {
     let config = config_in(dir.path());
     http_settings(&config, false);
     let context = context(&config);
-    let services = crate::Screen.services();
+    let services = crate::Screen::default().services();
     let prepared = services
         .iter()
         .filter(|service| service.prepare(&context).unwrap().is_some())
@@ -80,6 +80,7 @@ fn http_never_creates_a_backend_and_duplicate_or_cross_site_ownership_refuses() 
     let backend = Backend::new(pinned);
     let door = crate::Door {
         backend: backend.clone(),
+        endpoint: std::sync::Arc::default(),
     };
     run(async {
         let stop_http = CancellationToken::new();
@@ -253,6 +254,7 @@ fn walk(mode: &str) -> (Vec<Vec<u8>>, serde_json::Value) {
     let backend = Backend::new(pinned);
     let door = crate::Door {
         backend: backend.clone(),
+        endpoint: std::sync::Arc::default(),
     };
     // Mapping fixture admission is synchronous and owns its own runtime.
     run(async {

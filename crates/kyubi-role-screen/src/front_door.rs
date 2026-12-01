@@ -655,6 +655,9 @@ fn prepare(
 struct AccessLog {
     queue: Mutex<Option<mpsc::SyncSender<QueuedRecord>>>,
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+    /// A reader of the writer the thread holds: up to the verified tail its open recovered, not
+    /// only up to `ACKED` (the people service's start-up check reads the last people record).
+    reader: Option<kyubi_wal::WalReader>,
     /// Ends (its sender is dropped) once the log is closed: a test waits for that event, not for
     /// being the one whose drop closes it (another thread may hold the ports a moment longer).
     #[cfg(test)]
@@ -711,15 +714,23 @@ impl Drop for AccessLog {
 }
 
 impl AccessLog {
-    fn start(dir: PathBuf, edge: kyubi_core::EdgeId, capacity: usize) -> anyhow::Result<Self> {
+    fn start(
+        dir: PathBuf,
+        edge: kyubi_core::EdgeId,
+        capacity: usize,
+        owners: kyubi_core::KindOwners,
+    ) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&dir)
             .with_context(|| format!("cannot create the access log folder {}", dir.display()))?;
-        let config = kyubi_collector::at_rest::chosen(WalConfig::builder(
-            &dir,
-            LogId::access(edge),
-            LogMode::Sealing,
-            Arc::new(kyubi_collector::log_view::NoAlarms),
-        ))
+        let config = kyubi_collector::at_rest::chosen(
+            WalConfig::builder(
+                &dir,
+                LogId::access(edge),
+                LogMode::Sealing,
+                Arc::new(kyubi_collector::log_view::NoAlarms),
+            )
+            .owners(owners),
+        )
         .build()
         .map_err(|e| anyhow!("{e}"))?;
         let (queue, entries) = mpsc::sync_channel::<QueuedRecord>(capacity);
@@ -744,7 +755,7 @@ impl AccessLog {
                             return;
                         }
                     };
-                    let _ = opened.send(Ok(()));
+                    let _ = opened.send(Ok(wal.reader()));
                     while let Ok(queued) = entries.recv() {
                         match queued {
                             QueuedRecord::Access((entry, done)) => {
@@ -778,7 +789,7 @@ impl AccessLog {
                     let _ = wal.close().await;
                 });
             })?;
-        ready
+        let reader = ready
             .recv()
             .map_err(|_| anyhow!("the access log did not start"))??;
         #[cfg(not(test))]
@@ -786,6 +797,7 @@ impl AccessLog {
         Ok(Self {
             queue: Mutex::new(Some(queue)),
             thread: Mutex::new(Some(thread)),
+            reader: Some(reader),
             #[cfg(test)]
             closed: Mutex::new(Some(closed)),
         })
@@ -1185,6 +1197,11 @@ impl Ports {
         wait.recv().ok().flatten()
     }
 
+    /// A reader of the access log's writer: up to the verified tail, not only up to `ACKED`.
+    pub(crate) fn access_reader(&self) -> Option<kyubi_wal::WalReader> {
+        self.access.reader.clone()
+    }
+
     /// Start the latest-reading follower and the access log for this configuration.
     ///
     /// # Errors
@@ -1213,7 +1230,12 @@ impl Ports {
         context: &kyubi_base::role::Context,
         now: Clock,
         demo: bool,
-        access: impl FnOnce(PathBuf, kyubi_core::EdgeId, usize) -> anyhow::Result<AccessLog>,
+        access: impl FnOnce(
+            PathBuf,
+            kyubi_core::EdgeId,
+            usize,
+            kyubi_core::KindOwners,
+        ) -> anyhow::Result<AccessLog>,
         before_preparing: impl FnOnce() + Send + 'static,
     ) -> anyhow::Result<Arc<Self>> {
         let (config, owners) = (context.config.as_path(), &context.owners);
@@ -1234,6 +1256,7 @@ impl Ports {
             kyubi_collector::state::dir(config).join("access-log"),
             edge,
             screens.audit_queue.get(),
+            owners.clone(),
         )?;
         let (stop, stopped) = mpsc::sync_channel(1);
         let behaviour = kyubi_collector::behaviour::Behaviour::load(config)?;

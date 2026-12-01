@@ -123,6 +123,7 @@ impl PeopleService {
             files: &self.files,
             seal: self.seal.as_ref(),
             account: None,
+            ready: None,
         };
         let weaker = self.policy.local_admin == LocalAdmin::ServiceAccount;
         let (reply, next) = changer::admin(
@@ -164,6 +165,7 @@ impl PeopleService {
             files: &self.files,
             seal: self.seal.as_ref(),
             account: None,
+            ready: None,
         };
         // A refusal that cannot be sealed is still a refusal.
         let _ = changer.seal_current(
@@ -271,6 +273,7 @@ impl PeoplePort for PeopleService {
             files: &self.files,
             seal: self.seal.as_ref(),
             account: None,
+            ready: None,
         };
         changer.change(
             &next,
@@ -305,6 +308,10 @@ impl PeoplePort for PeopleService {
         })
     }
 
+    fn password_chars(&self) -> usize {
+        self.policy.password_chars
+    }
+
     fn adopt_first_admin(&self, role: &str, now_ms: i64) -> Result<Option<SignedIn>, PeopleError> {
         let Some(first) = &self.first_run else {
             return Ok(None);
@@ -330,6 +337,7 @@ impl PeoplePort for PeopleService {
                 files: &self.files,
                 seal: self.seal.as_ref(),
                 account: None,
+                ready: None,
             };
             changer.change(&next, &admin.name, Action::Migrated, os_self(), now_ms)?;
             state.current = kyubi_security::people::store::digest(&next.to_bytes()?);

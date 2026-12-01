@@ -10,6 +10,9 @@ publish.workspace = true
 kyubi-security.workspace = true
 kyubi-fs.workspace = true
 kyubi-wal.workspace = true
+kyubi-core.workspace = true
+# The offline path's access log: its writer's async calls, on a runtime of its own.
+tokio = { workspace = true, features = ["rt"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -17,6 +20,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+kyubi-core = { workspace = true, features = ["test-support"] }
 
 [lints.rust]
 unsafe_code = "forbid"

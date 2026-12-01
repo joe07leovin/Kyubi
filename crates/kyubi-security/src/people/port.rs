@@ -47,6 +47,10 @@ pub trait PeoplePort: Send + Sync {
     /// nothing has ended their sessions since.
     fn live(&self, name: &str, epoch: u64) -> bool;
 
+    /// The shortest password taken, in characters (`password_chars` of the people policy):
+    /// what the set-password page checks as it is typed.
+    fn password_chars(&self) -> usize;
+
     /// The first admin was just made by the browser set-up: carry them into the store, and say
     /// who they are there. None when this port has no first run.
     ///

@@ -142,15 +142,37 @@ export async function readRecoveryKey(token: string, fetcher: Fetch = defaultFet
   return field(await ok(fetcher, '/v1/first-run/recovery', null, token, 'GET'), 'key');
 }
 
-/** How many digits the one-time code has (the first run's settings); null when not told. */
-export async function codeDigits(fetcher: Fetch = defaultFetch): Promise<number | null> {
+/** A whole number above zero the box said under `key`; null when it said none. */
+export function count(value: unknown, key: string): number | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const found: unknown = Reflect.get(value, key);
+  return typeof found === 'number' && Number.isInteger(found) && found > 0 ? found : null;
+}
+
+/** What the first run checks, from its settings: the one-time code's digits and the shortest
+ * password, in characters. Each is null when not told (then the box alone checks it). */
+export interface FirstRunRules {
+  readonly codeDigits: number | null;
+  readonly passwordChars: number | null;
+}
+
+export async function firstRunRules(fetcher: Fetch = defaultFetch): Promise<FirstRunRules> {
   try {
     const answer = await send(fetcher, 'GET', '/v1/first-run', null, null);
-    if (answer.status !== OK || typeof answer.value !== 'object' || answer.value === null) {
-      return null;
-    }
-    const digits: unknown = Reflect.get(answer.value, 'code_digits');
-    return typeof digits === 'number' && Number.isInteger(digits) && digits > 0 ? digits : null;
+    const value = answer.status === OK ? answer.value : null;
+    return { codeDigits: count(value, 'code_digits'), passwordChars: count(value, 'password_chars') };
+  } catch {
+    return { codeDigits: null, passwordChars: null };
+  }
+}
+
+/** A GET before any session: the answer when it is 200, else null. */
+export async function read(fetcher: Fetch, path: string): Promise<unknown> {
+  try {
+    const answer = await send(fetcher, 'GET', path, null, null);
+    return answer.status === OK ? answer.value : null;
   } catch {
     return null;
   }

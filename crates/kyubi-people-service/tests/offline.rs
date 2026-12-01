@@ -4,8 +4,9 @@
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use kyubi_people_service::offline::{Offline, OfflineError};
+use kyubi_people_service::offline::{Offline, OfflineError, OfflineLog};
 use kyubi_people_service::protocol::Reply;
+use kyubi_people_service::seal::{Seal, SealError};
 use kyubi_people_service::{MemorySeal, PeopleService, Request, Setup};
 use kyubi_security::first_run::FirstRun;
 use kyubi_security::keys::StoreKeys;
@@ -14,8 +15,75 @@ use kyubi_security::local::unix::{Expect, Server, account_name, call, own_uid};
 use kyubi_security::people::Policy;
 use kyubi_security::people::port::PeoplePort as _;
 use std::num::NonZeroU32;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+/// The access log as the offline path holds it, over the in-memory seal. Its files are what
+/// `files` names (a test names a file of another owner to fail the ownership check); a seal
+/// after close is refused, as the real log's is.
+struct MemLog<'a> {
+    seal: &'a MemorySeal,
+    files: &'a (dyn Fn() -> Vec<PathBuf> + Sync),
+    closed: AtomicBool,
+}
+
+impl Seal for MemLog<'_> {
+    fn seal(&self, change: &kyubi_security::people::PeopleChange) -> Result<u64, SealError> {
+        if self.closed.load(Ordering::SeqCst) {
+            return Err(SealError("closed".into()));
+        }
+        self.seal.seal(change)
+    }
+    fn last(&self) -> Result<Option<kyubi_security::people::PeopleChange>, SealError> {
+        self.seal.last()
+    }
+}
+
+impl OfflineLog for MemLog<'_> {
+    fn files(&self) -> Vec<PathBuf> {
+        (self.files)()
+    }
+    fn close(&self) -> Result<(), SealError> {
+        self.closed.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+type Identity = dyn Fn() -> Result<Peer, kyubi_security::local::ChannelError>;
+
+/// One offline request; `opened` counts the opens of the log.
+#[allow(clippy::too_many_arguments)]
+fn run_offline(
+    dir: &std::path::Path,
+    seal: &MemorySeal,
+    account: &str,
+    identity: &Identity,
+    files: &(dyn Fn() -> Vec<PathBuf> + Sync),
+    opened: &AtomicUsize,
+    request: &Request,
+    now: i64,
+) -> Result<Reply, OfflineError> {
+    fn boxed<'a>(log: MemLog<'a>) -> Result<Box<dyn OfflineLog + 'a>, SealError> {
+        Ok(Box::new(log))
+    }
+    let open = |_: &kyubi_fs::Account| {
+        opened.fetch_add(1, Ordering::SeqCst);
+        boxed(MemLog {
+            seal,
+            files,
+            closed: AtomicBool::new(false),
+        })
+    };
+    Offline {
+        dir,
+        policy: Policy::default(),
+        account,
+        identity,
+        open_log: &open,
+    }
+    .run(request, now)
+}
 
 const NOW: i64 = 1_800_000_000_000;
 const OLD: &str = "correct horse battery";
@@ -87,15 +155,20 @@ fn an_offline_reset_seals_gives_every_file_to_the_account_and_the_service_then_s
     let (dir, seal) = prepared();
     let account = account_name(own_uid());
     let log_files = || vec![dir.path().join("people.json")];
-    let offline = Offline {
-        dir: dir.path(),
-        policy: Policy::default(),
-        seal: seal.as_ref(),
-        account: &account,
-        identity: &me,
-        log_files: &log_files,
+    let opened = AtomicUsize::new(0);
+    let offline = |request: &Request, now: i64| {
+        run_offline(
+            dir.path(),
+            &seal,
+            &account,
+            &me,
+            &log_files,
+            &opened,
+            request,
+            now,
+        )
     };
-    let Reply::Reset { code, .. } = offline.run(&reset("Anna"), NOW + 5).expect("reset") else {
+    let Reply::Reset { code, .. } = offline(&reset("Anna"), NOW + 5).expect("reset") else {
         panic!("not a reset");
     };
     assert!(!dir.path().join("people.json.next").exists());
@@ -132,16 +205,21 @@ fn a_running_service_holds_the_lease_so_the_offline_path_is_refused_and_nothing_
     let account = account_name(own_uid());
     let before = tree(dir.path());
     let none = || Vec::new();
-    let offline = Offline {
-        dir: dir.path(),
-        policy: Policy::default(),
-        seal: seal.as_ref(),
-        account: &account,
-        identity: &me,
-        log_files: &none,
+    let opened = AtomicUsize::new(0);
+    let offline = |request: &Request, now: i64| {
+        run_offline(
+            dir.path(),
+            &seal,
+            &account,
+            &me,
+            &none,
+            &opened,
+            request,
+            now,
+        )
     };
     assert!(matches!(
-        offline.run(&reset("Anna"), NOW + 2),
+        offline(&reset("Anna"), NOW + 2),
         Err(OfflineError::ServiceRunning)
     ));
     assert_eq!(tree(dir.path()), before);
@@ -154,16 +232,21 @@ fn an_account_that_cannot_be_resolved_changes_nothing_at_all() {
     let before = tree(dir.path());
     let sealed_before = seal.records().len();
     let none = || Vec::new();
-    let offline = Offline {
-        dir: dir.path(),
-        policy: Policy::default(),
-        seal: seal.as_ref(),
-        account: "kyubi-no-such-account-xyz",
-        identity: &me,
-        log_files: &none,
+    let opened = AtomicUsize::new(0);
+    let offline = |request: &Request, now: i64| {
+        run_offline(
+            dir.path(),
+            &seal,
+            "kyubi-no-such-account-xyz",
+            &me,
+            &none,
+            &opened,
+            request,
+            now,
+        )
     };
     assert!(matches!(
-        offline.run(&reset("Anna"), NOW + 2),
+        offline(&reset("Anna"), NOW + 2),
         Err(OfflineError::NoAccount(..))
     ));
     assert_eq!(tree(dir.path()), before, "byte for byte");
@@ -179,15 +262,20 @@ fn a_failed_ownership_restore_leaves_no_file_at_a_live_name_and_the_store_unchan
     let before = std::fs::read(dir.path().join("people.json")).expect("store");
     let sealed_before = seal.records().len();
     let none = || Vec::new();
-    let offline = Offline {
-        dir: dir.path(),
-        policy: Policy::default(),
-        seal: seal.as_ref(),
-        account: "nobody",
-        identity: &me,
-        log_files: &none,
+    let opened = AtomicUsize::new(0);
+    let offline = |request: &Request, now: i64| {
+        run_offline(
+            dir.path(),
+            &seal,
+            "nobody",
+            &me,
+            &none,
+            &opened,
+            request,
+            now,
+        )
     };
-    let result = offline.run(&reset("Anna"), NOW + 2);
+    let result = offline(&reset("Anna"), NOW + 2);
     assert!(result.is_err() || matches!(result, Ok(Reply::Refused(_))));
     assert_eq!(
         std::fs::read(dir.path().join("people.json")).expect("store"),
@@ -205,53 +293,146 @@ fn a_failed_ownership_restore_leaves_no_file_at_a_live_name_and_the_store_unchan
     );
 }
 
-#[test]
-fn a_touched_file_that_is_not_the_accounts_makes_the_change_count_as_not_done() {
-    let (dir, seal) = prepared();
-    let account = account_name(own_uid());
-    // A file owned by someone else: /etc/hostname is root's (or the test is root and skips).
-    if own_uid() == 0 {
-        return;
-    }
-    let foreign = std::path::PathBuf::from("/etc/hostname");
-    if !foreign.exists() {
-        return;
-    }
-    let log_files = move || vec![foreign.clone()];
-    let offline = Offline {
-        dir: dir.path(),
-        policy: Policy::default(),
-        seal: seal.as_ref(),
-        account: &account,
-        identity: &me,
-        log_files: &log_files,
-    };
-    assert!(matches!(
-        offline.run(&reset("Anna"), NOW + 2),
-        Err(OfflineError::NotOwned(_))
-    ));
+/// A file of another owner the current user cannot give away: root's /etc/hostname. None when
+/// the test runs as root (root can give files to anyone) or there is no such file.
+fn foreign() -> Option<PathBuf> {
+    let path = PathBuf::from("/etc/hostname");
+    (own_uid() != 0 && path.exists()).then_some(path)
 }
 
 #[test]
-fn not_root_is_refused_before_anything_is_touched() {
+fn a_log_file_that_is_not_the_accounts_after_open_is_refused_before_anything_is_sealed() {
+    let Some(foreign) = foreign() else { return };
+    let (dir, seal) = prepared();
+    let before = std::fs::read(dir.path().join("people.json")).expect("store");
+    let sealed_before = seal.records().len();
+    let account = account_name(own_uid());
+    let log_files = move || vec![foreign.clone()];
+    let opened = AtomicUsize::new(0);
+    let offline = |request: &Request, now: i64| {
+        run_offline(
+            dir.path(),
+            &seal,
+            &account,
+            &me,
+            &log_files,
+            &opened,
+            request,
+            now,
+        )
+    };
+    assert!(matches!(
+        offline(&reset("Anna"), NOW + 2),
+        Err(OfflineError::NotOwned(_))
+    ));
+    assert_eq!(seal.records().len(), sealed_before, "nothing sealed");
+    assert_eq!(
+        std::fs::read(dir.path().join("people.json")).expect("store"),
+        before,
+        "nothing committed"
+    );
+    assert!(!dir.path().join("people.json.next").exists());
+}
+
+#[test]
+fn a_file_that_is_not_the_accounts_after_the_seal_and_close_leaves_the_store_as_it_was() {
+    let Some(foreign) = foreign() else { return };
+    let (dir, seal) = prepared();
+    let before = std::fs::read(dir.path().join("people.json")).expect("store");
+    let sealed_before = seal.records().len();
+    let account = account_name(own_uid());
+    // The log's files are the account's until the record is sealed; then one is not.
+    let log_files = {
+        let seal = seal.clone();
+        move || {
+            if seal.records().len() > sealed_before {
+                vec![foreign.clone()]
+            } else {
+                Vec::new()
+            }
+        }
+    };
+    let opened = AtomicUsize::new(0);
+    let offline = |request: &Request, now: i64| {
+        run_offline(
+            dir.path(),
+            &seal,
+            &account,
+            &me,
+            &log_files,
+            &opened,
+            request,
+            now,
+        )
+    };
+    assert!(matches!(
+        offline(&reset("Anna"), NOW + 2),
+        Err(OfflineError::NotOwned(_))
+    ));
+    assert_eq!(
+        seal.records().len(),
+        sealed_before + 1,
+        "the check ran after the seal"
+    );
+    assert_eq!(
+        std::fs::read(dir.path().join("people.json")).expect("store"),
+        before,
+        "a change whose files are not the account's was committed"
+    );
+    assert!(!dir.path().join("people.json.next").exists());
+}
+
+#[test]
+fn not_root_is_refused_before_the_log_is_opened_or_anything_is_touched() {
     let (dir, seal) = prepared();
     let before = tree(dir.path());
     let no: &dyn Fn() -> Result<Peer, kyubi_security::local::ChannelError> =
         &|| Err(kyubi_security::local::ChannelError::NotAllowed);
     let none = || Vec::new();
-    let offline = Offline {
-        dir: dir.path(),
-        policy: Policy::default(),
-        seal: seal.as_ref(),
-        account: "nobody",
-        identity: no,
-        log_files: &none,
+    let opened = AtomicUsize::new(0);
+    let offline = |request: &Request, now: i64| {
+        run_offline(
+            dir.path(),
+            &seal,
+            "nobody",
+            no,
+            &none,
+            &opened,
+            request,
+            now,
+        )
     };
     assert!(matches!(
-        offline.run(&reset("Anna"), NOW),
+        offline(&reset("Anna"), NOW),
         Err(OfflineError::NotAllowed(_))
     ));
+    assert_eq!(
+        opened.load(Ordering::SeqCst),
+        0,
+        "the log was opened (and repaired)"
+    );
     assert_eq!(tree(dir.path()), before);
+}
+
+#[test]
+fn a_list_opens_no_log() {
+    let (dir, seal) = prepared();
+    let account = account_name(own_uid());
+    let none = || Vec::new();
+    let opened = AtomicUsize::new(0);
+    let reply = run_offline(
+        dir.path(),
+        &seal,
+        &account,
+        &me,
+        &none,
+        &opened,
+        &Request::List {},
+        NOW,
+    )
+    .expect("listed");
+    assert!(matches!(reply, Reply::List { ref rows, .. } if rows.len() == 1));
+    assert_eq!(opened.load(Ordering::SeqCst), 0);
 }
 
 #[test]

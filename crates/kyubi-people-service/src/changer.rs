@@ -13,6 +13,10 @@ pub struct Changer<'a> {
     pub seal: &'a dyn Seal,
     /// The account new files are given to (the offline path), if any.
     pub account: Option<&'a kyubi_fs::Account>,
+    /// Called once the record is sealed and before the store is renamed into place (the offline
+    /// path closes its log and checks every file's owner here). An error leaves the live store
+    /// as it was: the staged one goes.
+    pub ready: Option<&'a dyn Fn() -> Result<(), PeopleError>>,
 }
 
 fn record(
@@ -55,6 +59,12 @@ impl Changer<'_> {
                 return Err(PeopleError::Unavailable);
             }
         };
+        if let Some(ready) = self.ready
+            && let Err(e) = ready()
+        {
+            self.files.discard();
+            return Err(e);
+        }
         self.files.commit()?;
         Ok(sealed)
     }

@@ -8,6 +8,10 @@
 //! - `POST /v1/first-run/finish` (the admin's session) `{stored}`: the end; after it every
 //!   first-run route answers 410.
 //! - `POST /v1/login` `{name, password}`: a session for the admin.
+//! - `GET /v1/people/rules`: the people policy's `password_chars`, for the set-password page.
+//! - `POST /v1/people/redeem` `{code, password}`: a reset code spent; returns a session.
+//!
+//! The bodies carry codes and passwords: they are held zeroed-on-drop and never printed.
 //!
 //! Sessions are random tokens kept only as hashes in memory, at most `max_tokens`, for
 //! `session_ms` (both in the front door settings).
@@ -31,6 +35,7 @@ use subtle::ConstantTimeEq as _;
 pub(crate) fn is_route(path: &str) -> bool {
     path == "/v1/login"
         || path == "/v1/people/redeem"
+        || path == "/v1/people/rules"
         || path == "/v1/first-run"
         || path.starts_with("/v1/first-run/")
 }
@@ -219,12 +224,48 @@ impl IntoResponse for Refused {
     }
 }
 
-#[derive(Deserialize)]
+/// A code or password from a request body: zeroed when dropped, never printed.
+struct Secret(zeroize::Zeroizing<String>);
+
+impl Secret {
+    fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
+impl<'de> Deserialize<'de> for Secret {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d).map(|text| Self(zeroize::Zeroizing::new(text)))
+    }
+}
+
+/// The request body, copied into a buffer zeroed when dropped; the received buffer is zeroed
+/// too when this handler holds the only reference to it.
+fn secret_body(body: axum::body::Bytes) -> zeroize::Zeroizing<Vec<u8>> {
+    let copy = zeroize::Zeroizing::new(body.to_vec());
+    drop(zeroed(body));
+    copy
+}
+
+/// The received buffer, zeroed, when no one else holds it.
+fn zeroed(body: axum::body::Bytes) -> Option<impl std::ops::Deref<Target = [u8]>> {
+    let mut received = body.try_into_mut().ok()?;
+    zeroize::Zeroize::zeroize(&mut received[..]);
+    Some(received)
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AdminBody {
-    code: String,
+    code: Secret,
     name: String,
-    password: String,
+    password: Secret,
 }
 
 #[derive(Deserialize)]
@@ -233,18 +274,18 @@ struct FinishBody {
     stored: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RedeemBody {
-    code: String,
-    password: String,
+    code: Secret,
+    password: Secret,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LoginBody {
     name: String,
-    password: String,
+    password: Secret,
 }
 
 fn wall_ms() -> i64 {
@@ -290,8 +331,9 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
         .get::<PeerAddr>()
         .map_or_else(|| "unknown".to_owned(), |a| a.0.clone());
     let limit = shared.settings.limits.body_bytes.get();
+    // Codes and passwords travel in these bodies: the buffer is zeroed once it is parsed.
     let body = match to_bytes(request.into_body(), limit).await {
-        Ok(body) => body,
+        Ok(body) => secret_body(body),
         Err(_) => return Refused::Request.into_response(),
     };
     let most = shared.settings.limits.max_tokens.get();
@@ -302,14 +344,17 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
         match (method, path.as_str()) {
             (Method::GET, "/v1/first-run") => match run.step().map_err(Refused::Step)? {
                 Step::Done => Err(Refused::Step(FirstRunError::Finished)),
-                step => Ok(json(
-                    serde_json::json!({"step": step, "code_required": true, "code_digits": run.code_digits()}),
-                )),
+                step => Ok(json(serde_json::json!({
+                    "step": step,
+                    "code_required": true,
+                    "code_digits": run.code_digits(),
+                    "password_chars": run.password_chars(),
+                }))),
             },
             (Method::POST, "/v1/first-run/admin") => {
                 let b: AdminBody = serde_json::from_slice(&body).map_err(|_| Refused::Request)?;
                 let name = run
-                    .create_admin(&b.code, &b.name, &b.password, wall_ms())
+                    .create_admin(b.code.as_str(), &b.name, b.password.as_str(), wall_ms())
                     .map_err(Refused::Step)?;
                 // The admin moves into the people store, and signs in from there.
                 let who = door
@@ -343,17 +388,21 @@ pub(crate) async fn handle(shared: Arc<Shared>, request: Request) -> Response {
                 let b: LoginBody = serde_json::from_slice(&body).map_err(|_| Refused::Request)?;
                 let who = door
                     .people
-                    .sign_in(&b.name, &b.password, &address, wall_ms())
+                    .sign_in(&b.name, b.password.as_str(), &address, wall_ms())
                     .map_err(Refused::People)?;
                 let token = door.open(&who, now, most, last_ms)?;
                 Ok(json(serde_json::json!({"token": token, "name": who.name})))
             }
+            // What the set-password page checks as it is typed: the people policy's own values.
+            (Method::GET, "/v1/people/rules") => Ok(json(
+                serde_json::json!({"password_chars": door.people.password_chars()}),
+            )),
             // A reset link or code, spent: the person sets their own password and is signed in.
             (Method::POST, "/v1/people/redeem") => {
                 let b: RedeemBody = serde_json::from_slice(&body).map_err(|_| Refused::Request)?;
                 let who = door
                     .people
-                    .redeem(&b.code, &b.password, &address, wall_ms())
+                    .redeem(b.code.as_str(), b.password.as_str(), &address, wall_ms())
                     .map_err(Refused::People)?;
                 let token = door.open(&who, now, most, last_ms)?;
                 Ok(json(serde_json::json!({"token": token, "name": who.name})))
@@ -374,4 +423,54 @@ fn caller_of(who: &SignedIn) -> Result<Caller, Refused> {
         person: Some(Name::new(who.caller.clone()).map_err(|_| Refused::Unavailable)?),
         role: Some(Name::new(who.role.clone()).map_err(|_| Refused::Unavailable)?),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_body_with_a_code_or_a_password_never_prints_them() {
+        let login: LoginBody =
+            serde_json::from_slice(br#"{"name":"Anna","password":"hunter2-very-secret"}"#)
+                .expect("login");
+        let redeem: RedeemBody = serde_json::from_slice(
+            br#"{"code":"K7QF-2M9X-TR4C-8HJW","password":"another-secret-pw"}"#,
+        )
+        .expect("redeem");
+        let admin: AdminBody = serde_json::from_slice(
+            br#"{"code":"4821-7736","name":"Anna","password":"first-admin-secret"}"#,
+        )
+        .expect("admin");
+        let printed = format!("{login:?} {redeem:?} {admin:?}");
+        for secret in [
+            "hunter2-very-secret",
+            "K7QF-2M9X-TR4C-8HJW",
+            "another-secret-pw",
+            "4821-7736",
+            "first-admin-secret",
+        ] {
+            assert!(!printed.contains(secret), "{secret} printed: {printed}");
+        }
+        assert!(
+            printed.contains("Anna"),
+            "the name is not a secret: {printed}"
+        );
+        assert_eq!(login.password.as_str(), "hunter2-very-secret");
+        assert_eq!(redeem.code.as_str(), "K7QF-2M9X-TR4C-8HJW");
+    }
+
+    #[test]
+    fn the_received_body_is_zeroed_when_this_handler_holds_it_alone() {
+        let body = br#"{"password":"zero-me-please"}"#;
+        let zero = zeroed(axum::body::Bytes::from(body.to_vec())).expect("held alone");
+        assert_eq!(zero.len(), body.len());
+        assert!(zero.iter().all(|b| *b == 0), "not zeroed");
+        assert_eq!(
+            &secret_body(axum::body::Bytes::from(body.to_vec()))[..],
+            body
+        );
+        // A buffer someone else holds is left to them; the copy is still the body.
+        assert!(zeroed(axum::body::Bytes::from_static(b"static")).is_none());
+    }
 }

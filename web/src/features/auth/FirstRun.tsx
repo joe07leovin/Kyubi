@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Client, Unreachable, type Fetch } from '../../api/client';
-import { codeDigits, createAdmin, finishFirstRun, FirstRunRefused, readRecoveryKey, signIn, type Signed } from '../../api/firstRun';
+import { createAdmin, firstRunRules, finishFirstRun, FirstRunRefused, readRecoveryKey, signIn, type Signed } from '../../api/firstRun';
 import type { DraftConnection } from '../../api/types';
 import { Brand } from '../../components/Brand';
 import { ChoiceCards } from '../../components/ChoiceCards';
@@ -10,8 +10,6 @@ import { formText, useFilled, type Submitted } from '../../components/useFilled'
 import { en } from '../../strings/en';
 
 const t = en.firstRun;
-/** The shortest password the box accepts, in characters. */
-const PASSWORD_CHARS = 12;
 const characters = (text: string) => Array.from(text).length;
 
 function said(error: unknown): string {
@@ -93,22 +91,32 @@ export function asCode(typed: string, digits: number | null): string {
 
 function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined; readonly onSigned: (signed: Signed) => void }) {
   const [code, setCode] = useState('');
-  // The digit count of the first run's settings (a read, so the field can format as typed).
+  // The first run's settings: the code's digits (the field formats as typed) and the shortest
+  // password. Null until told: the box checks.
   const [digits, setDigits] = useState<number | null>(null);
+  const [least, setLeast] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
-    void codeDigits(fetcher).then((n) => { if (live) { setDigits(n); } });
+    void firstRunRules(fetcher).then((rules) => {
+      if (live) {
+        setDigits(rules.codeDigits);
+        setLeast(rules.passwordChars);
+      }
+    });
     return () => { live = false; };
   }, [fetcher]);
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const short = password.length > 0 && characters(password) < PASSWORD_CHARS;
+  const tooShort = least !== null && characters(password) < least;
+  const short = password.length > 0 && tooShort;
+  const help = least === null ? null : t.admin.passwordHelp(least);
   const missing = [
     ...(code.trim() === '' ? [t.why.code] : []),
     ...(name.trim() === '' ? [t.why.name] : []),
-    ...(characters(password) < PASSWORD_CHARS ? [t.why.password] : []),
+    ...(least !== null && tooShort ? [t.why.password(least)] : []),
+    ...(least === null && password === '' ? [t.why.yourPassword] : []),
   ];
   const submit = (event: { preventDefault: () => void }) => {
     event.preventDefault();
@@ -124,8 +132,8 @@ function AdminStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefined
         <TextField id="first-run-code" label={t.admin.code} type="text" inputMode="numeric" placeholder={t.admin.codeFormat} value={code} onChange={(v) => { setCode(asCode(v, digits)); }} autoComplete="one-time-code" required />
         <p className="help">{t.admin.codeHelp}</p>
         <TextField id="first-run-name" label={t.admin.name} value={name} onChange={setName} autoComplete="username" required />
-        <TextField id="first-run-password" label={t.admin.password} type="password" value={password} onChange={setPassword} autoComplete="new-password" error={short ? t.admin.passwordHelp : null} required />
-        {short ? null : <p className="help">{t.admin.passwordHelp}</p>}
+        <TextField id="first-run-password" label={t.admin.password} type="password" value={password} onChange={setPassword} autoComplete="new-password" error={short ? help : null} required />
+        {short || help === null ? null : <p className="help">{help}</p>}
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
         <div className="step-foot">
           <Why id="admin-why" missing={missing} />

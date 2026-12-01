@@ -8,6 +8,8 @@
 //! calls; this file holds the frames, which are the same everywhere.
 
 use std::io::{self, Read, Write};
+use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 #[cfg(unix)]
 #[allow(unsafe_code)]
@@ -15,6 +17,99 @@ pub mod unix;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub mod windows;
+
+/// The channel's endpoint as the service manager passes it: a listening unix socket (systemd,
+/// launchd), or the pipe the Windows service host made.
+#[cfg(unix)]
+pub type Endpoint = std::os::unix::net::UnixListener;
+#[cfg(windows)]
+pub type Endpoint = windows::Pipe;
+
+/// The endpoint taken at process start, held for the service that serves it, which takes it once.
+#[derive(Default)]
+pub struct PassedEndpoint(Mutex<Option<io::Result<Endpoint>>>);
+
+impl PassedEndpoint {
+    /// The endpoint, once: `None` when the service manager passed none (or it was taken).
+    ///
+    /// # Errors
+    /// What was passed is not a socket or pipe this process holds.
+    pub fn take(&self) -> io::Result<Option<Endpoint>> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .transpose()
+    }
+}
+
+impl std::fmt::Debug for PassedEndpoint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PassedEndpoint")
+    }
+}
+
+/// What [`adopt_at_start`] did.
+#[derive(Debug)]
+pub struct Started {
+    /// The endpoint, for the program to hand to the service that serves it.
+    pub endpoint: PassedEndpoint,
+    /// Whether this process's memory was closed to its own account.
+    pub hardened: io::Result<()>,
+}
+
+/// Take the endpoint the service manager passed to this process (systemd's descriptor 3,
+/// launchd's socket, the service host's pipe), mark it close-on-exec / not inheritable, drop the
+/// variables that named it, and close this process's memory to its own account.
+///
+/// Call it first in `main`, before any thread is started or any child is spawned: then no child
+/// holds the endpoint, whatever the roles and settings (it is taken even when nothing serves
+/// it). `main` hands [`Started::endpoint`] to the service that serves it.
+pub fn adopt_at_start() -> Started {
+    #[cfg(unix)]
+    let passed = unix::take_from_service_manager();
+    #[cfg(windows)]
+    let passed = windows::Pipe::take_from_host();
+    #[cfg(unix)]
+    let hardened = unix::harden_process();
+    #[cfg(windows)]
+    let hardened = windows::harden_process();
+    Started {
+        endpoint: PassedEndpoint(Mutex::new(passed.transpose())),
+        hardened,
+    }
+}
+
+/// Proof from the operating system that this process may run `kyubi people` itself, and who it
+/// is: root, or in container mode (`local_admin = "service-account"`) also the account that owns
+/// the state folder; on Windows an elevated Administrator.
+///
+/// # Errors
+/// Not allowed, or the system cannot say.
+pub fn local_admin(
+    local_admin: crate::people::LocalAdmin,
+    state: &Path,
+) -> Result<Peer, ChannelError> {
+    #[cfg(unix)]
+    {
+        let uid = unix::own_uid();
+        let allowed = uid == 0
+            || (local_admin == crate::people::LocalAdmin::ServiceAccount
+                && Some(uid) == unix::owner_of(state));
+        if !allowed {
+            return Err(ChannelError::NotAllowed);
+        }
+        Ok(Peer {
+            os_id: uid.to_string(),
+            os_account: unix::account_name(uid),
+        })
+    }
+    #[cfg(windows)]
+    {
+        let _ = (local_admin, state);
+        windows::require_elevated()
+    }
+}
 
 /// Who the operating system says is on the other end: never what the request says.
 #[derive(Debug, Clone, PartialEq, Eq)]

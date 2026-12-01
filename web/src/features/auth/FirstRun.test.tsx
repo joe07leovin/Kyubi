@@ -88,10 +88,20 @@ describe('First run', () => {
     expect(fake.calls.filter((call) => call.path === '/v1/first-run/finish')).toHaveLength(1);
     expect(screens).toBe(2);
   });
+  it('the shortest password is the first run setting, read from the box', async () => {
+    box({ '/v1/first-run': ok({ step: 'admin', code_required: true, code_digits: 8, password_chars: 16 }) });
+    expect(await screen.findByText(t.admin.passwordHelp(16))).toBeTruthy();
+    type(t.admin.code, '1111-2222');
+    type(t.admin.name, 'Anna');
+    type(t.admin.password, 'fifteen chars!!');
+    expect(screen.getByRole('button', { name: t.next })).toHaveProperty('disabled', true);
+    type(t.admin.password, 'sixteen chars ok');
+    expect(screen.getByRole('button', { name: t.next })).toHaveProperty('disabled', false);
+  });
   it('makes the admin, shows the recovery key once, needs "stored", then hands over to the set-up form', async () => {
     let tries = 0;
     const { fake, container } = box({
-      '/v1/first-run': ok({ step: 'admin', code_required: true }),
+      '/v1/first-run': ok({ step: 'admin', code_required: true, code_digits: 8, password_chars: 12 }),
       '/v1/first-run/admin': (body) => {
         tries += 1;
         return body.code === '4821-7736' ? { status: 200, body: { token: TOKEN, name: 'Anna' } } : { status: 401, body: { error: 'wrong_code', message: '' } };
@@ -110,14 +120,14 @@ describe('First run', () => {
     // A closed way on says why, beside the button.
     expect(next()).toHaveProperty('disabled', true);
     expect(next().getAttribute('aria-describedby')).toBe('admin-why');
-    expect(screen.getByText(t.why.needs([t.why.code, t.why.name, t.why.password]))).toBeTruthy();
+    expect(await screen.findByText(t.why.needs([t.why.code, t.why.name, t.why.password(12)]))).toBeTruthy();
     type(t.admin.code, '1111-2222');
     type(t.admin.name, 'Anna');
     type(t.admin.password, 'too short');
     // Too short: said under the field, and the way on stays closed.
-    expect(screen.getByText(t.admin.passwordHelp).getAttribute('role')).toBe('alert');
+    expect(screen.getByText(t.admin.passwordHelp(12)).getAttribute('role')).toBe('alert');
     expect(next()).toHaveProperty('disabled', true);
-    expect(screen.getByText(t.why.needs([t.why.password]))).toBeTruthy();
+    expect(screen.getByText(t.why.needs([t.why.password(12)]))).toBeTruthy();
     type(t.admin.password, 'correct horse battery');
     // Open: no reason left, the primary action.
     expect(next()).toHaveProperty('disabled', false);
@@ -196,7 +206,7 @@ describe('First run', () => {
 
   it('says why a step was refused, in plant words', async () => {
     box({
-      '/v1/first-run': ok({ step: 'admin', code_required: true }),
+      '/v1/first-run': ok({ step: 'admin', code_required: true, code_digits: 8, password_chars: 12 }),
       '/v1/first-run/admin': refuse(429, 'locked'),
     });
     await screen.findByRole('heading', { name: t.admin.title });
@@ -273,7 +283,7 @@ describe('First run', () => {
   });
 
   it('takes the one-time code in a plain visible field, with its printed format', async () => {
-    box({ '/v1/first-run': ok({ step: 'admin', code_required: true }) });
+    box({ '/v1/first-run': ok({ step: 'admin', code_required: true, code_digits: 8, password_chars: 12 }) });
     const field = await screen.findByLabelText(t.admin.code);
     expect(field.getAttribute('type')).toBe('text');
     expect(field.getAttribute('autocomplete')).toBe('one-time-code');

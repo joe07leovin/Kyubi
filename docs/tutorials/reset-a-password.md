@@ -43,7 +43,8 @@ prompt, "Run as administrator").
 
 3. Open the link in Ana's browser. The page is called **Set your password** and has one
    field. The code disappears from the address bar as the page opens. Type a password of at least
-   12 characters (Show lets you see it) and press **Set password**. Kyubi signs Ana in and opens
+   12 characters (`password_chars` in `people.toml`; the page says the box's own number) (Show
+   lets you see it) and press **Set password**. Kyubi signs Ana in and opens
    Home. Any browser Ana was signed in on before is signed out.
 
 4. Try the link again. It says the link was used and to ask for a new one. A link also stops

@@ -38,7 +38,19 @@ use kyubi_credentials::CredentialProvider;
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Default)]
-pub struct Screen;
+pub struct Screen {
+    /// The local channel's endpoint the program took at start, for the people service.
+    endpoint: Arc<kyubi_security::local::PassedEndpoint>,
+}
+
+impl Screen {
+    /// The role, serving the local channel on the endpoint the program took at start.
+    pub fn serving(endpoint: kyubi_security::local::PassedEndpoint) -> Self {
+        Self {
+            endpoint: Arc::new(endpoint),
+        }
+    }
+}
 
 impl Role for Screen {
     fn name(&self) -> &str {
@@ -46,7 +58,13 @@ impl Role for Screen {
     }
     fn services(&self) -> Vec<Arc<dyn Service>> {
         let backend = backend::Backend::new(kyubi_collector::log_view::now);
-        vec![Arc::new(backend.clone()), Arc::new(Door { backend })]
+        vec![
+            Arc::new(backend.clone()),
+            Arc::new(Door {
+                backend,
+                endpoint: self.endpoint.clone(),
+            }),
+        ]
     }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
         let no_workspace = |_: &str| Behaviour {
@@ -63,6 +81,7 @@ impl Role for Screen {
 /// The web front door, as a service of `run`.
 struct Door {
     backend: backend::Backend,
+    endpoint: Arc<kyubi_security::local::PassedEndpoint>,
 }
 
 impl Service for Door {
@@ -77,6 +96,7 @@ impl Service for Door {
                 credentials: context.credentials.clone(),
                 context: context.clone(),
                 backend: self.backend.clone(),
+                endpoint: self.endpoint.clone(),
             }) as Box<dyn Start>
         }))
     }
@@ -90,6 +110,7 @@ struct Prepared {
     context: Context,
     /// Only attaches to the independently owned site service; never starts computation.
     backend: backend::Backend,
+    endpoint: Arc<kyubi_security::local::PassedEndpoint>,
 }
 
 impl Start for Prepared {
@@ -163,9 +184,9 @@ impl Start for Prepared {
                         let people = people::start_service(
                             &self.config,
                             ports.clone(),
-                            self.context.owners.clone(),
                             wizard.clone(),
                             role.as_str(),
+                            &self.endpoint,
                             channel_stop.clone(),
                         )?;
                         Some((

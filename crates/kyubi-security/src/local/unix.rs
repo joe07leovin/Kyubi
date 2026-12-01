@@ -125,6 +125,37 @@ fn set_cloexec(fd: RawFd) -> io::Result<()> {
     Ok(())
 }
 
+/// The uid that owns `path` (the state folder is the service account's), if it can be read.
+pub fn owner_of(path: &Path) -> Option<u32> {
+    std::fs::metadata(path).ok().map(|m| m.uid())
+}
+
+/// The uid the `kyubi people` client requires of the channel's server: root, or in container
+/// mode the account that owns the state folder (the service's).
+pub fn server_uid(local_admin: crate::people::LocalAdmin, state: &Path) -> u32 {
+    if local_admin == crate::people::LocalAdmin::ServiceAccount {
+        owner_of(state).unwrap_or(u32::MAX)
+    } else {
+        0
+    }
+}
+
+/// The listening socket the service manager passed, if any; the variables that named it are
+/// removed, so no child reads them. Only from [`super::adopt_at_start`], while the process has
+/// one thread.
+///
+/// # Errors
+/// The passed descriptor is not a socket.
+pub(super) fn take_from_service_manager() -> io::Result<Option<UnixListener>> {
+    let found = listener_from_service_manager();
+    #[cfg(target_os = "linux")]
+    for name in ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"] {
+        // SAFETY: called at process start, before any other thread exists (adopt_at_start).
+        unsafe { std::env::remove_var(name) };
+    }
+    found
+}
+
 /// The listening socket the service manager made and passed in, if there is one. The
 /// descriptor is marked close-on-exec at once, so no package the service starts can inherit it.
 ///
@@ -175,6 +206,8 @@ pub fn listener_from_service_manager() -> io::Result<Option<UnixListener>> {
 }
 
 fn adopt(fd: RawFd) -> io::Result<UnixListener> {
+    // Close-on-exec first: whatever the descriptor turns out to be, no child inherits it.
+    set_cloexec(fd)?;
     // SAFETY: fd was passed to this process by the service manager as a socket it owns; it is
     // checked to be a socket below, and from here this process alone owns it.
     let mut stat: libc::stat = unsafe { std::mem::zeroed() };
@@ -185,7 +218,6 @@ fn adopt(fd: RawFd) -> io::Result<UnixListener> {
     if stat.st_mode & libc::S_IFMT != libc::S_IFSOCK {
         return Err(io::Error::other("the passed descriptor is not a socket"));
     }
-    set_cloexec(fd)?;
     // SAFETY: see above; ownership moves into the listener, which closes it on drop.
     Ok(unsafe { UnixListener::from_raw_fd(fd) })
 }
