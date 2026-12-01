@@ -8,7 +8,7 @@ describe('Unsaved setup edits', () => {
     it(`keeps the typed site name when navigation is declined in ${theme}`, () => {
       cy.viewport(1366, 768);
       login('/#/setup?step=name');
-      cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+      cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
       cy.reload();
       cy.get('#site-name').clear().type('Workshop draft');
       cy.contains('[role="status"]', en.unsaved.indicator).should('be.visible');

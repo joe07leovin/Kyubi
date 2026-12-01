@@ -23,7 +23,7 @@ describe('naming screens', () => {
       it(`shoots Site › Tags and name checking, ${theme}, ${String(width)}x${String(height)}`, () => {
         cy.viewport(width, height);
         login('/#/site?tab=tags');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         cy.reload();
         const size = `${String(width)}x${String(height)}`;
         for (const [part, route] of [['', '/#/site?tab=tags'], ['setup-', '/#/site?tab=tags&from=setup']] as const) {

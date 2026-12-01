@@ -8,6 +8,7 @@ import { useAttention } from '../../app/Faults';
 import { useFaultBanner } from '../../app/FaultBand';
 import { useUrlState } from '../../app/url';
 import { Panel } from '../../components/Panel';
+import { usePanelFold } from '../../components/Preferences';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { FlowMap } from '../../components/FlowMap';
 import { ListDetail } from '../../components/ListDetail';
@@ -17,12 +18,16 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { en } from '../../strings/en';
 
 const h = en.home, r = en.r2;
+/** The id this viewer's fold of the map is kept under. */
+const MAP_PANEL = 'home.map';
 export function HomeScreen() {
   const [state] = useSite();
   const [selected, setSelected] = useUrlState('selected');
   const { settings } = useEngine();
   const { connection } = useAttention();
   const banner = useFaultBanner();
+  // The viewer may fold the map to its title row; kept per viewer (owner 2026-11-30).
+  const mapFold = usePanelFold(MAP_PANEL);
   return <Show state={state}>{(view, at) => {
     const stale = settings.stale_after_ms;
     const outputNode = (output: DestinationView) => outputNodeState(output, at, stale);
@@ -44,7 +49,7 @@ export function HomeScreen() {
       <ScreenHeader title={r.allSites} sub={r.siteSummary(sites, faults, warningCount)} actions={<a className="btn-2" href="#/setup">{en.setup.newSite}</a>} />
       {banner}
       <ListDetail variant="overview" list={<>
-        <Panel title={h.map} actions={<p className="help">{en.r3.pickSite}</p>}><div className="panel-body"><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}></FlowMap></div></Panel>
+        <Panel title={h.map} fold={mapFold} actions={<p className="help">{en.r3.pickSite}</p>}><div className="panel-body"><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}></FlowMap></div></Panel>
         {/* Naming has one place, Site › Tags; Home only says how many wait there (review 2026-11-29). */}
         {o.needs_naming === 0 ? null : <Panel title={h.signatures}><div className="panel-body"><p>{h.tagsWaiting(o.needs_naming)} <a href="#/site?tab=tags">{h.placeThem}</a></p></div></Panel>}
       </>} detail={<Panel title={output?.id ?? name} sub={output === undefined ? en.r3.siteDetail(o.site?.purpose ?? '', stopped[0]?.source ?? null, stopped[0]?.down_since_ms ?? null) : output.profile.protocol} actions={<StatusBadge tone={faults > 0 ? 'fault' : warningCount > 0 ? 'warn' : allWorking(live) ? 'ok' : 'none'} label={down > 0 ? en.r3.affectedState : held.length > 0 ? r.held : warningCount > 0 ? r.late : allWorking(live) ? r.healthy : r.notKnown} />}><div className="panel-body"><DetailList rows={[

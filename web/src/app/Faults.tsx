@@ -1,9 +1,24 @@
+import type { SourceView } from '../api/types';
 import type { Fault, NotificationState } from '../lib/notifications';
 import { isOld } from '../components/Age';
 import { en } from '../strings/en';
 import { useReachability, useEngine, usePages, usePoll } from './engine';
 import { useUrlState, useLocationHash } from './url';
 import { outputNodeState, useSite, useReadings, type Connection } from './site';
+
+/**
+ * An output stopped, or held until its cause is fixed (by the engine, or its map no longer
+ * fitting), as a fault (design system); what it reaches is said in plant words. `since` is the
+ * engine's start of this fault, so a later stop of the same output is a new fault.
+ */
+export function outputFault(id: string, cause: string, held: boolean, since: number | null): Fault {
+  return { id: `output:${id}`, name: id, reason: held ? en.r3.heldBecause(cause) : cause, held, since, reaches: en.r3.outputReaches(id), action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${id}`)}` } };
+}
+
+/** A stopped or retrying source as a fault, from the engine's start of this outage; every reading goes to the running outputs. */
+export function sourceFault(source: Pick<SourceView, 'source' | 'state' | 'cause' | 'down_since_ms'>, running: readonly string[]): Fault {
+  return { id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, affectedOutputs: running, reaches: `${en.r2.routing} ${en.list(running)}`, action: { label: en.r2.openSource, href: `#/site?tab=in&selected=${encodeURIComponent(`source:${source.source}`)}` } };
+}
 
 export function useAttention() {
   const [site] = useSite();
@@ -26,17 +41,14 @@ export function useAttention() {
     // Every reading goes to every running output (the output's map picks the parts); one switched
     // off gets nothing anyway, so it is not counted as reached.
     const running = view.overview.outputs.filter((output) => output.profile.enabled).map((output) => output.id);
-    const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, affectedOutputs: running, reaches: `${en.r2.routing} ${en.list(running)}`, action: { label: en.r2.openSource, href: `#/site?tab=in&selected=${encodeURIComponent(`source:${source.source}`)}` } }));
+    const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => sourceFault(source, running));
     if (view.overview.intake_paused_since_ms !== null) { faults.push({ id: 'storage', name: en.r2.diskLowName, reason: en.r2.diskLow(view.overview.set_aside_values, view.overview.reserve_bytes), says: `${en.r2.diskLowName}: ${en.r2.diskLow(view.overview.set_aside_values, view.overview.reserve_bytes)} ${en.r2.diskLowReaches}`, since: view.overview.intake_paused_since_ms, reaches: en.r2.diskLowReaches, action: { label: en.r2.openStorage, href: '#/site?tab=kept' } }); }
-    // An output stopped, or held until its cause is fixed (by the engine, or its map no longer
-    // fitting), is a fault (design system); what it reaches is said in plant words.
-    const outputFault = (id: string, cause: string, held: boolean): Fault => ({ id: `output:${id}`, name: id, reason: held ? en.r3.heldBecause(cause) : cause, held, since: null, reaches: en.r3.outputReaches(id), action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${id}`)}` } });
     for (const output of view.overview.outputs) {
       const node = outputNodeState(output, now, settings.stale_after_ms);
-      if (node === 'stopped' || node === 'held') { faults.push(outputFault(output.id, output.cause ?? (node === 'held' ? en.r2.notKnown : en.r2.stopped), node === 'held')); }
+      if (node === 'stopped' || node === 'held') { faults.push(outputFault(output.id, output.cause ?? (node === 'held' ? en.r2.notKnown : en.r2.stopped), node === 'held', output.down_since_ms)); }
     }
     for (const held of contracts.kind === 'ready' ? contracts.data.outputs.filter((c) => c.paused !== null) : []) {
-      if (!faults.some((fault) => fault.id === `output:${held.output}`)) { faults.push(outputFault(held.output, held.paused ?? en.r2.notKnown, true)); }
+      if (!faults.some((fault) => fault.id === `output:${held.output}`)) { faults.push(outputFault(held.output, held.paused ?? en.r2.notKnown, true, held.paused_since_ms)); }
     }
     const warnings = [
       ...view.sources.filter((source) => source.state === 'stale' || source.state === 'unknown').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state] })),

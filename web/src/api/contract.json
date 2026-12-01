@@ -1198,6 +1198,7 @@
           }
         ],
         "paused": "contract broken: `reading.value` is gone",
+        "paused_since_ms": 1800000000000,
         "proposal": {
           "base": "sql-context@2",
           "cite": "example-db@3",
@@ -1225,6 +1226,7 @@
         "output": "example-uns",
         "parts": [],
         "paused": null,
+        "paused_since_ms": null,
         "proposal": null,
         "schema": null,
         "template": "{site}/{area}/{machine}/{signal}",
@@ -1241,6 +1243,7 @@
         "output": "example-cmms",
         "parts": [],
         "paused": null,
+        "paused_since_ms": null,
         "proposal": null,
         "schema": null,
         "template": null,
@@ -1256,6 +1259,7 @@
         "output": "example-kafka",
         "parts": [],
         "paused": null,
+        "paused_since_ms": null,
         "proposal": null,
         "schema": null,
         "template": null,
@@ -3038,6 +3042,7 @@
           "at_ms": 1,
           "backlog": 0,
           "cause": null,
+          "down_since_ms": null,
           "id": "archive",
           "profile": {
             "adapter": "independent-adapter",

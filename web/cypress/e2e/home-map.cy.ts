@@ -12,7 +12,7 @@ describe('Home map', () => {
       it(`shows sites, boxes, Nexo and outputs, ${theme}, ${String(width)}x${String(height)}`, () => {
         cy.viewport(width, height);
         login('/#/');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         cy.reload();
         cy.get('.flow-heading').then(($h) => {
           expect([...$h].map((h) => h.textContent)).to.deep.equal([r.sites, r.boxes, r.nexo, r.outputs]);

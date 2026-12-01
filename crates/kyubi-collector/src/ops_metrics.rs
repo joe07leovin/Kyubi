@@ -17,11 +17,43 @@ pub struct Sample {
     pub puback: Option<Duration>,
     pub puback_at: Option<kyubi_core::TimestampMs>,
     pub state: Option<&'static str>,
+    /// When the current fault began; None while it delivers.
+    pub down_since: Option<kyubi_core::TimestampMs>,
+    /// An output's: when it opened. Until its peer confirms a position it delivers nothing
+    /// anyone can count on, so that is a fault from the time it opened.
+    pub opened: Option<kyubi_core::TimestampMs>,
     /// When the link tries again.
     pub next_try: Option<kyubi_core::TimestampMs>,
     pub sizes: Option<kyubi_adapter_contract::operations::DeliverySizes>,
     /// The mapped fields the last contract check could not check against the target itself.
     pub unchecked: Vec<kyubi_adapter_contract::operations::UncheckedField>,
+}
+/// The one rule for when a fault began, for every source and output the screens show: set as
+/// one begins (at `at`), kept while it lasts, cleared when it ends, so each later fault of the
+/// same source or output has its own start.
+pub(crate) fn fault_start(
+    start: &mut Option<kyubi_core::TimestampMs>,
+    faulty: bool,
+    at: kyubi_core::TimestampMs,
+) {
+    if !faulty {
+        *start = None;
+    } else if start.is_none() {
+        *start = Some(at);
+    }
+}
+impl Sample {
+    /// A fault as the screens show it: a cause, or down, stopped or held, or an opened output
+    /// whose peer has confirmed no position yet.
+    fn faulty(&self) -> bool {
+        self.diagnostic.is_some()
+            || matches!(self.state, Some("down" | "stopped" | "held"))
+            || (self.opened.is_some() && self.acknowledged.is_none())
+    }
+    fn mark(&mut self, now: kyubi_core::TimestampMs) {
+        let faulty = self.faulty();
+        fault_start(&mut self.down_since, faulty, now);
+    }
 }
 #[derive(Debug)]
 /// One delivery link's metrics, stamped with the engine's clock.
@@ -30,6 +62,20 @@ impl LinkMetrics {
     /// A link sample that stamps with the engine's clock.
     pub fn new(clock: crate::engine_ports::Clock) -> Self {
         Self(Mutex::default(), clock)
+    }
+    /// An output's link sample, opened now: a fault from now until its peer confirms a position.
+    pub(crate) fn opened(clock: crate::engine_ports::Clock) -> Self {
+        let now = clock.now();
+        let mut sample = Sample {
+            opened: Some(now),
+            ..Sample::default()
+        };
+        sample.mark(now);
+        Self(Mutex::new(sample), clock)
+    }
+    /// The engine's time now.
+    pub(crate) fn now(&self) -> kyubi_core::TimestampMs {
+        self.1.now()
     }
     pub fn snapshot(&self) -> Sample {
         self.0
@@ -58,20 +104,19 @@ impl LinkObserver for LinkMetrics {
             sample.puback = None;
             sample.puback_at = None;
         }
+        sample.mark(self.1.now());
     }
 }
 impl PublishObserver for LinkMetrics {
     fn failure(&self, reason: &str) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .diagnostic = Some(reason.into());
+        let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        sample.diagnostic = Some(reason.into());
+        sample.mark(self.1.now());
     }
     fn delivered(&self, through: Option<kyubi_core::SeqId>) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .acknowledged = through;
+        let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        sample.acknowledged = through;
+        sample.mark(self.1.now());
     }
     fn broker(&self, address: &str) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).broker = Some(address.to_owned());
@@ -86,6 +131,7 @@ impl PublishObserver for LinkMetrics {
             )
         });
         sample.diagnostic = state.cause().map(str::to_owned);
+        sample.mark(self.1.now());
     }
     fn acknowledged(&self, elapsed: Duration) {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -145,7 +191,7 @@ impl Metrics {
             name: name.into(),
             generation: self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             owner: self.clone(),
-            sample: Arc::new(LinkMetrics::new(self.clock.clone())),
+            sample: Arc::new(LinkMetrics::opened(self.clock.clone())),
         })
     }
     pub fn faces(&self) -> Vec<(String, Sample)> {
@@ -307,5 +353,79 @@ mod failure_tests {
         );
         face.link(LinkState::Up);
         assert!(metrics.faces()[0].1.diagnostic.is_none());
+    }
+}
+
+#[cfg(test)]
+mod fault_start_tests {
+    use super::*;
+    use kyubi_adapter_contract::operations::DestinationState;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    /// A clock the test moves by hand.
+    #[derive(Debug, Default)]
+    struct Hand(AtomicI64);
+    impl crate::engine_ports::WallClock for Hand {
+        fn now(&self) -> kyubi_core::TimestampMs {
+            kyubi_core::TimestampMs::new(self.0.load(Ordering::Acquire))
+        }
+    }
+    #[test]
+    fn each_stop_of_an_output_has_its_own_start_and_a_delivering_output_has_none() {
+        let hand = Arc::new(Hand::default());
+        let metrics = Arc::new(Metrics::new(hand.clone()));
+        let face = metrics.face("lake");
+        face.link(LinkState::Up);
+        face.delivered(Some(kyubi_core::SeqId::FIRST));
+        let since = || metrics.faces()[0].1.down_since;
+        assert_eq!(since(), None);
+        hand.0.store(1_000, Ordering::Release);
+        face.state(&DestinationState::Stopped {
+            cause: "refused".into(),
+        });
+        assert_eq!(since(), Some(kyubi_core::TimestampMs::new(1_000)));
+        // Still the same fault: its start does not move.
+        hand.0.store(2_000, Ordering::Release);
+        face.failure("refused again");
+        face.state(&DestinationState::Held {
+            cause: "contract broken".into(),
+            next_check: Duration::from_secs(1),
+        });
+        assert_eq!(since(), Some(kyubi_core::TimestampMs::new(1_000)));
+        // It delivers again, then stops again later: a new fault with its own start.
+        hand.0.store(3_000, Ordering::Release);
+        face.state(&DestinationState::Delivering);
+        assert_eq!(since(), None);
+        hand.0.store(4_000, Ordering::Release);
+        face.state(&DestinationState::Down {
+            cause: "refused".into(),
+            next_try: Duration::from_secs(1),
+        });
+        assert_eq!(since(), Some(kyubi_core::TimestampMs::new(4_000)));
+    }
+    #[test]
+    fn an_output_never_confirmed_is_a_fault_from_when_it_opened() {
+        let hand = Arc::new(Hand::default());
+        let metrics = Arc::new(Metrics::new(hand.clone()));
+        hand.0.store(500, Ordering::Release);
+        let face = metrics.face("lake");
+        hand.0.store(900, Ordering::Release);
+        face.link(LinkState::Up);
+        let since = || metrics.faces()[0].1.down_since;
+        // Up, but no position confirmed: a fault since it opened, not since it was looked at.
+        assert_eq!(since(), Some(kyubi_core::TimestampMs::new(500)));
+        hand.0.store(1_500, Ordering::Release);
+        face.state(&DestinationState::Delivering);
+        assert_eq!(since(), Some(kyubi_core::TimestampMs::new(500)));
+        // Its first confirmed position ends it.
+        face.delivered(Some(kyubi_core::SeqId::FIRST));
+        assert_eq!(since(), None);
+        // Opened again (a restart): a new fault with its own start.
+        hand.0.store(3_000, Ordering::Release);
+        let again = metrics.face("lake");
+        again.link(LinkState::Up);
+        assert_eq!(
+            metrics.faces()[0].1.down_since,
+            Some(kyubi_core::TimestampMs::new(3_000))
+        );
     }
 }

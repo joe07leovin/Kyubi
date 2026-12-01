@@ -266,6 +266,7 @@ fn samples() -> serde_json::Value {
             cause: None,
             at_ms: Some(1),
             backlog: Some(0),
+            down_since_ms: None,
         }],
         ..Default::default()
     };
@@ -861,6 +862,7 @@ fn samples() -> serde_json::Value {
             fit: FitView::Loses { parts: vec!["relationship".into()] },
             proposal: Some(ContractView { languages: vec![], language: None, cite: "example-db@3".into(), base: "sql-context@2".into(), digest: "cd".repeat(32), losses: vec![], lines: vec![], tables: vec![] }),
             paused: Some("contract broken: `reading.value` is gone".into()),
+            paused_since_ms: Some(1_800_000_000_000),
             unchecked: vec![UncheckedFieldView { field: "reading.unit".into(), why: UncheckedWhy::Created }],
             parts: vec![MapPart { name: "value".into(), group: "reading".into(), kind: "number".into() }],
             fields: vec![MapField { name: "reading.value".into(), kind: "number".into(), required: true, object: Some("reading".into()), guess: None }, MapField { name: "area.name".into(), kind: "text".into(), required: false, object: Some("area".into()), guess: Some("no table is called area; matched by meaning".into()) }],
@@ -868,11 +870,11 @@ fn samples() -> serde_json::Value {
             schema: Some("PostgreSQL context tables".into()),
             template: None,
         }, OutputContractView {
-            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()),
+            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, paused_since_ms: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()),
         }, OutputContractView {
-            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, paused_since_ms: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
         }, OutputContractView {
-            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, paused_since_ms: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
         }] },
         "source_contracts_query": LookQuery::SourceContracts {},
         "source_contracts": SourceContractsView { sources: vec![SourceContractView {

@@ -224,7 +224,7 @@ const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stoppe
 const siteView = object<SiteView>({ id: text, label: text, purpose: text });
 const presentation = object<Presentation>({ icon: list(text), tags: list(text) });
 const connectionView = object<ConnectionView>({ adapter: text, version: text, protocol: text, address: nullable(text), tags: count, enabled: flag, presentation: nullable(presentation) });
-const destinationView = object<DestinationView>({ id: text, profile: connectionView, state: nullable(text), cause: nullable(text), at_ms: nullable(count), backlog: nullable(count) });
+const destinationView = object<DestinationView>({ id: text, profile: connectionView, state: nullable(text), cause: nullable(text), at_ms: nullable(count), backlog: nullable(count), down_since_ms: nullable(count) });
 const helpMap: Decoder<Readonly<Record<string, string>>> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, text(item, `${path}.${key}`)]));
@@ -910,7 +910,7 @@ export const languageTermsPage = object<LanguageTermsPage>({
 
 export const outputContractsView = object<OutputContractsView>({
   outputs: list(object<OutputContractView>({
-    output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),
+    output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text), paused_since_ms: nullable(count),
     unchecked: absent(list(object<UncheckedField>({ field: text, why: oneOf(['self_made', 'created'] as const) })), []),
     parts: list(mapPart),
     fields: list(mapField),

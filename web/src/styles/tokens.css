@@ -9,7 +9,7 @@
   --edge-1: #e3e5e4;
   --fg-1: #111213;
   --fg-2: #46494c;
-  --fg-3: #46494c;
+  --fg-3: #5c5f62;
   --mark-decorative: #8a8e92;
   --outline-functional: #747a7f;
   --edge-2: #d0d3d3;
@@ -41,7 +41,7 @@
   --edge-1: #172638;
   --fg-1: #eeeae0;
   --fg-2: #b9bcc2;
-  --fg-3: #b9bcc2;
+  --fg-3: #9b9ea4;
   --mark-decorative: #7d8796;
   --outline-functional: #8295ae;
   --edge-2: #23374f;
@@ -72,7 +72,7 @@
     --edge-1: #172638;
     --fg-1: #eeeae0;
     --fg-2: #b9bcc2;
-    --fg-3: #b9bcc2;
+    --fg-3: #9b9ea4;
     --mark-decorative: #7d8796;
     --outline-functional: #8295ae;
     --edge-2: #23374f;
@@ -109,7 +109,11 @@
   --text-secondary: var(--fg-2);
   /* The one colour of a select's chevron, both themes. */
   --select-chevron: var(--text-secondary);
-  --text-muted: var(--fg-3);
+  /* Muted text may sit on any ground, a tint or the selection too, so it keeps the index ink. */
+  --text-muted: var(--fg-2);
+  /* The third ink (owner 2026-11-30, OpenBridge-style depth): column headings and helper lines,
+     on the page, panel and inset grounds only (AA there), never on a tint or the selection. */
+  --text-tertiary: var(--fg-3);
   --line-read: var(--fg-2);
   --accent-primary: var(--blued);
   --accent-primary-hover: var(--blued);
@@ -241,6 +245,8 @@
   --sr-size: 1px;
   --layer-menu: 10;
   --flow-edge-width: 280px;
+  /* A map column never narrower than a box name and its padding; a narrow screen scrolls the map. */
+  --flow-column-min: 128px;
   --progress-width: 232px;
   /* Short set-up steps: list and form as one block, centred in the content (owner 2026-11-19). */
   --setup-block: 1100px;

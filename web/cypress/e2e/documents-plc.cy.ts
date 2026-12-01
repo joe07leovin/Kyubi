@@ -12,7 +12,7 @@ const NAME = 'LINE-A-program.xml';
 
 function theme(name: (typeof THEMES)[number]) {
   cy.window().then((win) => {
-    win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme: name, askOpen: false, dismissedFault: null }));
+    win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme: name, askOpen: false, dismissedFaults: [] }));
   });
   cy.reload();
   cy.get('html').should('have.attr', 'data-theme', name);

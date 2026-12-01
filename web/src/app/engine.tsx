@@ -2,7 +2,7 @@
 // whether Kyubi is answering. When it is not, screens drop what they showed: old values are
 // never live.
 import { createContext, useCallback, useContext, useEffect, useRef, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUrlState } from './url';
 import { Refused, Unreachable, type Client } from '../api/client';
 import type { ErrorCode, ScreenSettings } from '../api/types';
@@ -54,6 +54,15 @@ export function useAskAgain(): () => void {
 }
 /** One cache entry per exact engine question; all observers share its in-flight request.
  * Query owns refresh, cancellation, stale time and garbage collection; no second poll store. */
+/**
+ * Whether some part of the page still waits for its first answer from the engine. A part asking
+ * again while it shows an answer is not waiting. The page marks itself busy meanwhile, so a
+ * screen reader (and a capture) knows the screen is not complete yet.
+ */
+export function useFirstAnswersPending(): boolean {
+  return useIsFetching({ queryKey: queryKeys.engine, predicate: (query) => query.state.data === undefined }) > 0;
+}
+
 export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly [Polled<T>, () => void] {
   const engine = useEngine();
   const cache = useQueryClient();

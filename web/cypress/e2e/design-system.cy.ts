@@ -71,7 +71,7 @@ describe('design-system gate', () => {
         });
         cy.intercept('POST', '/v1/context/review', { statusCode: 400, body: { error: 'refused', code: 'evidence_unknown', message: 'Unknown evidence' } });
         login('/#/site?tab=tags');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         cy.reload();
         cy.contains('button', en.tags.placeTags(1)).click();
         if (evidence.length) { cy.get('[role=dialog] select').select('drawing'); }
@@ -219,7 +219,7 @@ describe('design-system gate', () => {
       it(`shoots Kept with Trend and Latest, ${theme}, ${String(width)}x${String(height)}`, () => {
         cy.viewport(width, height);
         login('/#/site?tab=kept');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         cy.reload();
         cy.get('html').should('have.attr', 'data-theme', theme);
         logo(theme);
@@ -240,7 +240,7 @@ describe('design-system gate', () => {
       it(`shoots the Site, In, Out and Writes tabs, ${theme}, ${String(width)}x${String(height)}`, () => {
         cy.viewport(width, height);
         login('/#/site');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         // A visit that changes only the hash does not reload: read the preference again.
         cy.reload();
         const f = en.source.facts;
@@ -264,7 +264,7 @@ describe('design-system gate', () => {
       it(`shoots From drawings, ${theme}, ${String(width)}x${String(height)}`, () => {
         cy.viewport(width, height);
         login('/#/model?tab=drawings');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         cy.reload();
         cy.get('html').should('have.attr', 'data-theme', theme);
         cy.get('section[aria-label="pumping-a1.dexpi.xml"]').should('be.visible');
@@ -287,7 +287,7 @@ describe('design-system gate', () => {
       it(`shoots Learning, Teach and a version waiting in Decisions, ${theme}, ${String(width)}x${String(height)}`, () => {
         cy.viewport(width, height);
         login('/#/learning');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         cy.reload();
         for (const [name, route, ready] of [
           ['learning', '/#/learning', en.learning.ranges],
@@ -317,7 +317,7 @@ describe('design-system gate', () => {
       it(`shoots Start from a template, ${theme}, ${String(width)}x${String(height)}`, () => {
         cy.viewport(width, height);
         login('/#/setup');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         // The templates are on the Name step (an earlier test may have named the site already).
         cy.visit('/#/setup?step=name');
         cy.reload();
@@ -418,7 +418,7 @@ describe('design-system gate', () => {
         onBeforeLoad(win) {
           win.sessionStorage.clear();
           win.localStorage.clear();
-          win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null }));
+          win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] }));
         },
       });
       cy.task('token').then((token) => {

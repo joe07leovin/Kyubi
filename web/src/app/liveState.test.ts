@@ -6,7 +6,7 @@ import { allWorking, counts, outputLive } from './liveState';
 
 const NOW = 1_800_000_000_000;
 const STALE = 15_000;
-const output = (over: Partial<DestinationView>): DestinationView => ({ id: 'out', profile: { adapter: 'sender', version: '1', protocol: 'MQTT', address: null, tags: 0, enabled: true, presentation: null }, state: 'up', cause: null, at_ms: NOW - 1_000, backlog: 0, ...over });
+const output = (over: Partial<DestinationView>): DestinationView => ({ id: 'out', profile: { adapter: 'sender', version: '1', protocol: 'MQTT', address: null, tags: 0, enabled: true, presentation: null }, state: 'up', cause: null, at_ms: NOW - 1_000, backlog: 0, down_since_ms: null, ...over });
 
 describe('one honest state model (UX-01)', () => {
   it('an output sends only from a fresh delivery; never started or never delivered is not known; off is off', () => {

@@ -228,6 +228,9 @@ pub struct FaceStatus {
     pub puback: Option<Duration>,
     /// When that acknowledgement was observed.
     pub puback_at: Option<TimestampMs>,
+    /// When the current fault began (a cause, or down, stopped or held); None while it delivers.
+    /// Each new fault has its own time, so a later stop of the same output is a new one.
+    pub down_since: Option<TimestampMs>,
     /// Missing/corrupt position evidence is distinct from zero backlog.
     pub diagnostic: Option<String>,
     /// Delivering, waiting, down, stopped or held; absent before the first report.

@@ -40,7 +40,7 @@ the exact CSS values are below.
 | Selected background | #C8D2DD | #2B4A76 | Selected row, node or rail item, with selected ink and an explicit selection cue |
 | Primary foreground | #111213 | #EEEAE0 | Titles, values, body, control labels, alert messages |
 | Secondary foreground | #46494C | #B9BCC2 | Labels, units, timestamps, helper text, readable diagram wires |
-| Tertiary foreground | #46494C | #B9BCC2 | Captions, low-priority metadata (distinguished by size, weight, placement) |
+| Tertiary foreground | #5C5F62 | #9B9EA4 | Column headings and helper lines (owner 2026-11-30, three inks); AA on the primary, secondary and tertiary backgrounds only, never on a state tint or the selection (role --text-tertiary; --text-muted stays the secondary ink) |
 | Selected foreground | #14243D | #EEF2F8 | Labels and values on the selected background |
 | Decorative marks | #8A8E92 | #7D8796 | Idle ticks and ornamental rules |
 | Page edge | #E3E5E4 | #172638 | Quiet page separators |

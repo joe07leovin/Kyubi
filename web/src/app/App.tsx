@@ -25,7 +25,7 @@ import { Login, type Session } from '../features/auth/Login';
 import { FirstRun } from '../features/auth/FirstRun';
 import { forgetFirstRun, firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
-import { EngineContext, useAskAgain, usePoll, type Engine } from './engine';
+import { EngineContext, useAskAgain, useFirstAnswersPending, usePoll, type Engine } from './engine';
 import { useSite } from './site';
 import { useDecisionCount, useWaitingTagCount } from './decisions';
 import { useLeaving } from './motion';
@@ -242,6 +242,7 @@ function Workspace() {
   const waiting = useDecisionCount();
   const waitingTags = useWaitingTagCount();
   const attention = useAttention();
+  const waitingFirst = useFirstAnswersPending();
   const askAgain = useAskAgain();
   const faults =attention.state.kind === 'faults' ? attention.state.faults : [];
   const toast = useFaultToast(faults, attention.ready, active !== null || leaving, settings.notice_ms);
@@ -280,7 +281,7 @@ function Workspace() {
         items={screens.filter((s) => s.placement === 'top').map(item)}
         end={screens.filter((s) => s.placement === 'end').map(item)}
       />
-      <main id="view">
+      <main id="view" aria-busy={waitingFirst ? true : undefined}>
         {/* Kyubi not answering, or every value old, bands every screen (design skill, banners). */}
         {attention.state.kind === 'offline' || attention.state.kind === 'stale' ? <FaultBanner state={attention.state} now={attention.now} onRetry={askAgain} /> : null}
         <RecoveryBanner />

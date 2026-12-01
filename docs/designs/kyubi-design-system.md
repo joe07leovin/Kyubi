@@ -17,7 +17,8 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
     enough to read as three layers at a glance (owner 2026-11-22: "everything looks the same, no
     order or depth").
   - Inks, strong to quiet: --fg-1 hands (titles, values) #111213, --fg-2 indexes (labels, body)
-    #46494c, --fg-3 minute track (units, raw tags, captions) #8a8e92.
+    #46494c, --fg-3 minute track (column headings, helper lines) #5c5f62, dark #9b9ea4 (owner
+    2026-11-30: AA on the page, panel and inset grounds only; never on a tint or the selection).
   - Box borders are a darker tone of the box's own ground (--edge-1 #e3e5e4 rules on the bg-1
     page, --edge-2 #d0d3d3 on bg-2, --edge-3 #bcc1c4 on bg-3), never black or a solid colour. Selected items are one step darker than the box,
     galvanised blue-grey --sel-bg #c8d2dd with ink --sel-fg #14243d (dark: #2b4a76 / #eef2f8); no

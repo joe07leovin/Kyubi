@@ -238,6 +238,7 @@ impl Ports {
                     cause: observed.and_then(|face| face.diagnostic.clone()),
                     at_ms: observed.and_then(|face| face.puback_at.map(TimestampMs::get)),
                     backlog: observed.and_then(|face| face.backlog_records),
+                    down_since_ms: observed.and_then(|face| face.down_since.map(TimestampMs::get)),
                 })
             })
             .collect();
