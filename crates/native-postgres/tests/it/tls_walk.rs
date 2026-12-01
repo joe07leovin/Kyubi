@@ -5,7 +5,8 @@
 //!   (b) a SCRAM-SHA-256 login with `channel_binding=require` succeeds, which only happens when
 //!       tls-server-end-point binding works over rustls;
 //!   (c) a certificate from an authority nobody trusts is refused;
-//!   (d) `sslmode=disable` sends no TLS at all, and the server reports none.
+//!   (d) the adapter's own `tls = "disabled"` setting sends no TLS at all, and the server
+//!       reports none.
 //! Run: cargo test -p native-postgres --test main -- tls_walk:: --ignored --nocapture
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout)]
 use kyubi_security::issue::{Identity, KeyUsages, Request as CertificateRequest};
@@ -147,8 +148,11 @@ async fn a_private_authority_scram_channel_binding_refusal_and_plain_text_behave
             .unwrap(),
         );
     }
-    let mut sink =
-        kyubi_sql_sink::Sql::<native_postgres::Postgres>::new(&native_postgres::DOCUMENTS);
+    // The same composition the executable uses (src/main.rs -> profile::run_cli).
+    let mut sink = kyubi_sql_sink::profile::backend::<native_postgres::Postgres>(
+        &native_postgres::DOCUMENTS,
+        None,
+    );
     sink.open(
         kyubi_core::testing::sample_log(),
         settings,
@@ -165,7 +169,9 @@ async fn a_private_authority_scram_channel_binding_refusal_and_plain_text_behave
     let task = tokio::spawn(connection);
     let row = client
         .query_one(
-            "select count(*), count(*) filter (where s.ssl) from pg_stat_ssl s              join pg_stat_activity a using (pid)              where a.datname = 'example' and a.usename = 'owner' and s.pid <> pg_backend_pid()",
+            "select count(*), count(*) filter (where s.ssl) from pg_stat_ssl s \
+             join pg_stat_activity a using (pid) \
+             where a.datname = 'example' and a.usename = 'owner' and s.pid <> pg_backend_pid()",
             &[],
         )
         .await

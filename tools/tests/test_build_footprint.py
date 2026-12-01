@@ -110,8 +110,7 @@ class Guard(unittest.TestCase):
                     footprint.provider_violations([{"name": "a"}], {"!!": None})
 
     def test_a_failing_per_package_tree_fails_too(self):
-        calls = [subprocess.CompletedProcess([], 0, stdout="a v1.0.0
-", stderr=""),
+        calls = [subprocess.CompletedProcess([], 0, stdout="a v1.0.0\n", stderr=""),
                  subprocess.CompletedProcess([], 101, stdout="", stderr="error: could not resolve")]
         with patch.object(footprint, "tree", side_effect=calls):
             with self.assertRaises(RuntimeError):
