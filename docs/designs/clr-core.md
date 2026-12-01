@@ -101,19 +101,29 @@ works from the workspace, not from lists:
   values, the forms the writer returns, and an output's own record that carries one. `Snapshot` and
   `Projection` are in it. A second test (`nothing_but_the_clr_writer_builds_bytes_from_the_model`) reads every
   workspace package, not only the outputs, with the types of readings and context sets (without the log
-  layer's own envelope and gap): what it finds and is not yet moved is named, with why, in
-  `crates/kyubi-connectors/tests/model_bytes_pending.toml`, which only shrinks. Open there today: the
-  context publication (`kyubi-sink-context`, the MQTT `context_layout` topics). Not caught by name at all:
-  the Sparkplug template births and engineering properties (`kyubi-mqtt` `kokonoe_*`) and the parquet
-  export command (`kyubi-role-exports`, through `kyubi-presentation` and `kyubi-parquet`), which build
-  their bytes through types the guard does not read as model data.
+  layer's own envelope and gap) and fails on whatever builds bytes from them outside the writer. It reads
+  three codec kinds too, by what a function builds and what it names, never by a list: a Sparkplug property
+  or template value (`Property`, `TemplateValue`, `PropertyValue::..`) built anywhere but in a function that
+  converts a CLR form and names no read model (the engineering properties, the point identity, template
+  definitions and instances); any value of the Sparkplug codec (the package that defines `TemplateValue`
+  and `PropertyValue`; its own conversions are not read) built in a function that names a reading or a
+  context set (the template model built from the sealed set); and Arrow records (`RecordBatch`, an Arrow
+  array or builder, in a file that uses an Arrow or Parquet crate) built in a function that names the read
+  model, the log's records included (a Parquet file of readings). Each kind is proved red on a planted
+  violation and quiet on the conversions the writer's forms need
+  (`the_model_bytes_guard_catches_sparkplug_and_arrow_built_from_the_model`). Nothing is pending: there is no
+  list of exceptions, and the test fails if `tests/model_bytes_pending.toml` comes back. The context documents
+  the Sparkplug output publishes beside its metrics (one retained document per asset on
+  `kyubi/context/<log>/<asset id>`) are `Writer::documents` under `context-documents@1`, laid out by the
+  publication layout's `[context]` section (`Writer::laid_out`), byte for byte what the layout render in
+  `kyubi-sink-context` wrote (`kokonoe_projection.rs`, against `tests/fixtures/context-documents-before.json`).
 - A package that is no output and keeps such bytes inside Kyubi says why in its own manifest,
   `[package.metadata.kyubi] model-bytes = "<reason>"`, from a small set that is data
   (`crates/kyubi-connectors/tests/model_bytes_reasons.toml`, each with its meaning and the crates it
   must and must not depend on). The guard verifies the reason from the code and the dependencies, never
   trusts it (`a_declared_model_bytes_reason_has_to_hold` plants each violation): the package is no output
   and runs no wire encoder (`reading_body`, `Row::from_envelope`, `kyubi_payload::encode`), it does build
-  such bytes (a reason nothing needs is a fault, as a stale pending entry is), and its dependencies are the
+  such bytes (a reason nothing needs is a fault), and its dependencies are the
   reason's. Nothing here leaves Kyubi: shipping bytes out is the writer's, for every reason.
   - `screen-answer`: Kyubi's own screens and files, the UI and CLI answers through the engine API and the
     state files Kyubi reads back (`kyubi-collector`: log view, operations, reload state). Needs `kyubi-engine-api`.

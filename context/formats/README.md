@@ -15,11 +15,12 @@ target confirms the record that carries it: the package hands the host one count
 loss with the confirmation (`Outcome::Delivered`, `lost`), and the host keeps the count beside the
 destination's position, once per record, for `kyubi status`.
 
-A row profile may also declare `model_field`s: the metadata cells of the plant model's rows (one row per meaning of each thing of a context set; `model_log`, `model_id`, `model_version`, `model_edition`, `model_valid_from`, `model_valid_to`, `model_signature`). The writer adds every attribute of the thing as a text cell and the attributes its references reach, and an output maps the cells by name (`Writer::model`).
+A row (or JSON documents) profile may also declare `model_field`s: the metadata cells of the plant model's rows (one row per meaning of each thing of a context set; `model_log`, `model_id`, `model_version`, `model_edition`, `model_valid_from`, `model_valid_to`, `model_signature`). The writer adds every attribute of the thing as a text cell and the attributes its references reach, and an output maps the cells by name (`Writer::model`).
 
 | Profile | For |
 |---|---|
 | `readable-json` | Message transports (brokers, topics, posts) |
+| `context-documents` | The plant model as keyed documents (family `json`): one document per thing of the publication layout's root type (an asset) with the rows that refer to it, the rows the set closed and whether it is gone; its `context_field`s are the document's own fields, its `model_field`s each row's metadata, and the layout's `[context]` section (handed to the writer, `Writer::laid_out`) says which types it holds and how every key is spelt. What the Sparkplug output publishes on the MQTT context topics (`Writer::documents`) |
 | `readable-row` | PostgreSQL, TimescaleDB and Parquet (version 6: the plant model's rows too (`model_field`); version 5: each reading's measure, and a `labels` table) (gaps in their own table; NaN, infinity, raw bytes and 8-bit codes carried as they are; PostgreSQL holds u8 as `smallint`, u64 as `numeric(20,0)`) |
 | `sql-row` | MySQL, MariaDB and SQL Server (version 6: the plant model's rows too (`model_field`); version 5: each reading's measure, and a `labels` table; gaps in their own table; no NaN or infinity: written as no value, a loss; u64 is `BIGINT UNSIGNED` in MySQL and MariaDB, `DECIMAL(20,0)` and u8 `SMALLINT` in SQL Server) |
 | `influx-row` | InfluxDB (no NaN or infinity, bytes as base64 text, no 8-bit columns; the line's time is the reading's time, device clock else receipt clock; a context set over the 64 KB string-field limit is a loss) |

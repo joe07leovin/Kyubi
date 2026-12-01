@@ -103,7 +103,9 @@ CLR writer like every other cell (owner decision, hole 60; context/formats/READM
   (`crates/kyubi-mqtt/tests/context_goldens.rs`); a context set goes out as one retained message
   per asset on the topic it always had, `kyubi/context/<log>/<asset id>` (tested against the old
   layout rule, `kokonoe_projection.rs`), and a topic the output no longer owns is cleared; a
-  history recovery is declared not sent.
+  history recovery is declared not sent. Beside Sparkplug the same topics hold the layout's
+  context documents, written by `Writer::documents` under `context-documents@1` (the publication
+  layout's `[context]` section lays them out), byte for byte what the old layout render wrote.
 - Every non-SQL output has an agreement test (`crates/kyubi-bin/tests/output_agrees.rs`): each
   package's own encoder, its bytes read back in the target's terms, compared with its edge schema.
 
