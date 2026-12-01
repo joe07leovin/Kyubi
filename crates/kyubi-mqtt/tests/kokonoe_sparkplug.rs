@@ -973,6 +973,122 @@ mod templates {
         }
     }
 
+    /// Each point's mapping facts for the pinned template transcript: units with and without a
+    /// display name, limits that agree and disagree across things, one that does not read as a
+    /// number, a role and a meaning.
+    fn pinned_facts(site: &[Pt]) -> BTreeMap<kyubi_core::ChannelId, BTreeMap<String, String>> {
+        use kyubi_context::engineering as e;
+        let facts = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect()
+        };
+        let level = |high: &str| {
+            facts(&[
+                (e::SEMANTIC_ROLE, "measure"),
+                (e::UNIT_CODE, "m"),
+                (e::UNIT_NAME, "metre"),
+                (e::RANGE_LOW, "0"),
+                (e::RANGE_HIGH, high),
+                (e::MEANING, "Level: How full a tank or vessel is."),
+            ])
+        };
+        BTreeMap::from([
+            (channel(&site[0]).id(), level("5")),
+            (
+                channel(&site[1]).id(),
+                facts(&[
+                    (e::UNIT_CODE, "Cel"),
+                    (e::UNIT_NAME, "Cel"),
+                    (e::RANGE_LOW, "not a number"),
+                ]),
+            ),
+            (channel(&site[2]).id(), level("6")),
+            (channel(&site[3]).id(), facts(&[(e::MEANING, "Running")])),
+            (channel(&site[4]).id(), facts(&[(e::UNIT_NAME, "litre per second")])),
+        ])
+    }
+
+    /// The templated and flat births and data of the small site, as `topic hex` lines: with the
+    /// installed context's point identity and without, under every engineering fact the
+    /// template model publishes.
+    async fn pinned_transcript() -> Vec<String> {
+        let site = small_site();
+        let (tk1_level, tk1_temp) = (channel(&site[0]), channel(&site[1]));
+        let (_store, envs) = sealed_log(vec![
+            Record::of(&snapshot("v1", &site)).unwrap(),
+            reading(
+                &tk1_level,
+                1_700_000_000_000,
+                2.5f64.to_be_bytes().to_vec(),
+                None,
+            ),
+            gap(&tk1_temp, 1_700_000_001_000),
+            reading(
+                &tk1_level,
+                1_700_000_000_500,
+                1.0f64.to_be_bytes().to_vec(),
+                Some(LateDelivery::Backfill { gap: at(3) }),
+            ),
+        ])
+        .await;
+        let facts: BTreeMap<_, _> = pinned_facts(&site)
+            .into_iter()
+            .map(|(c, f)| (c, kyubi_mqtt::kokonoe_template::Engineering::from_row(&f)))
+            .collect();
+        let mut out = Vec::new();
+        let mut line = |m: &kyubi_mqtt::kokonoe_sparkplug::SparkplugMessage| {
+            let hex: String = sparkplug_proto::encode(&m.payload)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            out.push(format!("{} {hex}", m.topic));
+        };
+        for identified in [false, true] {
+            let mut published = Layout::default();
+            published.context_identity = identified;
+            let mut f = templated(&site, layout())
+                .with_engineering(facts.clone())
+                .with_layout(published.clone());
+            f.rebuild(&envs[0]);
+            for m in f.birth(BdSeq::new(1), TimestampMs::new(1_700_000_000_000)) {
+                line(&m);
+            }
+            for e in &envs[1..] {
+                if let Some(m) = f.data(e) {
+                    line(&m);
+                }
+            }
+            // The flat shape of the same site: every point a metric of its own.
+            let mut flat = super::face().with_layout(published);
+            for m in flat.birth(BdSeq::new(2), TimestampMs::new(1_700_000_000_000)) {
+                line(&m);
+            }
+        }
+        out
+    }
+
+    /// The template model's bytes are pinned (hole 60, B8 and B9): definitions, instances,
+    /// engineering properties and the birth metric of a point with no record yet, written by the
+    /// CLR writer, publish exactly what the face built before the move.
+    #[tokio::test]
+    async fn template_payloads_are_pinned() {
+        let got = pinned_transcript().await;
+        let pinned = fixtures().join("templates.hex");
+        // Re-pin on purpose only (a deliberate wire change), then review the diff.
+        if std::env::var_os("KYUBI_WRITE_PINS").is_some() {
+            std::fs::write(&pinned, got.join("\n") + "\n").unwrap();
+            panic!("re-pinned {}: review the diff, then run again without KYUBI_WRITE_PINS", pinned.display());
+        }
+        let want = std::fs::read_to_string(&pinned).unwrap();
+        let want: Vec<&str> = want.lines().collect();
+        assert_eq!(got.len(), want.len(), "message count");
+        for (n, (got, want)) in got.iter().zip(&want).enumerate() {
+            assert_eq!(got, want, "message {n}");
+        }
+    }
+
     #[tokio::test]
     async fn flat_shape_ignores_the_context_model_byte_for_byte() {
         let flat = Layout::default().sparkplug.unwrap();
