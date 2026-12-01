@@ -3646,6 +3646,7 @@ dependencies = [
  "arrow-schema",
  "bytes",
  "kyubi-clr",
+ "kyubi-context-contract",
  "kyubi-core",
  "parquet",
  "thiserror 2.0.21",

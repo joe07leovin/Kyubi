@@ -300,9 +300,16 @@ async fn every_column_type_round_trips_to_its_arrow_type() {
     let writer = Writer::load(&shipped_formats().unwrap(), EVERY_TYPE).unwrap();
     let mut memory = Memory::default();
     // One row group, so the file reads back as one batch.
-    write_range_with(&store, range, rows(values.len()), writer, &no_record_in_force, &mut memory)
-        .await
-        .unwrap();
+    write_range_with(
+        &store,
+        range,
+        rows(values.len()),
+        writer,
+        &no_record_in_force,
+        &mut memory,
+    )
+    .await
+    .unwrap();
     let batches = read(&memory.files["readings"]);
     let schema = batches[0].schema();
     for (name, kind) in [
@@ -354,7 +361,15 @@ async fn a_profile_naming_another_parquet_type_is_refused() {
     let writer = Writer::load(&shipped_formats().unwrap(), &text).unwrap();
     let (store, range) = sealed(records(&matrix::readings(&sample_log(), &[Typed::U64(1)]))).await;
     let mut memory = Memory::default();
-    let result = write_range_with(&store, range, rows(1), writer, &no_record_in_force, &mut memory).await;
+    let result = write_range_with(
+        &store,
+        range,
+        rows(1),
+        writer,
+        &no_record_in_force,
+        &mut memory,
+    )
+    .await;
     assert!(
         matches!(&result, Err(ExportError::Profile(why)) if why.contains("INT64")),
         "{result:?}"
@@ -491,7 +506,10 @@ async fn an_empty_range_is_refused() {
 /// with no kind in force the same readings have no context (a recorded loss).
 #[tokio::test]
 async fn a_range_reads_against_the_context_in_force_where_it_starts() {
-    let log = records(&matrix::readings_in_context(&[Typed::I64(1), Typed::I64(2)]));
+    let log = records(&matrix::readings_in_context(&[
+        Typed::I64(1),
+        Typed::I64(2),
+    ]));
     let (store, range) = sealed(log).await;
     // From the first reading on: the context set is before the range.
     let start = range.start.next().unwrap();
@@ -529,5 +547,8 @@ async fn a_range_reads_against_the_context_in_force_where_it_starts() {
     assert!(!lost);
     let (unresolved, lost) = machine(&no_record_in_force).await;
     assert!(unresolved.iter().all(Option::is_none), "{unresolved:?}");
-    assert!(lost, "a context path that does not resolve is a recorded loss");
+    assert!(
+        lost,
+        "a context path that does not resolve is a recorded loss"
+    );
 }
