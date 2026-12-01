@@ -34,7 +34,7 @@ pub enum StartError {
     #[error("Front door credentials are missing or ambiguous")]
     Identity,
     /// Non-loopback serving needs encryption and login.
-    #[error("A non-loopback address requires TLS and configured login")]
+    #[error("Another computer needs encryption ([tls]) and an identity or admin_role to sign in")]
     RemoteSecurity,
     /// Invalid certificate/key; no raw parser diagnostic is retained.
     #[error("Front door TLS material is invalid or unavailable")]

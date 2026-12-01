@@ -248,18 +248,6 @@ pub(crate) fn door_settings(
         ));
     }
     if !settings.bind.ip().is_loopback() {
-        if settings.tls.is_none() {
-            return Err(anyhow!(
-                "{}: an address other than this computer's own (127.0.0.1) needs encryption: add [tls] with certificate and private_key_reference, or bind 127.0.0.1",
-                path.display()
-            ));
-        }
-        if settings.identities.is_empty() && settings.admin_role.is_none() {
-            return Err(anyhow!(
-                "{}: nobody could sign in from another computer: name an identity, or set admin_role and make the first admin on this computer",
-                path.display()
-            ));
-        }
         settings
             .validate()
             .map_err(|e| anyhow!("{}: {e}", path.display()))?;
@@ -4356,7 +4344,7 @@ mod door_address_tests {
         // browser set-up is never offered to other computers.
         let (_keep, config) = site("0.0.0.0:9470", TLS, false);
         let refused = refusal(&config);
-        assert!(refused.contains("nobody could sign in"), "{refused}");
+        assert!(refused.contains("admin_role to sign in"), "{refused}");
         let role = "admin_role = \"operator\"
 ";
         let (_keep, config) = site("0.0.0.0:9470", &format!("{role}{TLS}"), false);
