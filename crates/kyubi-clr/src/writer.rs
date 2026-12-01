@@ -545,7 +545,9 @@ impl Writer {
             .as_deref()
             .ok_or(Error::Document("a document output names its layout"))?;
         self.each(envelopes, |record| match record.shape() {
-            Some(Shape::Context) => encode_documents(record, &self.profile, layout, &addressing.context),
+            Some(Shape::Context) => {
+                encode_documents(record, &self.profile, layout, &addressing.context)
+            }
             _ => Ok(Vec::new()),
         })
     }
