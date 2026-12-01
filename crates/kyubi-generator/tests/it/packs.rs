@@ -1210,6 +1210,25 @@ fn fifth_machine_on_a_branch_gets_its_own_column_and_pipe_from_the_pump() {
     }));
 }
 
+/// Exercise the emitted FUXA script against generated machine and signal identifiers.
+#[test]
+fn fuxa_freshness_follows_each_generated_signal_timestamp() {
+    let mut model = demo();
+    model.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let (_, files) = pack("fuxa-process").generate(&model, 1, limits()).unwrap();
+    let set = tempfile::tempdir().unwrap();
+    for name in ["freshness.js", "site.json"] {
+        let (_, bytes) = files.iter().find(|(path, _)| path.ends_with(name)).unwrap();
+        std::fs::write(set.path().join(name), bytes).unwrap();
+    }
+    let status = std::process::Command::new("node")
+        .arg(root().join("generate/packs/fuxa-process/check-freshness.mjs"))
+        .arg(set.path())
+        .status()
+        .expect("Node.js is required to run the FUXA freshness proof");
+    assert!(status.success());
+}
+
 #[test]
 fn output_view_requires_and_exposes_only_the_declared_physical_names() {
     let dir = tempfile::tempdir().unwrap();
