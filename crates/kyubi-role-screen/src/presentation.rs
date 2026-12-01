@@ -111,10 +111,7 @@ pub(crate) fn checked(
     if tags.len() > limits.tags.get() {
         return Err("more tags than tags");
     }
-    if tags
-        .iter()
-        .any(|t| !safe_tag(t, limits.tag_chars.get()))
-    {
+    if tags.iter().any(|t| !safe_tag(t, limits.tag_chars.get())) {
         return Err("a tag is not a short plain word");
     }
     if group
@@ -123,11 +120,7 @@ pub(crate) fn checked(
     {
         return Err("the group is not a short plain phrase");
     }
-    Ok(api::Presentation {
-        icon,
-        tags,
-        group,
-    })
+    Ok(api::Presentation { icon, tags, group })
 }
 
 /// What the first run shows of a package that came with the program: its checked picture and
@@ -328,11 +321,9 @@ mod tests {
         if text.contains("direction") {
             super::check(text, limits)
         } else {
-            super::check(&format!("direction = \"in\"
-{text}"), limits)
+            super::check(&format!("direction = \"in\"\n{text}"), limits)
         }
     }
-
 
     fn limits() -> Limits {
         let n = |v| NonZeroUsize::new(v).unwrap_or(NonZeroUsize::MIN);
@@ -379,7 +370,11 @@ mod tests {
     #[test]
     fn a_card_without_a_direction_is_refused() {
         for text in ["tags = [\"Poll\"]", "", "direction = \"\""] {
-            assert_eq!(super::check(text, limits()), Err("not a card file"), "{text:?}");
+            assert_eq!(
+                super::check(text, limits()),
+                Err("not a card file"),
+                "{text:?}"
+            );
         }
     }
 

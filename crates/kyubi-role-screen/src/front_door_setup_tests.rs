@@ -724,7 +724,9 @@ fn a_package_shows_its_own_picture_and_tags_and_an_unsafe_one_shows_none() {
     install_reader_with(
         &config,
         dir.path(),
-        Some("icon = [\"M3 3.5h10v9H3z\"]\ntags = [\"Poll\"]\ngroup = \"Plant systems\"\n"),
+        Some(
+            "direction = \"in\"\nicon = [\"M3 3.5h10v9H3z\"]\ntags = [\"Poll\"]\ngroup = \"Plant systems\"\n",
+        ),
     );
     let door = ports(&config);
     let reader = choices(&door)
@@ -747,7 +749,7 @@ fn a_package_shows_its_own_picture_and_tags_and_an_unsafe_one_shows_none() {
     install_reader_with(
         &config,
         other.path(),
-        Some("icon = [\"M0 0\\\"/><script>alert(1)</script>\"]\n"),
+        Some("direction = \"in\"\nicon = [\"M0 0\\\"/><script>alert(1)</script>\"]\n"),
     );
     let door = ports(&config);
     let reader = choices(&door)

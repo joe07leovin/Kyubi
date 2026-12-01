@@ -171,7 +171,7 @@ mod tests {
     use super::*;
     use sha2::Digest as _;
 
-    const CARD: &str = "icon = [\"M2 2h4\"]\ntags = [\"Plant\", \"Fixture\"]\ndescription = \"Reads nothing; a fixture.\"\nsuggested_for = [\"edge-screen\"]\n";
+    const CARD: &str = "direction = \"in\"\nicon = [\"M2 2h4\"]\ntags = [\"Plant\", \"Fixture\"]\ndescription = \"Reads nothing; a fixture.\"\nsuggested_for = [\"edge-screen\"]\n";
 
     fn limits() -> presentation::Limits {
         let n = |v: usize| NonZeroUsize::new(v).unwrap();
@@ -363,7 +363,7 @@ mod tests {
     fn an_unsafe_description_drops_the_card_not_the_package() {
         let n = NonZeroUsize::new(10).unwrap();
         assert!(presentation::offer(CARD, limits(), n).is_err());
-        let control = "description = \"two\\nlines\"\n";
+        let control = "direction = \"in\"\ndescription = \"two\\nlines\"\n";
         assert!(presentation::offer(control, limits(), NonZeroUsize::new(120).unwrap()).is_err());
         let profile = "suggested_for = [\"Edge Screen\"]\n";
         assert!(presentation::offer(profile, limits(), NonZeroUsize::new(120).unwrap()).is_err());
