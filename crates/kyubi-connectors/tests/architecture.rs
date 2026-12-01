@@ -3166,9 +3166,12 @@ fn packages_start_through_the_shared_runtime() {
 #[test]
 fn file_saves_dates_and_hex_have_one_home() {
     // Files whose temporary-then-rename is not a plain file save, with why.
-    const SAVE_EXCEPTIONS: [&str; 7] = [
+    const SAVE_EXCEPTIONS: [&str; 8] = [
         // the one safe-save itself
         "kyubi-fs/src/lib.rs",
+        // the held folder's own rename primitives, by handle (the offline path's lock and the
+        // access log's files are made under a temporary name and named through them)
+        "kyubi-fs/src/held_dir.rs",
         // log-format code: segments, the acknowledged head and recovery go through the WAL's
         // own fault-injectable storage
         "kyubi-wal/src/segment.rs",

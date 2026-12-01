@@ -902,6 +902,21 @@ file = "kyubi-fs/src/free_space.rs"
 reason = "write buffer of the free-space probe, not a limit: the probe writes exactly its bounded size (one batch, within disk.resume_margin_bytes) whatever the buffer"
 
 [[accepted]]
+name = "RENAME_REPLACE"
+file = "kyubi-fs/src/windows.rs"
+reason = "format: the Windows FILE_RENAME_FLAG_REPLACE_IF_EXISTS bit (winbase.h), not a limit"
+
+[[accepted]]
+name = "RENAME_POSIX"
+file = "kyubi-fs/src/windows.rs"
+reason = "format: the Windows FILE_RENAME_FLAG_POSIX_SEMANTICS bit (winbase.h), not a limit"
+
+[[accepted]]
+name = "DISPOSITION_IGNORE_READONLY"
+file = "kyubi-fs/src/windows.rs"
+reason = "format: the Windows FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE bit (winbase.h), not a limit"
+
+[[accepted]]
 name = "READ_WORDS"
 file = "kyubi-fs/src/windows.rs"
 reason = "size of the buffer one folder read fills, not a limit: a listing reads run after run until the folder ends, whatever the buffer"
