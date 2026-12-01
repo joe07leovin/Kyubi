@@ -71,27 +71,13 @@ sort = "sort"
 fields = "fields"
 entity = "entity"
 
-# Sparkplug B shape. "flat": one metric per signal. "templates": each kind in the
-# context model is one Template definition (a UDT in hosts that have them) and each
-# thing of that kind is an instance of it. The model names below are the context
-# types and attributes the selected schema pack declares.
+# Sparkplug B session. "flat": one metric per signal. "templates": each kind in the
+# context model is one Template definition and each thing of that kind an instance of it;
+# what the template model reads and publishes is the format's (context/formats/sparkplug-b.toml,
+# [templates]). Here only the session: the shape, the rebirth pace, the broker's packet budget
+# for a birth and how many host rebirth requests are kept.
 [sparkplug]
 shape = "flat"
 rebirth_pace_ms = 2000
 max_birth_bytes = 1048576
-max_members = 1000
-max_name_bytes = 128
 rebirth_requests_kept = 100
-definition_prefix = "_types_/"
-[sparkplug.model]
-thing = "asset"
-kind = "kind"
-member = "point"
-owner = "asset"
-measure = "measure"
-[sparkplug.properties]
-semantic_role = "semanticRole"
-unit = "engUnit"
-low = "engLow"
-high = "engHigh"
-documentation = "Documentation"

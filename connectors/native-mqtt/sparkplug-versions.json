@@ -16,7 +16,7 @@
   "serves": [
     {
       "level": "3.1.1",
-      "shape": "sparkplug-b@2"
+      "shape": "sparkplug-b@3"
     }
   ],
   "carries": [
@@ -24,9 +24,10 @@
       "setting": "format",
       "to": "format",
       "values": {
-        "sparkplug-b": "sparkplug-b@2"
+        "sparkplug-b": "sparkplug-b@3",
+        "sparkplug-b@2": "sparkplug-b@3"
       },
-      "why": "the Sparkplug format is now a versioned write profile: version 2 is what the plant's Sparkplug output publishes"
+      "why": "the Sparkplug format is a versioned write profile; version 3 is version 2's metrics and properties with the template model added (what a thing, its kind and its members are in the context set, the engineering properties and the birth metric of a point with no record yet), moved out of the package's publication layout: the same bytes on the wire"
     },
     {
       "setting": "layout",

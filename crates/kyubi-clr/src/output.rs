@@ -107,6 +107,13 @@ mod documents;
 mod model;
 pub use documents::{DocumentGroup, DocumentLayout, encode_documents};
 pub use model::{ModelRow, ModelSet, encode_model, shape_digest};
+mod templates;
+pub(crate) use templates::build as encode_templates;
+pub use templates::{
+    TemplateBinding, TemplateFacts, TemplateInstance, TemplateKind, TemplateMember, TemplateModel,
+    TemplateOutcome, TemplatePoint, TemplatePoints, TemplateProperties, TemplateRefused,
+    TemplateRules, UnrecordedProperties,
+};
 
 /// The value a sealed payload holds, read back exactly: the inverse of [`crate::seal::seal`].
 /// Every payload encoding reads back, the JSON and opaque-bytes kinds included.
@@ -1143,6 +1150,11 @@ pub struct WriteProfile {
     /// Metric datatypes and quality (family `metrics` only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrics: Option<MetricRules>,
+    /// The template model a metrics output publishes: where its facts live in a context set,
+    /// the engineering properties and the birth metric of a point with no record yet (family
+    /// `metrics` only; [`TemplateModel`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub templates: Option<TemplateRules>,
     /// Context resolution, when a field writes a reading's context.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<ContextRules>,
@@ -1254,6 +1266,8 @@ pub struct Formats {
     datatypes: BTreeMap<String, String>,
     /// The value kinds (and `time`) the codec's metric properties carry.
     property_kinds: std::collections::BTreeSet<String>,
+    /// The codec's datatype name → its code (what a template definition's version covers).
+    codes: BTreeMap<String, u32>,
 }
 
 impl Formats {
@@ -1282,6 +1296,7 @@ impl Formats {
             model: BTreeMap::new(),
             datatypes: BTreeMap::new(),
             property_kinds: std::collections::BTreeSet::new(),
+            codes: BTreeMap::new(),
         })
     }
 
@@ -1317,6 +1332,22 @@ impl Formats {
             .map(|(name, kind)| (name.to_owned(), kind.to_owned()))
             .collect();
         self.property_kinds = property_kinds.into_iter().map(str::to_owned).collect();
+        self
+    }
+
+    /// The code a metrics codec numbers each datatype by (`("Int16", 2)`, ...), injected by
+    /// the output's composition root beside [`Formats::with_metric_datatypes`]: a template
+    /// definition's version covers its members' codes. With none, a profile that writes
+    /// templates does not load.
+    #[must_use]
+    pub fn with_metric_codes<'a>(
+        mut self,
+        codes: impl IntoIterator<Item = (&'a str, u32)>,
+    ) -> Self {
+        self.codes = codes
+            .into_iter()
+            .map(|(name, code)| (name.to_owned(), code))
+            .collect();
         self
     }
 
@@ -1468,6 +1499,8 @@ pub struct Compiled {
     gap_tree: Vec<Node>,
     quality: Option<QualityCodes>,
     limits: OutputLimits,
+    /// The codec's code per datatype name, for a profile that writes templates.
+    codes: BTreeMap<String, u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -1678,6 +1711,13 @@ impl Compiled {
         {
             return Err(Error::Budget("quality property name"));
         }
+        let codes = match &profile.templates {
+            Some(rules) => {
+                templates::validate(rules, family, profile.metrics.as_ref(), formats)?;
+                formats.codes.clone()
+            }
+            None => BTreeMap::new(),
+        };
         if let Some(context) = &profile.context {
             let paths = profile
                 .fields
@@ -1911,6 +1951,7 @@ impl Compiled {
             gap_tree,
             quality,
             limits,
+            codes,
         })
     }
 
@@ -3673,7 +3714,8 @@ mod tests {
             .with_metric_datatypes(
                 kyubi_sparkplug::DataType::value_kinds(),
                 kyubi_sparkplug::DataType::property_kinds(),
-            );
+            )
+            .with_metric_codes(kyubi_sparkplug::DataType::codes());
         let text = std::fs::read_to_string(root.join("context/formats/sparkplug-b.toml")).unwrap();
         let profile = formats.load(text.as_bytes()).unwrap();
         let (encoding, payload) = crate::seal::seal(&Typed::F64(1.0));

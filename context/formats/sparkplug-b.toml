@@ -5,9 +5,14 @@
 # (context/languages/sparkplug-b.json), read and written alike. Version 2 is what the plant's
 # Sparkplug output publishes: the value metric with its proof as properties (quality, native
 # status, unit, log position, site and point identity), gaps as a null value of bad quality with
-# their cause, and every other record kind named not sent, with why.
+# their cause, and every other record kind named not sent, with why. Version 3 adds the template
+# model (`[templates]`, written by the CLR writer, `Writer::templates`): which context types and
+# attributes hold a thing, its kind, a member and its measure, which mapping facts give a member's
+# engineering properties and what each is called, and the birth metric of a point with no record
+# yet. Whether the output publishes templates (shape `flat` or `templates`), its rebirth pace and
+# its birth byte budget stay the session's (the package's publication layout).
 id = "sparkplug-b"
-version = 2
+version = 3
 label = "Sparkplug B"
 family = "metrics"
 
@@ -46,6 +51,41 @@ text = "String"
 json = "String"
 bytes = "Bytes"
 time = "DateTime"
+
+# The template model (shape `templates`): each kind in the context model is one Template
+# definition (a UDT in hosts that have them) and each thing of that kind an instance of it. The
+# model names are the context types and attributes the selected schema pack declares.
+[templates]
+definition_prefix = "_types_/"
+max_members = 1000
+max_name_bytes = 128
+[templates.model]
+thing = "asset"
+kind = "kind"
+member = "point"
+owner = "asset"
+measure = "measure"
+# The mapping facts (fields of a point's mapping row) each engineering fact is read from.
+[templates.facts]
+role = "semantic_role"
+unit = "unit_code"
+unit_name = "unit_name"
+low = "range_low"
+high = "range_high"
+documentation = "meaning"
+# The property each engineering fact is published as; one every thing of a kind agrees on is the
+# definition's too.
+[templates.properties]
+semantic_role = "semanticRole"
+unit = "engUnit"
+low = "engLow"
+high = "engHigh"
+documentation = "Documentation"
+# The birth metric of a point with no record yet (either shape): no value, bad quality, and these.
+[templates.unrecorded]
+unit = "unit"
+mapping_version = "mappingVersion"
+point_identity = "pointId"
 
 [[field]]
 name = "value"

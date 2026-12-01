@@ -338,6 +338,19 @@ impl<T: KokonoeTransport> Package<T> {
             contract: None,
         }
     }
+    /// The newest context set the evidence cache holds, as sealed.
+    fn latest_context(&self) -> Option<Envelope> {
+        self.evidence
+            .as_ref()
+            .and_then(|e| {
+                e.entries.values().rev().find(|e| {
+                    <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                        &e.record().kind(),
+                    )
+                })
+            })
+            .cloned()
+    }
     fn context_messages(
         &self,
         _log: &LogId,
@@ -594,17 +607,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             ),
             _ => None,
         };
-        let latest_context = self
-            .evidence
-            .as_ref()
-            .and_then(|e| {
-                e.entries.values().rev().find(|e| {
-                    <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
-                        &e.record().kind(),
-                    )
-                })
-            })
-            .cloned();
+        let latest_context = self.latest_context();
         // JSON: every message is the writer's, under the connection's format and contract.
         let mut projection = match self.format {
             Format::Json => {
@@ -701,35 +704,21 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 .with_layout(layout);
                 face.contract(self.contract.as_deref());
                 if let Some(templates) = templates {
+                    // The writer reads the engineering facts its format names from each point's
+                    // mapping row.
                     face = face.with_templates(templates).with_engineering(
                         mappings
                             .iter()
-                            .filter_map(|row| {
-                                Some((
-                                    row.channel_id().ok()?,
-                                    crate::kokonoe_template::Engineering::from_row(&row.fields),
-                                ))
-                            })
+                            .filter_map(|row| Some((row.channel_id().ok()?, row.fields.clone())))
                             .collect(),
                     );
                 }
+                face.ready()
+                    .map_err(|error| Error::Detail(error.to_string()))?;
                 // Layout time: the model already sealed is checked before connecting.
-                if let Some(snapshot) = self
-                    .evidence
-                    .as_ref()
-                    .and_then(|e| {
-                        e.entries.values().rev().find(|e| {
-                            <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
-                                &e.kind(),
-                            )
-                        })
-                    })
-                    .and_then(|e| e.open::<kyubi_context_contract::context_rows::Snapshot>())
-                    .transpose()
-                    .map_err(|error| Error::Detail(error.to_string()))?
-                {
+                if let Some(context) = &latest_context {
                     face = face
-                        .with_context(&snapshot)
+                        .with_context(context)
                         .map_err(|error| Error::Detail(error.to_string()))?;
                 }
                 let mut publisher =
@@ -1390,6 +1379,39 @@ mod carry_tests {
                     .is_none()
             );
         }
+    }
+
+    /// hole 60, B8 and B9: a Sparkplug connection saved with `sparkplug-b@2` (or the unversioned
+    /// name) is carried to `sparkplug-b@3`, the template model's version, as a recorded upgrade
+    /// revision naming the old value; its writer then loads, and a value never shipped is refused.
+    #[test]
+    fn a_saved_sparkplug_b_2_format_carries_to_version_3() {
+        let format = kyubi_adapter_contract::adapter_versions::FORMAT;
+        let setup = declaration(Format::Sparkplug).unwrap();
+        let versions = compatibility(Format::Sparkplug).unwrap();
+        assert_eq!(versions.formats(), ["sparkplug-b@3"]);
+        for old in ["sparkplug-b@2", "sparkplug-b"] {
+            let mut saved = setup.initial_draft().unwrap();
+            saved.values.insert(format.into(), old.into());
+            let (carried, said) = versions
+                .carry(&setup, &saved)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{old} is not carried"));
+            assert_eq!(
+                carried.values.get(format).map(String::as_str),
+                Some("sparkplug-b@3"),
+                "{old}"
+            );
+            assert!(said.iter().any(|s| s.contains(old)), "{old}: {said:?}");
+            let writer = sparkplug_writer(Some(&carried)).unwrap();
+            assert_eq!(writer.profile().cite(), "sparkplug-b@3");
+        }
+        let mut never = setup.initial_draft().unwrap();
+        never.values.insert(format.into(), "sparkplug-b@1".into());
+        // A value the carry does not name is this version's as it is: one never shipped is
+        // refused by the writer, never written under another version.
+        assert!(versions.carry(&setup, &never).unwrap().is_none());
+        assert!(sparkplug_writer(Some(&never)).is_err());
     }
 }
 

@@ -53,6 +53,7 @@ fn formats_with(settings: &str, languages: &Path) -> Formats {
             kyubi_sparkplug::DataType::value_kinds(),
             kyubi_sparkplug::DataType::property_kinds(),
         )
+        .with_metric_codes(kyubi_sparkplug::DataType::codes())
 }
 
 fn formats() -> Formats {

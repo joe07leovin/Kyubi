@@ -11,7 +11,9 @@
 //!   wrapping. A gap is `is_null` with `quality` bad, never the last value.
 //! - Every metric's value, time and properties are the CLR writer's (hole 60:
 //!   the output's `format`, a `metrics` write profile): this face only names,
-//!   aliases and sequences them ([`crate::sparkplug_metrics`]).
+//!   aliases and sequences them ([`crate::sparkplug_metrics`]). So is the template
+//!   model (definitions, instances, engineering properties) and the birth metric of a
+//!   point with no record yet (`Writer::templates`, [`crate::sparkplug_templates`]).
 //! - Forward-only ([`replaces_latest`]) decides what is current. A record
 //!   that does not become current (a late value that is older, a backfill or
 //!   operator value, or a replay of a record the face already saw) is
@@ -21,22 +23,20 @@
 use std::collections::BTreeMap;
 
 use crate::kokonoe_topic::PointPath;
-use kyubi_clr::output::{MetricList, ReadContext};
+use kyubi_clr::output::{MetricList, ReadContext, TemplateModel, TemplatePoint, TemplatePoints};
 use kyubi_clr::writer::Writer;
 use kyubi_context::mapping_suggest::suggest_segment;
 use kyubi_core::ChannelId;
 use kyubi_core::Envelope;
 use kyubi_core::LogId;
 use kyubi_core::PayloadEncoding;
-use kyubi_core::QualityClass;
 use kyubi_core::Record;
 use kyubi_core::SeqId;
 use kyubi_core::TimestampMs;
 use kyubi_core::UnitOfMeasure;
 use kyubi_payload::{Latest, MappingVersion, Origin, replaces_latest};
 
-use crate::kokonoe_template::{Engineering, Instance, Model, TemplateError, TemplateLayout};
-use kyubi_context_contract::context_rows::Snapshot;
+use crate::kokonoe_template::{TemplateError, TemplateLayout};
 
 /// The wire model is the shared Sparkplug codec's; this face only maps the
 /// site's channels onto it.
@@ -106,6 +106,12 @@ impl MetricDef {
 
     pub fn encoding(&self) -> PayloadEncoding {
         self.encoding
+    }
+
+    /// The datatype its births announce: a metric whose record carries no value goes out null
+    /// under it.
+    pub fn datatype(&self) -> DataType {
+        DataType::of(self.encoding)
     }
 }
 
@@ -213,15 +219,13 @@ struct Current {
     metric: Metric,
 }
 
-/// Template state: the model the last birth announced and the one waiting
-/// for the next (paced) rebirth.
+/// Template state: the session's settings, the model waiting for the next (paced) rebirth and
+/// the last refusal logged.
 #[derive(Debug, Clone)]
 struct Templates {
     layout: TemplateLayout,
-    born: Model,
-    pending: Option<Model>,
+    pending: Option<TemplateModel>,
     refused: Option<TemplateError>,
-    facts: BTreeMap<ChannelId, Engineering>,
 }
 
 /// The state of one edge node: the current value per metric (rebuilt from
@@ -230,7 +234,8 @@ struct Templates {
 pub struct SparkplugFace {
     layout: crate::layout::Layout,
     log: LogId,
-    /// The output's writer: the only place a metric's value and properties are built.
+    /// The output's writer: the only place a metric's value and properties, and the template
+    /// model, are built.
     writer: Writer,
     /// The reader before any context record was read.
     base: ReadContext,
@@ -243,6 +248,16 @@ pub struct SparkplugFace {
     lost: kyubi_clr::lost::LossTally,
     map: SparkplugMap,
     mapping_version: Option<MappingVersion>,
+    /// Each point's mapping facts (its mapping row's fields), by channel: the writer reads the
+    /// engineering facts the format names from them.
+    facts: BTreeMap<ChannelId, BTreeMap<String, String>>,
+    /// The points as the writer's template form reads them, in alias order.
+    points: TemplatePoints,
+    /// The writer's template form the last birth announced (before any context set, and in the
+    /// flat shape: only each point's birth metric with no record yet).
+    born: TemplateModel,
+    /// Why the writer gave no template form for these points, if it did not.
+    unwritten: Option<TemplateError>,
     current: BTreeMap<ChannelId, Current>,
     through: Option<SeqId>,
     seq: u8,
@@ -274,7 +289,7 @@ impl SparkplugFace {
                 kyubi_adapter_contract::sample_reading::Sources::shipped(),
             )
         });
-        Self {
+        let mut face = Self {
             layout: crate::layout::Layout::default(),
             writer,
             base,
@@ -284,12 +299,58 @@ impl SparkplugFace {
             log,
             map,
             mapping_version,
+            facts: BTreeMap::new(),
+            points: TemplatePoints::default(),
+            born: TemplateModel::default(),
+            unwritten: None,
             current: BTreeMap::new(),
             through: None,
             seq: 0,
             templates: None,
             rebirth: None,
+        };
+        face.refresh();
+        face
+    }
+
+    /// The points as the writer reads them now, and their template form before any context set
+    /// (each point's birth metric with no record yet).
+    fn refresh(&mut self) {
+        self.points = TemplatePoints {
+            points: self
+                .map
+                .metrics()
+                .into_iter()
+                .map(|(channel, def)| TemplatePoint {
+                    id: channel.to_string(),
+                    device: def.device.clone(),
+                    alias: def.alias,
+                    encoding: def.encoding,
+                    unit: def.unit.clone(),
+                    facts: self.facts.get(&channel).cloned().unwrap_or_default(),
+                })
+                .collect(),
+            mapping_version: self.mapping_version.map(MappingVersion::get),
+            // The installed context joins by the point's identity.
+            identified: self.layout.point_identity_key().is_some(),
+        };
+        match self.writer.unrecorded(&self.points) {
+            Ok(Ok(model)) => {
+                self.born = model;
+                self.unwritten = None;
+            }
+            Ok(Err(refused)) => self.unwritten = Some(refused.into()),
+            Err(e) => self.unwritten = Some(TemplateError::Unwritten(e.to_string())),
         }
+    }
+
+    /// Whether the writer gives every point its birth metric: the package refuses to open
+    /// otherwise.
+    ///
+    /// # Errors
+    /// Why the writer gave no template form for these points.
+    pub fn ready(&self) -> Result<(), TemplateError> {
+        self.unwritten.clone().map_or(Ok(()), Err)
     }
 
     /// Publish things as instances of their kind's Template when `layout`
@@ -300,35 +361,36 @@ impl SparkplugFace {
         if layout.templates() {
             self.templates = Some(Templates {
                 layout,
-                born: Model::default(),
                 pending: None,
                 refused: None,
-                facts: BTreeMap::new(),
             });
         }
         self
     }
 
-    /// Each point's engineering facts (unit, range, meaning) from its
-    /// mapping; templates publish them as member properties.
+    /// Each point's mapping facts (its mapping row's fields), by channel: the writer publishes
+    /// the engineering facts its format names as member properties.
     #[must_use]
-    pub fn with_engineering(mut self, facts: BTreeMap<ChannelId, Engineering>) -> Self {
-        if let Some(t) = self.templates.as_mut() {
-            t.facts = facts;
-        }
+    pub fn with_engineering(
+        mut self,
+        facts: BTreeMap<ChannelId, BTreeMap<String, String>>,
+    ) -> Self {
+        self.facts = facts;
+        self.refresh();
         self
     }
 
-    /// Builds the templates of `snapshot` now (layout time): the first birth
-    /// carries them. Without templates on, does nothing.
+    /// Builds the templates of the sealed context set `context` now (layout time): the first
+    /// birth carries them. Without templates on, does nothing.
     ///
     /// # Errors
-    /// A name, member count, conflict or birth size the layout refuses.
-    pub fn with_context(mut self, snapshot: &Snapshot) -> Result<Self, TemplateError> {
-        if let Some(model) = self.model_of(snapshot)?
-            && let Some(t) = self.templates.as_mut()
+    /// A name, member count, conflict or birth size the format or layout refuses, or a record
+    /// the writer does not read.
+    pub fn with_context(mut self, context: &Envelope) -> Result<Self, TemplateError> {
+        if self.templates.is_some()
+            && let Some(model) = self.model_at(context)?
         {
-            t.born = model;
+            self.born = model;
         }
         Ok(self)
     }
@@ -350,27 +412,52 @@ impl SparkplugFace {
             .or(self.rebirth.as_ref())
     }
 
-    /// The model the last birth announced (templates on).
-    pub fn templates(&self) -> Option<&Model> {
-        self.templates.as_ref().map(|t| &t.born)
+    /// The template model the last birth announced (templates on).
+    pub fn templates(&self) -> Option<&TemplateModel> {
+        self.templates.as_ref().map(|_| &self.born)
     }
 
-    fn model_of(&self, snapshot: &Snapshot) -> Result<Option<Model>, TemplateError> {
-        let Some(t) = &self.templates else {
+    /// The writer's template model of the context set `envelope`, read at its position and
+    /// checked against the birth budget; none when it is no context set.
+    fn model_at(&self, envelope: &Envelope) -> Result<Option<TemplateModel>, TemplateError> {
+        let batch = self
+            .writer
+            .templates_from(
+                self.reader_at(envelope.id()),
+                std::slice::from_ref(envelope),
+                &self.points,
+            )
+            .map_err(|e| TemplateError::Unwritten(e.to_string()))?;
+        if let Some((_, why)) = batch.refused {
+            return Err(TemplateError::Unwritten(why));
+        }
+        let Some((_, outcome)) = batch.items.into_iter().next() else {
             return Ok(None);
         };
-        let model = Model::build(&t.layout, &self.map, snapshot, &t.facts)?;
+        let model = outcome?;
+        self.check(&model)?;
+        Ok(Some(model))
+    }
+
+    /// Refuses a model whose births the codec does not write, or one of whose birth packets is
+    /// over the layout's budget (topic and PUBLISH header included).
+    fn check(&self, model: &TemplateModel) -> Result<(), TemplateError> {
+        let Some(t) = &self.templates else {
+            return Ok(());
+        };
         let limit = t.layout.max_birth_bytes;
+        let mut faults = Vec::new();
+        let births = self.births(
+            model,
+            BdSeq::new(u8::MAX),
+            TimestampMs::new(i64::MAX),
+            &mut faults,
+        );
+        if let Some(why) = faults.into_iter().next() {
+            return Err(TemplateError::Unwritten(why));
+        }
         // The first message is the NBIRTH; the rest are DBIRTHs.
-        for (index, msg) in self
-            .births(
-                Some(&model),
-                BdSeq::new(u8::MAX),
-                TimestampMs::new(i64::MAX),
-            )
-            .into_iter()
-            .enumerate()
-        {
+        for (index, msg) in births.into_iter().enumerate() {
             let bytes = kyubi_sparkplug::proto::encode(&msg.payload).len()
                 + msg.topic.len()
                 + crate::kokonoe_template::PUBLISH_OVERHEAD;
@@ -378,9 +465,9 @@ impl SparkplugFace {
                 let device = msg.topic.rsplit('/').next().unwrap_or_default();
                 let (message, kind) = if index == 0 {
                     let largest = model
-                        .kinds
+                        .kinds()
                         .iter()
-                        .max_by_key(|(_, k)| k.members.len())
+                        .max_by_key(|(_, k)| k.members().len())
                         .map(|(name, _)| name.clone())
                         .unwrap_or_default();
                     (MessageType::NBirth.as_str().to_owned(), largest)
@@ -388,9 +475,9 @@ impl SparkplugFace {
                     (
                         format!("{} {device}", MessageType::DBirth.as_str()),
                         model
-                            .instances
+                            .instances()
                             .get(device)
-                            .map(|i| i.kind.clone())
+                            .map(|i| i.kind().to_owned())
                             .unwrap_or_default(),
                     )
                 };
@@ -402,20 +489,24 @@ impl SparkplugFace {
                 });
             }
         }
-        Ok(Some(model))
+        Ok(())
     }
 
     /// A sealed context change: a new model waits for the paced rebirth; a
-    /// model the layout refuses is logged once and the born one kept.
-    fn context(&mut self, snapshot: &Snapshot) {
-        let result = self.model_of(snapshot);
+    /// model the format or layout refuses is logged once and the born one kept.
+    fn context(&mut self, envelope: &Envelope) {
+        if self.templates.is_none() {
+            return;
+        }
+        let result = self.model_at(envelope);
+        let born = &self.born;
         let Some(t) = self.templates.as_mut() else {
             return;
         };
         match result {
             Ok(Some(model)) => {
                 t.refused = None;
-                t.pending = (model != t.born).then_some(model);
+                t.pending = (&model != born).then_some(model);
             }
             Ok(None) => {}
             Err(err) => {
@@ -428,19 +519,13 @@ impl SparkplugFace {
     }
 
     /// Use the same validated property and quality layout as the publication package.
+    #[must_use]
     pub fn with_layout(mut self, layout: crate::layout::Layout) -> Self {
         self.layout = layout;
+        self.refresh();
         self
     }
-    fn identify(&self, metric: &mut Metric, channel: ChannelId) {
-        if let Some(key) = self.layout.point_identity_key()
-            && !metric.properties.iter().any(|p| p.key == key)
-        {
-            metric
-                .properties
-                .push(prop(key, PropertyValue::String(Some(channel.to_string()))));
-        }
-    }
+
     pub fn map(&self) -> &SparkplugMap {
         &self.map
     }
@@ -565,19 +650,29 @@ impl SparkplugFace {
         if let Some(t) = self.templates.as_mut()
             && let Some(model) = t.pending.take()
         {
-            t.born = model;
+            self.born = model;
         }
-        let out = self.births(self.templates.as_ref().map(|t| &t.born), bd_seq, now);
+        let mut faults = Vec::new();
+        let out = self.births(&self.born, bd_seq, now, &mut faults);
+        for why in faults {
+            tracing::warn!(
+                why,
+                "kokonoe sparkplug births without a metric the codec does not write"
+            );
+        }
         self.seq = (out.len() % 256) as u8;
         out
     }
 
-    /// NBIRTH and the DBIRTHs under `model` (flat when `None`), `seq` from 0.
+    /// NBIRTH and the DBIRTHs under `model` (flat when templates are off or it has no kinds),
+    /// `seq` from 0. What the codec does not write of the writer's form is left out, and why is
+    /// added to `faults`.
     fn births(
         &self,
-        model: Option<&Model>,
+        model: &TemplateModel,
         bd_seq: BdSeq,
         now: TimestampMs,
+        faults: &mut Vec<String>,
     ) -> Vec<SparkplugMessage> {
         let mut seq = 0u8;
         let mut next_seq = || {
@@ -598,36 +693,14 @@ impl SparkplugFace {
                 properties: Vec::new(),
             },
         ];
-        let templates = self.templates.as_ref().zip(model);
-        if let Some((t, model)) = templates {
-            node_metrics.extend(model.kinds.iter().map(|(kind, def)| {
-                Metric {
-                    name: Some(format!("{}{kind}", t.layout.definition_prefix)),
-                    alias: None,
-                    timestamp,
-                    datatype: DataType::Template,
-                    is_historical: false,
-                    value: Some(MetricValue::Template(TemplateValue {
-                        version: Some(def.version.clone()),
-                        template_ref: None,
-                        is_definition: true,
-                        metrics: def
-                            .members
-                            .iter()
-                            .map(|(name, m)| Metric {
-                                name: Some(name.clone()),
-                                alias: None,
-                                timestamp: None,
-                                datatype: m.datatype,
-                                is_historical: false,
-                                value: None,
-                                properties: engineering(&t.layout, &m.engineering),
-                            })
-                            .collect(),
-                    })),
-                    properties: Vec::new(),
+        let templates = self.templates.is_some();
+        if templates {
+            for kind in model.kinds().values() {
+                match crate::sparkplug_templates::definition(kind, timestamp) {
+                    Ok(metric) => node_metrics.push(metric),
+                    Err(why) => faults.push(why),
                 }
-            }));
+            }
         }
         let mut out = vec![SparkplugMessage {
             topic: self.map.topic(MessageType::NBirth, None),
@@ -640,20 +713,29 @@ impl SparkplugFace {
         let mut devices: BTreeMap<String, Vec<Metric>> = BTreeMap::new();
         let mut members: BTreeMap<String, Vec<Metric>> = BTreeMap::new();
         for (channel, def) in self.map.metrics() {
-            let mut metric = self
-                .current
-                .get(&channel)
-                .map_or_else(|| self.no_data_metric(def), |c| c.metric.clone());
+            let id = channel.to_string();
+            let mut metric = match self.current.get(&channel) {
+                Some(c) => c.metric.clone(),
+                None => match crate::sparkplug_templates::unrecorded(model, &id) {
+                    Some(Ok(metric)) => metric,
+                    Some(Err(why)) => {
+                        faults.push(why);
+                        continue;
+                    }
+                    None => {
+                        faults.push(format!("point {id} has no birth metric"));
+                        continue;
+                    }
+                },
+            };
             metric.is_historical = false;
-            self.identify(&mut metric, channel);
-            if let Some((t, (_, member))) =
-                templates.and_then(|(t, m)| Some((t, m.member(&channel)?)))
-            {
-                metric.name = Some(member.name.clone());
+            if let Some((_, member)) = model.member(&id).filter(|_| templates) {
+                metric.name = Some(member.name().to_owned());
                 metric.alias = None;
-                metric
-                    .properties
-                    .extend(engineering(&t.layout, &member.engineering));
+                match crate::sparkplug_templates::member_properties(member) {
+                    Ok(properties) => metric.properties.extend(properties),
+                    Err(why) => faults.push(why),
+                }
                 members.entry(def.device.clone()).or_default().push(metric);
                 devices.entry(def.device.clone()).or_default();
             } else {
@@ -664,11 +746,8 @@ impl SparkplugFace {
         }
         for (device, flat) in devices {
             let mut metrics = Vec::with_capacity(flat.len() + 1);
-            if let Some(model) = model
-                && let Some(instance) = model.instances.get(&device)
-            {
-                metrics.push(instance_metric(
-                    model,
+            if templates && let Some(instance) = model.instances().get(&device) {
+                metrics.push(crate::sparkplug_templates::instance(
                     instance,
                     timestamp,
                     true,
@@ -692,17 +771,35 @@ impl SparkplugFace {
     /// The DDATA for `envelope`, or `None` if it is not a value or gap of a
     /// published metric. Call it in log order after [`Self::birth`].
     pub fn data(&mut self, envelope: &Envelope) -> Option<SparkplugMessage> {
-        let (channel, mut metric, current, received) = self.observe(envelope)?;
+        let (channel, metric, current, received) = self.observe(envelope)?;
+        self.ddata(channel, metric, current, received)
+    }
+
+    /// The DDATA of `channel`'s metric (the writer's), received at `received`: aliased, or
+    /// inside its thing's instance when templates are on.
+    fn ddata(
+        &mut self,
+        channel: ChannelId,
+        mut metric: Metric,
+        current: bool,
+        received: TimestampMs,
+    ) -> Option<SparkplugMessage> {
         let def = self.map.metric(&channel)?;
         metric.alias = Some(def.alias);
         metric.is_historical = !current;
-        if let Some(model) = self.templates.as_ref().map(|t| &t.born)
-            && let Some((instance, member)) = model.member(&channel)
+        if self.templates.is_some()
+            && let Some((instance, member)) = self.born.member(&channel.to_string())
         {
             metric.alias = None;
-            metric.name = Some(member.name.clone());
+            metric.name = Some(member.name().to_owned());
             let timestamp = metric.timestamp;
-            metric = instance_metric(model, instance, timestamp, false, !current, vec![metric]);
+            metric = crate::sparkplug_templates::instance(
+                instance,
+                timestamp,
+                false,
+                !current,
+                vec![metric],
+            );
         }
         let topic = self.map.topic(MessageType::DData, Some(&def.device));
         Some(SparkplugMessage {
@@ -722,12 +819,13 @@ impl SparkplugFace {
     }
 
     /// Notes the record; returns its channel, metric body (the writer's), whether it became
-    /// current (new to the face, live or forward in time) and its receive time.
-    fn observe(&mut self, envelope: &Envelope) -> Option<(ChannelId, Metric, bool, TimestampMs)> {
+    /// current (new to the face, live or forward in time) and its receive time. A context set
+    /// gives the next template model (templates on).
+    fn observe(&mut self, sealed: &Envelope) -> Option<(ChannelId, Metric, bool, TimestampMs)> {
         // Every record goes through the writer, in log order: a context set it reads is in
         // force for the readings after it.
-        let written = self.written(envelope);
-        let view = kyubi_observation_contract::reading_view(envelope).ok()?;
+        let written = self.written(sealed);
+        let view = kyubi_observation_contract::reading_view(sealed).ok()?;
         let envelope = &*view;
         let seq = envelope.id();
         let fresh = self.through.is_none_or(|t| seq > t);
@@ -735,11 +833,8 @@ impl SparkplugFace {
         let (channel, received) = match envelope.record() {
             Record::RawPayload(r) => (r.channel.id(), r.t_wall),
             Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
-                match envelope.open::<kyubi_context_contract::context_rows::Snapshot>() {
-                    Some(Ok(snapshot)) => self.context(&snapshot),
-                    // Kept as evidence; the announced templates stay as they are.
-                    _ => tracing::warn!(seq = seq.get(), "a sealed context snapshot does not open"),
-                }
+                // Kept as evidence when it does not read; the announced templates stay as they are.
+                self.context(sealed);
                 return None;
             }
             Record::DataGap(g) => (g.channel, g.detected_at),
@@ -747,19 +842,17 @@ impl SparkplugFace {
         };
         let def = self.map.metric(&channel)?;
         let metric = match written {
-            Ok(Some(list)) => {
-                match crate::sparkplug_metrics::metric(&list, DataType::of(def.encoding)) {
-                    Ok(metric) => metric,
-                    Err(why) => {
-                        tracing::warn!(
-                            seq = seq.get(),
-                            why,
-                            "kokonoe sparkplug does not publish a record"
-                        );
-                        return None;
-                    }
+            Ok(Some(list)) => match crate::sparkplug_metrics::metric(&list, def.datatype()) {
+                Ok(metric) => metric,
+                Err(why) => {
+                    tracing::warn!(
+                        seq = seq.get(),
+                        why,
+                        "kokonoe sparkplug does not publish a record"
+                    );
+                    return None;
                 }
-            }
+            },
             // Declared not sent, or refused (the package refused it to the host before it was
             // published): never published.
             Ok(None) | Err(_) => return None,
@@ -785,94 +878,6 @@ impl SparkplugFace {
         }
         Some((channel, metric, becomes && !late, received))
     }
-
-    fn no_data_metric(&self, def: &MetricDef) -> Metric {
-        Metric {
-            name: None,
-            alias: None,
-            timestamp: None,
-            datatype: DataType::of(def.encoding),
-            is_historical: false,
-            value: None,
-            properties: vec![
-                prop(
-                    self.layout.sparkplug_quality.property.clone(),
-                    PropertyValue::Int32(self.layout.sparkplug_quality.code(QualityClass::Bad)),
-                ),
-                prop(
-                    self.layout.key("unit"),
-                    PropertyValue::String(def.unit.clone()),
-                ),
-                prop(
-                    self.layout.key("mapping_version"),
-                    PropertyValue::UInt32(self.mapping_version.map(MappingVersion::get)),
-                ),
-            ],
-        }
-    }
-}
-
-fn prop(key: impl Into<String>, value: PropertyValue) -> Property {
-    Property {
-        key: key.into(),
-        value,
-    }
-}
-
-/// The instance metric of `instance` holding `members`; named in a birth,
-/// by alias alone in DDATA.
-fn instance_metric(
-    model: &Model,
-    instance: &Instance,
-    timestamp: Option<u64>,
-    birth: bool,
-    is_historical: bool,
-    members: Vec<Metric>,
-) -> Metric {
-    Metric {
-        name: birth.then(|| instance.name.clone()),
-        alias: Some(instance.alias),
-        timestamp,
-        datatype: DataType::Template,
-        is_historical,
-        value: Some(MetricValue::Template(TemplateValue {
-            version: model.kinds.get(&instance.kind).map(|k| k.version.clone()),
-            template_ref: Some(instance.kind.clone()),
-            is_definition: false,
-            metrics: members,
-        })),
-        properties: Vec::new(),
-    }
-}
-
-/// The engineering properties a member's facts give, each only when known.
-fn engineering(layout: &TemplateLayout, facts: &Engineering) -> Vec<Property> {
-    let keys = &layout.properties;
-    let number = |text: &Option<String>| {
-        text.as_deref()
-            .and_then(|t| t.trim().parse::<f64>().ok())
-            .filter(|v| v.is_finite())
-    };
-    let unit = match (&facts.unit_name, &facts.unit) {
-        (Some(name), Some(code)) if name != code => Some(format!("{name} ({code})")),
-        (name, code) => name.clone().or_else(|| code.clone()),
-    };
-    [
-        keys.semantic_role
-            .as_deref()
-            .zip(facts.role.clone())
-            .map(|(k, v)| prop(k, PropertyValue::String(Some(v)))),
-        unit.map(|u| prop(&keys.unit, PropertyValue::String(Some(u)))),
-        number(&facts.low).map(|v| prop(&keys.low, PropertyValue::Double(Some(v)))),
-        number(&facts.high).map(|v| prop(&keys.high, PropertyValue::Double(Some(v)))),
-        facts
-            .meaning
-            .clone()
-            .map(|m| prop(&keys.documentation, PropertyValue::String(Some(m)))),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
 }
 
 fn bd_seq_metric(bd_seq: BdSeq) -> Metric {
@@ -893,6 +898,7 @@ use crate::schema_fixture;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kyubi_core::QualityClass;
 
     use kyubi_core::Chain;
     use kyubi_core::EdgeId;
@@ -905,7 +911,7 @@ mod tests {
     /// The shipped Sparkplug format's writer, as the package composes it.
     fn writer() -> Writer {
         Writer::shipped_with(
-            "sparkplug-b@2",
+            "sparkplug-b@3",
             &crate::sparkplug_metrics::formats().unwrap(),
         )
         .unwrap()
@@ -1148,7 +1154,7 @@ mod tests {
 
     /// The plant's Sparkplug output before hole 60 (the face built each metric itself), frozen
     /// here as it published a U8 reading with no source quality and a silence gap under the
-    /// shipped publication layout. The `sparkplug-b@2` format writes these same bytes for every
+    /// shipped publication layout. The `sparkplug-b@3` format writes these same bytes for every
     /// property it says (quality, unit, seq, site, pointId); what it no longer writes, or now
     /// writes as its own kind, is named in `changed` and checked apart.
     #[test]
