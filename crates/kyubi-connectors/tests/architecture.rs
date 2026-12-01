@@ -2549,10 +2549,21 @@ impl<'ast> syn::visit::Visit<'ast> for CodecBuilds {
         syn::visit::visit_expr_call(self, node);
     }
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        // What `vec![..]`, `format!(..)` and the like build is built.
-        if let Ok(args) = node.parse_body_with(
-            syn::punctuated::Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated,
-        ) {
+        // What `vec![..]`, `vec![x; n]`, `format!(..)` and the like build is built.
+        let listed = node
+            .parse_body_with(
+                syn::punctuated::Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated,
+            )
+            .map(|args| args.into_iter().collect::<Vec<_>>());
+        let repeated = || {
+            node.parse_body_with(|input: syn::parse::ParseStream<'_>| {
+                let value: syn::Expr = input.parse()?;
+                input.parse::<syn::Token![;]>()?;
+                let count: syn::Expr = input.parse()?;
+                Ok(vec![value, count])
+            })
+        };
+        if let Ok(args) = listed.or_else(|_| repeated()) {
             for arg in &args {
                 syn::visit::Visit::visit_expr(self, arg);
             }
@@ -2951,7 +2962,12 @@ fn definition(k: &TemplateKind) -> TemplateValue { TemplateValue { version: None
                 .to_owned(),
             "properties",
         ),
-        // B8: the template model built from the sealed set.
+        // B8: the template model built from the sealed set, in a `vec![x; n]` too.
+        (
+            "fn build(s: &Snapshot) -> Vec<DataType> { vec![DataType::Double; s.things.len()] }"
+                .to_owned(),
+            "Sparkplug metrics",
+        ),
         (
             "fn build(s: &Snapshot, e: PayloadEncoding) -> Vec<DataType> { s.things.iter().map(|_| DataType::of(e)).collect() }"
                 .to_owned(),
