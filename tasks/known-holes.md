@@ -69,3 +69,8 @@ Done: N01, N03, N04, N08, N09 · In review: N02 (two-process proof asked) · Nex
 | 25 | Kyubi OS desktop shell; LoRA for the small Ask model | 🅿 after the pilot |
 | 25b | Plugin SDK (owner 2026-11-22: "must"): one SDK for every plugin kind (adapters in/out/write, actions, visualisers, formula/grammar/model/learning/generator packs, document readers, Ask providers, scanners, later engines): `kyubi new <kind>` templates, docs, a contract test suite per kind, signing, sandbox limits; package feed/marketplace after. Ship a small core set; the rest installs from the feed | ⏳ after the pilot |
 | 26 | Licensing: signed offline licence file (per site/box; tiers; tag and adapter limits; premium adapters and packs as entitlements; yearly expiry, grace, never stops reading); Nexo/marketplace billing | ⏳ after the pilot |
+
+## 6. Added 2026-12-01 (numbers continue the hole table in docs/designs/architecture.md, 63-80)
+| # | Item | Status |
+|---|---|---|
+| 81 | Sign-in recovery. Owner, 2026-12-01: "set new, reset password or some simpler way to sign should be there". On the plant (2026-11-30) a draft could not be signed because nobody knew the password; Kyubi has one password account, no reset, no disable, and a box-wide try lock. Design: docs/designs/sign-in-recovery.md (build step 1: people store and migration, the OS-proven local door, `kyubi people list/reset/disable/enable` with the offline path and sealed records, `POST /v1/people/redeem`, a one-field Set password page; passkeys and Settings › People later) | ⏳ design in review |
