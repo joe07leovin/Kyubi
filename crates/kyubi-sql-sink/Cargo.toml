@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+[package.metadata.kyubi]
+# The files where this output builds what it sends: each takes the CLR writer's forms and builds
+# no body or row itself (crates/kyubi-connectors/tests/architecture.rs).
+encodes = ["src/profile.rs"]
 [features]
 test-support = ["kyubi-sink-process/test-support", "dep:tempfile", "dep:kyubi-security", "dep:kyubi-wal", "kyubi-context-contract/test-support", "kyubi-core/test-support"]
 [dependencies]

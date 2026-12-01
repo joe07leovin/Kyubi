@@ -1611,40 +1611,172 @@ impl MessageCalls {
     }
 }
 
-/// Kafka, the webhook, MQTT JSON, InfluxDB and the SQL outputs send only what the CLR writer
-/// builds (`kyubi_clr::writer::Writer::messages`, `rows`, hole 60): each one's encoding file calls
-/// it, and none builds a body or row itself ([`MessageCalls`]).
+/// Whether `package`'s shipped code depends on `crate_name` (optional included; dev and build
+/// dependencies are not shipped).
+fn depends_on(package: &Package, crate_name: &str) -> bool {
+    package
+        .dependencies
+        .iter()
+        .any(|d| d.name == crate_name && d.kind == DependencyKind::Normal)
+}
+
+/// Whether `package`'s own shipped code implements the output host's backend
+/// (`kyubi_sink_process::server::Backend`): what makes it an output, read from its parsed code.
+fn implements_output_backend(package: &Package) -> bool {
+    let backend = |item: &syn::Item| {
+        matches!(item, syn::Item::Impl(i) if i.trait_.as_ref().is_some_and(|(_, path, _)| {
+            path.segments.last().is_some_and(|s| s.ident == "Backend")
+        }))
+    };
+    depends_on(package, "kyubi-sink-process")
+        && package_files(package).iter().any(|(_, text)| {
+            syn::parse_file(text).is_ok_and(|file| file.items.iter().any(backend))
+        })
+}
+
+/// The outputs on the CLR: every package whose shipped code implements the output host's backend
+/// and depends on the CLR (`kyubi-clr`). Found from the workspace, never listed, so an output
+/// added later is held to the rule the day it is added.
+fn clr_outputs<'a>(packages: impl IntoIterator<Item = &'a Package>) -> Vec<&'a Package> {
+    packages
+        .into_iter()
+        .filter(|p| depends_on(p, "kyubi-clr") && implements_output_backend(p))
+        .collect()
+}
+
+/// What `package` (an output on the CLR) breaks of the rule. It names, in its own manifest, the
+/// files where it builds what it sends (`[package.metadata.kyubi] encodes`: each takes the CLR
+/// writer's forms) and the files that hand them on (`sends`); none of them builds a body or row
+/// itself ([`MessageCalls`]). An output that names no file it encodes in is a fault too.
+fn clr_output_faults(package: &Package) -> Vec<String> {
+    let name = &package.name;
+    let root = package.manifest_path.parent().unwrap().to_owned();
+    let files = |key: &str| -> Vec<String> {
+        package.metadata["kyubi"][key]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|f| f.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (encodes, sends) = (files("encodes"), files("sends"));
+    let mut faults = Vec::new();
+    if encodes.is_empty() {
+        faults.push(format!(
+            "{name} is an output on the CLR and names no file it encodes in \
+             ([package.metadata.kyubi] encodes)"
+        ));
+    }
+    for (file, encoding) in encodes
+        .iter()
+        .map(|f| (f, true))
+        .chain(sends.iter().map(|f| (f, false)))
+    {
+        let Ok(text) = std::fs::read_to_string(root.join(file)) else {
+            faults.push(format!("{name} names {file}, which is not there"));
+            continue;
+        };
+        let calls = MessageCalls::read(&text);
+        if !calls.own.is_empty() {
+            faults.push(format!(
+                "{name} {file} builds a readings body itself: {:?}",
+                calls.own
+            ));
+        }
+        if encoding && !calls.shared {
+            faults.push(format!(
+                "{name} {file} does not send what the CLR writer builds"
+            ));
+        }
+    }
+    faults
+}
+
+/// Every output on the CLR (Kafka, the webhook, MQTT JSON, InfluxDB and the SQL outputs today,
+/// found from the workspace) sends only what the CLR writer builds
+/// (`kyubi_clr::writer::Writer::messages`, `rows`, `metrics`, hole 60): each file it encodes in
+/// calls it, and none builds a body or row itself ([`MessageCalls`]).
 #[test]
 fn message_outputs_send_only_what_the_clr_writer_builds() {
     let meta = metadata();
+    let outputs = clr_outputs(meta.workspace_packages());
+    assert!(
+        outputs.len() >= 5,
+        "the outputs on the CLR are found from the workspace: {:?}",
+        outputs.iter().map(|p| &p.name).collect::<Vec<_>>()
+    );
+    let faults: Vec<String> = outputs.into_iter().flat_map(clr_output_faults).collect();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A package planted in the workspace as `like` is, its manifest at `dir` with `metadata` as its
+/// `[package.metadata]` and `code` as its `src/lib.rs`: what a new package looks like to a guard.
+fn planted(
+    like: &Package,
+    dir: &std::path::Path,
+    metadata: serde_json::Value,
+    code: &str,
+) -> Package {
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/lib.rs"), code).unwrap();
+    let mut package = serde_json::to_value(like).unwrap();
+    package["name"] = serde_json::json!("planted-package");
+    package["id"] = serde_json::json!("planted-package 0.1.0 (path+file:///planted)");
+    package["manifest_path"] = serde_json::json!(dir.join("Cargo.toml"));
+    package["metadata"] = metadata;
+    serde_json::from_value(package).unwrap()
+}
+
+/// A new output on the CLR, never listed anywhere, is found and held to the rule: one that names
+/// no file it encodes in, and one whose named file builds a body itself, are both faults; the
+/// same output sending what the writer builds is not. (The guard listed its outputs by hand; a
+/// planted one went past it.)
+#[test]
+fn a_new_output_on_the_clr_is_found_and_held_to_the_rule() {
+    let meta = metadata();
     let ws = workspace_packages(&meta);
-    for (name, file) in [
-        ("kyubi-kafka", "src/lib.rs"),
-        ("native-webhook", "src/lib.rs"),
-        ("kyubi-mqtt", "src/kokonoe_projection.rs"),
-        ("kyubi-mqtt", "src/package.rs"),
-        ("native-influxdb", "src/lib.rs"),
-        ("kyubi-sql-sink", "src/profile.rs"),
-    ] {
-        let path = ws[name]
-            .manifest_path
-            .parent()
-            .unwrap()
-            .join(file)
-            .into_std_path_buf();
-        let calls = MessageCalls::read(&std::fs::read_to_string(&path).unwrap());
-        assert!(
-            calls.own.is_empty(),
-            "{name} {file} builds a readings body itself: {:?}",
-            calls.own
-        );
-        if file != "src/package.rs" {
-            assert!(
-                calls.shared,
-                "{name} does not send what the CLR writer builds"
-            );
-        }
-    }
+    let dir = tempfile::tempdir().unwrap();
+    let backend = "struct P; impl kyubi_sink_process::server::Backend for P {}\n";
+    let unnamed = planted(
+        ws["native-webhook"],
+        dir.path(),
+        serde_json::json!({"kyubi": {"package": true}}),
+        &format!("{backend}fn send(e: &E) -> Vec<u8> {{ serde_json::to_vec(&e).unwrap() }}"),
+    );
+    assert_eq!(clr_outputs([&unnamed]).len(), 1, "a new output is found");
+    assert!(
+        clr_output_faults(&unnamed)
+            .iter()
+            .any(|f| f.contains("names no file it encodes in"))
+    );
+    let named = planted(
+        ws["native-webhook"],
+        dir.path(),
+        serde_json::json!({"kyubi": {"package": true, "encodes": ["src/lib.rs"]}}),
+        &format!("{backend}fn send(e: &E) -> Vec<u8> {{ serde_json::to_vec(&e).unwrap() }}"),
+    );
+    assert!(
+        clr_output_faults(&named)
+            .iter()
+            .any(|f| f.contains("builds a readings body itself"))
+    );
+    let clean = planted(
+        ws["native-webhook"],
+        dir.path(),
+        serde_json::json!({"kyubi": {"package": true, "encodes": ["src/lib.rs"]}}),
+        &format!("{backend}fn send(w: &W, e: &[E]) {{ w.messages(e); }}"),
+    );
+    assert!(clr_output_faults(&clean).is_empty());
+    // A package that is no output is not held to it.
+    let library = planted(
+        ws["native-webhook"],
+        dir.path(),
+        serde_json::json!({}),
+        "fn f() {}",
+    );
+    assert!(clr_outputs([&library]).is_empty());
 }
 
 /// The message-output guard is red on a planted encoder and green on the writer's call.
@@ -3233,6 +3365,14 @@ fn no_engine_crate_depends_on_another() {
 
 /// Production source text of a crate: `src/` without test modules, test files or fixtures.
 fn production_text(package: &Package) -> Vec<String> {
+    package_files(package)
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect()
+}
+
+/// [`production_text`], each with its file.
+fn package_files(package: &Package) -> Vec<(std::path::PathBuf, String)> {
     let mut files = Vec::new();
     let src = package.manifest_path.parent().unwrap().join("src");
     if src.exists() {
@@ -3249,10 +3389,11 @@ fn production_text(package: &Package) -> Vec<String> {
         .map(|f| {
             let text = std::fs::read_to_string(&f).unwrap();
             // A trailing `#[cfg(test)]` module is test code.
-            match text.find("#[cfg(test)]") {
+            let text = match text.find("#[cfg(test)]") {
                 Some(at) => text[..at].to_owned(),
                 None => text,
-            }
+            };
+            (f, text)
         })
         .collect()
 }
@@ -4548,26 +4689,65 @@ fn every_output_with_a_contract_describes_its_target() {
 #[test]
 fn the_plain_text_loopback_rule_lives_once() {
     let meta = metadata();
-    let ws = workspace_packages(&meta);
-    let callers = [
-        "kyubi-http-common",
-        "kyubi-opcua-write",
-        "kyubi-sparkplug-write",
-        "native-modbus-write",
-    ];
-    let mut copies = BTreeMap::new();
-    for name in callers {
-        let text = production_text(ws[name]).concat();
-        let own: Vec<_> = ["is_loopback()", "\"localhost\"", "IpAddr"]
-            .into_iter()
-            .filter(|marker| text.contains(marker))
-            .collect();
-        if !own.is_empty() {
-            copies.insert(name, own);
-        }
-    }
+    let drivers = write_drivers(meta.workspace_packages());
+    assert!(
+        drivers.len() >= 4,
+        "the write drivers are found from the workspace: {:?}",
+        drivers.iter().map(|p| &p.name).collect::<Vec<_>>()
+    );
+    let copies: BTreeMap<_, _> = drivers
+        .into_iter()
+        .filter_map(|p| {
+            let own = loopback_copies(p);
+            (!own.is_empty()).then(|| (p.name.to_string(), own))
+        })
+        .collect();
     assert!(
         copies.is_empty(),
         "own copies of the loopback rule (call adapter_write::is_loopback_host): {copies:?}"
     );
+}
+
+/// The packages that connect on a person's behalf to write: every package whose shipped code
+/// depends on the write host (`kyubi-write-process`; the write drivers, the shared HTTP client,
+/// the command intakes). Found from the workspace, never listed.
+fn write_drivers<'a>(packages: impl IntoIterator<Item = &'a Package>) -> Vec<&'a Package> {
+    packages
+        .into_iter()
+        .filter(|p| depends_on(p, "kyubi-write-process"))
+        .collect()
+}
+
+/// The marks of a loopback rule of `package`'s own in its shipped code.
+fn loopback_copies(package: &Package) -> Vec<&'static str> {
+    let text = production_text(package).concat();
+    ["is_loopback()", "\"localhost\"", "IpAddr"]
+        .into_iter()
+        .filter(|marker| text.contains(marker))
+        .collect()
+}
+
+/// A new write driver, never listed anywhere, is found, and a loopback rule of its own is caught;
+/// one that calls the shared rule is not. (The guard listed its drivers by hand; a planted one
+/// went past it.)
+#[test]
+fn a_new_write_driver_is_found_and_its_own_loopback_rule_caught() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let dir = tempfile::tempdir().unwrap();
+    let copy = planted(
+        ws["native-modbus-write"],
+        dir.path(),
+        serde_json::json!({"kyubi": {"package": true}}),
+        "fn plain(host: &str) -> bool { matches!(host, \"127.0.0.1\" | \"localhost\") }",
+    );
+    assert_eq!(write_drivers([&copy]).len(), 1, "a new driver is found");
+    assert_eq!(loopback_copies(&copy), ["\"localhost\""]);
+    let shared = planted(
+        ws["native-modbus-write"],
+        dir.path(),
+        serde_json::json!({"kyubi": {"package": true}}),
+        "fn plain(host: &str) -> bool { kyubi_adapter_contract::adapter_write::is_loopback_host(host) }",
+    );
+    assert!(loopback_copies(&shared).is_empty());
 }

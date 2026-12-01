@@ -51,7 +51,8 @@ impl CommandMqtt {
         edge: &str,
         session: &Session,
     ) -> Result<Self, TransportError> {
-        if !matches!(host, "127.0.0.1" | "localhost" | "::1") {
+        // The one loopback rule: an address, never a name (a resolver can send a name anywhere).
+        if !kyubi_adapter_contract::adapter_write::is_loopback_host(host) {
             return Err(TransportError);
         }
         let mut options = MqttOptions::new(id, host, port);
