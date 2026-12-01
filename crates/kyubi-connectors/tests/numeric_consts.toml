@@ -640,7 +640,7 @@ reason = "OPC UA asymmetric chunk floor (protocol fact)"
 
 [[accepted]]
 name = "SHA256_BYTES"
-file = "kyubi-presentation/src/arrow.rs"
+file = "native-parquet/src/columns.rs"
 reason = "digest size (crypto fact)"
 
 [[accepted]]
