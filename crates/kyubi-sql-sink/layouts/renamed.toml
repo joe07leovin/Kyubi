@@ -1,46 +1,34 @@
 table = "site_samples"
-[json_metadata]
-log = "log_name"
-sequence = "evidence_position"
-evidence = "evidence"
 
 [[column]]
 name="journal"
 field="evidence_log"
 type="text"
 sql_type="identity_log"
-json_scope=""
 
 [[column]]
 name="ordinal"
 field="evidence_position"
 type="unsigned"
 sql_type="position"
-json_text=true
-json_scope=""
 
 [[column]]
 name="event"
 field="record_kind"
 type="signed"
 sql_type="record_kind"
-json_scope="readable"
 
 [[column]]
 name="sensor"
 field="point"
 type="text"
-json_scope="readable"
 
 [[column]]
 name="at_utc"
 field="source_time"
 type="timestamp"
-json_scope="readable"
-unit="milliseconds"
 
 [[column]]
 name="reading"
 field="value"
 type="signed"
-json_scope="readable"

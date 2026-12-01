@@ -11,12 +11,10 @@ pub mod layout;
 pub mod mapped;
 /// A signed contract's table names: checked, applied, and renamed to (rows kept).
 pub mod names;
-pub mod readable;
 pub mod rows;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_sink_process::Error;
-pub use readable::Readable;
 pub mod profile;
 /// Reviewed site-owned key mappings.
 pub mod site_mapping;
@@ -77,8 +75,6 @@ pub struct Row {
     pub position: String,
     /// Lossless hexadecimal sealed-envelope bytes.
     pub evidence: String,
-    /// Queryable companion fields under the same evidence key.
-    pub readable: Readable,
     /// Sealed context set, when this row changes confirmed meaning.
     pub context: Option<kyubi_context_contract::context_rows::Snapshot>,
     /// What the output's format writes of this record (the CLR writer's typed rows); none when
@@ -86,29 +82,21 @@ pub struct Row {
     pub typed: Vec<kyubi_clr::output::TypedRow>,
 }
 impl Row {
-    /// One lossless row construction shared by every destination.
-    ///
-    /// # Errors
-    /// The record's site is unknown to this reader, or its context does not open; the row is
-    /// refused, never guessed.
-    pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Result<Self, RowRefused> {
-        kyubi_observation_contract::validate(envelope.record())?;
-        Ok(Self {
-            folded: envelope
-                .open::<kyubi_observation_contract::FoldedReadings>()
-                .is_some(),
-            site: envelope.site(log)?.to_string(),
+    /// The row of a record's identity, as the CLR reads it (`kyubi_clr::record::Identity::of`):
+    /// this crate never opens the record itself. Without typed rows until [`Self::with_rows`].
+    #[must_use]
+    pub fn new(identity: kyubi_clr::record::Identity) -> Self {
+        Self {
+            folded: identity.folded,
+            site: identity.site,
             site_name: None,
-            log_name: log.to_string(),
-            log: log.genesis().to_string(),
-            position: envelope.id().get().to_string(),
-            evidence: kyubi_fs::hex::encode(&envelope.to_bytes()),
-            readable: Readable::from_envelope(envelope),
-            context: envelope
-                .open::<kyubi_context_contract::context_rows::Snapshot>()
-                .transpose()?,
+            log_name: identity.log_name,
+            log: identity.log,
+            position: identity.position,
+            evidence: identity.evidence,
+            context: identity.context,
             typed: Vec::new(),
-        })
+        }
     }
     /// The same row carrying what the format writes of it.
     #[must_use]
@@ -373,15 +361,7 @@ pub async fn deliver_named(
 }
 /// One transaction; a failure names the row index (the batch length for commit).
 /// Why a record cannot become a row: its site is unknown, or its context does not open.
-#[derive(Debug, thiserror::Error)]
-pub enum RowRefused {
-    /// The record's site is unknown to this reader.
-    #[error(transparent)]
-    Site(#[from] kyubi_core::SiteUnknown),
-    /// The record's context snapshot does not open.
-    #[error("context snapshot does not open: {0}")]
-    Context(#[from] kyubi_core::DecodeError),
-}
+pub type RowRefused = kyubi_clr::record::Refused;
 
 /// A row that cannot be built is refused, named once with its reason.
 fn site_refused(error: RowRefused) -> Error {
@@ -403,7 +383,8 @@ async fn transaction(
         }
     }
     let row = |index: usize, envelope: &Envelope| {
-        Row::from_envelope(log, envelope)
+        kyubi_clr::record::Identity::of(log, envelope)
+            .map(Row::new)
             .map(|row| {
                 row.named(site_name)
                     .with_rows(typed.get(&envelope.id()).cloned().unwrap_or_default())
@@ -859,7 +840,8 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             let Some(rows) = typed.remove(&envelope.id()) else {
                 continue;
             };
-            let row = Row::from_envelope(log, envelope)
+            let row = kyubi_clr::record::Identity::of(log, envelope)
+                .map(Row::new)
                 .map_err(|e| Error::Detail(e.to_string()))?
                 .named(self.site_name.as_deref())
                 .with_rows(rows);

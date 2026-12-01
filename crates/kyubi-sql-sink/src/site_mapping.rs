@@ -125,6 +125,7 @@ pub async fn validate_row<D: Driver>(
     driver: &mut D,
     plan: &SqlPlan,
     layout: &crate::layout::Layout,
+    rows: &crate::rows::RowTables,
     row: &Row,
 ) -> Result<(), Error> {
     if let Some(snapshot) = &row.context {
@@ -143,13 +144,25 @@ pub async fn validate_row<D: Driver>(
             }
         }
     }
-    for column in &layout.column {
-        if let Some(lookup) = &column.lookup {
-            let value =
-                crate::layout::Layout::field(row, column.lookup_source.unwrap_or(column.field), "");
-            if !value.is_null() {
-                lookup.check(driver, plan, value).await?;
-            }
+    for typed in &row.typed {
+        for column in &layout.column {
+            let Some(lookup) = &column.lookup else {
+                continue;
+            };
+            let source = column.lookup_source.ok_or_else(|| {
+                Error::Detail(format!("Column {}: a lookup names its source", column.name))
+            })?;
+            let value = match rows.part(typed, source) {
+                None | Some(kyubi_clr::output::Cell::Null(_)) => continue,
+                Some(kyubi_clr::output::Cell::Text(text)) => Value::String(text.clone()),
+                Some(_) => {
+                    return Err(Error::Detail(format!(
+                        "Column {}: a natural key is text",
+                        column.name
+                    )));
+                }
+            };
+            lookup.check(driver, plan, value).await?;
         }
     }
     Ok(())

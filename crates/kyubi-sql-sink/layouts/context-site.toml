@@ -1,118 +1,96 @@
 existing = true
 context_root = "point"
 table = "{table}_custom_context_readings"
-[json_metadata]
-log = "log_name"
-sequence = "evidence_position"
-evidence = "evidence"
 
 [[column]]
 name = "custom_log_id"
 field = "evidence_log"
 type = "text"
 sql_type = "identity_log"
-json_scope = ""
 
 [[column]]
 name = "custom_position"
 field = "evidence_position"
 type = "unsigned"
 sql_type = "position"
-json_scope = ""
-json_text = true
 
 [[column]]
 name = "custom_kind"
 field = "record_kind"
 type = "signed"
 sql_type = "record_kind"
-json_scope = "readable"
 
 [[column]]
 name = "custom_source_time_ms"
 field = "source_time"
 type = "signed"
 sql_type = "clock"
-json_scope = "readable"
-unit = "milliseconds"
 
 [[column]]
 name = "custom_observed_time_ms"
 field = "observed_time"
 type = "signed"
 sql_type = "clock"
-json_scope = "readable"
-unit = "milliseconds"
 
 [[column]]
 name = "custom_device"
 field = "device"
 type = "text"
 sql_type = "short_text"
-json_scope = "readable"
 
 [[column]]
 name = "custom_point"
 field = "point"
 type = "text"
 sql_type = "address"
-json_scope = "readable"
 
 [[column]]
 name = "custom_value_type"
 field = "encoding"
 type = "text"
 sql_type = "encoding"
-json_scope = "readable"
 
 [[column]]
 name = "custom_value_i64"
 field = "signed_value"
 type = "signed"
 sql_type = "signed"
-json_scope = "readable"
 
 [[column]]
 name = "custom_value_u64"
 field = "unsigned_value"
 type = "unsigned"
 sql_type = "unsigned"
-json_scope = "readable"
 
 [[column]]
 name = "custom_value_f64"
 field = "floating_value"
 type = "float"
 sql_type = "float"
-json_scope = "readable"
 
 [[column]]
 name = "custom_value_bool"
 field = "boolean_value"
 type = "boolean"
 sql_type = "boolean"
-json_scope = "readable"
 
 [[column]]
 name = "custom_value_text"
 field = "text_value"
 type = "text"
 sql_type = "text"
-json_scope = "readable"
 
 [[column]]
 name = "custom_quality"
 field = "quality"
 type = "signed"
 sql_type = "code"
-json_scope = "readable"
 
 [[column]]
 name = "custom_native_status"
 field = "native_status"
 type = "signed"
 sql_type = "status"
-json_scope = "readable"
 
 [[column]]
 name = "custom_point_id"

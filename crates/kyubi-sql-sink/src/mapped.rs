@@ -20,26 +20,6 @@ fn named(field: &str) -> &str {
     field.rsplit_once('.').map_or(field, |(_, c)| c)
 }
 
-/// The column a line writes in `layout`: for a line the edge schema writes to the layout's own
-/// column ([`MappedLine::layout_column`]: `site.name` is the readings table's `site` column,
-/// never a column called `name`), the column `layout` gives the line's part; otherwise the name
-/// its field gives (a field a person named). None: the layout has no column for that part.
-pub(crate) fn column<'a>(
-    layout: &'a Layout,
-    parts: &BTreeMap<String, Vec<Field>>,
-    line: &'a MappedLine,
-) -> Option<&'a str> {
-    if !line.layout_column {
-        return Some(named(&line.field));
-    }
-    let fields = parts.get(&line.part)?;
-    layout
-        .column
-        .iter()
-        .find(|c| fields.contains(&c.field))
-        .map(|c| c.name.as_str())
-}
-
 /// What happens to a column carrying a central part that no line maps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unmapped {
@@ -127,46 +107,9 @@ pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Res
 /// Preview pieces: the same renderer's output, each part marked with the line whose column
 /// produced it ("Will send"). Nothing here renders anything of its own.
 pub mod preview {
-    use crate::{Error, Row, layout::Layout};
-    use kyubi_adapter_contract::adapter_sink::{MappedLine, PreviewItem, PreviewPiece};
-    use kyubi_sink_process::preview::{plain, push};
-
-    /// A table row (SQL family) as the delivery binds it: each column with the value
-    /// [`Layout::value`] gives it, one per line, marked with the line that produced it: the
-    /// line naming this column whose part this column carries (several lines may end in the
-    /// same column name, `site.name` and `area.name`; only the one carrying it is marked).
-    ///
-    /// # Errors
-    /// A column cannot represent this record's value (the delivery would refuse it too), or
-    /// the central fields do not read.
-    pub fn row(
-        layout: &Layout,
-        row: &Row,
-        lines: &[MappedLine],
-    ) -> Result<Vec<PreviewPiece>, Error> {
-        let parts = super::parts()?;
-        let mut out = Vec::new();
-        for c in &layout.column {
-            let value = layout.value(c, row)?;
-            let text = format!("{} = {value}\n", c.name);
-            let produced = lines
-                .iter()
-                .find(|l| {
-                    super::column(layout, &parts, l) == Some(c.name.as_str())
-                        && parts.get(&l.part).is_some_and(|f| f.contains(&c.field))
-                })
-                .map(|l| l.field.as_str());
-            match produced {
-                Some(field) => out.push(PreviewPiece {
-                    text,
-                    field: Some(field.to_owned()),
-                    value: plain(&value),
-                }),
-                None => push(&mut out, text),
-            }
-        }
-        Ok(out)
-    }
+    use crate::{Error, Row};
+    use kyubi_adapter_contract::adapter_sink::{PreviewItem, PreviewPiece};
+    use kyubi_sink_process::preview::push;
 
     /// The items for the readings among `envelopes`, newest first, at most `limit`, and how
     /// many more they would make. A context snapshot is left out: only a renderer that writes
@@ -211,7 +154,8 @@ pub mod preview {
         let mut items = Vec::new();
         let mut more = 0u64;
         for envelope in envelopes.iter().rev() {
-            let row = Row::from_envelope(log, envelope)
+            let row = kyubi_clr::record::Identity::of(log, envelope)
+                .map(Row::new)
                 .map_err(|e| Error::Detail(e.to_string()))?
                 .named(site_name);
             for item in render(&row)? {
@@ -318,27 +262,6 @@ mod tests {
         );
     }
 
-    fn row() -> crate::Row {
-        let log = kyubi_core::testing::sample_log();
-        let e = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
-        let mut readable = crate::Readable::from_envelope(&e);
-        readable.source_time_ms = Some(1_700_000_000_001);
-        readable.point = Some("temperature".into());
-        readable.value_f64 = Some(21.5);
-        crate::Row {
-            folded: false,
-            site: log.edge.to_string(),
-            site_name: None,
-            context: None,
-            log_name: log.to_string(),
-            log: log.genesis().to_string(),
-            position: "1".into(),
-            evidence: "abcd".into(),
-            readable,
-            typed: Vec::new(),
-        }
-    }
-
     fn lines(signal: &str) -> Vec<MappedLine> {
         vec![
             line("value", "reading.value_f64"),
@@ -360,76 +283,6 @@ mod tests {
             "{after}"
         );
     }
-
-    #[test]
-    fn webhook_payloads_take_the_key_a_changed_line_names() {
-        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
-        let r = row();
-        let before = apply(&layout, &lines("reading.point"))
-            .unwrap()
-            .object(&r, "fixture/raw", true)
-            .unwrap();
-        let after = apply(&layout, &lines("reading.tag"))
-            .unwrap()
-            .object(&r, "fixture/raw", true)
-            .unwrap();
-        assert_eq!(before["readable"]["point"], "temperature");
-        assert_eq!(after["readable"]["tag"], "temperature");
-        assert!(after["readable"].get("point").is_none());
-    }
-
-    #[test]
-    fn previews_mark_the_part_each_line_produced_in_every_shape() {
-        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
-        let r = row();
-        let l = lines("reading.tag");
-        let mapped = apply(&layout, &l).unwrap();
-        let json =
-            kyubi_sink_process::preview::json(&mapped.object(&r, "fixture/raw", true).unwrap(), &l);
-        let tag = json
-            .iter()
-            .find(|p| p.field.as_deref() == Some("reading.tag"))
-            .unwrap();
-        assert_eq!(tag.text, "\"tag\": \"temperature\"");
-        assert_eq!(tag.value.as_deref(), Some("temperature"));
-        // The pieces put together are the body the delivery sends, pretty printed.
-        let whole: String = json.iter().map(|p| p.text.as_str()).collect();
-        let back: serde_json::Value = serde_json::from_str(&whole).unwrap();
-        assert_eq!(back, mapped.object(&r, "fixture/raw", true).unwrap());
-        let sql = preview::row(&reshape(&layout, &l, Unmapped::Keep).unwrap(), &r, &l).unwrap();
-        assert!(
-            sql.iter()
-                .any(|p| p.field.as_deref() == Some("reading.value_f64")
-                    && p.value.as_deref() == Some("21.5"))
-        );
-    }
-
-    #[test]
-    fn a_column_is_marked_only_with_the_line_whose_part_it_carries() {
-        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
-        let r = row();
-        // Two lines end in `name`; only the site's carries the column written as `name`.
-        let l = vec![
-            line("area", "area.name"),
-            line("site", "site.name"),
-            line("value", "reading.value_f64"),
-            line("time", "reading.source_time_ms"),
-        ];
-        let shaped = reshape(&layout, &l, Unmapped::Keep).unwrap();
-        let pieces = preview::row(&shaped, &r, &l).unwrap();
-        let named: Vec<_> = pieces
-            .iter()
-            .filter(|p| p.text.starts_with("name = "))
-            .collect();
-        assert_eq!(named.len(), 1);
-        assert_eq!(named[0].field.as_deref(), Some("site.name"));
-        assert!(
-            !pieces
-                .iter()
-                .any(|p| p.field.as_deref() == Some("area.name"))
-        );
-    }
-
     #[test]
     fn hostile_lines_are_refused() {
         let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();

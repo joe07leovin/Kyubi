@@ -385,11 +385,12 @@ pub fn reading(
     base: &str,
     plan: &SqlPlan,
     row: &Row,
+    channel: Option<&str>,
 ) -> Result<Option<(String, Vec<Param>)>, Error> {
     if row.context.is_some() || plan.context_current_prepare.is_none() {
         return Ok(None);
     }
-    let (Some(register), Some(id)) = (Register::of(layout, base)?, &row.readable.point_id) else {
+    let (Some(register), Some(id)) = (Register::of(layout, base)?, channel) else {
         return Ok(None);
     };
     register.add(plan, &row.log, id).map(Some)

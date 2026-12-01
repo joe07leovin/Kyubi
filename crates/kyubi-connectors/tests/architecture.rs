@@ -1593,21 +1593,122 @@ fn writer_entry_points(meta: &Metadata) -> BTreeSet<String> {
     entries
 }
 
+/// Whether `attrs` mark code that exists only in tests: `#[test]`, `#[cfg(test)]` or
+/// `#[cfg(all(test, ..))]`. `cfg(any(test, ..))` and `cfg(not(test))` are shipped.
+fn test_only(attrs: &[syn::Attribute]) -> bool {
+    fn only(meta: &syn::Meta) -> bool {
+        match meta {
+            syn::Meta::Path(path) => path.is_ident("test"),
+            syn::Meta::List(list) if list.path.is_ident("all") => list
+                .parse_args_with(
+                    syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+                )
+                .is_ok_and(|inner| inner.iter().any(only)),
+            _ => false,
+        }
+    }
+    attrs.iter().any(|a| {
+        a.path().is_ident("test")
+            || a.path().is_ident("cfg") && a.parse_args::<syn::Meta>().is_ok_and(|m| only(&m))
+    })
+}
+
+/// The types that are model data: what an output may only send through the CLR writer. A JSON or
+/// body built from code naming one is a body built from the model.
+const MODEL_TYPES: [&str; 9] = [
+    "Envelope",
+    "Typed",
+    "TypedRow",
+    "Reading",
+    "RawReading",
+    "Readable",
+    "OutputRecord",
+    "Row",
+    "ScalarValue",
+];
+
+/// Whether code names the model: a [`MODEL_TYPES`] type, or the model's `Value` (the sample
+/// reading's value, by its path or by a `use` of a workspace crate's `Value`), in a signature, a
+/// body or a macro's tokens. `serde_json::Value` is JSON, not the model.
+#[derive(Default)]
+struct NamesModel {
+    value_is_model: bool,
+    found: bool,
+}
+
+impl NamesModel {
+    fn in_code(value_is_model: bool, visit: impl FnOnce(&mut Self)) -> bool {
+        let mut names = Self {
+            value_is_model,
+            found: false,
+        };
+        visit(&mut names);
+        names.found
+    }
+}
+
+impl<'ast> syn::visit::Visit<'ast> for NamesModel {
+    fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+        self.found |= MODEL_TYPES.iter().any(|name| ident == name);
+    }
+    fn visit_path(&mut self, path: &'ast syn::Path) {
+        let names: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+        if names.last().is_some_and(|n| n == "Value") {
+            let own = names.len() > 1
+                && (names[names.len() - 2] == "sample_reading" || names[0].starts_with("kyubi_"));
+            self.found |= own || names.len() == 1 && self.value_is_model;
+        }
+        syn::visit::visit_path(self, path);
+    }
+    fn visit_macro(&mut self, node: &'ast syn::Macro) {
+        let tokens = node.tokens.to_string();
+        self.found |= tokens
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .any(|word| MODEL_TYPES.contains(&word));
+        syn::visit::visit_macro(self, node);
+    }
+}
+
+/// Whether the file brings a workspace crate's `Value` in by a `use` (so a bare `Value` is the
+/// model's, not JSON).
+fn imports_model_value(file: &syn::File) -> bool {
+    fn walk(tree: &syn::UseTree, from_workspace: bool) -> bool {
+        match tree {
+            syn::UseTree::Path(p) => walk(
+                &p.tree,
+                from_workspace || p.ident.to_string().starts_with("kyubi_"),
+            ),
+            syn::UseTree::Name(n) => from_workspace && n.ident == "Value",
+            syn::UseTree::Rename(r) => from_workspace && r.ident == "Value",
+            syn::UseTree::Group(g) => g.items.iter().any(|i| walk(i, from_workspace)),
+            syn::UseTree::Glob(_) => false,
+        }
+    }
+    fn any_use(list: &[syn::Item]) -> bool {
+        list.iter().any(|item| match item {
+            syn::Item::Use(u) => walk(&u.tree, false),
+            syn::Item::Mod(m) => m.content.as_ref().is_some_and(|(_, inner)| any_use(inner)),
+            _ => false,
+        })
+    }
+    any_use(&file.items)
+}
+
 /// What one shipped source file of an output calls or names, read from the parsed code (so a
 /// comment naming them does not count): the CLR writer's entry points ([`writer_entry_points`]),
-/// any model encoder it runs itself (a readings layout's `reading_body` or `object`,
-/// `Row::from_envelope`, `kyubi_payload::encode`), any JSON body it writes (`serde_json::to_*`,
-/// `json!`), the model's value type (`Typed`), and a sealed record handed on whole
-/// (`Envelope::to_bytes`, `to_wire`).
+/// any model encoder it runs itself (a readings layout's `reading_body`, `Row::from_envelope`,
+/// `kyubi_payload::encode`), any JSON body it writes (`serde_json::to_*`, `json!`), the model's
+/// value type (`Typed`), and a sealed record handed on whole (`Envelope::to_bytes`, `to_wire`).
 ///
-/// Two readings keep it about what is sent. A JSON writer counts only inside a function that takes
-/// the model (`Envelope` or `Typed` in its signature): the same call that saves an output's own
-/// settings or a request file is not a wire body. A model encoder counts when another crate
-/// defines it; one the package defines itself (`defined`: the SQL sink's own record row) is that
-/// package's own table drawing, held apart by the SQL-internals guard.
+/// Nothing is exempt by name: a function of the package's own that is called `from_envelope` is
+/// still a model encoder. A JSON writer counts in any function that names the model
+/// ([`NamesModel`]: in its signature, its body or a macro), so saving a setting or a request file
+/// is not a body on the wire, and a body built from an opened reading is, wherever its signature
+/// stops naming it. Test code is not read: a `#[cfg(test)]` or `#[test]` module, function or
+/// impl.
 struct MessageCalls<'a> {
     entries: &'a BTreeSet<String>,
-    defined: &'a BTreeSet<String>,
+    value_is_model: bool,
     in_model_fn: bool,
     shared: bool,
     own: Vec<String>,
@@ -1616,30 +1717,51 @@ struct MessageCalls<'a> {
     sealed: bool,
 }
 
+impl MessageCalls<'_> {
+    fn enter(&mut self, names_model: bool) -> bool {
+        std::mem::replace(&mut self.in_model_fn, names_model)
+    }
+}
+
 impl<'ast> syn::visit::Visit<'ast> for MessageCalls<'_> {
-    // Test code builds what it compares against; only the shipped code is held to the rule.
     fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
-        let test = node.attrs.iter().any(|a| {
-            a.path().is_ident("cfg") && a.parse_args::<syn::Ident>().is_ok_and(|i| i == "test")
-        });
-        if !test {
+        if !test_only(&node.attrs) {
             syn::visit::visit_item_mod(self, node);
         }
     }
+    fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
+        if !test_only(&node.attrs) {
+            syn::visit::visit_item_impl(self, node);
+        }
+    }
     fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
-        let before = std::mem::replace(&mut self.in_model_fn, takes_model(&node.sig));
+        if test_only(&node.attrs) {
+            return;
+        }
+        let names = NamesModel::in_code(self.value_is_model, |n| {
+            syn::visit::Visit::visit_signature(n, &node.sig);
+            syn::visit::Visit::visit_block(n, &node.block);
+        });
+        let before = self.enter(names);
         syn::visit::visit_item_fn(self, node);
         self.in_model_fn = before;
     }
     fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
-        let before = std::mem::replace(&mut self.in_model_fn, takes_model(&node.sig));
+        if test_only(&node.attrs) {
+            return;
+        }
+        let names = NamesModel::in_code(self.value_is_model, |n| {
+            syn::visit::Visit::visit_signature(n, &node.sig);
+            syn::visit::Visit::visit_block(n, &node.block);
+        });
+        let before = self.enter(names);
         syn::visit::visit_impl_item_fn(self, node);
         self.in_model_fn = before;
     }
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
         let method = node.method.to_string();
         match method.as_str() {
-            "reading_body" | "reading_body_of" | "object" if !self.defined.contains(&method) => {
+            "reading_body" | "reading_body_of" => {
                 self.own.push(format!(".{method}(..)"));
             }
             "to_bytes" | "to_wire" => self.sealed = true,
@@ -1658,9 +1780,7 @@ impl<'ast> syn::visit::Visit<'ast> for MessageCalls<'_> {
                 .collect();
             let last = names.last().map_or("", String::as_str);
             let first = names.first().map_or("", String::as_str);
-            if last == "from_envelope"
-                && names.iter().any(|n| n == "Row")
-                && !self.defined.contains(last)
+            if last == "from_envelope" && names.iter().any(|n| n == "Row")
                 || first == "kyubi_payload" && last.starts_with("encode")
             {
                 self.own.push(names.join("::"));
@@ -1707,53 +1827,12 @@ impl<'ast> syn::visit::Visit<'ast> for MessageCalls<'_> {
     }
 }
 
-/// Whether a function takes the model: `Envelope` or `Typed` named in its signature.
-fn takes_model(sig: &syn::Signature) -> bool {
-    #[derive(Default)]
-    struct Names(bool);
-    impl<'ast> syn::visit::Visit<'ast> for Names {
-        fn visit_ident(&mut self, ident: &'ast syn::Ident) {
-            self.0 |= ident == "Envelope" || ident == "Typed";
-        }
-    }
-    let mut names = Names::default();
-    syn::visit::Visit::visit_signature(&mut names, sig);
-    names.0
-}
-
-/// The names of the functions the given source texts define: what a package's own code can call
-/// without another crate's builder.
-fn defined_functions<'a>(texts: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
-    #[derive(Default)]
-    struct Defs(BTreeSet<String>);
-    impl<'ast> syn::visit::Visit<'ast> for Defs {
-        fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
-            self.0.insert(node.sig.ident.to_string());
-            syn::visit::visit_item_fn(self, node);
-        }
-        fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
-            self.0.insert(node.sig.ident.to_string());
-            syn::visit::visit_impl_item_fn(self, node);
-        }
-    }
-    let mut defs = Defs::default();
-    for text in texts {
-        if let Ok(file) = syn::parse_file(text) {
-            syn::visit::Visit::visit_file(&mut defs, &file);
-        }
-    }
-    defs.0
-}
-
 impl<'a> MessageCalls<'a> {
-    fn read(
-        text: &str,
-        entries: &'a BTreeSet<String>,
-        defined: &'a BTreeSet<String>,
-    ) -> Result<Self, syn::Error> {
+    fn read(text: &str, entries: &'a BTreeSet<String>) -> Result<Self, syn::Error> {
+        let file = syn::parse_file(text)?;
         let mut calls = Self {
             entries,
-            defined,
+            value_is_model: imports_model_value(&file),
             in_model_fn: false,
             shared: false,
             own: Vec::new(),
@@ -1761,7 +1840,7 @@ impl<'a> MessageCalls<'a> {
             model: false,
             sealed: false,
         };
-        syn::visit::Visit::visit_file(&mut calls, &syn::parse_file(text)?);
+        syn::visit::Visit::visit_file(&mut calls, &file);
         Ok(calls)
     }
 }
@@ -1845,9 +1924,8 @@ fn clr_output_faults(
     let mut faults = Vec::new();
     let mut files = Vec::new();
     let sources = package_sources(package);
-    let defined = defined_functions(sources.iter().map(|(_, text)| text.as_str()));
     for (file, text) in &sources {
-        match MessageCalls::read(text, entries, &defined) {
+        match MessageCalls::read(text, entries) {
             Ok(calls) => files.push((file.clone(), calls)),
             Err(e) => faults.push(format!("{name} {} does not parse: {e}", file.display())),
         }
@@ -1855,13 +1933,13 @@ fn clr_output_faults(
     let shared = files.iter().any(|(_, c)| c.shared);
     let sealed = files.iter().any(|(_, c)| c.sealed);
     let model = files.iter().any(|(_, c)| c.model);
-    // What the files build themselves: model encoders, and with `json` the JSON bodies too.
-    let built = |json: bool| -> Vec<String> {
+    // What the files build themselves: model encoders, and every JSON body built from the model
+    // (a package that carries sealed records or no model data included).
+    let built = || -> Vec<String> {
         let mut found = Vec::new();
         for (file, calls) in &files {
-            let own = calls.own.iter();
-            let bodies = calls.json.iter().filter(|_| json);
-            found.extend(own.chain(bodies).map(|f| format!("{} {f}", file.display())));
+            let found_here = calls.own.iter().chain(&calls.json);
+            found.extend(found_here.map(|f| format!("{} {f}", file.display())));
         }
         found
     };
@@ -1892,13 +1970,13 @@ fn clr_output_faults(
                     "{name} is an output and calls no CLR writer entry point {entries:?}"
                 ));
             }
-            let own = built(true);
+            let own = built();
             if !own.is_empty() {
                 faults.push(format!("{name} builds a body itself: {own:?}"));
             }
         }
         Some(reason @ ("sealed-records" | "no-model-data")) => {
-            let own = built(false);
+            let own = built();
             if !own.is_empty() {
                 faults.push(format!(
                     "{name} declares carries = \"{reason}\" and builds a model body itself: {own:?}"
@@ -1986,6 +2064,16 @@ fn planted(
     package["id"] = serde_json::json!("planted-package 0.1.0 (path+file:///planted)");
     package["manifest_path"] = serde_json::json!(dir.join("Cargo.toml"));
     package["metadata"] = metadata;
+    // The package's own shipped code is the planted tree: its library target alone.
+    let lib = package["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["kind"].as_array().unwrap().iter().any(|k| k == "lib"))
+        .cloned()
+        .unwrap();
+    package["targets"] = serde_json::json!([lib]);
+    package["targets"][0]["src_path"] = serde_json::json!(dir.join("src/lib.rs"));
     serde_json::from_value(package).unwrap()
 }
 
@@ -2028,15 +2116,15 @@ fn a_new_output_is_found_and_held_to_the_rule() {
             .any(|f| f.contains("calls no CLR writer entry point"))
     );
 
-    // A body built in a file no manifest names.
-    let clean = on(plain(), "fn send(w: &W, e: &[E]) { w.messages(e); }");
+    // A body built in a file the package's module tree reaches, whatever its name.
+    let clean = on(
+        plain(),
+        "mod extra; fn send(w: &W, e: &[E]) { w.messages(e); }",
+    );
+    let src = clean.manifest_path.parent().unwrap().join("src");
+    let extra = src.join("extra.rs").into_std_path_buf();
+    std::fs::write(&extra, "fn side() {}").unwrap();
     assert!(faults(&clean).is_empty(), "{:?}", faults(&clean));
-    let extra = clean
-        .manifest_path
-        .parent()
-        .unwrap()
-        .join("src/extra.rs")
-        .into_std_path_buf();
     std::fs::write(
         &extra,
         "fn side(e: &Envelope) -> Vec<u8> { serde_json::to_vec(&e).unwrap() }",
@@ -2050,6 +2138,80 @@ fn a_new_output_is_found_and_held_to_the_rule() {
     std::fs::write(&extra, "fn side(e: &Envelope) { let _ = json!({}); }").unwrap();
     assert!(faults(&clean).iter().any(|f| f.contains("json!")));
     std::fs::remove_file(&extra).unwrap();
+
+    // Which files are shipped comes from the module tree, never from a file's name: a file named
+    // like a test but declared without `cfg(test)` is read; one nothing declares, or one only a
+    // test declares, is not.
+    let body = "fn side(e: &Envelope) -> Vec<u8> { serde_json::to_vec(e).unwrap() }";
+    let tree = on(
+        plain(),
+        "mod testing; mod tests; mod made_tests; mod nested; #[path = \"elsewhere.rs\"] mod moved; \
+         #[cfg(test)] mod hidden; #[cfg(all(test, unix))] mod also_hidden; \
+         fn send(w: &W, e: &[E]) { w.messages(e); }",
+    );
+    let src = tree.manifest_path.parent().unwrap().join("src");
+    std::fs::create_dir_all(src.join("nested")).unwrap();
+    for (name, text) in [
+        ("testing.rs", body),
+        ("tests.rs", body),
+        ("made_tests.rs", body),
+        ("nested.rs", "mod deeper;"),
+        ("nested/deeper.rs", body),
+        ("elsewhere.rs", body),
+        ("hidden.rs", body),
+        ("also_hidden.rs", body),
+        ("orphan.rs", body),
+    ] {
+        std::fs::write(src.join(name), text).unwrap();
+    }
+    let read: Vec<String> = package_sources(&tree)
+        .into_iter()
+        .map(|(file, _)| file.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    for shipped in [
+        "lib.rs",
+        "testing.rs",
+        "tests.rs",
+        "made_tests.rs",
+        "nested.rs",
+        "deeper.rs",
+        "elsewhere.rs",
+    ] {
+        assert!(read.iter().any(|f| f == shipped), "{shipped} in {read:?}");
+    }
+    for not_shipped in ["hidden.rs", "also_hidden.rs", "orphan.rs"] {
+        assert!(!read.iter().any(|f| f == not_shipped), "{not_shipped}");
+    }
+    let found = faults(&tree);
+    for file in [
+        "testing.rs",
+        "tests.rs",
+        "made_tests.rs",
+        "deeper.rs",
+        "elsewhere.rs",
+    ] {
+        assert!(
+            found
+                .iter()
+                .any(|f| f.contains(file) && f.contains("builds a body")),
+            "{file}: {found:?}"
+        );
+    }
+    assert!(
+        !found
+            .iter()
+            .any(|f| f.contains("hidden.rs") || f.contains("orphan.rs"))
+    );
+    // The same names declared only in test code are test code.
+    let gated = on(
+        plain(),
+        "#[cfg(test)] mod testing; #[cfg(test)] mod tests; \
+         fn send(w: &W, e: &[E]) { w.messages(e); }",
+    );
+    let src = gated.manifest_path.parent().unwrap().join("src");
+    std::fs::write(src.join("testing.rs"), body).unwrap();
+    std::fs::write(src.join("tests.rs"), body).unwrap();
+    assert!(faults(&gated).is_empty(), "{:?}", faults(&gated));
 
     // Every writer entry point counts, `metrics_from` among them.
     for call in [
@@ -2107,6 +2269,32 @@ fn a_new_output_is_found_and_held_to_the_rule() {
     assert!(faults(&notice).is_empty(), "{:?}", faults(&notice));
     let typed = on(silent.clone(), "fn send(v: &Typed) {}");
     assert!(faults(&typed).iter().any(|f| f.contains("value type")));
+    // A notice that serializes an opened reading is not "no model data": JSON is looked for in
+    // an output that carries something instead of the CLR as in any other.
+    for serializes in [
+        "fn send(r: &Reading) { let _ = serde_json::to_vec(r); }",
+        "fn send(e: &E) { let r: Reading = e.open(); let _ = serde_json::to_vec(&r); }",
+        "fn send(e: &E) { let _ = serde_json::json!({ \"reading\": Readable::of(e) }); }",
+        "fn send(e: &Envelope) { let _ = serde_json::to_string(e); }",
+    ] {
+        let leaks = on(silent.clone(), serializes);
+        assert!(
+            faults(&leaks)
+                .iter()
+                .any(|f| f.contains("builds a model body")),
+            "{serializes}: {:?}",
+            faults(&leaks)
+        );
+    }
+    let relays = on(
+        serde_json::json!({"kyubi": {"package": true, "carries": "sealed-records"}}),
+        "fn send(e: &Envelope) { e.to_bytes(); let _ = serde_json::to_vec(e); }",
+    );
+    assert!(
+        faults(&relays)
+            .iter()
+            .any(|f| f.contains("builds a model body"))
+    );
     let forwarding = on(silent, "fn send(e: &E) { e.to_wire(); }");
     assert!(
         faults(&forwarding)
@@ -2133,13 +2321,14 @@ fn a_new_output_is_found_and_held_to_the_rule() {
     assert!(outputs([&library]).is_empty());
 }
 
-/// The message-output guard is red on a planted encoder and green on the writer's call.
+/// The message-output guard is red on a planted encoder and green on the writer's call. Each
+/// rule is shown to fail: a violation planted in code the rule reads is caught, and the same code
+/// in test code, or in a function that names no model, is not.
 #[test]
 fn the_message_output_guard_catches_a_planted_encoder() {
     let meta = metadata();
     let entries = writer_entry_points(&meta);
-    let defined = BTreeSet::new();
-    let read = |text: &str| MessageCalls::read(text, &entries, &defined).unwrap();
+    let read = |text: &str| MessageCalls::read(text, &entries).unwrap();
     for planted in [
         "fn f(e: &E) -> M { kyubi_payload::encode(&l, e, &i, &s) }",
         "fn f(e: &E) -> R { kyubi_sql_sink::Row::from_envelope(e) }",
@@ -2147,9 +2336,24 @@ fn the_message_output_guard_catches_a_planted_encoder() {
     ] {
         assert!(!read(planted).own.is_empty(), "{planted}");
     }
+    // JSON built from the model is caught wherever the code names the model: in the signature,
+    // in the body, in a macro, or as the model's `Value`.
     for planted in [
         "fn f(e: &Envelope) -> Vec<u8> { serde_json::to_vec(&body(e)).unwrap() }",
         "fn f(e: &Envelope) -> serde_json::Value { serde_json::json!({\"a\": 1}) }",
+        "fn f(r: &Reading) -> Vec<u8> { serde_json::to_vec(r).unwrap() }",
+        "fn f(r: &Readable) -> String { serde_json::to_string(r).unwrap() }",
+        "fn f(r: &Row) -> Vec<u8> { serde_json::to_vec(&r.cells).unwrap() }",
+        "fn f(r: &TypedRow) -> Vec<u8> { serde_json::to_vec(r).unwrap() }",
+        "fn f(e: &E) -> Vec<u8> { let r: Reading = e.open(); serde_json::to_vec(&r).unwrap() }",
+        "fn f(e: &E) -> Vec<u8> { let r = e.open::<RawReading>(); serde_json::to_vec(&r).unwrap() }",
+        "fn f(e: &E) -> serde_json::Value { let r = Readable::of(e); json!({ \"p\": r.point }) }",
+        "fn f(e: &E) -> serde_json::Value { json!({ \"v\": Envelope::of(e) }) }",
+        "fn f(v: kyubi_adapter_contract::sample_reading::Value) -> Vec<u8> { serde_json::to_vec(&v).unwrap() }",
+        "fn f(v: sample_reading::Value) -> Vec<u8> { serde_json::to_vec(&v).unwrap() }",
+        "use kyubi_adapter_contract::sample_reading::Value; fn f(v: Value) -> Vec<u8> { serde_json::to_vec(&v).unwrap() }",
+        "fn f(v: ScalarValue) -> Vec<u8> { serde_json::to_vec(&v).unwrap() }",
+        "struct S; impl S { fn f(&self, e: &Envelope) -> Vec<u8> { serde_json::to_vec(e).unwrap() } }",
     ] {
         assert!(!read(planted).json.is_empty(), "{planted}");
     }
@@ -2168,20 +2372,53 @@ fn the_message_output_guard_catches_a_planted_encoder() {
             "{call}"
         );
     }
-    // The same writers in a function that takes no model are not a body on the wire; a model
-    // encoder the package defines itself is its own record row.
-    let setting = read("fn f(s: &S) -> Vec<u8> { serde_json::to_vec(s).unwrap() }");
-    assert!(setting.json.is_empty() && setting.own.is_empty());
-    let own = BTreeSet::from(["from_envelope".to_owned()]);
-    let record = MessageCalls::read("fn f(e: &E) { Row::from_envelope(e); }", &entries, &own);
-    assert!(record.unwrap().own.is_empty());
+    // Nothing is exempt by name: a function the package defines called `from_envelope` or
+    // `reading_body` is still a model encoder, and so is one defined only in test code.
+    for planted in [
+        "fn from_envelope(e: &E) {} fn f(e: &E) { Row::from_envelope(e); }",
+        "fn reading_body(e: &E) {} fn f(l: &L, e: &E) { l.reading_body(e); }",
+        "#[cfg(test)] mod t { pub fn from_envelope() {} } fn f(e: &E) { Row::from_envelope(e); }",
+        "#[cfg(test)] fn from_envelope() {} fn f(e: &E) { kyubi_sql_sink::Row::from_envelope(e); }",
+    ] {
+        assert!(!read(planted).own.is_empty(), "{planted}");
+    }
+    // The same writers in a function that names no model are not a body on the wire (a setting, a
+    // request file); `serde_json::Value` is JSON, not the model.
+    for clean in [
+        "fn f(s: &S) -> Vec<u8> { serde_json::to_vec(s).unwrap() }",
+        "fn f(v: &serde_json::Value) -> Vec<u8> { serde_json::to_vec(v).unwrap() }",
+        "use serde_json::Value; fn f(v: &Value) -> Vec<u8> { serde_json::to_vec(v).unwrap() }",
+        "fn f(m: &str) -> serde_json::Value { serde_json::json!({\"text\": m}) }",
+    ] {
+        let found = read(clean);
+        assert!(found.json.is_empty() && found.own.is_empty(), "{clean}");
+    }
+    // Test code is not read, whichever way it is marked; code that only might be test code is.
+    for test in [
+        "#[cfg(test)] fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); }",
+        "#[test] fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); }",
+        "#[cfg(test)] mod t { fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); } }",
+        "#[cfg(all(test, unix))] mod t { fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); } }",
+        "struct S; #[cfg(test)] impl S { fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); } }",
+        "struct S; impl S { #[cfg(test)] fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); } }",
+    ] {
+        assert!(read(test).json.is_empty(), "{test}");
+    }
+    for shipped in [
+        "#[cfg(any(test, unix))] fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); }",
+        "#[cfg(not(test))] fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); }",
+        "#[cfg(unix)] mod t { fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); } }",
+        "mod tests { fn f(e: &Envelope) { serde_json::to_vec(e).unwrap(); } }",
+    ] {
+        assert!(!read(shipped).json.is_empty(), "{shipped}");
+    }
     // A comment naming them is not a call.
     let comment = read("/// serde_json::to_vec and w.messages()\nfn f() {}");
     assert!(comment.own.is_empty() && comment.json.is_empty() && !comment.shared);
 }
 
 /// The SQL target's own table drawing (`kyubi_sql_sink::layout`, `kyubi_sql_sink::mapped`) and
-/// record row builder (`kyubi_sql_sink::Row::from_envelope`) that a file names, read from its
+/// record row builder (`kyubi_sql_sink::Row::new`) that a file names, read from its
 /// parsed code (test code included: a test that builds a row itself proves another encoder). The
 /// `Row` type alone may be named (a database port's signature takes it). A comment or a string
 /// naming them does not count.
@@ -2260,7 +2497,7 @@ impl<'ast> syn::visit::Visit<'ast> for SqlInternals {
         self.check(&segments);
         if let [.., row, build] = segments.as_slice()
             && row == "Row"
-            && build == "from_envelope"
+            && (build == "from_envelope" || build == "new")
             && (segments[0] == Self::SQL_CRATE || self.row)
         {
             self.named.push(segments.join("::"));
@@ -2271,7 +2508,7 @@ impl<'ast> syn::visit::Visit<'ast> for SqlInternals {
 
 /// Only the SQL target crate draws SQL tables or builds a record's row (hole 60, rule F): no
 /// other package, in its code or its tests, names `kyubi_sql_sink::layout`,
-/// `kyubi_sql_sink::mapped` or `kyubi_sql_sink::Row` (and so never `Row::from_envelope`). Every
+/// `kyubi_sql_sink::mapped` or `kyubi_sql_sink::Row` (and so never `Row::new`). Every
 /// other output sends what the CLR writer builds.
 #[test]
 fn only_the_sql_target_names_its_layout_or_its_record_row() {
@@ -2318,6 +2555,8 @@ fn the_sql_internals_guard_catches_a_planted_import_or_row() {
         "use kyubi_sql_sink::*;",
         "fn f(e: &E) { let _ = kyubi_sql_sink::Row::from_envelope(&l, e); }",
         "use kyubi_sql_sink::Row; fn f(e: &E) { let _ = Row::from_envelope(&l, e); }",
+        "use kyubi_sql_sink::Row; fn f(i: I) { let _ = Row::new(i); }",
+        "fn f(i: I) { let _ = kyubi_sql_sink::Row::new(i); }",
         "fn f() -> kyubi_sql_sink::layout::Layout { todo!() }",
     ] {
         assert!(!SqlInternals::read(planted).named.is_empty(), "{planted}");
@@ -3764,27 +4003,105 @@ fn package_files(package: &Package) -> Vec<(std::path::PathBuf, String)> {
         .collect()
 }
 
-/// Every shipped (non-test) source file of `package`, whole: test modules are left to the reader
-/// to skip by their `#[cfg(test)]`, so code after one is still read.
+/// Every shipped source file of `package`, whole, found from its module tree: each library,
+/// binary and proc-macro target's root file, then every `mod x;` a shipped file declares that is
+/// not test-only (`#[cfg(test)]`, `#[cfg(all(test, ..))]`), by the file the compiler would read
+/// (`x.rs`, `x/mod.rs` or a `#[path]`). A file is shipped because the module tree reaches it, not
+/// because of its name: `tests.rs`, `testing.rs` and `*_tests.rs` are read when a shipped module
+/// declares them without `cfg(test)`, and a file nothing declares is not compiled and not read.
+/// Test modules inside a file are left to the reader to skip by their `#[cfg(test)]`, so code
+/// after one is still read.
 fn package_sources(package: &Package) -> Vec<(std::path::PathBuf, String)> {
-    let mut files = Vec::new();
-    let src = package.manifest_path.parent().unwrap().join("src");
-    if src.exists() {
-        rust_files(src.as_std_path(), &mut files);
+    let mut found = Vec::new();
+    for target in &package.targets {
+        let shipped = target.kind.iter().any(|k| {
+            matches!(
+                k.to_string().as_str(),
+                "lib" | "rlib" | "proc-macro" | "bin"
+            )
+        });
+        if shipped {
+            shipped_module(target.src_path.as_std_path(), true, &mut found);
+        }
     }
-    files
-        .into_iter()
-        .filter(|f| {
-            let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            !f.components().any(|c| c.as_os_str() == "tests")
-                && !matches!(name, "tests.rs" | "testing.rs")
-                && !name.ends_with("_tests.rs")
-        })
-        .map(|f| {
-            let text = std::fs::read_to_string(&f).unwrap();
-            (f, text)
-        })
-        .collect()
+    found
+}
+
+/// `file` and, below it, the shipped modules it declares (see [`package_sources`]).
+fn shipped_module(file: &std::path::Path, root: bool, out: &mut Vec<(std::path::PathBuf, String)>) {
+    if out.iter().any(|(seen, _)| seen == file) {
+        return;
+    }
+    let text = std::fs::read_to_string(file).unwrap();
+    out.push((file.to_path_buf(), text.clone()));
+    // A file that does not parse is reported by its reader; nothing below it can be followed.
+    let Ok(parsed) = syn::parse_file(&text) else {
+        return;
+    };
+    let name = file
+        .file_stem()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let dir = file.parent().unwrap();
+    // A crate root and `mod.rs` hold their modules beside them; `a.rs` holds them in `a/`.
+    let below = if root || name == "mod" {
+        dir.to_path_buf()
+    } else {
+        dir.join(name)
+    };
+    declared_modules(&parsed.items, dir, &below, out);
+}
+
+/// The shipped `mod x;` declarations among `items`: declared in a file of directory `dir`, whose
+/// modules sit below `below`.
+fn declared_modules(
+    items: &[syn::Item],
+    dir: &std::path::Path,
+    below: &std::path::Path,
+    out: &mut Vec<(std::path::PathBuf, String)>,
+) {
+    for item in items {
+        let syn::Item::Mod(module) = item else {
+            continue;
+        };
+        if test_only(&module.attrs) {
+            continue;
+        }
+        let name = module.ident.to_string();
+        match &module.content {
+            // An inline module's own `mod x;` declarations sit below its name.
+            Some((_, inner)) => declared_modules(inner, dir, &below.join(&name), out),
+            None => {
+                let path_attr = module.attrs.iter().find_map(|a| {
+                    let syn::Meta::NameValue(nv) = &a.meta else {
+                        return None;
+                    };
+                    let syn::Expr::Lit(syn::ExprLit {
+                        lit: syn::Lit::Str(path),
+                        ..
+                    }) = &nv.value
+                    else {
+                        return None;
+                    };
+                    a.path().is_ident("path").then(|| path.value())
+                });
+                let file = match path_attr {
+                    Some(path) => dir.join(path),
+                    None => {
+                        let plain = below.join(format!("{name}.rs"));
+                        if plain.is_file() {
+                            plain
+                        } else {
+                            below.join(&name).join("mod.rs")
+                        }
+                    }
+                };
+                if file.is_file() {
+                    shipped_module(&file, false, out);
+                }
+            }
+        }
+    }
 }
 
 /// A source adapter hands bytes and a language name to the CLR; only the CLR forms the sealed

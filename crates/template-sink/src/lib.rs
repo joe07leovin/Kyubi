@@ -162,11 +162,8 @@ impl Backend for Native {
         let stream = self.stream.as_mut().ok_or(Error::Io)?;
         let frame_bytes = policy().map_err(Error::Detail)?.frame_bytes.get();
         for envelope in envelopes {
-            let request = kyubi_process::encode_bounded(
-                &serde_json::json!({"sequence":envelope.id().get(),"evidence":envelope.to_bytes()}),
-                frame_bytes,
-            )
-            .map_err(|_| Error::Protocol)?;
+            let request = frame(envelope.id().get(), &envelope.to_bytes(), frame_bytes)
+                .map_err(|_| Error::Protocol)?;
             let request = String::from_utf8(request).map_err(|_| Error::Protocol)?;
             stream
                 .send(request)
@@ -188,6 +185,14 @@ impl Backend for Native {
         self.stream = None;
         Ok(())
     }
+}
+/// One request: the record's position and its sealed bytes, forwarded whole. It takes no model
+/// type: the bytes are opaque here.
+fn frame(sequence: u64, evidence: &[u8], limit: usize) -> Result<Vec<u8>, serde_json::Error> {
+    kyubi_process::encode_bounded(
+        &serde_json::json!({"sequence": sequence, "evidence": evidence}),
+        limit,
+    )
 }
 /// Own destination fixture. Confirmation is withheld while `available` is false.
 /// Replace this peer with your destination's simulator, preserving fault control.

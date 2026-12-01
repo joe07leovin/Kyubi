@@ -72,14 +72,12 @@ def run(folder,real=False,layout=None,query=None,context=False,seed=None):
                 if folder.name=='native-webhook':
                     from urllib.request import urlopen
                     from urllib.parse import urlencode
-                    selected=tomllib.loads(Path(layout or ROOT/'crates/kyubi-sql-sink/layouts/default.toml').read_text())
-                    def column(field):return next(c for c in selected['column'] if c['field']==field)
-                    def path(c):return '/'+('/'.join([c.get('json_scope',''),c['name']]).strip('/'))
-                    point=column('point');clock=column('source_time');value=next(c for c in selected['column'] if c['field'] in ('value','signed_value'))
-                    query_parameters=dict(point='temperature',start=1700000000000,end=1700000001000,point_path=path(point),time_path=path(clock))
+                    # The webhook writes readable-json@2 (the CLR writer): its own field names, no layout.
+                    point_path,time_path,value_path='/readable/point','/readable/time','/readable/value'
+                    query_parameters=dict(point='temperature',start=1700000000000,end=1700000001000,point_path=point_path,time_path=time_path)
                     with urlopen('http://'+endpoint+'/readings?'+urlencode(query_parameters),timeout=30) as reply:returned=json.load(reply)
                     assert len(returned)==3
-                    assert [pointer(row,path(value)) for row in returned]==[21,22,23]
+                    assert [pointer(row,value_path) for row in returned]==[21,22,23]
                     print('PASS: selected JSON point/time query returns 21,22,23 once each')
                 if real:
                     spec=tomllib.loads((folder/'smoke-server.toml').read_text())

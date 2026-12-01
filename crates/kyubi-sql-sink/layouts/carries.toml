@@ -16,3 +16,23 @@ why = "InfluxDB takes no layout: which parts are tags is the format's (influx-ro
 [[carries]]
 path = ["column", "influx_name"]
 why = "InfluxDB takes no layout: field names are the format's (influx-row)"
+
+[[carries]]
+path = ["json_metadata"]
+why = "a readings row is written by its format (the CLR writer), never drawn as JSON by a layout"
+
+[[carries]]
+path = ["column", "json_scope"]
+why = "a readings row is written by its format (the CLR writer), never drawn as JSON by a layout"
+
+[[carries]]
+path = ["column", "json_text"]
+why = "a readings row is written by its format (the CLR writer), never drawn as JSON by a layout"
+
+[[carries]]
+path = ["column", "point"]
+why = "a readings row is written by its format (the CLR writer): a column no longer takes only one point's readings"
+
+[[carries]]
+path = ["column", "unit"]
+why = "a readings row is written by its format (the CLR writer), whose time columns are whole milliseconds: a layout no longer converts a clock"

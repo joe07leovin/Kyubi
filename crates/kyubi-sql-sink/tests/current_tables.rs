@@ -99,7 +99,6 @@ fn plan() -> SqlPlan {
 }
 
 fn row(context: Snapshot, position: &str) -> kyubi_sql_sink::Row {
-    let evidence = kyubi_context_contract::testing::evidence();
     kyubi_sql_sink::Row {
         folded: false,
         site: "fixture".into(),
@@ -108,7 +107,6 @@ fn row(context: Snapshot, position: &str) -> kyubi_sql_sink::Row {
         log: "fixture".into(),
         position: position.into(),
         evidence: "fixture".into(),
-        readable: kyubi_sql_sink::Readable::from_envelope(&evidence[0]),
         context: Some(context),
         typed: Vec::new(),
     }
@@ -427,10 +425,9 @@ fn every_reading_refers_to_a_registered_channel_and_keeps_it_when_its_signal_lea
     let reading = |channel: &str, at: &str, value: f64| {
         let mut r = row(second.clone(), at);
         r.context = None;
-        r.readable.point_id = Some(channel.to_owned());
         let mut steps = Vec::new();
         if let Some((sql, params)) =
-            kyubi_sql_sink::current::reading(&layout, "fixture", &plan, &r).unwrap()
+            kyubi_sql_sink::current::reading(&layout, "fixture", &plan, &r, Some(channel)).unwrap()
         {
             steps.push((sql, json(params)));
         }

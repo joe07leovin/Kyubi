@@ -86,7 +86,7 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
         || !layout
             .column
             .iter()
-            .any(|c| c.field == crate::layout::Field::PointIdentity && c.point.is_none())
+            .any(|c| c.field == crate::layout::Field::PointIdentity)
     {
         return Err(Error::Detail(
             "Context layout requires one unconditional point identity column".into(),
@@ -104,12 +104,7 @@ pub fn validate(layout: &Layout) -> Result<(), Error> {
             return Err(Error::Detail("Duplicate or empty context selection".into()));
         }
         crate::table(&table.document)?;
-        if layout.json_metadata.contains_key(&table.document)
-            || layout
-                .column
-                .iter()
-                .any(|c| c.name == table.document || c.json_scope == table.document)
-        {
+        if layout.column.iter().any(|c| c.name == table.document) {
             return Err(Error::Detail(
                 "Context document shadows reading metadata".into(),
             ));

@@ -166,10 +166,8 @@ fn fixture() -> (Planned<Driver>, Driver, SqlPlan, Layout) {
         }
     }
     for envelope in &evidence {
-        let row = kyubi_sql_sink::Row::from_envelope(&kyubi_core::testing::sample_log(), envelope)
-            .unwrap();
-        if let Some(point) = row.readable.point {
-            signals.insert(point);
+        if let kyubi_core::Record::RawPayload(reading) = envelope.record() {
+            signals.insert(reading.channel.address.to_string());
         }
     }
     let mut seed = vec![
@@ -462,7 +460,6 @@ async fn append_only_removal_is_a_tombstone_and_equal_times_require_ordering() {
         log: "fixture".into(),
         position: "7".into(),
         evidence: "fixture".into(),
-        readable: kyubi_sql_sink::Readable::from_envelope(&evidence[0]),
         context: Some(simultaneous),
         typed: Vec::new(),
     };

@@ -9,8 +9,6 @@ publish.workspace = true
 [features]
 test-support = ["kyubi-sink-process/test-support", "dep:tempfile", "dep:kyubi-security", "dep:kyubi-wal", "kyubi-context-contract/test-support", "kyubi-core/test-support"]
 [dependencies]
-time.workspace = true
-kyubi-observation-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 thiserror.workspace = true

@@ -11,34 +11,31 @@ standard runtime document. A layout's readings columns are still read and checke
 model's foreign keys name them) but no row is written to them.
 
 `table` names the readable SQL table (the shipped `{table}_readings` expands the
-existing evidence-table setting). Each `column` declares `name`, neutral `field`,
-`type`, and `unit` for clock fields. `sql_type` optionally selects a reviewed type
+existing evidence-table setting). Each `column` declares `name`, neutral `field` and `type`.
+`sql_type` optionally selects a reviewed type
 alias from the destination's SQL plan; it is not an SQL fragment. Duplicate names,
 unknown fields/types, invalid identifiers and missing evidence keys are refused
 with a Layout cause. The evidence log and position columns must each occur once,
 unconditionally. No context is inferred from a column name.
 
 Neutral fields: `record_kind`, `source_time`, `observed_time`, `device`, `point`,
-`encoding`, `signed_value`, `unsigned_value`, `floating_value`, `boolean_value`,
-`text_value`, `value`, `quality`, `native_status`, `evidence_log`,
-`evidence_position`, `evidence`, `log_name`. `value` selects the received scalar;
-its declared type must represent that scalar exactly, otherwise delivery fails
-without confirmation. An optional `point` selector makes a column apply only to
-that native point; other records get NULL. Opaque/nonfinite payloads remain exact
-text/hex and sealed evidence, never guessed numbers.
+`point_identity`, `encoding`, `signed_value`, `unsigned_value`, `floating_value`,
+`boolean_value`, `text_value`, `value`, `quality`, `native_status`, `evidence_log`,
+`evidence_position`, `evidence`, `log_name`. A field names what a column is for (the plant
+model's foreign keys, a site-owned table's check, a signed contract's column rename); it never
+gives a value. Every value of a reading is written by the CLR writer, as a typed cell of the
+output's format.
 
-Types: `signed`, `unsigned`, `float`, `boolean`, `text`, `timestamp`. Clock fields
-require a unit: `seconds`, `milliseconds`, `microseconds`, `nanoseconds`; conversion
-must neither discard precision nor overflow. Native `timestamp` uses the neutral
-millisecond clock, rendered as a UTC SQL timestamp with millisecond precision.
-Missing clocks remain NULL. No integer is silently
-rounded to a float. Use separate point selectors/type choices for mixed point types.
+Types: `signed`, `unsigned`, `float`, `boolean`, `text`, `timestamp`: the type a column is
+created or checked as. A natural-key `lookup` on a column names the part of the record its key is
+read from (`lookup_source`, the format's `point` or `point_id`): the cell the format wrote for that
+part, never the record, is checked against the site's own table before anything is written.
 
-For webhook JSON, `json_scope` selects an object (empty means root); names are the
-same `name` values. `json_text` requests an exact text representation (the shipped
-position). `json_metadata` defines full-log, sequence and sealed-evidence fields.
-Sealed evidence metadata is mandatory. InfluxDB takes no layout: it writes the rows of its
-`format` (context/formats/influx-row.toml).
+An earlier layout may hold keys this version no longer reads (`json_metadata`, `json_scope`,
+`json_text`, `point`, `unit`, an `[influx]` table, `tag` and `influx_name`): `carries.toml` lists
+them, each is taken out when the layout is read and said once with why. A webhook, Kafka or
+InfluxDB output takes no layout: it writes the messages or rows of its `format`
+(context/formats). Sealed evidence is always kept under the log and position columns.
 
 `renamed.toml` demonstrates a smaller `site_samples` table with `journal`, `ordinal`,
 `event`, `sensor`, a native `at_utc` timestamp and one signed `reading` value. Each

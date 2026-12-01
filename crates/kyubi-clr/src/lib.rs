@@ -20,6 +20,8 @@ pub mod profile;
 pub mod profile_record;
 /// Shared adapter conformance and performance proof.
 pub mod proof;
+/// What identifies a sealed record to an output that keeps rows.
+pub mod record;
 /// Ordered sealed publication boundary.
 pub mod runtime;
 /// Exact device sample values shared by every binary language.

@@ -340,15 +340,6 @@ pub fn row_values(row: &Row) -> Result<BTreeMap<String, crate::values::Param>, E
         ("position".into(), Param::Text(row.position.clone())),
         ("evidence".into(), Param::Text(row.evidence.clone())),
     ]);
-    let time = row
-        .readable
-        .source_time_ms
-        .or(row.readable.observed_time_ms)
-        .unwrap_or(0);
-    fields.insert("partition_ms".into(), Param::Integer(time));
-    if let Some(time) = time.checked_mul(1000) {
-        fields.insert("partition_us".into(), Param::Integer(time));
-    }
     let sequence = row.position.parse::<u64>().map_err(failure)?;
     fields.insert(
         "sequence_key".into(),
@@ -743,6 +734,10 @@ impl<D: Driver> Planned<D> {
         }
         Ok(())
     }
+    /// The reading's channel, as the format writes it (never read from the record here).
+    fn channel(&self, row: &Row) -> Option<String> {
+        row.typed.iter().find_map(|typed| self.rows.channel(typed))
+    }
     fn base(&self) -> Result<BTreeMap<String, String>, Error> {
         layout_bindings(&self.layout, &self.table, &self.plan)
     }
@@ -783,13 +778,13 @@ impl<D: Driver> Planned<D> {
         let mut identifiers = self.base()?;
         identifiers.extend(self.rows.bindings(self.rows.of(typed)?)?);
         let mut values = row_values(row)?;
-        if let Some(time) = self.rows.time_ms(typed) {
-            values.insert("partition_ms".into(), Param::Integer(time));
-            match time.checked_mul(1000) {
-                Some(us) => values.insert("partition_us".into(), Param::Integer(us)),
-                None => values.remove("partition_us"),
-            };
-        }
+        // A row with no time of its own partitions at zero, as every record's row always did.
+        let time = self.rows.time_ms(typed).unwrap_or(0);
+        values.insert("partition_ms".into(), Param::Integer(time));
+        match time.checked_mul(1000) {
+            Some(us) => values.insert("partition_us".into(), Param::Integer(us)),
+            None => values.remove("partition_us"),
+        };
         let cells = self.rows.values(typed)?;
         let mut binder = Binder::new(&self.plan);
         let sql = render_with(template, |key| {
@@ -807,7 +802,7 @@ impl<D: Driver> Planned<D> {
         })?;
         Ok((sql, binder.params))
     }
-    /// Render one row statement: identifiers from layout data, every value through the
+    /// Render one statement of the record's own values (`{log}`, `{position}`, ...): identifiers from layout data, every value through the
     /// profile's value plan (a placeholder, or the dialect's escaping function).
     fn bind(&self, template: &str, row: &Row) -> Result<(String, Vec<Param>), Error> {
         let identifiers = self.base()?;
@@ -816,28 +811,6 @@ impl<D: Driver> Planned<D> {
         let sql = render_with(template, |key| {
             if let Some(identifier) = identifiers.get(key) {
                 return Ok(identifier.clone());
-            }
-            if key == "values" {
-                return self
-                    .layout
-                    .sql_params(row, &self.plan)?
-                    .into_iter()
-                    .zip(&self.layout.column)
-                    .map(|(value, column)| {
-                        if let Some(lookup) = &column.lookup {
-                            let input = crate::layout::Layout::field(
-                                row,
-                                column.lookup_source.unwrap_or(column.field),
-                                "",
-                            );
-                            if !input.is_null() {
-                                return lookup.expression(input, &mut binder);
-                            }
-                        }
-                        binder.value(value)
-                    })
-                    .collect::<Result<Vec<_>, Error>>()
-                    .map(|v| v.join(","));
             }
             binder.value(values.get(key).cloned().ok_or(Error::Protocol)?)
         })?;
@@ -897,7 +870,9 @@ impl<D: Driver> Database for Planned<D> {
                 }));
             }
             None => {
-                if let Some((sql, _)) = crate::current::reading(&layout, &self.table, &shown, row)?
+                let id = self.channel(row);
+                if let Some((sql, _)) =
+                    crate::current::reading(&layout, &self.table, &shown, row, id.as_deref())?
                 {
                     items.push(statement_item(&sql, named));
                 }
@@ -1221,7 +1196,8 @@ impl<D: Driver> Database for Planned<D> {
             self.layout.clone()
         };
         crate::existing::validate(&mut self.driver, &self.plan, &layout, &self.table).await?;
-        crate::site_mapping::validate_row(&mut self.driver, &self.plan, &layout, row).await?;
+        crate::site_mapping::validate_row(&mut self.driver, &self.plan, &layout, &self.rows, row)
+            .await?;
         if let Some(query) = &self.plan.verify_before
             && let Some(existing) = {
                 let (sql, params) = self.bind(query, row)?;
@@ -1253,16 +1229,13 @@ impl<D: Driver> Database for Planned<D> {
         self.confirm_context(&layout, row).await?;
         // The reading's channel in the point register first: the reading refers to it. Once a
         // channel is committed there, its readings send nothing more.
-        let channel = row
-            .readable
-            .point_id
-            .clone()
-            .map(|id| (row.log.clone(), id));
+        let id = self.channel(row);
+        let channel = id.clone().map(|id| (row.log.clone(), id));
         if channel
             .as_ref()
             .is_none_or(|c| !self.registered.contains(c) && !self.registering.contains(c))
             && let Some((sql, params)) =
-                crate::current::reading(&self.layout, &self.table, &self.plan, row)?
+                crate::current::reading(&self.layout, &self.table, &self.plan, row, id.as_deref())?
         {
             self.driver.execute(&sql, &params).await?;
             self.registering.extend(channel);
@@ -1806,7 +1779,6 @@ pub fn run_cli(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::Readable;
     fn plan() -> SqlPlan {
         toml::from_str(
             r#"
@@ -1951,56 +1923,24 @@ placeholder="$"
         assert!(p.version("unannounced").is_err());
     }
     #[test]
-    fn full_range_values_nulls_and_physical_keys_are_lossless() {
+    fn the_largest_position_is_kept_exact_as_a_signed_key() {
         let log = kyubi_core::testing::sample_log();
         let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
-        let mut row = Row {
-            folded: false,
-            site: log.edge.to_string(),
-            site_name: None,
-            context: None,
-            log_name: log.to_string(),
-            log: "abc".into(),
-            position: u64::MAX.to_string(),
-            evidence: "01".into(),
-            readable: Readable::from_envelope(&envelope),
-            typed: Vec::new(),
-        };
-        row.readable.value_u64 = Some(u64::MAX);
-        row.readable.value_i64 = Some(i64::MIN);
-        row.readable.value_bool = Some(false);
-        row.readable.value_text = Some("{table}'\\n".into());
-        let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap();
-        let values = |row: &Row| {
-            let plan = plan();
-            let mut binder = Binder::new(&plan);
-            layout
-                .sql_params(row, &plan)
-                .unwrap()
-                .into_iter()
-                .map(|v| binder.value(v).unwrap())
-                .collect::<Vec<_>>()
-                .join(",")
-        };
-        let text = |row: &Row| -> BTreeMap<String, String> {
-            row_values(row)
-                .unwrap()
-                .into_iter()
-                .map(|(k, v)| (k, v.text().unwrap_or_default()))
-                .collect()
-        };
-        let fields = text(&row);
-        assert!(values(&row).contains("'18446744073709551615'"));
-        assert!(values(&row).contains("'-9223372036854775808'"));
-        assert!(values(&row).contains("'false'"));
-        assert!(values(&row).contains("'{table}''\\n'"));
+        let mut row = kyubi_clr::record::Identity::of(&log, &envelope)
+            .map(Row::new)
+            .unwrap();
+        row.log = "abc".into();
+        row.position = u64::MAX.to_string();
+        row.evidence = "01".into();
+        let fields: BTreeMap<String, String> = row_values(&row)
+            .unwrap()
+            .into_iter()
+            .map(|(k, v)| (k, v.text().unwrap_or_default()))
+            .collect();
         assert_eq!(fields["sequence_key"], "-1");
-        row.readable.value_bool = None;
-        row.readable.source_time_ms = Some(i64::MAX);
-        let fields = text(&row);
-        assert!(values(&row).contains("NULL"));
-        assert_eq!(fields["partition_ms"], i64::MAX.to_string());
-        assert!(!fields.contains_key("partition_us"));
+        assert_eq!(fields["position"], u64::MAX.to_string());
+        // The row's own values are the record's identity; its time is the format's cell.
+        assert!(!fields.contains_key("partition_ms"));
     }
     #[test]
     fn refused_codes_are_profile_data_exact_or_prefix() {
@@ -2114,21 +2054,38 @@ mod register_tests {
                     .filter(|(at, _)| *at == e.id())
                     .map(|(_, r)| r.clone())
                     .collect();
-                Row::from_envelope(&log, e).unwrap().with_rows(rows)
+                kyubi_clr::record::Identity::of(&log, e)
+                    .map(Row::new)
+                    .unwrap()
+                    .with_rows(rows)
             })
             .collect()
     }
-    fn reading(channel: &str, position: &str) -> Row {
-        let log = kyubi_core::testing::sample_log();
-        let evidence = kyubi_context_contract::testing::evidence();
-        let mut row = evidence
-            .iter()
-            .map(|e| Row::from_envelope(&log, e).unwrap())
-            .find(|r| r.context.is_none())
-            .unwrap();
-        row.readable.point_id = Some(channel.into());
-        row.position = position.into();
-        row
+    /// A reading of `channel`, sealed at `position`, carrying what the database's format writes
+    /// of it.
+    fn reading<D: Driver>(database: &Planned<D>, channel: &str, position: &str) -> Row {
+        use kyubi_core::*;
+        let envelope = Envelope::seal(
+            SeqId::new(position.parse().unwrap()).unwrap(),
+            Hash32::from_bytes([0; 32]),
+            Record::RawPayload(RawReading {
+                channel: SourceChannel {
+                    device: DeviceId::new("fixture").unwrap(),
+                    adapter: "fixture".into(),
+                    address: ChannelAddress::new(channel).unwrap(),
+                    encoding: PayloadEncoding::U64Be,
+                },
+                payload: 42_u64.to_be_bytes().to_vec().into(),
+                run: RunId::new(1),
+                t_wall: TimestampMs::new(2),
+                t_mono: MonoNs::new(3),
+                t_origin: Some(TimestampMs::new(1)),
+                source_id: None,
+                source_quality: None,
+                late: None,
+            }),
+        );
+        typed(database, &[envelope]).remove(0)
     }
     #[derive(Default)]
     struct Rows {
@@ -2292,7 +2249,8 @@ mod register_tests {
             writer(),
         )
         .unwrap();
-        let mut row = reading("ch-1", "2");
+        let mut row = reading(&database, "ch-1", "2");
+        row.typed.clear();
         row.folded = true;
         database.begin().await.unwrap();
         database.put(&row).await.unwrap();
@@ -2364,10 +2322,10 @@ mod register_tests {
             Hash32::from_bytes([0; 32]),
             Record::of(&receipt).unwrap(),
         );
-        let row = Row::from_envelope(&kyubi_core::testing::sample_log(), &envelope).unwrap();
+        let row = kyubi_clr::record::Identity::of(&kyubi_core::testing::sample_log(), &envelope)
+            .map(Row::new)
+            .unwrap();
         assert!(row.folded);
-        assert_eq!(row.readable.value_u64, Some(42));
-        assert_eq!(row.readable.observed_time_ms, Some(2));
         assert_eq!(row.evidence, kyubi_fs::hex::encode(&envelope.to_bytes()));
     }
     #[tokio::test]
@@ -2386,7 +2344,8 @@ mod register_tests {
         };
         database.begin().await.unwrap();
         for position in ["1", "2", "3"] {
-            database.put(&reading("ch-1", position)).await.unwrap();
+            let row = reading(&database, "ch-1", position);
+            database.put(&row).await.unwrap();
         }
         database.commit().await.unwrap();
         assert_eq!(
@@ -2395,12 +2354,15 @@ mod register_tests {
             "once for three readings of one channel"
         );
         database.begin().await.unwrap();
-        database.put(&reading("ch-1", "4")).await.unwrap();
-        database.put(&reading("ch-2", "5")).await.unwrap();
+        for (channel, position) in [("ch-1", "4"), ("ch-2", "5")] {
+            let row = reading(&database, channel, position);
+            database.put(&row).await.unwrap();
+        }
         database.rollback().await;
         assert_eq!(registrations(&database), 2, "ch-1 known; ch-2 sent once");
         database.begin().await.unwrap();
-        database.put(&reading("ch-2", "6")).await.unwrap();
+        let row = reading(&database, "ch-2", "6");
+        database.put(&row).await.unwrap();
         database.commit().await.unwrap();
         assert_eq!(
             registrations(&database),

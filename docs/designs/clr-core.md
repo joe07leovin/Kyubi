@@ -67,17 +67,33 @@ works from the workspace, not from lists:
 - An output is any package whose shipped code implements the sink host's `Backend`.
 - The writer entry points are read from `kyubi_clr::writer`: every public `Writer` method that returns a
   `Batch` (`messages`, `messages_from`, `bodies`, `rows`, `metrics`, `metrics_from`). A new one counts at once.
-- Every shipped (non-test) source file of an output is scanned. None builds a body itself (a layout's
-  `reading_body`, `Row::from_envelope`, `kyubi_payload::encode`, `serde_json::to_*`, `json!`), and one calls
-  an entry point. A package names no files.
-  A JSON writer counts only inside a function that takes the model (`Envelope` or `Typed` in its signature),
-  so saving a setting or a request file is not a body on the wire. A model encoder the package defines itself
-  (the SQL sink's own record row) is that package's own table drawing, which the SQL-internals guard holds apart.
+- Every shipped source file of an output is scanned. Which files are shipped comes from the package's
+  module tree (each library and binary target's root, then every `mod x;` not gated by `cfg(test)` or
+  `cfg(all(test, ..))`), never from a file's name: a `tests.rs`, `testing.rs` or `*_tests.rs` a shipped module
+  declares without `cfg(test)` is scanned, and a file nothing declares is not compiled and not read. Inside a
+  file, a `#[cfg(test)]` or `#[test]` module, function or impl is skipped.
+  None builds a body itself: a layout's `reading_body`, `Row::from_envelope`, `kyubi_payload::encode`, and
+  any `serde_json::to_*` or `json!` written in a function that names the model. A function names the model
+  when its signature, body or a macro's tokens name `Envelope`, `Typed`, `TypedRow`, `Reading`, `RawReading`,
+  `Readable`, `OutputRecord`, `Row` or `ScalarValue`, or the workspace's `Value` (by path, or by a `use`;
+  `serde_json::Value` is JSON, not the model). So saving a setting or a request file is not a body on the
+  wire, and a body built from an opened reading is, wherever its signature stops naming it. Nothing is
+  exempt by name: a function the package defines itself called `from_envelope` is still a model encoder.
+  One of the files calls a writer entry point. A package names no files.
 - An output that is not on the CLR says why in its package metadata, `carries = "sealed-records"` (the log
   layer's records forwarded whole: `Envelope::to_bytes` or `to_wire`) or `carries = "no-model-data"` (a notice
-  or a command). The guard checks the code: no model encoder, no `Typed`, and the forwarding present or absent
-  to match. Today: `template-sink` and `sealed-link` carry sealed records; `native-notify` and
-  `native-write-suggest` carry no model data.
+  or a command). The guard checks the code: no model encoder, no JSON built from the model (the same
+  detection as above, so a notice that serializes an opened `Reading` fails), no `Typed`, and the forwarding
+  present or absent to match. Today: `template-sink` and `sealed-link` carry sealed records;
+  `native-notify` and `native-write-suggest` carry no model data.
+- The SQL outputs write every reading, gap and label as the typed rows of their format (`Writer::rows`;
+  `readable-row@5`, `sql-row@5`); the SQL crate maps the typed cells to SQL parameters and opens no reading
+  itself. What identifies a record (site, position, evidence bytes, context set) is read by
+  `kyubi_clr::record::Identity`.
+- Not proven by this guard: the plant model's tables (`kyubi-sql-sink` `context_layout`, `current`, `derive`)
+  are still drawn in the SQL crate from the sealed context set (`Snapshot`, `Projection`), which the guard
+  does not name as model data; and a function that builds JSON from model data through a type not in the
+  list above is not caught.
 - An output whose CLR port is on a branch that has not merged is listed in
   `crates/kyubi-connectors/tests/clr_pending.toml` (Parquet, `main-work/parquet-clr`). The guard fails when
   such an output starts sending through the writer, so the entry goes in the merge that lands the port.

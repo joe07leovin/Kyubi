@@ -332,6 +332,34 @@ impl RowTables {
             })
     }
 
+    /// The cell of `row` that holds `part` of the record (the format's own mapping of the
+    /// record to its columns): what a reviewed key lookup reads, never the record itself.
+    pub fn part<'a>(&self, row: &'a TypedRow, part: Part) -> Option<&'a Cell> {
+        let table = self.of(row).ok()?;
+        let (name, ..) = table.cells.iter().find(|(_, _, _, p)| *p == part)?;
+        row.cells()
+            .iter()
+            .find(|c| c.name() == name)
+            .map(kyubi_clr::output::RowCell::cell)
+    }
+
+    /// The reading's channel (the text of its point id cell): what it refers to the point
+    /// register by. None for a row that is not a reading, or has no channel.
+    pub fn channel(&self, row: &TypedRow) -> Option<String> {
+        let table = self.of(row).ok()?;
+        if table.shape != Shape::Reading {
+            return None;
+        }
+        let point = table.point.as_deref()?;
+        row.cells()
+            .iter()
+            .find(|c| c.name() == point)
+            .and_then(|c| match c.cell() {
+                Cell::Text(text) => Some(text.clone()),
+                _ => None,
+            })
+    }
+
     /// Each cell's name with the target's type, for describing the tables: the audit columns
     /// first.
     ///

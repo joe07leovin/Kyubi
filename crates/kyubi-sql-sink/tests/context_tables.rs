@@ -1,6 +1,6 @@
 //! Execute shared SQL statements in an independent database, including custom identifiers.
 #![allow(clippy::unwrap_used)]
-use kyubi_sql_sink::{Row, context_layout, layout::Layout, profile::SqlPlan};
+use kyubi_sql_sink::{Row, context_layout, layout::Layout, profile::SqlPlan, rows::RowTables};
 #[test]
 fn context_remap_replay_and_point_time_join_are_layout_independent() {
     let mut plan: SqlPlan =
@@ -58,11 +58,17 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
                 .into_iter()
                 .map(|q| (q, vec![]))
                 .collect();
+        // The readings are the rows the shipped format writes, in the table drawn from it.
+        let mut writer = kyubi_clr::writer::Writer::shipped("readable-row@5").unwrap();
+        writer.open(log.clone());
+        let batch = writer.rows(&evidence).unwrap();
+        let tables = RowTables::new(writer.profile(), "postgresql", &plan, "fixture").unwrap();
+        let readings = tables.readings().unwrap();
+        let bindings = tables.bindings(readings).unwrap();
         sql.push((
             format!(
-                "CREATE TABLE {} ({})",
-                layout.table("fixture").unwrap(),
-                layout.definitions(&plan.types).unwrap()
+                "CREATE TABLE {} ({}, PRIMARY KEY({}))",
+                readings.name, bindings["definitions"], bindings["keys"]
             ),
             vec![],
         ));
@@ -74,31 +80,37 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
         }
         for _ in 0..2 {
             for envelope in &evidence {
-                let row = Row::from_envelope(&log, envelope).unwrap();
+                let row = kyubi_clr::record::Identity::of(&log, envelope)
+                    .map(Row::new)
+                    .unwrap();
                 sql.extend(
                     context_layout::statements(&layout, "fixture", &plan, &row)
                         .unwrap()
                         .into_iter()
                         .map(|(q, p)| (q, json(p))),
                 );
-                if row.context.is_none() {
-                    let mut params = layout.sql_params(&row, &plan).unwrap();
+                for (at, typed) in &batch.items {
+                    if *at != envelope.id() || typed.shape() != kyubi_clr::output::Shape::Reading {
+                        continue;
+                    }
+                    let params = tables.values(typed).unwrap();
                     let marks = vec!["?"; params.len()].join(",");
-                    params.push(kyubi_sql_sink::Param::Text(row.log.clone()));
-                    params.push(kyubi_sql_sink::Param::Text(row.position.clone()));
-                    sql.push((format!("INSERT INTO {} ({}) SELECT {marks} WHERE NOT EXISTS (SELECT 1 FROM {} WHERE {}=? AND {}=?)",layout.table("fixture").unwrap(),layout.names(),layout.table("fixture").unwrap(),layout.key(kyubi_sql_sink::layout::Field::EvidenceLog).unwrap(),layout.key(kyubi_sql_sink::layout::Field::EvidencePosition).unwrap()), json(params)));
+                    sql.push((
+                        format!(
+                            "INSERT OR IGNORE INTO {} ({}) VALUES ({marks})",
+                            readings.name, bindings["columns"]
+                        ),
+                        json(params),
+                    ));
                 }
             }
         }
         let points = &layout.context.iter().find(|t| t.entity == "point").unwrap();
         let p = |key: &str| &points.columns[key];
-        let read = |field| layout.key(field).unwrap();
-        let clock = format!(
-            "COALESCE(r.{},r.{})",
-            read(kyubi_sql_sink::layout::Field::SourceTime),
-            read(kyubi_sql_sink::layout::Field::ObservedTime)
-        );
-        use kyubi_sql_sink::layout::Field;
+        // The format's own column names (audit set first, then its cells).
+        let log_column = tables.log_column().unwrap().to_owned();
+        let point_column = readings.point.clone().unwrap();
+        let clock = format!("COALESCE(r.{},r.{})", "source_time_ms", "observed_time_ms");
         let effective_end = if mode == Some(context_layout::History::AppendOnly) {
             format!(
                 "(SELECT MIN(next.{}) FROM {} next WHERE next.{}=p.{} AND next.{}=p.{} AND next.{}>p.{})",
@@ -116,12 +128,12 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
         };
         let query = format!(
             "SELECT r.{} FROM {} r JOIN {} p ON r.{}=p.{} AND r.{}=p.{} AND {}>=p.{} AND ({effective_end} IS NULL OR {}<{effective_end}) WHERE p.{}='temperature'",
-            read(Field::SignedValue),
-            layout.table("fixture").unwrap(),
+            "value_i64",
+            readings.name,
             points.table.replace("{table}", "fixture"),
-            read(Field::PointIdentity),
+            point_column,
             p("id"),
-            read(Field::EvidenceLog),
+            log_column,
             p("log"),
             clock,
             p("valid_from"),
@@ -146,8 +158,16 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
             "{}",
             String::from_utf8_lossy(&result.stderr)
         );
-        let last = Row::from_envelope(&log, &evidence[3]).unwrap();
-        let documents = layout.object(&last, "", true).unwrap();
+        let last = kyubi_clr::record::Identity::of(&log, &evidence[3])
+            .map(Row::new)
+            .unwrap();
+        let snapshot = last.context.as_ref().unwrap();
+        let documents = context_layout::documents(
+            &layout.project(&snapshot.schema).unwrap().context,
+            &last.log,
+            snapshot,
+        )
+        .unwrap();
         assert!(
             documents[&points.document]
                 .as_array()
@@ -191,7 +211,9 @@ fn site_owned_history_modes_never_create_or_delete_tables() {
                 .unwrap()
                 .is_empty()
         );
-        let row = Row::from_envelope(&log, &evidence[3]).unwrap();
+        let row = kyubi_clr::record::Identity::of(&log, &evidence[3])
+            .map(Row::new)
+            .unwrap();
         let statements = context_layout::statements(&layout, "fixture", &plan, &row).unwrap();
         assert!(statements.iter().all(|(sql, _)| !sql.starts_with("DELETE")
             && !sql.starts_with("CREATE")
@@ -257,8 +279,16 @@ fn wide_site_selection_requires_named_denormalization_and_uses_declared_referenc
     context_layout::validate(&layout).unwrap();
     let log = kyubi_core::testing::sample_log();
     let evidence = kyubi_context_contract::testing::evidence();
-    let row = Row::from_envelope(&log, &evidence[0]).unwrap();
-    let object = layout.object(&row, "", true).unwrap();
+    let row = kyubi_clr::record::Identity::of(&log, &evidence[0])
+        .map(Row::new)
+        .unwrap();
+    let snapshot = row.context.as_ref().unwrap();
+    let object = context_layout::documents(
+        &layout.project(&snapshot.schema).unwrap().context,
+        &row.log,
+        snapshot,
+    )
+    .unwrap();
     assert_eq!(object["points"][0]["equipment_tag"], "tank");
     let plan: SqlPlan =
         toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
