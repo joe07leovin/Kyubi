@@ -164,10 +164,7 @@ mod tests {
         assert!(!ledger.is_spent("job-1", &edit).unwrap_or(true));
         assert_eq!(ledger.spend("job-1", &edit, |_| true), Ok(()));
         assert!(ledger.is_spent("job-1", &edit).unwrap_or(false));
-        assert_eq!(
-            ledger.spend("job-1", &edit, |_| true),
-            Err(Error::Conflict)
-        );
+        assert_eq!(ledger.spend("job-1", &edit, |_| true), Err(Error::Conflict));
         // The job is gone: its entries go, and the id could not be used again anyway.
         assert_eq!(ledger.spend("job-2", &edit, |id| id == "job-2"), Ok(()));
         assert!(!ledger.is_spent("job-1", &edit).unwrap_or(true));

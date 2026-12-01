@@ -363,11 +363,7 @@ mod tests {
 
     #[test]
     fn a_group_is_its_own_field_and_not_a_tag() {
-        let shown = check(
-            "tags = [\"Poll\"]\ngroup = \"Plant systems\"\n",
-            limits(),
-        )
-        .unwrap();
+        let shown = check("tags = [\"Poll\"]\ngroup = \"Plant systems\"\n", limits()).unwrap();
         assert_eq!(shown.group.as_deref(), Some("Plant systems"));
         assert_eq!(shown.tags, vec!["Poll".to_owned()]);
         for bad in [

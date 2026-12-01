@@ -3225,14 +3225,14 @@ impl Plant {
         let mut hasher = Sha256::new();
         hasher.update(view.0.as_bytes());
         hasher.update(
-            serde_json::to_vec(&(caller, edit, &change.ask))
-                .map_err(|_| Error::InvalidRequest)?,
+            serde_json::to_vec(&(caller, edit, &change.ask)).map_err(|_| Error::InvalidRequest)?,
         );
         hasher.update((state.setup_reviews.len() as u64).to_be_bytes());
         let key: [u8; 32] = hasher.finalize().into();
-        state
-            .setup_reviews
-            .insert(key, (caller.clone(), edit.clone(), view, change.ask.clone()));
+        state.setup_reviews.insert(
+            key,
+            (caller.clone(), edit.clone(), view, change.ask.clone()),
+        );
         Ok(ReviewResult::Ready(Review {
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: self

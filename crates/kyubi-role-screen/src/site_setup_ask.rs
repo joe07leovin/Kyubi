@@ -236,8 +236,7 @@ mod tests {
         ] {
             let refused = checked(&text, &offered(), 240).unwrap_err();
             assert_eq!(
-                refused,
-                "Choose each installed adapter once in its offered direction.",
+                refused, "Choose each installed adapter once in its offered direction.",
                 "{what}"
             );
         }

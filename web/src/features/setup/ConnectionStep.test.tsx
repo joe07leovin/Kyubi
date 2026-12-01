@@ -474,6 +474,7 @@ describe('the tag names and sign steps', () => {
     render(engineFor({ ...stateful({ ...base, sources: [ready] }) }, <SetupScreen />).node);
     const back = await screen.findByRole('button', { name: en.setup.back });
     const previous = STEPS[STEPS.indexOf('tags') - 1];
+    if (previous === undefined) { throw new Error('the tags step has a step before it'); }
     await userEvent.setup().click(back);
     await waitFor(() => { expect(window.location.hash).toContain(`step=${previous}`); });
   });

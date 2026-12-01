@@ -66,12 +66,7 @@ async fn apply_setup(
 }
 
 /// A finished whole-site Ask job of `who` that proposed only this site name, offered to `ports`.
-async fn site_ask(
-    ports: &Ports,
-    config: &Path,
-    who: &api::Caller,
-    name: &str,
-) -> api::JobHandle {
+async fn site_ask(ports: &Ports, config: &Path, who: &api::Caller, name: &str) -> api::JobHandle {
     let asks = ports.site_asks.get().cloned().unwrap_or_else(|| {
         let drafts = Arc::new(crate::ask_drafts::Drafts::new(
             "site-draft",
@@ -151,7 +146,12 @@ fn an_edit_is_marked_from_ask_only_by_the_engines_own_ask_job_and_only_once() {
         );
         let after = draft(&ports);
         assert_eq!(after.draft.site_name.as_deref(), Some("Cork packaging"));
-        assert!(after.draft.unchecked_ask.contains(&api::AskReviewStep::Name));
+        assert!(
+            after
+                .draft
+                .unchecked_ask
+                .contains(&api::AskReviewStep::Name)
+        );
         // The same proposal is not applied twice, not even from a review made earlier.
         let mut again = mine.clone();
         again.candidate.digest = after.view;
