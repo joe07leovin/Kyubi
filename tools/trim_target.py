@@ -104,6 +104,25 @@ def cache_policy(path):
     return int(cap * BUDGET["GB"]), int(keep * BUDGET["GB"]), entries, timeout
 
 
+def targets_to_trim(env=None):
+    """The target folders this host keeps: its build slots, else this checkout's target/.
+
+    A host with slots (tools/build-budget.toml [hosts.*], KYUBI_BUILD_HOST) keeps one warm
+    folder per slot under slots_dir, bounded by the same cap. Any other external target is
+    refused, as before.
+    """
+    env = os.environ if env is None else env
+    host = BUDGET["host_settings"](env)
+    if host.get("slots_dir") and not env.get("CARGO_TARGET_DIR"):
+        base = Path(host["slots_dir"]).expanduser()
+        return [folder for folder in sorted(base.glob("slot-*")) if folder.is_dir()
+                and folder.name[len("slot-"):].isdigit() and not folder.is_symlink()]
+    target = BUDGET["target_dir"](env)
+    if target != ROOT / "target":
+        raise ValueError("Cache trim only supports this checkout's target/ or a host's build slots; external targets preserved")
+    return [target]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="plan only; remove no artifacts")
@@ -111,12 +130,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         cap, keep, entries, timeout = cache_policy(args.settings)
-        target = BUDGET["target_dir"]()
-        if target != ROOT / "target":
-            raise ValueError("Cache trim only supports this checkout's target/; external targets preserved")
-        result = TRIM["trim_cache"](target, cap, keep, entries,
-                                     lambda: cargo_running(timeout), dry_run=args.dry_run)
-        print(json.dumps(result))
+        results = [TRIM["trim_cache"](target, cap, keep, entries, lambda: cargo_running(timeout),
+                                      dry_run=args.dry_run) for target in targets_to_trim()]
+        print(json.dumps(results[0] if len(results) == 1 else results))
         return 0
     except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as error:
         print(f"CACHE TRIM REFUSED: {error}", file=sys.stderr)

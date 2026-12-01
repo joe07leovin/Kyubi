@@ -33,6 +33,38 @@ def settings(path: pathlib.Path = SETTINGS_FILE) -> dict:
     return values
 
 
+HOST_KEYS = {"linker": str, "link_threads": int, "jobs": int, "concurrent_builds": int, "slots_dir": str,
+             "split_debuginfo": str, "sccache_dir": str, "sccache_gb": (int, float), "open_files": int}
+LINKERS = ("mold", "lld")
+MIN_OPEN_FILES = 8192
+
+
+def host_settings(env: dict | None = None, path: pathlib.Path = SETTINGS_FILE) -> dict:
+    """The [hosts.<name>] table KYUBI_BUILD_HOST names, checked; {} when no host is named."""
+    env = os.environ if env is None else env
+    name = env.get("KYUBI_BUILD_HOST")
+    if not name:
+        return {}
+    if not name.replace("-", "").replace("_", "").isalnum():
+        raise ValueError("KYUBI_BUILD_HOST is a host name, never a path")
+    table = tomllib.loads(path.read_text(encoding="utf-8")).get("hosts", {}).get(name)
+    if table is None:
+        raise ValueError(f"KYUBI_BUILD_HOST={name}: no [hosts.{name}] in {path.name}")
+    for key, value in table.items():
+        if key not in HOST_KEYS or not isinstance(value, HOST_KEYS[key]) or isinstance(value, bool):
+            raise ValueError(f"{path.name}: hosts.{name}.{key} is not a valid host setting")
+    if table.get("linker", "mold") not in LINKERS:
+        raise ValueError(f"{path.name}: hosts.{name}.linker is one of {LINKERS}")
+    for key in ("link_threads", "jobs", "concurrent_builds", "sccache_gb"):
+        if key in table and table[key] < 1:
+            raise ValueError(f"{path.name}: hosts.{name}.{key} must be at least 1")
+    if table.get("open_files", MIN_OPEN_FILES) < MIN_OPEN_FILES:
+        raise ValueError(f"{path.name}: hosts.{name}.open_files must be at least {MIN_OPEN_FILES}")
+    if "concurrent_builds" in table and table["concurrent_builds"] > 1 and "slots_dir" not in table:
+        raise ValueError(f"{path.name}: hosts.{name} has several build slots but no slots_dir")
+    return dict(table, name=name)
+
+
 def target_dir(env: dict | None = None) -> pathlib.Path:
     env = os.environ if env is None else env
     configured = env.get("CARGO_TARGET_DIR")

@@ -146,6 +146,28 @@ class BuildBudget(unittest.TestCase):
         self.assertLess(values["reserve_gb"] + values["warm_build_gb"], 17,
                         "a laptop with 17 GB free must keep a built release cache")
 
+    def test_a_host_is_a_named_table_and_never_a_path(self):
+        self.assertEqual(BUDGET["host_settings"]({}), {})
+        server = BUDGET["host_settings"]({"KYUBI_BUILD_HOST": "server"})
+        self.assertEqual((server["concurrent_builds"], server["jobs"], server["link_threads"]), (2, 6, 3))
+        for name in ("../server", "server/x", "nowhere"):
+            with self.assertRaises(ValueError):
+                BUDGET["host_settings"]({"KYUBI_BUILD_HOST": name})
+
+    def test_host_settings_that_could_not_work_are_refused(self):
+        bad = {"linker": "gold", "jobs": 0, "open_files": 256, "link_threads": "3"}
+        for key, value in bad.items():
+            with tempfile.TemporaryDirectory() as root:
+                path = Path(root) / "budget.toml"
+                path.write_text(f"[hosts.x]\n{key} = {value!r}\n".replace("'", '"'), encoding="utf-8")
+                with self.assertRaises(ValueError, msg=key):
+                    BUDGET["host_settings"]({"KYUBI_BUILD_HOST": "x"}, path)
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "budget.toml"
+            path.write_text("[hosts.x]\nconcurrent_builds = 2\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                BUDGET["host_settings"]({"KYUBI_BUILD_HOST": "x"}, path)
+
 
 if __name__ == "__main__":
     unittest.main()

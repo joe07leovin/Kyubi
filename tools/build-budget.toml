@@ -35,3 +35,39 @@ lock_file = "~/.kyubi-network-tests.lock"
 wait_seconds = 1800
 poll_seconds = 0.25
 parallel_steps = ["fmt", "clippy"]
+
+# Per-host build settings (docs/designs/build-footprint.md, steps 3 to 5). KYUBI_BUILD_HOST names
+# one of these tables (a name, never a path); unset, no host setting applies. They are read by
+# tools/build_setup.py, which puts them in the build's environment, never in a checked-in cargo
+# config, so Windows and macOS keep their defaults unless their table says otherwise.
+# Rustflags are part of every cache key: every build sharing a folder or a cache must use the
+# same ones, so this table is the only place they are set.
+#   linker            "mold", "lld" or omitted; Linux only, the first one installed is used
+#   link_threads      the linker's thread count
+#   jobs              CARGO_BUILD_JOBS; omitted: the machine's cores
+#   concurrent_builds build slots; a further build waits for one (slots_dir/slot-N, one build each)
+#   slots_dir         where the warm build folders live; omitted: one folder, the default target
+#   split_debuginfo   dev profile split-debuginfo, Linux only
+#   sccache_dir, sccache_gb   this host's own compile cache (the hosts differ in architecture)
+#   open_files        file descriptors a build needs (sccache and the linker hold many)
+[hosts.server]
+linker = "mold"
+link_threads = 3
+jobs = 6
+concurrent_builds = 2
+slots_dir = "~/kyubi-target"
+split_debuginfo = "unpacked"
+sccache_dir = "~/.cache/kyubi-sccache"
+sccache_gb = 20
+open_files = 65536
+
+[hosts.mini]
+concurrent_builds = 1
+sccache_dir = "~/.cache/kyubi-sccache"
+sccache_gb = 15
+open_files = 65536
+
+[hosts.laptop]
+concurrent_builds = 1
+sccache_dir = "~/.cache/kyubi-sccache"
+sccache_gb = 15

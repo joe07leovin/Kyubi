@@ -4,6 +4,7 @@ Run: python tools/build_setup.py [--require-java] [-- COMMAND ...]
 The guide lists normal installations. .build-tools is an optional durable cache.
 """
 import argparse
+import contextlib
 import os
 from pathlib import Path
 import shutil
@@ -16,6 +17,96 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = tomllib.loads(Path(__file__).with_name("build-tools.toml").read_text())
 BUDGET = runpy.run_path(str(Path(__file__).with_name("build_budget.py")))
+STORAGE = Path(__file__).with_name("smoke") / "storage.py"
+LINKER_THREADS = {"mold": "--thread-count={}", "lld": "--threads={}"}
+LINKER_BINARY = {"mold": "mold", "lld": "ld.lld"}
+SLOT_WAIT_SECONDS = 1800
+SLOT_POLL_SECONDS = 2
+
+
+def open_files(wanted=None):
+    """Refuse to build with fewer than 8192 file descriptors (the linker and sccache hold many).
+
+    macOS starts at 256 and a systemd or launchd job sets its own; a soft limit below the floor
+    is raised toward the hard limit first, and only a hard limit that is too low refuses.
+    """
+    if os.name == "nt":
+        return
+    import resource
+    floor = BUDGET["MIN_OPEN_FILES"]
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    target = max(floor, wanted or 0)
+    if soft < target:
+        ceiling = target if hard == resource.RLIM_INFINITY else min(hard, target)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, ceiling), hard))
+        soft = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+    if soft < floor:
+        raise RuntimeError(f"Open file limit {soft} is below {floor}: set LimitNOFILE (systemd) or "
+                           "SoftResourceLimits (launchd), or raise `ulimit -n`")
+
+
+def host_triple(env):
+    result = subprocess.run(["rustc", "-vV"], env=env, text=True, capture_output=True)
+    for line in result.stdout.splitlines():
+        if line.startswith("host:"):
+            return line.split(":", 1)[1].strip()
+    raise RuntimeError("Cannot read the host triple from rustc -vV")
+
+
+def host_environment(env, host):
+    """The build host's settings (tools/build-budget.toml [hosts.*]), only in the environment."""
+    if not host:
+        return
+    linux = sys.platform.startswith("linux")
+    if "jobs" in host:
+        env["CARGO_BUILD_JOBS"] = str(host["jobs"])
+    if linux and host.get("linker"):
+        order = [host["linker"]] + [name for name in BUDGET["LINKERS"] if name != host["linker"]]
+        chosen = next((name for name in order if shutil.which(LINKER_BINARY[name], path=env.get("PATH"))), None)
+        if chosen:
+            flags = [f"-Clink-arg=-fuse-ld={chosen}"]
+            if "link_threads" in host:
+                flags.append("-Clink-arg=-Wl," + LINKER_THREADS[chosen].format(host["link_threads"]))
+            variable = "CARGO_TARGET_" + host_triple(env).upper().replace("-", "_") + "_RUSTFLAGS"
+            env[variable] = " ".join(filter(None, [env.get(variable), *flags]))
+            print(f"OK linker {chosen} ({variable})", flush=True)
+    if linux and host.get("split_debuginfo"):
+        env["CARGO_PROFILE_DEV_SPLIT_DEBUGINFO"] = host["split_debuginfo"]
+    if host.get("sccache_dir"):
+        env["SCCACHE_DIR"] = str(Path(host["sccache_dir"]).expanduser())
+    if host.get("sccache_gb"):
+        env["SCCACHE_CACHE_SIZE"] = f"{host['sccache_gb']}G"
+
+
+@contextlib.contextmanager
+def build_slot(host, env, wait_seconds=None, poll_seconds=None):
+    """Lease one of the host's warm build folders for one build; a further build waits.
+
+    The lease is the OS lock of tools/smoke/storage.py, released when the build ends or dies.
+    A build that names its own CARGO_TARGET_DIR, or a host without slots, is left alone.
+    """
+    import time
+    if not host.get("slots_dir") or env.get("CARGO_TARGET_DIR"):
+        yield
+        return
+    base = Path(host["slots_dir"]).expanduser()
+    base.mkdir(parents=True, exist_ok=True)
+    lease = runpy.run_path(str(STORAGE))["lease"]
+    deadline = time.monotonic() + (SLOT_WAIT_SECONDS if wait_seconds is None else wait_seconds)
+    with contextlib.ExitStack() as stack:
+        while True:
+            for number in range(1, host.get("concurrent_builds", 1) + 1):
+                try:
+                    stack.enter_context(lease(base / f"slot-{number}.lock"))
+                except OSError:
+                    continue
+                env["CARGO_TARGET_DIR"] = str(base / f"slot-{number}")
+                print(f"OK build slot {number}: {env['CARGO_TARGET_DIR']}", flush=True)
+                yield
+                return
+            if time.monotonic() > deadline:
+                raise RuntimeError("Every build slot of this host stayed busy; none was free in time")
+            time.sleep(SLOT_POLL_SECONDS if poll_seconds is None else poll_seconds)
 
 
 def temporary_tool(path):
@@ -64,6 +155,9 @@ def environment(require_java=False, docker=False):
         maven_user.mkdir(parents=True, exist_ok=True)
         env["MAVEN_USER_HOME"] = str(maven_user)
     env.update(POLICY["environment"])
+    host = BUDGET["host_settings"](env)
+    open_files(host.get("open_files"))
+    host_environment(env, host)
     # sccache shares compiled dependencies between worktrees and runs when it is installed;
     # without it nothing changes and nothing is said (build diet).
     sccache = shutil.which("sccache", path=env.get("PATH"))
@@ -122,17 +216,23 @@ def main():
     try:
         env = environment(args.require_java, args.docker)
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
-        if command:
-            # Low disk: make room for the profile this command builds, keeping the cache
-            # (tools/build-budget.toml).
-            BUDGET["clean_if_low"](BUDGET["target_dir"](env), profile=BUDGET["profile_of"](command))
-            # Windows CreateProcess does not search the supplied child's PATH.
-            command[0] = (sys.executable if command[0] in ("python", "python3")
-                          else shutil.which(command[0], path=env.get("PATH")) or command[0])
-        return subprocess.call(command, cwd=ROOT, env=env) if command else 0
-    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        with build_slot(BUDGET["host_settings"](env), env):
+            return run_command(command, env)
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
         print(str(error), file=sys.stderr)
         return 1
+
+
+def run_command(command, env):
+    if not command:
+        return 0
+    # Low disk: make room for the profile this command builds, keeping the cache
+    # (tools/build-budget.toml).
+    BUDGET["clean_if_low"](BUDGET["target_dir"](env), profile=BUDGET["profile_of"](command))
+    # Windows CreateProcess does not search the supplied child's PATH.
+    command[0] = (sys.executable if command[0] in ("python", "python3")
+                  else shutil.which(command[0], path=env.get("PATH")) or command[0])
+    return subprocess.call(command, cwd=ROOT, env=env)
 
 
 if __name__ == "__main__":

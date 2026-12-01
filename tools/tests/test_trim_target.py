@@ -36,6 +36,16 @@ class CacheCap(unittest.TestCase):
     def trim(self, cap, keep, busy=lambda: False, **kwargs):
         return TRIM["trim_cache"](self.target, cap, keep, 100, busy, **kwargs)
 
+    def test_a_host_with_slots_trims_its_slot_folders_and_no_other_external_target(self):
+        slots = Path(self.temp.name) / "slots"
+        for name in ("slot-1", "slot-2", "slot-x", "other"):
+            (slots / name).mkdir(parents=True)
+        host = {"slots_dir": str(slots), "concurrent_builds": 2}
+        with patch.dict(CLI["BUDGET"], {"host_settings": lambda env: host}):
+            self.assertEqual([p.name for p in CLI["targets_to_trim"]({})], ["slot-1", "slot-2"])
+            with self.assertRaises(ValueError):
+                CLI["targets_to_trim"]({"CARGO_TARGET_DIR": str(slots / "other")})
+
     def test_over_cap_removes_oldest_deps_to_keep_and_preserves_all_other_output(self):
         old = self.artifact("old", used=1)
         middle = self.artifact("middle", used=2)
