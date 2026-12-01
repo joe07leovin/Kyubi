@@ -2469,7 +2469,10 @@ fn spells_clr(sig: &syn::Signature, block: &syn::Block) -> bool {
     struct Spells(bool);
     impl<'ast> syn::visit::Visit<'ast> for Spells {
         fn visit_path(&mut self, path: &'ast syn::Path) {
-            self.0 |= path.segments.first().is_some_and(|s| s.ident == "kyubi_clr");
+            self.0 |= path
+                .segments
+                .first()
+                .is_some_and(|s| s.ident == "kyubi_clr");
             syn::visit::visit_path(self, path);
         }
     }
