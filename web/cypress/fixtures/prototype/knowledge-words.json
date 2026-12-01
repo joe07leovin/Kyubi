@@ -1,0 +1,76 @@
+{
+ "phase": "words",
+ "readers": [
+  {
+   "kind": "Drawings",
+   "formats": "DEXPI XML; P&ID as PDF; draw.io or SVG drawings"
+  },
+  {
+   "kind": "PLC programs",
+   "formats": "IEC 61131-3 structured text; PLCopen or vendor XML exports"
+  },
+  {
+   "kind": "SCADA and HMI",
+   "formats": "project exports as JSON or a tag table"
+  },
+  {
+   "kind": "Documents",
+   "formats": "register maps (CSV); datasheets and manuals (PDF); logbooks (text)"
+  }
+ ],
+ "files": [],
+ "areas": [],
+ "machines": [],
+ "connections": 0,
+ "confirmed": null,
+ "said": "Line 2 has three pumps feeding tank T1. VSD-1 drives P-101.",
+ "proposals": [
+  {
+   "id": "w1",
+   "part": "Line 2",
+   "line": "a line",
+   "evidence": "Line 2 has",
+   "note": null,
+   "sure": true
+  },
+  {
+   "id": "w2",
+   "part": "T1",
+   "line": "a tank, in Line 2",
+   "evidence": "tank T1",
+   "note": null,
+   "sure": true
+  },
+  {
+   "id": "w3",
+   "part": "3 pumps, names open",
+   "line": "in Line 2, each feeds T1",
+   "evidence": "three pumps feeding tank T1",
+   "note": "Their names come from the tags.",
+   "sure": true
+  },
+  {
+   "id": "w4",
+   "part": "VSD-1 drives P-101",
+   "line": "a drive and the pump it drives",
+   "evidence": "VSD-1 drives P-101",
+   "note": "P-101 is not one of the three pumps you named; which line is it in?",
+   "sure": false
+  }
+ ],
+ "later": [
+  {
+   "label": "Tag names",
+   "text": "the site's naming standard and thesaurus words: L2/P-101/PV proposes pump P-101 in Line 2"
+  },
+  {
+   "label": "Units",
+   "text": "bar proposes a pressure, m³/h a flow"
+  },
+  {
+   "label": "Behaviour",
+   "text": "a current that rises when a flow starts proposes the pump behind it"
+  }
+ ],
+ "digest": "knowledge-words"
+}

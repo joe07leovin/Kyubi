@@ -1,0 +1,136 @@
+{
+ "phase": "confirmed",
+ "readers": [
+  {
+   "kind": "Drawings",
+   "formats": "DEXPI XML; P&ID as PDF; draw.io or SVG drawings"
+  },
+  {
+   "kind": "PLC programs",
+   "formats": "IEC 61131-3 structured text; PLCopen or vendor XML exports"
+  },
+  {
+   "kind": "SCADA and HMI",
+   "formats": "project exports as JSON or a tag table"
+  },
+  {
+   "kind": "Documents",
+   "formats": "register maps (CSV); datasheets and manuals (PDF); logbooks (text)"
+  }
+ ],
+ "files": [
+  {
+   "name": "PID-210-pumping.xml",
+   "bytes": 1153433,
+   "pages": null,
+   "kind": "DEXPI",
+   "found": "14 machines, 22 instruments, 31 connections",
+   "percent": null,
+   "refused": null
+  },
+  {
+   "name": "PID-220-filtering.pdf",
+   "bytes": 2936012,
+   "pages": 3,
+   "kind": "P&ID",
+   "found": "9 machines from labels on the drawing",
+   "percent": null,
+   "refused": null
+  },
+  {
+   "name": "LINE-A-program.xml",
+   "bytes": 2516582,
+   "pages": null,
+   "kind": "PLC program",
+   "found": "4 machines, 212 variables",
+   "percent": null,
+   "refused": null
+  },
+  {
+   "name": "pump-P-101-datasheet.pdf",
+   "bytes": 943718,
+   "pages": 12,
+   "kind": "Datasheet",
+   "found": "18 statements about P-101",
+   "percent": null,
+   "refused": null
+  },
+  {
+   "name": "HMI-overview.json",
+   "bytes": 629145,
+   "pages": null,
+   "kind": "SCADA export",
+   "found": "3 screens, 140 tags named after 12 of these machines",
+   "percent": null,
+   "refused": null
+  },
+  {
+   "name": "LINE-B-program.zap17",
+   "bytes": 6606028,
+   "pages": null,
+   "kind": "PLC program",
+   "found": null,
+   "percent": null,
+   "refused": {
+    "reason": "no PLC export reader takes this file.",
+    "fix": "Export it from the PLC software as PLCopen XML or structured text, then add it again."
+   }
+  },
+  {
+   "name": "area-A3-scan.pdf",
+   "bytes": 42991616,
+   "pages": null,
+   "kind": "P&ID",
+   "found": null,
+   "percent": null,
+   "refused": {
+    "reason": "a page inflates beyond the size Kyubi reads.",
+    "fix": "Split it into smaller files, or raise the limit in Settings › Documents."
+   }
+  }
+ ],
+ "areas": [
+  {
+   "name": "A1 Pumping",
+   "machines": 10,
+   "not_listed": 0,
+   "tags": 0
+  },
+  {
+   "name": "A2 Filtering",
+   "machines": 8,
+   "not_listed": 0,
+   "tags": 0
+  },
+  {
+   "name": "A3 Dosing",
+   "machines": 7,
+   "not_listed": 0,
+   "tags": 0
+  }
+ ],
+ "machines": [],
+ "connections": 0,
+ "confirmed": {
+  "by": "J. Engineer",
+  "at_ms": 1763139880000,
+  "machines": 25
+ },
+ "said": null,
+ "proposals": [],
+ "later": [
+  {
+   "label": "Tag names",
+   "text": "the site's naming standard and thesaurus words: L2/P-101/PV proposes pump P-101 in Line 2"
+  },
+  {
+   "label": "Units",
+   "text": "bar proposes a pressure, m³/h a flow"
+  },
+  {
+   "label": "Behaviour",
+   "text": "a current that rises when a flow starts proposes the pump behind it"
+  }
+ ],
+ "digest": "knowledge-confirmed"
+}

@@ -78,6 +78,8 @@ import type { FindingMeaning, WordView, WordsView, LanguagePackSummary, Language
   KindRuleView,
   ModelTableView,
   KindProposalsView,
+  PlantKnowledgeView, KnowledgeReader, KnowledgeRefusal, KnowledgeFile, KnowledgeMachine, KnowledgeArea, KnowledgeProposal, KnowledgeConfirmed, KnowledgeLater,
+  ConnectSystemView, ConnectChoice, ConnectReached, ConnectLink, ConnectColumn, ConnectFit, ConnectTables, ConnectTryRow, ConnectTry,
   RelationshipsView,
   ModelOutputView,
   LinkKindView,
@@ -976,4 +978,41 @@ export const signing = object<Signing>({
   challenge: text, site: text, keys: list(text),
   register: nullable(object<{ readonly name: string; readonly handle: string }>({ name: text, handle: text })),
   what: signed, digest: text,
+});
+
+// PROTOTYPE (main-work/setup-prototype): set-up's Plant knowledge and Connect a system.
+export const plantKnowledgeView = object<PlantKnowledgeView>({
+  phase: oneOf(['empty', 'reading', 'confirmed', 'words']),
+  readers: list(object<KnowledgeReader>({ kind: text, formats: text })),
+  files: list(object<KnowledgeFile>({ name: text, bytes: count, pages: nullable(count), kind: text, found: nullable(text), percent: nullable(count), refused: nullable(object<KnowledgeRefusal>({ reason: text, fix: text })) })),
+  areas: list(object<KnowledgeArea>({ name: text, machines: count, not_listed: count, tags: count })),
+  machines: list(object<KnowledgeMachine>({ area: text, name: text, kind: text, sure: flag, from: text, note: nullable(text), why: nullable(text) })),
+  connections: count,
+  confirmed: nullable(object<KnowledgeConfirmed>({ by: text, at_ms: count, machines: count })),
+  said: nullable(text),
+  proposals: list(object<KnowledgeProposal>({ id: text, part: text, line: text, evidence: text, note: nullable(text), sure: flag })),
+  later: list(object<KnowledgeLater>({ label: text, text })),
+  digest: text,
+});
+const connectChoice = object<ConnectChoice>({ id: text, label: text, line: text });
+const linkState = oneOf(['confirmed', 'open', 'unresolved']);
+export const connectSystemView = object<ConnectSystemView>({
+  categories: list(connectChoice), transports: list(connectChoice), profiles: list(connectChoice),
+  fields: list(setupField),
+  stores: flag,
+  reached: nullable(object<ConnectReached>({ at_ms: count, answered_ms: count, found: text, can: text, warning: nullable(text) })),
+  links: list(object<ConnectLink>({
+    id: text, group: text, kyubi: nullable(text), kyubi_kind: text, direction: oneOf(['in', 'out', 'both']),
+    system: nullable(text), system_id: nullable(text), percent: nullable(count), evidence: text, state: linkState, by: nullable(text),
+  })),
+  tables: nullable(object<ConnectTables>({
+    schema: text, format: text,
+    create: list(object<ConnectColumn>({ table: text, column: text, type: text, holds: text })),
+    existing: list(object<ConnectFit>({
+      id: text, table: text, table_found: flag, field: text, field_type: text, column: nullable(text), column_type: nullable(text),
+      fits: flag, why: nullable(text), example: nullable(text), percent: nullable(count), state: linkState,
+    })),
+  })),
+  dry_run: nullable(object<ConnectTry>({ title: text, line: text, rows: list(object<ConnectTryRow>({ name: text, field: text, value: nullable(text), from: text, open: flag })), steps: list(text) })),
+  digest: text,
 });

@@ -315,6 +315,8 @@ export type LookQuery =
   | { readonly operation: 'setup_draft' }
   | { readonly operation: 'viewer' }
   | { readonly operation: 'setup_choices' }
+  | { readonly operation: 'plant_knowledge' }
+  | { readonly operation: 'connect_system'; readonly direction: Direction; readonly category: string | null; readonly transport: string | null; readonly profile: string | null }
   | { readonly operation: 'schema_preview'; readonly pack: string; readonly levels: readonly string[] | null; readonly site: string | null }
   | { readonly operation: 'schema_check'; readonly text: string }
   | { readonly operation: 'flows' }
@@ -1199,3 +1201,102 @@ export interface SourceCameInView { readonly source: string; readonly items: rea
 /** What actually landed at one output's target, newest first; bounded and paged, read-only. */
 export interface ArrivedRow { readonly place: string; readonly text: string }
 export interface OutputArrivedView { readonly output: string; readonly items: readonly ArrivedRow[]; readonly next: string | null; readonly unavailable: string | null }
+
+/** PROTOTYPE (main-work/setup-prototype): what set-up's Plant knowledge step reads. Answered by
+ * the browser checks' fake only; no engine has this operation yet. */
+export type KnowledgePhase = 'empty' | 'reading' | 'confirmed' | 'words';
+/** One kind of file Kyubi reads, and the formats it takes. */
+export interface KnowledgeReader { readonly kind: string; readonly formats: string }
+/** Why a file was not read, and what a person does about it. */
+export interface KnowledgeRefusal { readonly reason: string; readonly fix: string }
+/** One file given at set-up: read (what it found), being read (how far) or not read (why). */
+export interface KnowledgeFile { readonly name: string; readonly bytes: number; readonly pages: number | null; readonly kind: string; readonly found: string | null; readonly percent: number | null; readonly refused: KnowledgeRefusal | null }
+/** A machine the files name: its kind, where it was found; a not-sure one says why. */
+export interface KnowledgeMachine { readonly area: string; readonly name: string; readonly kind: string; readonly sure: boolean; readonly from: string; readonly note: string | null; readonly why: string | null }
+/** An area of the plant: its machines found (and how many not listed) and tags attached. */
+export interface KnowledgeArea { readonly name: string; readonly machines: number; readonly not_listed: number; readonly tags: number }
+/** A model part proposed from a person's words, with the words it came from. */
+export interface KnowledgeProposal { readonly id: string; readonly part: string; readonly line: string; readonly evidence: string; readonly note: string | null; readonly sure: boolean }
+export interface KnowledgeConfirmed { readonly by: string; readonly at_ms: number; readonly machines: number }
+/** How Kyubi proposes model parts once sources connect, each with its evidence. */
+export interface KnowledgeLater { readonly label: string; readonly text: string }
+export interface PlantKnowledgeView {
+  readonly phase: KnowledgePhase;
+  readonly readers: readonly KnowledgeReader[];
+  readonly files: readonly KnowledgeFile[];
+  readonly areas: readonly KnowledgeArea[];
+  readonly machines: readonly KnowledgeMachine[];
+  readonly connections: number;
+  readonly confirmed: KnowledgeConfirmed | null;
+  readonly said: string | null;
+  readonly proposals: readonly KnowledgeProposal[];
+  readonly later: readonly KnowledgeLater[];
+  readonly digest: string;
+}
+export type KnowledgeChange =
+  | { readonly change: 'no_documents' }
+  | { readonly change: 'confirm_machines'; readonly machines: readonly string[] }
+  | { readonly change: 'describe'; readonly sentence: string }
+  | { readonly change: 'confirm_proposals'; readonly proposals: readonly string[] };
+
+/** PROTOTYPE (main-work/setup-prototype): connecting a business system from Sources or Outputs:
+ * kind of system, how it speaks, its profile, its fields, then the map both ways. Answered by
+ * the browser checks' fake only. */
+export interface ConnectChoice { readonly id: string; readonly label: string; readonly line: string }
+/** What a first contact found, and what the account may do there. */
+export interface ConnectReached { readonly at_ms: number; readonly answered_ms: number; readonly found: string; readonly can: string; readonly warning: string | null }
+export type LinkDirection = 'in' | 'out' | 'both';
+export type LinkState = 'confirmed' | 'open' | 'unresolved';
+/** One link between a part of Kyubi's model and an item in the system, with its evidence. */
+export interface ConnectLink {
+  readonly id: string;
+  readonly group: string;
+  readonly kyubi: string | null;
+  readonly kyubi_kind: string;
+  readonly direction: LinkDirection;
+  readonly system: string | null;
+  readonly system_id: string | null;
+  readonly percent: number | null;
+  readonly evidence: string;
+  readonly state: LinkState;
+  readonly by: string | null;
+}
+/** A table Kyubi would create: one row per column, with what it holds. */
+export interface ConnectColumn { readonly table: string; readonly column: string; readonly type: string; readonly holds: string }
+/** One of Kyubi's fields put into a person's existing column, with the type check. */
+export interface ConnectFit {
+  readonly id: string;
+  readonly table: string;
+  readonly table_found: boolean;
+  readonly field: string;
+  readonly field_type: string;
+  readonly column: string | null;
+  readonly column_type: string | null;
+  readonly fits: boolean;
+  readonly why: string | null;
+  readonly example: string | null;
+  readonly percent: number | null;
+  readonly state: LinkState;
+}
+export interface ConnectTables { readonly schema: string; readonly format: string; readonly create: readonly ConnectColumn[]; readonly existing: readonly ConnectFit[] }
+/** One field of the dry run: what Kyubi would send or keep, and where it comes from. */
+export interface ConnectTryRow { readonly name: string; readonly field: string; readonly value: string | null; readonly from: string; readonly open: boolean }
+export interface ConnectTry { readonly title: string; readonly line: string; readonly rows: readonly ConnectTryRow[]; readonly steps: readonly string[] }
+export interface ConnectSystemView {
+  readonly categories: readonly ConnectChoice[];
+  readonly transports: readonly ConnectChoice[];
+  readonly profiles: readonly ConnectChoice[];
+  /** The chosen transport's fields, declared by its package like any other setting. */
+  readonly fields: readonly SetupField[];
+  /** Holds data in tables: the person picks their own tables or lets Kyubi create them. */
+  readonly stores: boolean;
+  readonly reached: ConnectReached | null;
+  readonly links: readonly ConnectLink[];
+  readonly tables: ConnectTables | null;
+  readonly dry_run: ConnectTry | null;
+  readonly digest: string;
+}
+export type ConnectChange =
+  | { readonly change: 'connect'; readonly values: Readonly<Record<string, string>> }
+  | { readonly change: 'link'; readonly id: string; readonly accept: boolean }
+  | { readonly change: 'add_to_draft'; readonly name: string };

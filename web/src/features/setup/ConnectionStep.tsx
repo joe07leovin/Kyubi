@@ -125,7 +125,10 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
             <section className={direction === 'in' ? 'add-side' : 'plate add-side'} aria-labelledby={`add-${direction}`}>
               <div className="add-head">
                 <h3 id={`add-${direction}`} className="plate-title">{t.addSide(direction)}</h3>
+                {/* PROTOTYPE (main-work/setup-prototype): a business system by category and transport. */}
+                <a className="btn-2" href={`#/setup?step=${direction === 'in' ? 'sources' : 'outputs'}&connect=kind`} onClick={(e) => { if (!canLeave()) { e.preventDefault(); } }}>{t.connect.open}</a>
               </div>
+              <p className="help">{t.connect.openHelp}</p>
               <h4 className="caption">{t.adapters(direction, items.length)}</h4>
               {items.length === 0 ? (
                 <p className="help">{t.noPackages(direction)}</p>
@@ -194,7 +197,7 @@ export function freeName(pack: AdapterChoice, taken: readonly string[]): string 
 
 /** The package's settings in groups a person reads (from the field kinds): how to reach it,
  * then how to log in. */
-function groups(fields: readonly SetupField[]): readonly { readonly title: string; readonly fields: readonly SetupField[] }[] {
+export function groups(fields: readonly SetupField[]): readonly { readonly title: string; readonly fields: readonly SetupField[] }[] {
   return [
     { title: t.groupConnection, fields: fields.filter((f) => f.kind.type !== 'reference') },
     { title: t.groupLogin, fields: fields.filter((f) => f.kind.type === 'reference') },
@@ -631,7 +634,7 @@ function Connection({ connection, direction, pack, edit, finishDiscovery }: {
 }
 
 /** One package-declared setting, drawn by its kind; nothing here knows a vendor or a field name. */
-function Field({ id, field, value, onChange, onInvalid, connection }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void; readonly onInvalid: (invalid: boolean) => void; readonly connection?: string }) {
+export function Field({ id, field, value, onChange, onInvalid, connection }: { readonly id: string; readonly field: SetupField; readonly value: string; readonly onChange: (v: string) => void; readonly onInvalid: (invalid: boolean) => void; readonly connection?: string }) {
   const kind = field.kind;
   const help = kind.type === 'unsigned' || kind.type === 'decimal' ? [field.help, t.unit(kind.unit, kind.min, kind.max)].filter((s) => s !== '').join(' ') : field.help;
   if (kind.type === 'boolean' || kind.type === 'choice') {

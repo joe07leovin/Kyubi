@@ -1,10 +1,10 @@
-// The six set-up steps as data: their order, what each still needs and what a done step shows
+// The set-up steps as data: their order, what each still needs and what a done step shows
 // in the list.
 import type { SetupDraft } from '../../api/types';
 import { en } from '../../strings/en';
 
 const t = en.setup;
-export const STEPS = ['name', 'schema', 'sources', 'tags', 'outputs', 'sign'] as const;
+export const STEPS = ['name', 'schema', 'knowledge', 'sources', 'tags', 'outputs', 'sign'] as const;
 export type StepId = (typeof STEPS)[number];
 
 /** What a step still needs before the next one; empty when it is done. */
@@ -21,6 +21,7 @@ export function missing(step: StepId, draft: SetupDraft): string {
       const untested = draft.sources.find((s) => s.test?.ok !== true);
       return untested === undefined ? '' : t.missingTest(untested.id);
     }
+    case 'knowledge':
     case 'tags':
       return '';
     case 'outputs': {
@@ -42,6 +43,8 @@ export function chosen(step: StepId, draft: SetupDraft): string {
       return draft.site_name ?? '';
     case 'schema':
       return draft.schema ?? '';
+    case 'knowledge':
+      return '';
     case 'sources':
       return en.list(draft.sources.map((s) => s.id));
     case 'tags':

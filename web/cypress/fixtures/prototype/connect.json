@@ -1,0 +1,1199 @@
+{
+ "categories": [
+  {
+   "id": "cmms",
+   "label": "CMMS",
+   "line": ""
+  },
+  {
+   "id": "erp",
+   "label": "ERP",
+   "line": ""
+  },
+  {
+   "id": "crm",
+   "label": "CRM",
+   "line": ""
+  },
+  {
+   "id": "scada",
+   "label": "SCADA",
+   "line": ""
+  },
+  {
+   "id": "historian",
+   "label": "Historian",
+   "line": ""
+  },
+  {
+   "id": "database",
+   "label": "Database",
+   "line": ""
+  },
+  {
+   "id": "message-bus",
+   "label": "Message bus",
+   "line": ""
+  },
+  {
+   "id": "polling",
+   "label": "Polling",
+   "line": ""
+  },
+  {
+   "id": "communicators",
+   "label": "Communicators",
+   "line": ""
+  }
+ ],
+ "transports": [
+  {
+   "id": "rest",
+   "label": "REST",
+   "line": "resources over HTTPS"
+  },
+  {
+   "id": "graphql",
+   "label": "GraphQL",
+   "line": "one endpoint, typed"
+  },
+  {
+   "id": "grpc",
+   "label": "gRPC",
+   "line": "services and methods"
+  },
+  {
+   "id": "websocket",
+   "label": "WebSocket",
+   "line": "pushes as it happens"
+  },
+  {
+   "id": "polling",
+   "label": "Polling",
+   "line": "ask and answer on a clock"
+  },
+  {
+   "id": "sql",
+   "label": "SQL",
+   "line": "tables in a database"
+  }
+ ],
+ "profiles": [
+  {
+   "id": "generic",
+   "label": "Generic",
+   "line": "fields you map in step 2"
+  },
+  {
+   "id": "pack",
+   "label": "Maintenance system profile",
+   "line": "from the CMMS pack; fields named for you"
+  },
+  {
+   "id": "file",
+   "label": "From a file",
+   "line": "a profile your team keeps"
+  }
+ ],
+ "fields": {
+  "rest": [
+   {
+    "id": "base",
+    "label": "Base address",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "endpoint"
+    },
+    "default": "https://cmms.site-a.example/api",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "login",
+    "label": "Login",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "choice",
+     "options": [
+      {
+       "value": "none",
+       "label": "None"
+      },
+      {
+       "value": "key",
+       "label": "Key"
+      },
+      {
+       "value": "account",
+       "label": "Account"
+      },
+      {
+       "value": "oauth",
+       "label": "OAuth"
+      }
+     ]
+    },
+    "default": "account",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "account",
+    "label": "Account",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "text"
+    },
+    "default": "kyubi-reader",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "password",
+    "label": "Password",
+    "help": "Kept in the secret store; never shown, never in a file.",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "reference"
+    },
+    "default": null,
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "timeout",
+    "label": "Answer within",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 100,
+     "max": 60000,
+     "unit": "ms"
+    },
+    "default": "10000",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "rate",
+    "label": "At most",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 1,
+     "max": 100,
+     "unit": "requests a second"
+    },
+    "default": "5",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "page",
+    "label": "Page size",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 1,
+     "max": 1000,
+     "unit": "items"
+    },
+    "default": "200",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "format",
+    "label": "Wire format",
+    "help": "Change only if the detection is wrong.",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "choice",
+     "options": [
+      {
+       "value": "auto",
+       "label": "Detected: JSON"
+      },
+      {
+       "value": "json",
+       "label": "JSON"
+      },
+      {
+       "value": "xml",
+       "label": "XML"
+      }
+     ]
+    },
+    "default": "auto",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "trust",
+    "label": "Server certificate",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "choice",
+     "options": [
+      {
+       "value": "system",
+       "label": "system trust store"
+      },
+      {
+       "value": "file",
+       "label": "a CA file"
+      }
+     ]
+    },
+    "default": "system",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "proxy",
+    "label": "Proxy",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "text"
+    },
+    "default": "",
+    "draft": null,
+    "essential": null
+   }
+  ],
+  "graphql": [
+   {
+    "id": "endpoint",
+    "label": "Endpoint",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "endpoint"
+    },
+    "default": "https://system.site-a.example/graphql",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "login",
+    "label": "Login",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "choice",
+     "options": [
+      {
+       "value": "none",
+       "label": "None"
+      },
+      {
+       "value": "key",
+       "label": "Key"
+      },
+      {
+       "value": "account",
+       "label": "Account"
+      },
+      {
+       "value": "oauth",
+       "label": "OAuth"
+      }
+     ]
+    },
+    "default": "key",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "key",
+    "label": "Key",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "reference"
+    },
+    "default": null,
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "timeout",
+    "label": "Answer within",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 100,
+     "max": 60000,
+     "unit": "ms"
+    },
+    "default": "10000",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "rate",
+    "label": "At most",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 1,
+     "max": 100,
+     "unit": "requests a second"
+    },
+    "default": "5",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "page",
+    "label": "Page size",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 1,
+     "max": 1000,
+     "unit": "items"
+    },
+    "default": "200",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "format",
+    "label": "Wire format",
+    "help": "Change only if the detection is wrong.",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "choice",
+     "options": [
+      {
+       "value": "auto",
+       "label": "Detected: JSON"
+      },
+      {
+       "value": "json",
+       "label": "JSON"
+      },
+      {
+       "value": "xml",
+       "label": "XML"
+      }
+     ]
+    },
+    "default": "auto",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "trust",
+    "label": "Server certificate",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "choice",
+     "options": [
+      {
+       "value": "system",
+       "label": "system trust store"
+      },
+      {
+       "value": "file",
+       "label": "a CA file"
+      }
+     ]
+    },
+    "default": "system",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "proxy",
+    "label": "Proxy",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "text"
+    },
+    "default": "",
+    "draft": null,
+    "essential": null
+   }
+  ],
+  "grpc": [
+   {
+    "id": "server",
+    "label": "Server",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "endpoint"
+    },
+    "default": "system.site-a.example:443",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "discover",
+    "label": "Find services by",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "choice",
+     "options": [
+      {
+       "value": "reflection",
+       "label": "Asking the server"
+      },
+      {
+       "value": "proto",
+       "label": "A .proto file"
+      }
+     ]
+    },
+    "default": "reflection",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "certificate",
+    "label": "Client certificate",
+    "help": "Its key is kept in the secret store, never in a file.",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "reference"
+    },
+    "default": null,
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "timeout",
+    "label": "Answer within",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 100,
+     "max": 60000,
+     "unit": "ms"
+    },
+    "default": "10000",
+    "draft": null,
+    "essential": null
+   },
+   {
+    "id": "rate",
+    "label": "At most",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 1,
+     "max": 100,
+     "unit": "requests a second"
+    },
+    "default": "5",
+    "draft": null,
+    "essential": null
+   }
+  ],
+  "websocket": [
+   {
+    "id": "endpoint",
+    "label": "Endpoint",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "endpoint"
+    },
+    "default": "wss://system.site-a.example/stream",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "token",
+    "label": "Token",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "reference"
+    },
+    "default": null,
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "subscribe",
+    "label": "Subscribe to",
+    "help": "Topics the system offers; the list in Map comes from them.",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "text"
+    },
+    "default": "assets.*, work-orders.*",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "reconnect",
+    "label": "Connect again after",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 100,
+     "max": 60000,
+     "unit": "ms"
+    },
+    "default": "5000",
+    "draft": null,
+    "essential": null
+   }
+  ],
+  "polling": [
+   {
+    "id": "address",
+    "label": "Address",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "endpoint"
+    },
+    "default": "https://system.site-a.example/export",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "every",
+    "label": "Every",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 1000,
+     "max": 3600000,
+     "unit": "ms"
+    },
+    "default": "60000",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "request",
+    "label": "Request",
+    "help": "{last} is the time of the previous answer, so only changes come back.",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "text"
+    },
+    "default": "GET /status?since={last}",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "key",
+    "label": "Key",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "reference"
+    },
+    "default": null,
+    "draft": null,
+    "essential": true
+   }
+  ],
+  "sql": [
+   {
+    "id": "server",
+    "label": "Server",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "endpoint"
+    },
+    "default": "db.site-a.example:5432",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "database",
+    "label": "Database",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "text"
+    },
+    "default": "plant_history",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "account",
+    "label": "Account",
+    "help": "",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "text"
+    },
+    "default": "kyubi-writer",
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "password",
+    "label": "Password",
+    "help": "Kept in the secret store; never shown, never in a file.",
+    "required": true,
+    "max_bytes": 256,
+    "kind": {
+     "type": "reference"
+    },
+    "default": null,
+    "draft": null,
+    "essential": true
+   },
+   {
+    "id": "every",
+    "label": "Read every",
+    "help": "",
+    "required": false,
+    "max_bytes": 256,
+    "kind": {
+     "type": "unsigned",
+     "min": 1000,
+     "max": 3600000,
+     "unit": "ms"
+    },
+    "default": "60000",
+    "draft": null,
+    "essential": null
+   }
+  ]
+ },
+ "reached": {
+  "rest": {
+   "at_ms": 1763139700000,
+   "answered_ms": 400,
+   "found": "4 resources: locations, assets, work orders, work order types",
+   "can": "read all four; create and change work orders",
+   "warning": "No version field on work orders: Kyubi cannot check that an order was not changed by someone else in between. A send that times out is marked uncertain and read back; it is never sent twice."
+  },
+  "sql": {
+   "at_ms": 1763139700000,
+   "answered_ms": 120,
+   "found": "database plant_history: 2 tables, 11 columns",
+   "can": "read and write rows; not create tables",
+   "warning": null
+  }
+ },
+ "links": [
+  {
+   "id": "l1",
+   "group": "Sites and areas",
+   "kyubi": "Site A",
+   "kyubi_kind": "site",
+   "direction": "in",
+   "system": "Site A",
+   "system_id": "location LOC-01",
+   "percent": 98,
+   "evidence": "from names",
+   "state": "confirmed",
+   "by": "J. Engineer, 10:42"
+  },
+  {
+   "id": "l2",
+   "group": "Sites and areas",
+   "kyubi": "A1 · Pumping area",
+   "kyubi_kind": "area",
+   "direction": "in",
+   "system": "Pumping area",
+   "system_id": "location LOC-01-03",
+   "percent": 92,
+   "evidence": "from names",
+   "state": "confirmed",
+   "by": "J. Engineer, 10:42"
+  },
+  {
+   "id": "l3",
+   "group": "Machines",
+   "kyubi": "VSD-1",
+   "kyubi_kind": "variable-speed drive",
+   "direction": "both",
+   "system": "Drive, pump 1",
+   "system_id": "asset 10044",
+   "percent": 91,
+   "evidence": "from the dictionary: VSD is a variable-speed drive",
+   "state": "confirmed",
+   "by": "J. Engineer, 10:43"
+  },
+  {
+   "id": "l4",
+   "group": "Machines",
+   "kyubi": "VSD-2",
+   "kyubi_kind": "variable-speed drive",
+   "direction": "both",
+   "system": "Drive, pump 2",
+   "system_id": "asset 10045",
+   "percent": 88,
+   "evidence": "from the dictionary: same pattern as VSD-1",
+   "state": "open",
+   "by": null
+  },
+  {
+   "id": "l5",
+   "group": "Machines",
+   "kyubi": "P-101",
+   "kyubi_kind": "pump",
+   "direction": "both",
+   "system": "Raw water pump 101",
+   "system_id": "asset 10051",
+   "percent": 76,
+   "evidence": "from names: 101 in both; the system calls it a pump",
+   "state": "open",
+   "by": null
+  },
+  {
+   "id": "l6",
+   "group": "Machines",
+   "kyubi": "M-101",
+   "kyubi_kind": "electric motor",
+   "direction": "both",
+   "system": "Motor 101",
+   "system_id": "asset 10052 or 10058",
+   "percent": 54,
+   "evidence": "from names: two motors carry 101; 10058 sits in the store",
+   "state": "unresolved",
+   "by": null
+  },
+  {
+   "id": "l7",
+   "group": "Machines",
+   "kyubi": "P-102",
+   "kyubi_kind": "pump",
+   "direction": "both",
+   "system": "Raw water pump 102",
+   "system_id": "asset 10053",
+   "percent": 79,
+   "evidence": "from names",
+   "state": "confirmed",
+   "by": "J. Engineer, 10:44"
+  },
+  {
+   "id": "l8",
+   "group": "Machines",
+   "kyubi": "FT-102",
+   "kyubi_kind": "flow transmitter",
+   "direction": "both",
+   "system": null,
+   "system_id": null,
+   "percent": null,
+   "evidence": "nothing carries 102 and flow",
+   "state": "unresolved",
+   "by": null
+  },
+  {
+   "id": "l9",
+   "group": "Alarms and rules",
+   "kyubi": "DC bus voltage high",
+   "kyubi_kind": "rule · severity 2",
+   "direction": "out",
+   "system": "Corrective · priority 2",
+   "system_id": "work order, type CM",
+   "percent": 84,
+   "evidence": "from the dictionary: an alarm leads to corrective work",
+   "state": "confirmed",
+   "by": "10:45"
+  },
+  {
+   "id": "l10",
+   "group": "Alarms and rules",
+   "kyubi": "Trip",
+   "kyubi_kind": "alarm class",
+   "direction": "out",
+   "system": "Corrective · priority 1",
+   "system_id": "work order, type CM",
+   "percent": 82,
+   "evidence": "from the dictionary",
+   "state": "confirmed",
+   "by": "10:45"
+  },
+  {
+   "id": "l11",
+   "group": "Alarms and rules",
+   "kyubi": "Ticket",
+   "kyubi_kind": "ontology kind",
+   "direction": "in",
+   "system": "Work order",
+   "system_id": "status, opened, closed, asset",
+   "percent": 90,
+   "evidence": "from the dictionary",
+   "state": "confirmed",
+   "by": "10:45"
+  },
+  {
+   "id": "l12",
+   "group": "Alarms and rules",
+   "kyubi": "Seal temperature rising",
+   "kyubi_kind": "rule · severity 3",
+   "direction": "out",
+   "system": "Inspection · priority 3",
+   "system_id": "work order, type INSP",
+   "percent": 61,
+   "evidence": "from the dictionary: a trend, not a fault; inspection rather than repair",
+   "state": "open",
+   "by": null
+  },
+  {
+   "id": "l13",
+   "group": "In the system, not in Kyubi",
+   "kyubi": null,
+   "kyubi_kind": "not in the model",
+   "direction": "in",
+   "system": "Drive, spare",
+   "system_id": "asset 10060 · store",
+   "percent": null,
+   "evidence": "only in the system",
+   "state": "unresolved",
+   "by": null
+  }
+ ],
+ "tables": {
+  "schema": "kyubi_site_a",
+  "format": "Time series · one row per reading",
+  "create": [
+   {
+    "table": "readings",
+    "column": "time",
+    "type": "timestamptz",
+    "holds": "when it was read, UTC"
+   },
+   {
+    "table": "readings",
+    "column": "signal_id",
+    "type": "bigint",
+    "holds": "the signal, a number from signals"
+   },
+   {
+    "table": "readings",
+    "column": "value",
+    "type": "double precision",
+    "holds": "the reading as it came"
+   },
+   {
+    "table": "readings",
+    "column": "quality",
+    "type": "smallint",
+    "holds": "good, uncertain or bad"
+   },
+   {
+    "table": "readings",
+    "column": "record",
+    "type": "bigint",
+    "holds": "the sealed record it came from"
+   },
+   {
+    "table": "signals",
+    "column": "id",
+    "type": "bigint",
+    "holds": "the signal's number"
+   },
+   {
+    "table": "signals",
+    "column": "path",
+    "type": "text",
+    "holds": "Site A › A1 › VSD-1 › DC bus voltage"
+   },
+   {
+    "table": "signals",
+    "column": "unit",
+    "type": "text",
+    "holds": "V, bar, Hz"
+   },
+   {
+    "table": "events",
+    "column": "time",
+    "type": "timestamptz",
+    "holds": "when the alarm or rule result happened"
+   },
+   {
+    "table": "events",
+    "column": "signal_id",
+    "type": "bigint",
+    "holds": "the signal it is about"
+   },
+   {
+    "table": "events",
+    "column": "rule",
+    "type": "text",
+    "holds": "the rule's name"
+   },
+   {
+    "table": "events",
+    "column": "severity",
+    "type": "smallint",
+    "holds": "1 to 4"
+   }
+  ],
+  "existing": [
+   {
+    "id": "c1",
+    "table": "plant_data",
+    "table_found": true,
+    "field": "time",
+    "field_type": "timestamp, UTC",
+    "column": "ts",
+    "column_type": "timestamp",
+    "fits": true,
+    "why": null,
+    "example": null,
+    "percent": 95,
+    "state": "confirmed"
+   },
+   {
+    "id": "c2",
+    "table": "plant_data",
+    "table_found": true,
+    "field": "path",
+    "field_type": "text, up to 71 characters here",
+    "column": "tag",
+    "column_type": "varchar(64)",
+    "fits": false,
+    "why": "3 paths are longer than 64 characters",
+    "example": "Site A › A1 › VSD-1 › DC bus voltage, outer fan…",
+    "percent": 80,
+    "state": "open"
+   },
+   {
+    "id": "c3",
+    "table": "plant_data",
+    "table_found": true,
+    "field": "value",
+    "field_type": "decimal, e.g. 742.6",
+    "column": "val",
+    "column_type": "integer",
+    "fits": false,
+    "why": "a decimal into a whole number",
+    "example": "742.6 would become 742",
+    "percent": 90,
+    "state": "open"
+   },
+   {
+    "id": "c4",
+    "table": "plant_data",
+    "table_found": true,
+    "field": "quality",
+    "field_type": "good, uncertain, bad",
+    "column": "q",
+    "column_type": "smallint",
+    "fits": true,
+    "why": null,
+    "example": null,
+    "percent": 72,
+    "state": "confirmed"
+   },
+   {
+    "id": "c5",
+    "table": "plant_data",
+    "table_found": true,
+    "field": "unit",
+    "field_type": "text",
+    "column": "eng_unit",
+    "column_type": "varchar(16)",
+    "fits": true,
+    "why": null,
+    "example": null,
+    "percent": 66,
+    "state": "open"
+   },
+   {
+    "id": "c6",
+    "table": "plant_events",
+    "table_found": false,
+    "field": "events",
+    "field_type": "alarms and rule results",
+    "column": null,
+    "column_type": null,
+    "fits": false,
+    "why": "missing table: plant_events is not in plant_history",
+    "example": null,
+    "percent": null,
+    "state": "unresolved"
+   }
+  ]
+ },
+ "dry_run": {
+  "rest": {
+   "title": "Work order Kyubi would create",
+   "line": "From the sample alarm VSD-1 · DC bus voltage high, 742 V for 40 s, limit 720 V, record 88,120, from the sealed log.",
+   "rows": [
+    {
+     "name": "Type",
+     "field": "type",
+     "value": "Corrective",
+     "from": "map · DC bus voltage high → corrective",
+     "open": false
+    },
+    {
+     "name": "Priority",
+     "field": "priority",
+     "value": "2",
+     "from": "map · rule severity 2",
+     "open": false
+    },
+    {
+     "name": "Asset",
+     "field": "asset_id",
+     "value": "10044",
+     "from": "map · VSD-1, confirmed 10:43",
+     "open": false
+    },
+    {
+     "name": "Location",
+     "field": "location_id",
+     "value": "LOC-01-03",
+     "from": "map · A1 · Pumping",
+     "open": false
+    },
+    {
+     "name": "Title",
+     "field": "title",
+     "value": "DC bus voltage high on VSD-1",
+     "from": "rule name and machine",
+     "open": false
+    },
+    {
+     "name": "Description",
+     "field": "notes",
+     "value": "742 V for 40 s, limit 720 V. Record 88,120.",
+     "from": "the reading, sealed",
+     "open": false
+    },
+    {
+     "name": "Wanted by",
+     "field": "due",
+     "value": "within 24 h",
+     "from": "rule",
+     "open": false
+    },
+    {
+     "name": "Requested by",
+     "field": "requester",
+     "value": "kyubi-reader",
+     "from": "the account in Connect",
+     "open": false
+    },
+    {
+     "name": "Failure code",
+     "field": "failure_code",
+     "value": null,
+     "from": "none; the system requires it",
+     "open": true
+    },
+    {
+     "name": "Assigned to",
+     "field": "assignee",
+     "value": null,
+     "from": "the system assigns it",
+     "open": false
+    }
+   ],
+   "steps": [
+    "The request is sealed in the log before it is sent, with the record it came from.",
+    "Kyubi reads the new work order back. An accepted answer alone is not proof.",
+    "No answer means uncertain: Kyubi reads back first and never sends twice."
+   ]
+  },
+  "sql": {
+   "title": "Rows Kyubi would write",
+   "line": "Sample: VSD-1, 3 readings from the sealed log; nothing is written.",
+   "rows": [
+    {
+     "name": "time",
+     "field": "readings.time",
+     "value": "2026-11-30 14:02:10.000Z",
+     "from": "the reading's time",
+     "open": false
+    },
+    {
+     "name": "signal_id",
+     "field": "readings.signal_id",
+     "value": "1041",
+     "from": "signals: Site A › A1 › VSD-1 › DC bus voltage",
+     "open": false
+    },
+    {
+     "name": "value",
+     "field": "readings.value",
+     "value": "741.8",
+     "from": "the reading as it came, V",
+     "open": false
+    },
+    {
+     "name": "quality",
+     "field": "readings.quality",
+     "value": "0",
+     "from": "good",
+     "open": false
+    },
+    {
+     "name": "record",
+     "field": "readings.record",
+     "value": "88118",
+     "from": "the sealed record",
+     "open": false
+    }
+   ],
+   "steps": [
+    "Rows are written in batches, each batch once; a failed batch waits in the log and is sent again from where it stopped.",
+    "Kyubi reads the last row back before it moves its place in the log."
+   ]
+  }
+ }
+}

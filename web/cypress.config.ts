@@ -3,7 +3,7 @@
 // environment, never from code.
 import { execSync } from 'node:child_process';
 import { connect } from 'node:net';
-import { appendFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'cypress';
@@ -53,8 +53,9 @@ export default defineConfig({
           // Beside its design: in v27, or a design kept at the top of docs/designs (site-tags.html).
           const design = name.slice(0, name.indexOf('.built-'));
           const top = new URL(`../docs/designs/${design}.html`, import.meta.url);
-          const folder = design === 'compact-header' ? '../docs/designs/compact-header/' : existsSync(top) ? '../docs/designs/' : '../docs/designs/v27/';
+          const folder = design === 'compact-header' ? '../docs/designs/compact-header/' : design.startsWith('prototype-') ? '../docs/designs/v27/prototype/' : existsSync(top) ? '../docs/designs/' : '../docs/designs/v27/';
           const destination = new URL(`${folder}${name}`, import.meta.url);
+          mkdirSync(new URL(folder, import.meta.url), { recursive: true });
           copyFileSync(details.path, destination);
           const manifest = process.env.KYUBI_CAPTURE_MANIFEST;
           if (manifest) {

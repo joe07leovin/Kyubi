@@ -1,0 +1,43 @@
+{
+ "phase": "empty",
+ "readers": [
+  {
+   "kind": "Drawings",
+   "formats": "DEXPI XML; P&ID as PDF; draw.io or SVG drawings"
+  },
+  {
+   "kind": "PLC programs",
+   "formats": "IEC 61131-3 structured text; PLCopen or vendor XML exports"
+  },
+  {
+   "kind": "SCADA and HMI",
+   "formats": "project exports as JSON or a tag table"
+  },
+  {
+   "kind": "Documents",
+   "formats": "register maps (CSV); datasheets and manuals (PDF); logbooks (text)"
+  }
+ ],
+ "files": [],
+ "areas": [],
+ "machines": [],
+ "connections": 0,
+ "confirmed": null,
+ "said": null,
+ "proposals": [],
+ "later": [
+  {
+   "label": "Tag names",
+   "text": "the site's naming standard and thesaurus words: L2/P-101/PV proposes pump P-101 in Line 2"
+  },
+  {
+   "label": "Units",
+   "text": "bar proposes a pressure, m³/h a flow"
+  },
+  {
+   "label": "Behaviour",
+   "text": "a current that rises when a flow starts proposes the pump behind it"
+  }
+ ],
+ "digest": "knowledge-empty"
+}

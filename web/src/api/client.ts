@@ -73,6 +73,7 @@ import type {
   RelationshipsView,
   LinkProposalsView,
   LinkDraftView,
+  PlantKnowledgeView, KnowledgeChange, ConnectSystemView, ConnectChange, Direction,
   RelationshipChange,
 } from './types';
 
@@ -353,6 +354,26 @@ export class Client {
 
   setupChoices(signal: AbortSignal | null = null): Promise<SetupChoices> {
     return this.look({ operation: 'setup_choices' }, d.setupChoices, signal);
+  }
+
+  /** PROTOTYPE: what set-up's Plant knowledge step has read and proposes. */
+  plantKnowledge(signal: AbortSignal | null = null): Promise<PlantKnowledgeView> {
+    return this.look({ operation: 'plant_knowledge' }, d.plantKnowledgeView, signal);
+  }
+
+  /** PROTOTYPE: one change to Plant knowledge (no documents, confirm, describe); the view after it. */
+  knowledgeChange(change: KnowledgeChange): Promise<PlantKnowledgeView> {
+    return this.call('/v1/set-up/knowledge', change, (v) => d.decode(d.plantKnowledgeView, v));
+  }
+
+  /** PROTOTYPE: connecting a business system: the choices so far and what they offer. */
+  connectSystem(query: { readonly direction: Direction; readonly category: string | null; readonly transport: string | null; readonly profile: string | null }, signal: AbortSignal | null = null): Promise<ConnectSystemView> {
+    return this.look({ operation: 'connect_system', ...query }, d.connectSystemView, signal);
+  }
+
+  /** PROTOTYPE: one change while connecting a system (connect, a link decided, add to the draft). */
+  connectChange(change: ConnectChange): Promise<ConnectSystemView> {
+    return this.call('/v1/set-up/connect', change, (v) => d.decode(d.connectSystemView, v));
   }
 
   setupDraft(signal: AbortSignal | null = null): Promise<SetupDraftView> {

@@ -12,6 +12,8 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { StepList, type StepItem, type StepState } from '../../components/StepList';
 import { en } from '../../strings/en';
 import { ConnectionStep } from './ConnectionStep';
+import { CONNECT_PHASES, ConnectSystem, phaseOf } from './ConnectSystem';
+import { KnowledgeStep } from './KnowledgeStep';
 import { NameStep } from './NameStep';
 import { SchemaStep } from './SchemaStep';
 import { SignStep } from './SignStep';
@@ -62,6 +64,8 @@ function Steps({ view, typed, onType, reload }: {
 }) {
   const canLeave = useContext(DraftCanLeave);
   const [asked, setStep] = useUrlState('step');
+  // PROTOTYPE: Connect a system, opened from Add in Sources or Outputs, fills the step's page.
+  const [connecting] = useUrlState('connect');
   const draft = view.draft;
   const firstOpen = openOf(draft);
   const at = (s: StepId) => STEPS.indexOf(s);
@@ -92,6 +96,7 @@ function Steps({ view, typed, onType, reload }: {
   const onDone = () => { if (current === 'name' || canLeave()) { goTo(next); } };
   const label = next === null ? t.sign : t.nextTo(t.step[next]);
   const side = current === 'sources' ? t.sides.in : current === 'outputs' ? t.sides.out : null;
+  const phase = side === null ? null : phaseOf(connecting);
   const position = t.position(at(current) + 1, STEPS.length, side === null ? t.step[current] : en.list([t.step[current], side]));
   const body = (() => {
     switch (current) {
@@ -99,19 +104,24 @@ function Steps({ view, typed, onType, reload }: {
         return <NameStep view={view} typed={typed} onType={onType} reload={reload} onDone={onDone} label={label} />;
       case 'schema':
         return <SchemaStep view={view} reload={reload} back={back} onDone={onDone} label={label} />;
+      case 'knowledge':
+        return <KnowledgeStep back={back} onDone={onDone} />;
       case 'tags':
         return <TagsStep />;
       case 'sign':
         return <SignStep view={view} reload={reload} back={back} onChange={(s) => { goTo(s); }} />;
       case 'sources':
       case 'outputs':
+        if (phase !== null) {
+          return <ConnectSystem direction={current === 'sources' ? 'in' : 'out'} onSigned={() => { goTo('sign'); }} />;
+        }
         return <ConnectionStep direction={current === 'sources' ? 'in' : 'out'} view={view} reload={reload} back={back} onDone={onDone} label={label} ready={missing(current, draft) === ''} />;
     }
   })();
   return (
     <div className="setup">
       <StepList label={t.steps} steps={steps} doneWord={t.done} tick={t.tick} />
-      <StepPage key={current} title={t.step[current]} position={position}>
+      <StepPage key={current} title={t.step[current]} position={phase === null || side === null ? position : t.connect.position(CONNECT_PHASES.indexOf(phase) + 1, CONNECT_PHASES.length, t.connect.phases[phase], side)}>
         {body}
       </StepPage>
     </div>
