@@ -49,30 +49,3 @@ pub struct AskSetupChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<SecretText>,
 }
-
-/// A text file a person attaches.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Upload {
-    /// The file's name as the person had it.
-    pub name: String,
-    /// Its media type (`text/plain`, `text/csv`, `text/markdown`).
-    pub media_type: String,
-    pub text: String,
-}
-
-/// An upload as kept: by its SHA-256, with who sent it and when.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct UploadView {
-    /// SHA-256 of its bytes.
-    pub digest: Digest,
-    pub name: String,
-    pub media_type: String,
-    /// Its size in bytes.
-    pub bytes: u64,
-    /// Who sent it.
-    pub by: String,
-    /// When, in milliseconds since 1970.
-    pub at_ms: i64,
-}

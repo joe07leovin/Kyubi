@@ -705,7 +705,7 @@ if ('ask-setup'.includes(only) || only.startsWith('ask-setup')) {
     await page.screenshot({ path: join(LANE, theme === 'dark' ? 'ask-off-dark.png' : 'settings-ask-off-light.png') });
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await stub(page, { ask: true });
-    await page.route('**/v1/uploads', (r) => r.fulfill({ json: contract.upload }));
+    await page.route('**/v1/documents/upload', (r) => r.fulfill({ json: contract.document_uploaded }));
     await open(page, '#/rules', true);
     await page.locator('aside input[type=file]').first().setInputFiles({ name: 'pumps.txt', mimeType: 'text/plain', buffer: Buffer.from('P-101 seal temperature\n') }).catch(() => {});
     await page.waitForTimeout(800);

@@ -874,6 +874,47 @@ impl DocumentSide {
     /// is read and kept encrypted in the document store at once, and the engine seals it and
     /// proposes where it belongs. Nothing is written in plaintext (audit N03): without the
     /// site's data keys the upload is refused. The same bytes again are known, not kept twice.
+    /// A document attached to an Ask question, kept or waiting to be sealed: its name and text,
+    /// at most `max_bytes`, its bytes checked against its version by the store.
+    ///
+    /// # Errors
+    /// No such version, no data keys, or it is larger or is not text.
+    pub(crate) fn attached(
+        &self,
+        version: &str,
+        max_bytes: usize,
+    ) -> Result<kyubi_base::role::AskDocument, api::Error> {
+        let kept = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        let name = match kept.documents.get(version) {
+            Some(kept) => kept.name.clone(),
+            None => {
+                kyubi_fs::read_bounded(
+                    &self.receipts.join(format!("{version}.json")),
+                    std::num::NonZeroUsize::new(4096).unwrap_or(std::num::NonZeroUsize::MIN),
+                )
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Receipt>(&bytes).ok())
+                .ok_or(api::Error::NotFound)?
+                .name
+            }
+        };
+        drop(kept);
+        let ring = ring(&self.config).ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
+        let bytes = self
+            .store
+            .get_bounded(&ring, version, max_bytes)
+            .map_err(|e| match e {
+                kyubi_documents::store::StoreError::Missing(_) => api::Error::NotFound,
+                kyubi_documents::store::StoreError::Damaged(_) => api::Error::Unavailable,
+                _ => api::Error::Budget,
+            })?;
+        Ok(kyubi_base::role::AskDocument {
+            name,
+            media_type: "text/plain".into(),
+            text: String::from_utf8(bytes.to_vec()).map_err(|_| api::Error::InvalidRequest)?,
+        })
+    }
+
     pub(crate) fn upload(
         &self,
         file: &api::DocumentUpload,

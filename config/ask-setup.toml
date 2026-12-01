@@ -27,8 +27,8 @@ timeout_seconds = 90
 retries = 1
 examples = 3
 
-# Files attached to a question: kept by their SHA-256 in the state folder's uploads/ for the
-# document store to take over. Text only: no PDF text extractor is part of this build.
+# Files attached to a question, sent through the one document upload. Text only: no PDF text
+# extractor is part of this build.
 [uploads]
 # The largest file, in bytes. It travels as JSON text, so it stays well below the front door's
 # body_bytes (front-door.toml); its text also counts toward request_bytes above.
@@ -36,9 +36,3 @@ max_bytes = 32768
 media_types = ["text/plain", "text/csv", "text/markdown"]
 # The most files one question may name.
 per_question = 4
-# The most files kept; beyond it an upload is refused until the document store takes them over.
-max_files = 1000
-# The longest file name, in characters.
-name_chars = 200
-# Entries (who, when, name) kept per file; the oldest goes first.
-entries = 32

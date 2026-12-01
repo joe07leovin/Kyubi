@@ -1079,7 +1079,7 @@ pub(crate) struct Ports {
     /// The screens' other read sides on the raw log (flows).
     reads: Arc<crate::front_door_reads::ScreenReads>,
     /// The document engine: documents read into evidence, the passage index.
-    documents: Arc<crate::front_door_documents::DocumentSide>,
+    pub(crate) documents: Arc<crate::front_door_documents::DocumentSide>,
     _reads_stop: mpsc::SyncSender<()>,
     behaviour: Arc<kyubi_collector::behaviour::Behaviour>,
     /// Confirmed rows whose behaviour asks for a new look, found at most once per stale
@@ -1122,8 +1122,6 @@ pub(crate) struct Ports {
     learning: Arc<kyubi_collector::definitions_log::Writing>,
     /// Packages' checked pictures and tags, read once per package digest.
     presentations: crate::presentation::Cache,
-    /// One writer of the uploads folder at a time.
-    uploads: Mutex<()>,
     /// Who signed a set-up whose points could not be offered to name yet (the mapping was busy);
     /// the check of held rules tries again until they are.
     naming_pending: Mutex<Option<String>>,
@@ -1252,7 +1250,6 @@ impl Ports {
             definitions: context.definitions.clone(),
             learning: context.learning.clone(),
             presentations: crate::presentation::Cache::default(),
-            uploads: Mutex::new(()),
             naming_pending: Mutex::new(None),
             packages: packages_port::Packages::default(),
             site_asks: std::sync::OnceLock::new(),
@@ -1381,7 +1378,6 @@ impl Ports {
             move_data: None,
             schemas: Some(self.clone()),
             ask_setup: Some(self.clone()),
-            ask_uploads: Some(self.clone()),
             ask_schemas: None,
             ask_field: None,
             data: None,

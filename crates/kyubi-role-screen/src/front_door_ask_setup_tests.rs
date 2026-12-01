@@ -1,8 +1,8 @@
 //! Ask's setup and uploads through the real engine's door ports: Ask says why it is off; a
 //! Claude key goes to the secret store and nowhere else; the provider change is reviewed, its
 //! access record sealed, then applied on the site settings it was made on, keeping every other
-//! table as written; a stale view or an [ask] written another way is refused; uploads are bounded
-//! and kept by their SHA-256 with an entry each.
+//! table as written; a stale view or an [ask] written another way is refused; a question's
+//! attachment is an uploaded text document read by its version within the bound.
 use super::*;
 use crate::ask_setup;
 use sha2::Sha256;
@@ -290,157 +290,54 @@ fn an_ask_table_written_another_way_is_shown_but_not_changed() {
 }
 
 #[test]
-fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
+fn an_attachment_is_an_uploaded_text_document_read_by_its_version_within_the_bound() {
+    use api::Uploads as _;
+    use base64::Engine as _;
     let dir = TempDir::new().unwrap();
     let config = config_in(dir.path());
     let ports = ports(&config);
-    let limits = setup(&ports);
-    let upload = |name: &str, media_type: &str, text: String| api::Upload {
+    let max = usize::try_from(setup(&ports).upload_bytes).unwrap();
+    let upload = |name: &str, bytes: &[u8]| api::DocumentUpload {
         name: name.into(),
-        media_type: media_type.into(),
-        text,
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(bytes),
     };
+    let text = "Pump 1 trips above 80 C.\n";
     let alice = person("alice");
-    let max = usize::try_from(limits.upload_bytes).unwrap();
-    run(async {
-        for (bad, refused) in [
-            (
-                upload("big.txt", "text/plain", "x".repeat(max + 1)),
-                api::Error::Budget,
-            ),
-            (
-                upload("empty.txt", "text/plain", String::new()),
-                api::Error::Budget,
-            ),
-            (
-                upload("drawing.pdf", "application/pdf", "%PDF".into()),
-                api::Error::InvalidRequest,
-            ),
-            (
-                upload("../escape.txt", "text/plain", "x".into()),
-                api::Error::InvalidRequest,
-            ),
-        ] {
-            assert_eq!(
-                api::AskUploads::upload(&*ports, &alice, bad).await.err(),
-                Some(refused)
-            );
-        }
-        assert!(!ask_setup::uploads_dir(&config).exists());
-        let text = "Pump 1 trips above 80 C.\n".to_owned();
-        // Audit N03: without the site's data keys nothing is kept, not even in staging.
-        assert_eq!(
-            api::AskUploads::upload(
-                &*ports,
-                &alice,
-                upload("pumps.md", "text/markdown", text.clone())
-            )
-            .await
-            .err(),
-            Some(api::Error::Refused(api::Reason::NoDataKeys))
-        );
-        assert!(!ask_setup::uploads_dir(&config).exists());
-        ask_setup::data_keys(&config);
-        let kept = api::AskUploads::upload(
-            &*ports,
-            &alice,
-            upload("pumps.md", "text/markdown", text.clone()),
-        )
-        .await
-        .unwrap();
-        let digest: [u8; 32] = Sha256::digest(text.as_bytes()).into();
-        assert_eq!(*kept.digest.0.as_bytes(), digest);
-        assert_eq!((kept.bytes, kept.by.as_str()), (text.len() as u64, "alice"));
-        // The same bytes again: one file, two entries.
-        api::AskUploads::upload(
-            &*ports,
-            &person("bob"),
-            upload("copy.md", "text/markdown", text.clone()),
-        )
-        .await
-        .unwrap();
-        let folder = ask_setup::uploads_dir(&config);
-        let name = kept.digest.0.to_string();
-        // Kept encrypted in the document store; no plaintext copy anywhere the engine writes.
-        assert!(!folder.join(&name).exists());
-        let settings = ask_setup::Settings::load(&config).unwrap();
-        assert_eq!(
-            ask_setup::read_upload(&config, &settings.uploads, &kept.digest)
-                .unwrap()
-                .text,
-            text
-        );
-        let entries: Vec<api::UploadView> =
-            serde_json::from_slice(&std::fs::read(folder.join(format!("{name}.json"))).unwrap())
-                .unwrap();
-        assert_eq!(
-            entries.iter().map(|e| e.by.as_str()).collect::<Vec<_>>(),
-            ["alice", "bob"]
-        );
-        // Bytes changed on disk are never sent as the upload.
-        let stored = kyubi_collector::state::dir(&config)
-            .join("documents")
-            .join(format!("{name}.kyd"));
-        let mut bytes = std::fs::read(&stored).unwrap();
-        let last = bytes.len() - 1;
-        bytes[last] ^= 1;
-        std::fs::write(&stored, bytes).unwrap();
-        assert_eq!(
-            ask_setup::read_upload(&config, &settings.uploads, &kept.digest).err(),
-            Some(api::Error::Unavailable)
-        );
-    });
-    // Every upload's access record was sealed before it was kept: the one refused for want of
-    // data keys and the two kept.
-    // The scan below reads every file the engine wrote, so it waits for the documents engine's
-    // log to close too: while open, its writer holds the log's lock, and Windows refuses a read
-    // of a locked range (os error 33) where Unix locks are advisory.
-    let documents_closed = ports
-        .documents
-        .closed()
-        .unwrap_or_else(|| panic!("the documents log's close is watched once"));
-    let sealed = closed_access(&config, ports);
-    let _ = documents_closed.recv();
-    let mut files = vec![dir.path().to_path_buf()];
-    while let Some(at) = files.pop() {
-        for entry in std::fs::read_dir(&at).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                files.push(path);
-            } else {
-                let bytes =
-                    std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-                assert!(
-                    !bytes.windows(17).any(|w| w == b"trips above 80 C."),
-                    "{} holds the upload in plaintext",
-                    path.display()
-                );
-            }
-        }
-    }
+    // Without the site's data keys nothing is kept, so nothing can be attached.
     assert_eq!(
-        sealed
-            .iter()
-            .filter(|a| a.phase == "apply" && a.group.as_deref() == Some("context"))
-            .count(),
-        3,
-        "{sealed:?}"
+        run(ports.upload(&alice, upload("pumps.txt", text.as_bytes()))).err(),
+        Some(api::Error::Refused(api::Reason::NoDataKeys))
     );
-    let mut files = vec![dir.path().to_path_buf()];
-    while let Some(at) = files.pop() {
-        for entry in std::fs::read_dir(&at).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                files.push(path);
-            } else {
-                let bytes =
-                    std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-                assert!(
-                    !bytes.windows(17).any(|w| w == b"trips above 80 C."),
-                    "{} holds the upload in plaintext",
-                    path.display()
-                );
-            }
-        }
-    }
+    ask_setup::data_keys(&config);
+    let kept = run(ports.upload(&alice, upload("pumps.txt", text.as_bytes()))).unwrap();
+    let big = run(ports.upload(&alice, upload("big.txt", "x".repeat(max + 1).as_bytes()))).unwrap();
+    let attached = |version: &str| ports.documents.attached(version, max);
+    // Waiting to be sealed (its receipt names it) and once kept: the same name and text.
+    let first = attached(&kept.version).unwrap();
+    assert_eq!(
+        (first.name.as_str(), first.text.as_str()),
+        ("pumps.txt", text)
+    );
+    let receipt = kyubi_collector::state::dir(&config)
+        .join("documents-uploads")
+        .join(format!("{}.json", kept.version));
+    let sealed = (0..600).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        !receipt.exists()
+    });
+    assert!(sealed, "the attachment was never sealed");
+    assert_eq!(attached(&kept.version).unwrap(), first);
+    assert_eq!(attached(&"ab".repeat(32)).err(), Some(api::Error::NotFound));
+    assert_eq!(attached(&big.version).err(), Some(api::Error::Budget));
+    // Bytes changed on disk are never sent with a question.
+    let stored = kyubi_collector::state::dir(&config)
+        .join("documents")
+        .join(format!("{}.kyd", kept.version));
+    let mut bytes = std::fs::read(&stored).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    std::fs::write(&stored, bytes).unwrap();
+    assert_eq!(attached(&kept.version).err(), Some(api::Error::Unavailable));
 }

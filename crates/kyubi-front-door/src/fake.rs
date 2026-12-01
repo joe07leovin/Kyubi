@@ -239,7 +239,6 @@ impl FakeEngine {
             schemas: None,
             ask_schemas: None,
             ask_setup: Some(self.clone()),
-            ask_uploads: Some(self.clone()),
             ask_field: Some(self.clone()),
             data: fake_data.clone().map(|d| d as Arc<dyn DataQuery>),
             ask_data: fake_data.map(|d| d as Arc<dyn AskData>),
@@ -589,13 +588,6 @@ impl AskSetup for FakeEngine {
         let id = Name::new(format!("simulated-ask-setup-{}", jobs.len() + 1))?;
         jobs.insert(id.clone(), (caller.clone(), progress));
         Ok(JobHandle { id })
-    }
-}
-#[async_trait]
-impl AskUploads for FakeEngine {
-    async fn upload(&self, caller: &Caller, upload: Upload) -> Result<UploadView, Error> {
-        increment(&self.review_calls);
-        self.ask.upload(caller, upload)
     }
 }
 #[async_trait]

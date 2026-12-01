@@ -129,9 +129,9 @@ describe('Ask for a rule', () => {
   });
 
   it('attaches text files and sends them with the same question; a file it cannot take is said, not sent', async () => {
-    const kept = { digest: 'ef'.repeat(32), name: 'pumps.txt', media_type: 'text/plain', bytes: 25, by: 'engineer', at_ms: NOW };
+    const kept = { version: 'ef'.repeat(32), name: 'pumps.txt', kind: 'logbook', known: false };
     const { fake } = await onRules({
-      '/v1/uploads': (body) => (body.text === 'Pump 1 trips above 80 C.' ? { status: 200, body: kept } : { status: 400, body: { error: 'invalid_request', message: '' } }),
+      '/v1/documents/upload': (body) => (body.content === btoa('Pump 1 trips above 80 C.') ? { status: 200, body: kept } : { status: 400, body: { error: 'invalid_request', message: '' } }),
       '/v1/ask/start': ok({ id: 'ask-3' }),
       '/v1/ask/draft': ok(drafting()),
     });
@@ -141,14 +141,14 @@ describe('Ask for a rule', () => {
     expect(await within(panel).findByText(t.ask.notText('drawing.pdf'))).toBeTruthy();
     fireEvent.change(input, { target: { files: [new File(['x'.repeat(askClaude.upload_bytes + 1)], 'big.txt', { type: 'text/plain' })] } });
     expect(await within(panel).findByText(t.ask.tooLarge('big.txt', askClaude.upload_bytes))).toBeTruthy();
-    expect(fake.calls.filter((c) => c.path === '/v1/uploads')).toHaveLength(0);
+    expect(fake.calls.filter((c) => c.path === '/v1/documents/upload')).toHaveLength(0);
     fireEvent.change(input, { target: { files: [new File(['Pump 1 trips above 80 C.'], 'pumps.txt', { type: 'text/plain' })] } });
     const files = await within(panel).findByRole('list', { name: t.ask.attached });
     expect(within(files).getByText('pumps.txt')).toBeTruthy();
     fireEvent.change(await within(panel).findByLabelText(t.ask.label), { target: { value: SENTENCE } });
     fireEvent.click(within(panel).getByRole('button', { name: t.ask.start }));
     await waitFor(() => { expect(fake.calls.some((c) => c.path === '/v1/ask/start')).toBe(true); });
-    expect(fake.calls.find((c) => c.path === '/v1/ask/start')?.body).toEqual({ sentence: SENTENCE, attachments: [kept.digest] });
+    expect(fake.calls.find((c) => c.path === '/v1/ask/start')?.body).toEqual({ sentence: SENTENCE, attachments: [kept.version] });
     await waitFor(() => { expect(within(panel).queryByRole('list', { name: t.ask.attached })).toBeNull(); });
   });
 });

@@ -1,5 +1,5 @@
-//! Ask's setup and uploads in the simulator: the provider chosen, whether a key was given (never
-//! the key), reviews held until applied, and uploads as entries only. No file, store or network.
+//! Ask's setup in the simulator: the provider chosen, whether a key was given (never the key)
+//! and reviews held until applied. No file, store or network.
 use kyubi_engine_api::*;
 use sha2::{Digest as _, Sha256};
 use std::{collections::BTreeMap, sync::Mutex};
@@ -17,7 +17,6 @@ struct State {
     key_stored: bool,
     version: u64,
     reviews: BTreeMap<[u8; 32], (Caller, AskProvider, bool, u64)>,
-    uploads: Vec<UploadView>,
 }
 
 const STEP: &str = "Start a local chat server on this computer, CPU only: llama-server -m <model.gguf> -ngl 0 --port 8080. Kyubi does not download the model: get a GGUF model from a publisher you trust and check its SHA-256 against theirs.";
@@ -57,12 +56,11 @@ impl AskSim {
                 key_stored: false,
                 version: 0,
                 reviews: BTreeMap::new(),
-                uploads: Vec::new(),
             }),
         })
     }
 
-    /// Back to the state it started in: off, no key, no reviews, no uploads.
+    /// Back to the state it started in: off, no key, no reviews.
     pub(crate) fn reset(&self) -> Result<(), Error> {
         let fresh = Self::new(self.at_ms)?
             .state
@@ -162,31 +160,5 @@ impl AskSim {
         state.key_stored = provider == AskProvider::Claude && (key || state.key_stored);
         state.version += 1;
         Ok(Progress::Complete { result: None })
-    }
-
-    pub(crate) fn upload(&self, caller: &Caller, upload: Upload) -> Result<UploadView, Error> {
-        let by = caller.person.as_ref().ok_or(Error::Unauthorized)?;
-        if upload.name.trim().is_empty()
-            || upload.name.contains(['/', '\\'])
-            || !self.uploads.media_types.contains(&upload.media_type)
-        {
-            return Err(Error::InvalidRequest);
-        }
-        if upload.text.is_empty() || upload.text.len() > self.uploads.max_bytes {
-            return Err(Error::Budget);
-        }
-        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
-        let view = UploadView {
-            digest: digest(upload.text.as_bytes()),
-            name: upload.name.trim().to_owned(),
-            media_type: upload.media_type,
-            bytes: upload.text.len() as u64,
-            by: by.as_str().to_owned(),
-            at_ms: self.at_ms,
-        };
-        if state.uploads.len() < 100 {
-            state.uploads.push(view.clone());
-        }
-        Ok(view)
     }
 }

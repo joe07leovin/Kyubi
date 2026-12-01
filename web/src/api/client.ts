@@ -25,7 +25,6 @@ import type {
   OutputPreviewView,
   PreviewLine,
   OutputArrivedView,
-  UploadView,
   SchemaNamesView,
   SchemasView,
   SignalNamesView,
@@ -495,11 +494,6 @@ export class Client {
   /** The packages that came with Kyubi and which are installed (the installers install them). */
   packages(signal: AbortSignal | null = null): Promise<PackagesView> {
     return this.look({ operation: 'packages' }, d.packagesView, signal);
-  }
-
-  /** Keep a text file for the document store; Ask can send it with a question. */
-  upload(name: string, mediaType: string, text: string): Promise<UploadView> {
-    return this.call('/v1/uploads', { name, media_type: mediaType, text }, (v) => d.decode(d.uploadView, v));
   }
 
   /** Draft a schema from a sentence; the draft is kept only when a person saves it. */

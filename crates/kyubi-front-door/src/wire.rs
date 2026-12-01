@@ -20,7 +20,6 @@ pub(crate) enum Reply {
     SchemaDraft(Box<kyubi_engine_api::SchemaDraftView>),
     DataViews(Box<kyubi_engine_api::DataViewsView>),
     DataAnswer(Box<kyubi_engine_api::DataAnswerView>),
-    Upload(kyubi_engine_api::UploadView),
     Uploaded(kyubi_engine_api::DocumentUploaded),
 }
 impl Serialize for Reply {
@@ -36,7 +35,6 @@ impl Serialize for Reply {
             Self::SchemaDraft(value) => value.serialize(s),
             Self::DataViews(value) => value.serialize(s),
             Self::DataAnswer(value) => value.serialize(s),
-            Self::Upload(value) => value.serialize(s),
             Self::Uploaded(value) => value.serialize(s),
         }
     }

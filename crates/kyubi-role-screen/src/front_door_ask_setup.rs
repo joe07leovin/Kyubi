@@ -95,29 +95,3 @@ impl api::AskSetup for Ports {
         .await
     }
 }
-
-#[async_trait]
-impl api::AskUploads for Ports {
-    async fn upload(
-        &self,
-        caller: &api::Caller,
-        upload: api::Upload,
-    ) -> Result<api::UploadView, api::Error> {
-        let by = caller
-            .person
-            .as_ref()
-            .ok_or(api::Error::Unauthorized)?
-            .as_str()
-            .to_owned();
-        let bounds = settings(self)?.uploads;
-        ask_setup::check_upload(&upload, &bounds)?;
-        self.seal(caller, api::Group::Context).await?;
-        let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
-        tokio::task::spawn_blocking(move || {
-            let _one = me.uploads.lock().map_err(|_| api::Error::Unavailable)?;
-            ask_setup::keep_upload(&me.config, &bounds, &upload, &by, (me.now)().get())
-        })
-        .await
-        .map_err(|_| api::Error::Unavailable)?
-    }
-}
