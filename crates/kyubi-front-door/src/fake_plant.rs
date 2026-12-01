@@ -3283,131 +3283,134 @@ impl Plant {
         } else {
             Self::claim_site_ask(&mut state, ask.as_ref(), &edit)?;
             let applied = (|| -> Result<Progress, Error> {
-            if matches!(
-            edit,
-            SetupEdit::SourceContractLine { .. }
-                | SetupEdit::SourceContractLines { .. }
-                | SetupEdit::SourceContractProposal { .. }
-        ) {
-            // Applied as the engine applies it: reviewed against the contract in force.
-            let items = Self::named(&state, self.settings.at_ms);
-            let pattern = self.read_pattern(&state, &items)?;
-            match state
-                .source_contracts
-                .edit(&items, &pattern, &edit, person.as_str())
-            {
-                Ok(()) => Ok(Progress::Complete { result: None }),
-                Err(error) => Ok(Progress::Failed { error }),
-            }
-        } else {
-            state.setup = match &edit {
-                // A simulated device: it answers on 127.0.0.1 only.
-                SetupEdit::Browse { id } => state.setup.browsed(id, Self::fixture_points())?,
-                SetupEdit::Test { id } => {
-                    let host = state
-                        .setup
-                        .connection(id)
-                        .and_then(|c| c.values.get("host").cloned());
-                    let ok = host.as_deref() == Some("127.0.0.1");
-                    state.setup.tested(
-                        id,
-                        DraftTest {
-                            at_ms: self.settings.at_ms,
-                            ok,
-                            cause: (!ok).then(|| "connect failed: connection refused".into()),
-                            // The simulated refusal is about the address.
-                            field: (!ok).then(|| "host".into()),
-                            settings: Self::setup_view(&state)?,
-                            preview: if ok {
-                                ["D:100", "D:101"]
-                                    .into_iter()
-                                    .map(|address| kyubi_engine_api::SeenReading {
-                                        address: address.into(),
-                                        value: "1250".into(),
-                                        at_ms: self.settings.at_ms,
-                                    })
-                                    .collect()
-                            } else {
-                                vec![]
-                            },
-                        },
-                    )?
-                }
-                SetupEdit::Sign {} => {
-                    state.setup.edited(
-                        &edit,
-                        person,
-                        self.settings.at_ms,
-                        self.settings.cell_bytes,
-                        &Self::choices(&state.company_schemas).adapters,
-                    )?;
-                    state.setup.signing(DraftSign {
-                        by: person.as_str().to_owned(),
-                        at_ms: self.settings.at_ms,
-                        ok: true,
-                        cause: None,
-                    })
-                }
-                SetupEdit::ContractLine {
-                    output,
-                    field,
-                    part,
-                } => {
-                    state.contracts.line(output, field, part.as_deref());
-                    state.setup.clone()
-                }
-                SetupEdit::ContractLanguage { output, language } => {
-                    state.contracts.language(output, language.as_deref())?;
-                    state.setup.clone()
-                }
-                SetupEdit::ContractTable {
-                    output,
-                    table,
-                    name,
-                } => {
-                    state.contracts.table(output, table, name)?;
-                    state.setup.clone()
-                }
-                SetupEdit::ContractLines { output, lines } => {
-                    if lines.is_empty() {
-                        return Err(Error::InvalidRequest);
+                if matches!(
+                    edit,
+                    SetupEdit::SourceContractLine { .. }
+                        | SetupEdit::SourceContractLines { .. }
+                        | SetupEdit::SourceContractProposal { .. }
+                ) {
+                    // Applied as the engine applies it: reviewed against the contract in force.
+                    let items = Self::named(&state, self.settings.at_ms);
+                    let pattern = self.read_pattern(&state, &items)?;
+                    match state
+                        .source_contracts
+                        .edit(&items, &pattern, &edit, person.as_str())
+                    {
+                        Ok(()) => Ok(Progress::Complete { result: None }),
+                        Err(error) => Ok(Progress::Failed { error }),
                     }
-                    state.contracts.lines(output, lines)?;
-                    state.setup.clone()
+                } else {
+                    state.setup = match &edit {
+                        // A simulated device: it answers on 127.0.0.1 only.
+                        SetupEdit::Browse { id } => {
+                            state.setup.browsed(id, Self::fixture_points())?
+                        }
+                        SetupEdit::Test { id } => {
+                            let host = state
+                                .setup
+                                .connection(id)
+                                .and_then(|c| c.values.get("host").cloned());
+                            let ok = host.as_deref() == Some("127.0.0.1");
+                            state.setup.tested(
+                                id,
+                                DraftTest {
+                                    at_ms: self.settings.at_ms,
+                                    ok,
+                                    cause: (!ok)
+                                        .then(|| "connect failed: connection refused".into()),
+                                    // The simulated refusal is about the address.
+                                    field: (!ok).then(|| "host".into()),
+                                    settings: Self::setup_view(&state)?,
+                                    preview: if ok {
+                                        ["D:100", "D:101"]
+                                            .into_iter()
+                                            .map(|address| kyubi_engine_api::SeenReading {
+                                                address: address.into(),
+                                                value: "1250".into(),
+                                                at_ms: self.settings.at_ms,
+                                            })
+                                            .collect()
+                                    } else {
+                                        vec![]
+                                    },
+                                },
+                            )?
+                        }
+                        SetupEdit::Sign {} => {
+                            state.setup.edited(
+                                &edit,
+                                person,
+                                self.settings.at_ms,
+                                self.settings.cell_bytes,
+                                &Self::choices(&state.company_schemas).adapters,
+                            )?;
+                            state.setup.signing(DraftSign {
+                                by: person.as_str().to_owned(),
+                                at_ms: self.settings.at_ms,
+                                ok: true,
+                                cause: None,
+                            })
+                        }
+                        SetupEdit::ContractLine {
+                            output,
+                            field,
+                            part,
+                        } => {
+                            state.contracts.line(output, field, part.as_deref());
+                            state.setup.clone()
+                        }
+                        SetupEdit::ContractLanguage { output, language } => {
+                            state.contracts.language(output, language.as_deref())?;
+                            state.setup.clone()
+                        }
+                        SetupEdit::ContractTable {
+                            output,
+                            table,
+                            name,
+                        } => {
+                            state.contracts.table(output, table, name)?;
+                            state.setup.clone()
+                        }
+                        SetupEdit::ContractLines { output, lines } => {
+                            if lines.is_empty() {
+                                return Err(Error::InvalidRequest);
+                            }
+                            state.contracts.lines(output, lines)?;
+                            state.setup.clone()
+                        }
+                        SetupEdit::ContractProposal { output } => {
+                            state.contracts.proposal(output);
+                            state.setup.clone()
+                        }
+                        SetupEdit::SchemaUpload { text } => {
+                            let pack = Self::schema_check(&state.company_schemas, text)
+                                .id
+                                .ok_or(Error::Conflict)?;
+                            state.company_schemas.push(text.clone());
+                            state.setup.edited(
+                                &SetupEdit::Schema { pack },
+                                person,
+                                self.settings.at_ms,
+                                self.settings.cell_bytes,
+                                &Self::choices(&state.company_schemas).adapters,
+                            )?
+                        }
+                        _ => {
+                            let mut next = state.setup.edited(
+                                &edit,
+                                person,
+                                self.settings.at_ms,
+                                self.settings.cell_bytes,
+                                &Self::choices(&state.company_schemas).adapters,
+                            )?;
+                            if from_ask {
+                                next.mark_ask_edit(&edit, &state.setup)?;
+                            }
+                            next
+                        }
+                    };
+                    Ok(Progress::Complete { result: None })
                 }
-                SetupEdit::ContractProposal { output } => {
-                    state.contracts.proposal(output);
-                    state.setup.clone()
-                }
-                SetupEdit::SchemaUpload { text } => {
-                    let pack = Self::schema_check(&state.company_schemas, text)
-                        .id
-                        .ok_or(Error::Conflict)?;
-                    state.company_schemas.push(text.clone());
-                    state.setup.edited(
-                        &SetupEdit::Schema { pack },
-                        person,
-                        self.settings.at_ms,
-                        self.settings.cell_bytes,
-                        &Self::choices(&state.company_schemas).adapters,
-                    )?
-                }
-                _ => {
-                    let mut next = state.setup.edited(
-                        &edit,
-                        person,
-                        self.settings.at_ms,
-                        self.settings.cell_bytes,
-                        &Self::choices(&state.company_schemas).adapters,
-                    )?;
-                    if from_ask {
-                        next.mark_ask_edit(&edit, &state.setup)?;
-                    }
-                    next
-                }
-            };
-            Ok(Progress::Complete { result: None })
-            }
             })();
             // A proposal that was not applied is not spent.
             if !matches!(applied, Ok(Progress::Complete { .. })) {

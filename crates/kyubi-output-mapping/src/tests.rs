@@ -603,7 +603,9 @@ fn a_card_direction_that_is_missing_or_unknown_is_not_read() {
         direction: CardDirection,
     }
     assert_eq!(
-        toml::from_str::<Shown>("direction = \"both\"").unwrap().direction,
+        toml::from_str::<Shown>("direction = \"both\"")
+            .unwrap()
+            .direction,
         CardDirection::Both
     );
     for text in ["", "direction = \"sideways\"", "direction = 1"] {
