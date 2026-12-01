@@ -9,6 +9,8 @@ publish.workspace = true
 [package.metadata.kyubi]
 # An engine on the engine core's bus (refactor R1).
 engine = true
+# Checkpoint, state and action-parameter bytes of the rules runtime (tests/model_bytes_reasons.toml).
+model-bytes = "rules-state"
 
 [dependencies]
 kyubi-observation-contract.workspace = true

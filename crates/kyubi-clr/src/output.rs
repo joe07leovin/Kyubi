@@ -998,6 +998,29 @@ pub enum ColumnType {
     TimeMs,
 }
 
+impl ColumnType {
+    /// The type's name as a profile spells it (`i64`, `time_ms`): what its serde form is.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Bool => "bool",
+            Self::I8 => "i8",
+            Self::I16 => "i16",
+            Self::I32 => "i32",
+            Self::I64 => "i64",
+            Self::U8 => "u8",
+            Self::U16 => "u16",
+            Self::U32 => "u32",
+            Self::U64 => "u64",
+            Self::F32 => "f32",
+            Self::F64 => "f64",
+            Self::Text => "text",
+            Self::Bytes => "bytes",
+            Self::TimeMs => "time_ms",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -3590,6 +3613,28 @@ fn base64(bytes: &[u8]) -> String {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_column_types_name_is_its_serde_name() {
+        for t in [
+            ColumnType::Bool,
+            ColumnType::I8,
+            ColumnType::I16,
+            ColumnType::I32,
+            ColumnType::I64,
+            ColumnType::U8,
+            ColumnType::U16,
+            ColumnType::U32,
+            ColumnType::U64,
+            ColumnType::F32,
+            ColumnType::F64,
+            ColumnType::Text,
+            ColumnType::Bytes,
+            ColumnType::TimeMs,
+        ] {
+            assert_eq!(serde_json::to_value(t).unwrap(), t.name());
+        }
+    }
 
     /// A value metric whose record carries no value goes out null under the datatype its birth
     /// announced (the session's), never under a guessed one.

@@ -9,6 +9,8 @@ publish.workspace = true
 [package.metadata.kyubi]
 package = true
 family = "websocket"
+# Its JSON is the request it sends its source (tests/model_bytes_reasons.toml).
+model-bytes = "input-adapter"
 
 [dependencies]
 thiserror.workspace = true

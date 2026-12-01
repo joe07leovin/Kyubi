@@ -50,3 +50,5 @@ expect_used = "deny"
 [package.metadata.kyubi]
 # An optional role of the program (crates/kyubi-bin/profiles.toml).
 role = true
+# The replay's rule instance key is built from the relation: rules state (tests/model_bytes_reasons.toml).
+model-bytes = "rules-state"

@@ -1,0 +1,20 @@
+# Why a package that is not an output keeps bytes built from the model inside Kyubi, as data.
+# A package declares one in its own manifest (`[package.metadata.kyubi] model-bytes = "<reason>"`);
+# the architecture guard (`nothing_but_the_clr_writer_builds_bytes_from_the_model`) checks the
+# declaration against the code: no output, no wire encoder, and the dependencies below. Nothing
+# here ships bytes out of Kyubi: that is the CLR writer's, for every reason.
+
+[reason.screen-answer]
+meaning = "Kyubi's own screens and files: answers to the UI and CLI through the engine API, and state files read back by Kyubi itself."
+needs = ["kyubi-engine-api"]
+never = []
+
+[reason.input-adapter]
+meaning = "An input side: parsing inbound data into a sealed payload, a status answer, or the request a source is asked with. Never the sink side."
+needs = ["kyubi-adapter-contract"]
+never = ["kyubi-sink-process"]
+
+[reason.rules-state]
+meaning = "The rules runtime's own state: checkpoints, instance keys and the parameters of an action it decides."
+needs = ["kyubi-rules-contract"]
+never = ["kyubi-sink-process", "kyubi-clr"]

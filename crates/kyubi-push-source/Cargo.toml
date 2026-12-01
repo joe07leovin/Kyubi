@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+[package.metadata.kyubi]
+# Its JSON is the intake's status answer and the sealed payload of a pushed value: the input side (tests/model_bytes_reasons.toml).
+model-bytes = "input-adapter"
+
 [features]
 test-support = ["kyubi-source-process/test-support", "dep:tempfile", "dep:kyubi-config"]
 [dependencies]

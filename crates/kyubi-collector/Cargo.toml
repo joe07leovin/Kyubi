@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[package.metadata.kyubi]
+# Its JSON of context and readings is the log view, the operations answers and its state files: Kyubi's own screens and files (tests/model_bytes_reasons.toml).
+model-bytes = "screen-answer"
+
 [features]
 test-support = ["dep:tempfile"]
 

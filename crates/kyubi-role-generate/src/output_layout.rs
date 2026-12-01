@@ -93,10 +93,7 @@ pub(super) fn roles(
             // plots, so no kind is named here.
             for field in &profile.profile().fields {
                 if field.part == kyubi_clr::output::Part::Value
-                    && let Some(kind) = field
-                        .column_type
-                        .and_then(|t| serde_json::to_value(t).ok())
-                        .and_then(|t| t.as_str().map(str::to_owned))
+                    && let Some(kind) = field.column_type.map(kyubi_clr::output::ColumnType::name)
                 {
                     roles.insert(format!("field_value_{kind}"), field.name.clone());
                 }

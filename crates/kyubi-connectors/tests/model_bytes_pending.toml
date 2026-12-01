@@ -7,30 +7,3 @@
 package = "kyubi-sink-context"
 why = "B7: the context publication (publication.rs render_at_site) builds the layout-driven JSON context topics from the sealed context set; the MQTT output's `context_layout` path sends them. Not yet behind the CLR writer."
 
-[[pending]]
-package = "kyubi-collector"
-why = "Builds JSON from context and reading types for its log view, operations answers and reload (screens and operator answers); to be sorted into what the writer must build and what is a screen answer."
-
-[[pending]]
-package = "kyubi-push-source"
-why = "Builds JSON from reading types in its push intake; a source-side form, to be sorted."
-
-[[pending]]
-package = "kyubi-role-central"
-why = "Cross-site replay builds JSON from context rows; to be sorted."
-
-[[pending]]
-package = "kyubi-role-generate"
-why = "Generated output layout: JSON of context types for generate packs (recorded as out of scope for this batch)."
-
-[[pending]]
-package = "kyubi-rules-engine"
-why = "Rules runtime checkpoint and state JSON naming reading types (rules state, recorded as out of scope for this batch)."
-
-[[pending]]
-package = "native-graphql"
-why = "A source package: builds JSON of reading types for its query; to be sorted."
-
-[[pending]]
-package = "native-telegraf-in"
-why = "A source package: language module builds JSON of reading types; to be sorted."

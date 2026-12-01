@@ -51,6 +51,8 @@ Every output builds its wire bodies through the CLR writer; the architecture gua
 (each package that implements the sink host's `Backend`) and reads every shipped file of each. Two exceptions, both data:
 `carries = "sealed-records"` or `"no-model-data"` in the package's own metadata (the guard checks the code bears it out),
 and `crates/kyubi-connectors/tests/clr_pending.toml` for a port on a branch that has not merged (Parquet today).
+A package that is no output and keeps model bytes inside Kyubi declares `model-bytes = "screen-answer" | "input-adapter" | "rules-state"` in its own
+metadata (`tests/model_bytes_reasons.toml`); the guard verifies it against the code and the dependencies.
 
 Gaps: learning, decisions and the context hub are called directly, not engines on the bus yet;
 only three engines are. Decision and drawing engines are pure libraries (no bus needed).

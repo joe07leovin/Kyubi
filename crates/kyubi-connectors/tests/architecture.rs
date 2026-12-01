@@ -2331,23 +2331,130 @@ fn defines_model(package: &Package) -> bool {
         })
 }
 
+/// What `package`'s shipped code builds from the model outside the CLR writer, split in what is
+/// a model encoder it runs itself (`.0`), JSON built in a function that names a model type
+/// ([`model_types`]; `.1`), and a file that does not parse (`.2`).
+fn model_byte_calls(
+    package: &Package,
+    entries: &BTreeSet<String>,
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let (mut own, mut json, mut broken) = (Vec::new(), Vec::new(), Vec::new());
+    for (file, text) in package_sources(package) {
+        match MessageCalls::read_as(&text, entries, data_types()) {
+            Ok(calls) => {
+                own.extend(calls.own.iter().map(|f| format!("{} {f}", file.display())));
+                json.extend(calls.json.iter().map(|f| format!("{} {f}", file.display())));
+            }
+            Err(e) => broken.push(format!("{} does not parse: {e}", file.display())),
+        }
+    }
+    (own, json, broken)
+}
+
 /// What `package`'s shipped code builds from the model outside the CLR writer: a model encoder
 /// it runs itself, or JSON built in a function that names a model type ([`model_types`]).
 fn model_byte_faults(package: &Package, entries: &BTreeSet<String>) -> Vec<String> {
-    let mut found = Vec::new();
-    for (file, text) in package_sources(package) {
-        match MessageCalls::read_as(&text, entries, data_types()) {
-            Ok(calls) => found.extend(
-                calls
-                    .own
-                    .iter()
-                    .chain(&calls.json)
-                    .map(|f| format!("{} {f}", file.display())),
-            ),
-            Err(e) => found.push(format!("{} does not parse: {e}", file.display())),
-        }
+    let (own, json, broken) = model_byte_calls(package, entries);
+    own.into_iter().chain(json).chain(broken).collect()
+}
+
+/// A package that builds bytes from the model and is not an output, and the one reason it keeps
+/// them inside Kyubi, declared in its own manifest (`[package.metadata.kyubi] model-bytes`):
+/// each reason is data (`tests/model_bytes_reasons.toml`: the dependencies the code must have
+/// and must not have) and is checked against the code by [`model_bytes_reason_faults`].
+fn model_bytes_reason(package: &Package) -> Option<&str> {
+    package.metadata["kyubi"]["model-bytes"].as_str()
+}
+
+/// One reason a package may keep model bytes inside Kyubi: what its dependencies must and must
+/// not name.
+struct ModelBytesReason {
+    needs: Vec<String>,
+    never: Vec<String>,
+}
+
+fn model_bytes_reasons() -> BTreeMap<String, ModelBytesReason> {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/model_bytes_reasons.toml");
+    let table: toml::Table = std::fs::read_to_string(path).unwrap().parse().unwrap();
+    let names = |entry: &toml::Value, key: &str| -> Vec<String> {
+        entry
+            .get(key)
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|n| n.as_str().expect("a crate name").to_owned())
+            .collect()
+    };
+    table
+        .get("reason")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flatten()
+        .map(|(name, entry)| {
+            assert!(
+                entry["meaning"]
+                    .as_str()
+                    .is_some_and(|m| !m.trim().is_empty()),
+                "model_bytes_reasons.toml: {name} has no meaning"
+            );
+            (
+                name.clone(),
+                ModelBytesReason {
+                    needs: names(entry, "needs"),
+                    never: names(entry, "never"),
+                },
+            )
+        })
+        .collect()
+}
+
+/// What breaks of `package`'s declared reason for building bytes from the model inside Kyubi,
+/// read from its code and its dependencies, never trusted: it is a known reason, it is no output
+/// (an output's bytes are the writer's), it runs no wire encoder itself (those are the writer's
+/// for every reason), it does build such bytes (a reason nothing needs is a fault), and its
+/// dependencies are the reason's: all it needs, none it must not have.
+fn model_bytes_reason_faults(
+    package: &Package,
+    reason: &str,
+    reasons: &BTreeMap<String, ModelBytesReason>,
+    entries: &BTreeSet<String>,
+) -> Vec<String> {
+    let name = &package.name;
+    let Some(rule) = reasons.get(reason) else {
+        return vec![format!(
+            "{name} declares an unknown model-bytes = \"{reason}\""
+        )];
+    };
+    let mut faults = Vec::new();
+    let (own, json, broken) = model_byte_calls(package, entries);
+    faults.extend(broken);
+    if implements_output_backend(package) {
+        faults.push(format!(
+            "{name} declares model-bytes = \"{reason}\" and is an output: its bytes are the writer's"
+        ));
     }
-    found
+    if !own.is_empty() {
+        faults.push(format!(
+            "{name} declares model-bytes = \"{reason}\" and runs a wire encoder itself: {own:?}"
+        ));
+    }
+    if own.is_empty() && json.is_empty() {
+        faults.push(format!(
+            "{name} declares model-bytes = \"{reason}\" and builds no bytes from the model: remove it"
+        ));
+    }
+    for needed in rule.needs.iter().filter(|n| !depends_on(package, n)) {
+        faults.push(format!(
+            "{name} declares model-bytes = \"{reason}\" and does not depend on {needed}"
+        ));
+    }
+    for never in rule.never.iter().filter(|n| depends_on(package, n)) {
+        faults.push(format!(
+            "{name} declares model-bytes = \"{reason}\" and depends on {never}"
+        ));
+    }
+    faults
 }
 
 /// What a package's `found` faults mean against the pending file: a package that builds bytes
@@ -2384,6 +2491,7 @@ fn nothing_but_the_clr_writer_builds_bytes_from_the_model() {
     let meta = metadata();
     let entries = writer_entry_points(&meta);
     let pending = model_bytes_pending();
+    let reasons = model_bytes_reasons();
     // An output whose CLR port is on another branch is held to the rule when that merges.
     let waiting = clr_pending();
     let found_outputs: BTreeSet<_> = outputs(meta.workspace_packages())
@@ -2392,6 +2500,18 @@ fn nothing_but_the_clr_writer_builds_bytes_from_the_model() {
         .collect();
     let mut faults = Vec::new();
     for package in meta.workspace_packages() {
+        if let Some(reason) = model_bytes_reason(package) {
+            if pending.contains_key(package.name.as_str()) {
+                faults.push(format!(
+                    "{} is in model_bytes_pending.toml and declares model-bytes",
+                    package.name
+                ));
+            }
+            faults.extend(model_bytes_reason_faults(
+                package, reason, &reasons, &entries,
+            ));
+            continue;
+        }
         if defines_model(package) || waiting.contains_key(package.name.as_str()) {
             continue;
         }
@@ -2471,6 +2591,95 @@ fn the_model_bytes_guard_catches_a_violation_in_any_package() {
     assert!(model_bytes_verdict(&bad, &found, &pending, true).is_some());
     assert!(model_bytes_verdict(&clean, &[], &pending, false).is_some());
     assert!(model_bytes_verdict(&clean, &[], &none, false).is_none());
+}
+
+/// A declared reason is checked against the code, not trusted: each rule is red on its planted
+/// violation (an output, a wire encoder, a reason nothing needs, a missing or a forbidden
+/// dependency, an unknown reason) and quiet on a package that keeps the reason.
+#[test]
+fn a_declared_model_bytes_reason_has_to_hold() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    let entries = writer_entry_points(&meta);
+    let reasons = model_bytes_reasons();
+    assert!(reasons.len() >= 3, "the reasons are read from the file");
+    let dir = tempfile::tempdir().unwrap();
+    let count = std::cell::Cell::new(0);
+    let json = "fn f(s: &Snapshot) -> Vec<u8> { serde_json::to_vec(s).unwrap() }";
+    // A planted package that depends on exactly `deps` of the workspace's crates.
+    let on = |reason: &str, deps: &[&str], code: &str| {
+        count.set(count.get() + 1);
+        let at = dir.path().join(format!("r{}", count.get()));
+        let metadata = serde_json::json!({"kyubi": {"package": true, "model-bytes": reason}});
+        let mut package = planted(ws["native-webhook"], &at, metadata, code);
+        let known = |name: &str| {
+            meta.workspace_packages()
+                .iter()
+                .flat_map(|p| p.dependencies.iter())
+                .find(|d| d.name == name && d.kind == DependencyKind::Normal)
+                .cloned()
+                .unwrap_or_else(|| panic!("no workspace package depends on {name}"))
+        };
+        package.dependencies.clear();
+        package.dependencies.extend(deps.iter().map(|d| known(d)));
+        package
+    };
+    let faults =
+        |p: &Package, reason: &str| model_bytes_reason_faults(p, reason, &reasons, &entries);
+    let has = |found: Vec<String>, word: &str| found.iter().any(|f| f.contains(word));
+
+    for (reason, rule) in &reasons {
+        let needs: Vec<&str> = rule.needs.iter().map(String::as_str).collect();
+        let held = on(reason, &needs, json);
+        assert!(
+            faults(&held, reason).is_empty(),
+            "{reason}: {:?}",
+            faults(&held, reason)
+        );
+        // Builds nothing from the model: the reason is not needed.
+        let idle = on(reason, &needs, "fn f() {}");
+        assert!(has(faults(&idle, reason), "builds no bytes"), "{reason}");
+        // Runs a wire encoder itself.
+        let encodes = on(
+            reason,
+            &needs,
+            "fn f(l: &L, e: &E) -> B { l.reading_body(e) }",
+        );
+        assert!(has(faults(&encodes, reason), "wire encoder"), "{reason}");
+        // Without a dependency it needs.
+        for missing in &needs {
+            let other: Vec<&str> = needs.iter().copied().filter(|n| n != missing).collect();
+            let lacking = on(reason, &other, json);
+            assert!(
+                has(faults(&lacking, reason), "does not depend on"),
+                "{reason}"
+            );
+        }
+        // With one it must not have.
+        for never in &rule.never {
+            let mut all = needs.clone();
+            all.push(never);
+            let forbidden = on(reason, &all, json);
+            assert!(
+                has(faults(&forbidden, reason), "and depends on"),
+                "{reason}"
+            );
+        }
+    }
+    // An output is never "inside Kyubi".
+    let backend = format!(
+        "struct P; impl kyubi_sink_process::server::Backend for P {{}}
+{json}"
+    );
+    let output = on(
+        "input-adapter",
+        &["kyubi-adapter-contract", "kyubi-sink-process"],
+        &backend,
+    );
+    assert!(has(faults(&output, "input-adapter"), "is an output"));
+    // A reason the file does not have.
+    let unknown = on("whatever", &[], json);
+    assert!(has(faults(&unknown, "whatever"), "unknown model-bytes"));
 }
 
 /// A package planted in the workspace as `like` is, its manifest at `dir` with `metadata` as its
