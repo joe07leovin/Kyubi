@@ -1,4 +1,7 @@
-//! Typed sealed evidence for tabular destinations and exports.
+//! The archive's own envelope-reading columns (`config/parquet-columns.toml`). The output's CLR port
+//! (`main-work/parquet-clr`, docs/designs/parquet-archive-clr.md) replaces this file with the
+//! writer's typed rows; until then it is the one place in the workspace that reads envelopes into
+//! Arrow arrays, and the architecture guard skips this package for that reason (`clr_pending.toml`).
 use arrow_array::{
     ArrayRef, BooleanArray, Float64Array, Int64Array, RecordBatch, StringArray,
     TimestampMillisecondArray, UInt8Array, UInt64Array, builder::FixedSizeBinaryBuilder,
@@ -24,7 +27,7 @@ struct Values<'a> {
 }
 
 impl<'a> Values<'a> {
-    fn from_with_words(envelope: &'a Envelope, words: &crate::QualityWords) -> Self {
+    fn from_with_words(envelope: &'a Envelope, words: &kyubi_presentation::QualityWords) -> Self {
         match envelope.record() {
             Record::RawPayload(reading) => {
                 let mut row = Self {
@@ -72,15 +75,6 @@ impl<'a> Values<'a> {
             _ => Self::default(),
         }
     }
-}
-
-/// Project envelopes into one typed batch using the reviewed column layout.
-pub fn batch(
-    log: &str,
-    envelopes: &[Envelope],
-    layout: &Layout,
-) -> Result<RecordBatch, arrow_schema::ArrowError> {
-    project(log, envelopes, layout, false)
 }
 
 /// Present exactly representable integers in the numeric mapping column as well as their native column.
@@ -224,7 +218,7 @@ pub struct Layout {
     pub columns: std::collections::BTreeMap<String, String>,
     /// Shared quality word table injected by the caller.
     #[serde(skip)]
-    pub quality: crate::QualityWords,
+    pub quality: kyubi_presentation::QualityWords,
 }
 impl Default for Layout {
     fn default() -> Self {
@@ -234,13 +228,6 @@ impl Default for Layout {
     }
 }
 impl Layout {
-    /// Validate a site document before creating any output.
-    pub fn from_document(text: &str) -> Result<Self, String> {
-        let layout: Self =
-            toml::from_str(text).map_err(|e| format!("Invalid export layout: {e}"))?;
-        layout.validate()?;
-        Ok(layout)
-    }
     /// Require exactly the supported slots and distinct usable physical names.
     pub fn validate(&self) -> Result<(), String> {
         self.quality.validate().map_err(|error| error.to_string())?;
@@ -301,7 +288,7 @@ mod layout_tests {
             }),
         );
         layout.validate().unwrap();
-        let projected = batch("fixture/raw", &[record], &layout).unwrap();
+        let projected = project("fixture/raw", &[record], &layout, false).unwrap();
         let column = projected
             .column_by_name("condition")
             .unwrap()

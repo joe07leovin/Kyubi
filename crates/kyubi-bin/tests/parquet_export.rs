@@ -1,4 +1,5 @@
-//! Exercise the normal export command against a rolled-over disposable WAL.
+//! Exercise the normal export command against a rolled-over disposable WAL: a directory of one
+//! Parquet file per table of the readable-row format.
 #![allow(clippy::unwrap_used)]
 
 use kyubi_core::{
@@ -87,45 +88,75 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
     let successor = wal.append(records).await.unwrap();
     wal.close().await.unwrap();
 
-    let one = temp.path().join("one.parquet");
-    let two = temp.path().join("two.parquet");
-    let active = temp.path().join("active.parquet");
+    // The destination is a directory of one file per table with rows: readings and gaps.
+    let one = temp.path().join("one");
+    let two = temp.path().join("two");
+    let active = temp.path().join("active");
     let result = export(&log, first.first().unwrap().id(), &one);
     assert!(
         result.status.success(),
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
+    let mut written: Vec<String> = std::fs::read_dir(&one)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    written.sort();
+    assert_eq!(written, ["gaps.parquet", "readings.parquet"]);
+    // Nothing staged is left beside it.
+    assert_eq!(
+        std::fs::read_dir(temp.path())
+            .unwrap()
+            .filter(|e| e
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp"))
+            .count(),
+        0
+    );
     assert!(
         export(&log, first.first().unwrap().id(), &two)
             .status
             .success()
     );
-    assert_eq!(std::fs::read(&one).unwrap(), std::fs::read(&two).unwrap());
+    for file in &written {
+        assert_eq!(
+            std::fs::read(one.join(file)).unwrap(),
+            std::fs::read(two.join(file)).unwrap(),
+            "{file} is rebuilt byte for byte"
+        );
+    }
     assert!(
         !export(&log, successor.first().unwrap().id(), &active)
             .status
             .success()
     );
     assert!(!active.exists());
+    // An existing destination is refused and left as it was.
+    let before = std::fs::read(one.join("readings.parquet")).unwrap();
     assert!(
         !export(&log, first.first().unwrap().id(), &one)
             .status
             .success()
     );
+    assert_eq!(std::fs::read(one.join("readings.parquet")).unwrap(), before);
 
     {
         use kyubi_security::keys::KeyProvider as _;
         let state = temp.path().join("site-state");
         let config = temp.path().join("channels.toml");
-        let encrypted = temp.path().join("export.envelope");
-        let opened = temp.path().join("opened.parquet");
+        let encrypted = temp.path().join("sealed");
         kyubi_security::keys::StoreKeys::new(state.join("secrets"))
             .issue_recovery()
             .unwrap();
         std::fs::write(
             temp.path().join("encryption.toml"),
-            "encrypt = true\nrotate_days = 0\n",
+            "encrypt = true
+rotate_days = 0
+",
         )
         .unwrap();
         let at_site = || {
@@ -146,24 +177,38 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
             String::from_utf8_lossy(&result.stderr)
         );
         let said = String::from_utf8(result.stdout).unwrap();
-        assert!(said.contains("Kyubi encrypted envelope") && said.contains("keys open-file"));
-        assert!(
-            std::fs::read(&encrypted)
-                .unwrap()
-                .starts_with(kyubi_collector::at_rest::STREAM_MAGIC)
-        );
-        let result = at_site()
-            .args(["keys", "open-file"])
-            .arg(&encrypted)
-            .arg(&opened)
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        assert_eq!(std::fs::read(opened).unwrap(), std::fs::read(&one).unwrap());
+        assert!(said.contains("Kyubi encrypted envelope"), "{said}");
+        for file in &written {
+            // The advice names each file.
+            assert!(
+                said.contains(&format!(
+                    "keys open-file {}",
+                    encrypted.join(file).display()
+                )),
+                "{said}"
+            );
+            assert!(
+                std::fs::read(encrypted.join(file))
+                    .unwrap()
+                    .starts_with(kyubi_collector::at_rest::STREAM_MAGIC)
+            );
+            let opened = temp.path().join(format!("opened-{file}"));
+            let result = at_site()
+                .args(["keys", "open-file"])
+                .arg(encrypted.join(file))
+                .arg(&opened)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            assert_eq!(
+                std::fs::read(opened).unwrap(),
+                std::fs::read(one.join(file)).unwrap()
+            );
+        }
     }
 
     {
@@ -175,24 +220,29 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
                 "-c",
                 r#"
 import duckdb, sys
-rows = duckdb.connect().execute(
-    'SELECT log, record, hash, value_i64, quality, gap_cause FROM read_parquet(?) ORDER BY record',
-    [sys.argv[1]],
+readings, gaps, log, start, reading_hash, gap_hash, value, good, cause = sys.argv[1:]
+db = duckdb.connect()
+rows = db.execute(
+    'SELECT kyubi_log, kyubi_position, kyubi_hash, value_i64, quality FROM read_parquet(?)',
+    [readings],
 ).fetchall()
-log, start, reading_hash, gap_hash, value, cause = sys.argv[2:]
-assert rows == [
-    (log, int(start), bytes.fromhex(reading_hash), int(value), 'good', None),
-    (log, int(start) + 1, bytes.fromhex(gap_hash), None, 'gap', int(cause)),
-], rows
+assert rows == [(log, int(start), reading_hash, int(value), int(good))], rows
+rows = db.execute(
+    'SELECT kyubi_log, kyubi_position, kyubi_hash, gap_cause FROM read_parquet(?)',
+    [gaps],
+).fetchall()
+assert rows == [(log, int(start) + 1, gap_hash, int(cause))], rows
 "#,
             ])
-            .arg(&one)
+            .arg(one.join("readings.parquet"))
+            .arg(one.join("gaps.parquet"))
             .args([
                 sample_log().to_string(),
                 first.first().unwrap().id().to_string(),
                 first.first().unwrap().hash().to_string(),
                 first.last().unwrap().hash().to_string(),
                 i64::MIN.to_string(),
+                QualityClass::Good.code().to_string(),
                 GapCause::Disconnected.code().to_string(),
             ])
             .output()

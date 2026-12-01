@@ -117,6 +117,10 @@ works from the workspace, not from lists:
   `kyubi/context/<log>/<asset id>`) are `Writer::documents` under `context-documents@1`, laid out by the
   publication layout's `[context]` section (`Writer::laid_out`), byte for byte what the layout render in
   `kyubi-sink-context` wrote (`kokonoe_projection.rs`, against `tests/fixtures/context-documents-before.json`).
+  The parquet export command (`kyubi-role-exports`, `kyubi-parquet`) writes the rows of `Writer::rows` (the
+  shipped `readable-row` by default), one file per table with rows; `kyubi-parquet` only gives each typed cell
+  its Arrow array (`encode.rs`, which names no model type) and keeps the envelope-reading loop in its own
+  functions.
 - A package that is no output and keeps such bytes inside Kyubi says why in its own manifest,
   `[package.metadata.kyubi] model-bytes = "<reason>"`, from a small set that is data
   (`crates/kyubi-connectors/tests/model_bytes_reasons.toml`, each with its meaning and the crates it

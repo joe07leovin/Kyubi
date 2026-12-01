@@ -11,6 +11,7 @@ macro_rules! ensure {
     };
 }
 mod archive;
+mod columns;
 mod part;
 mod storage;
 #[cfg(test)]
@@ -18,12 +19,12 @@ mod tests;
 
 use archive::Archive;
 use async_trait::async_trait;
+use columns::Layout;
 use kyubi_adapter_contract::{
     adapter::*, adapter_sink::*, adapter_versions::*, connection_setup::*,
 };
 use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_credentials::CredentialValues;
-use kyubi_presentation::arrow::Layout;
 use kyubi_sink_process::{Error, server::Backend};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};

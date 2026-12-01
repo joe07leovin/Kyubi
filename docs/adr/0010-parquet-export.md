@@ -9,6 +9,20 @@
 - **Date:** 2026-10-30
 - **Milestone:** M6b (after Kyubi Host, M6)
 
+## Amendment (2026-12-01): the readable-row tables
+
+`kyubi export-parquet` writes the rows of the CLR writer (hole 60), not the columns below: the
+shipped `readable-row` format by default (`--format id@version` names another row format), one
+Parquet file per profile table that has rows (`readings.parquet`, `gaps.parquet`,
+`context_sets.parquet`), each with the audit columns (`kyubi_log`, `kyubi_log_genesis`,
+`kyubi_position`, `kyubi_hash`, `kyubi_format`, `kyubi_contract`) before the profile's cells, typed
+by its `[native.parquet]`. The destination is a new directory: claimed first (an existing one is
+refused), each file staged beside it and moved in when the whole range is written; a record the
+format refuses fails the export, records it declares not sent are skipped, and a value it writes as
+no value (text holding NUL) is reported as a loss. An encrypted site seals each file. The site's
+`parquet-columns.toml` and `quality-words.toml` no longer shape the export. The columns, file
+layout and CLI slice below are the earlier reading.
+
 ## First CLI slice
 
 `kyubi export-parquet --log <wal-dir> --from <segment-first-record>

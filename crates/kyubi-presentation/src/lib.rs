@@ -4,8 +4,6 @@
 
 /// Terminal-independent appearance document shared by file and form consumers.
 pub mod appearance;
-#[cfg(feature = "arrow")]
-pub mod arrow;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PresentationError {
