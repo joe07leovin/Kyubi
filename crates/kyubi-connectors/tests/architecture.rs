@@ -1629,9 +1629,9 @@ fn implements_output_backend(package: &Package) -> bool {
         }))
     };
     depends_on(package, "kyubi-sink-process")
-        && package_files(package).iter().any(|(_, text)| {
-            syn::parse_file(text).is_ok_and(|file| file.items.iter().any(backend))
-        })
+        && package_files(package)
+            .iter()
+            .any(|(_, text)| syn::parse_file(text).is_ok_and(|file| file.items.iter().any(backend)))
 }
 
 /// The outputs on the CLR: every package whose shipped code implements the output host's backend
