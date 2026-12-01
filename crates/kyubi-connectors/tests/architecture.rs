@@ -2364,39 +2364,104 @@ fn read_data_types() -> &'static BTreeSet<String> {
 }
 
 /// The Sparkplug codec, read from the workspace: the package whose code defines the
-/// specification's template and property values (`TemplateValue`, `PropertyValue`), and every
-/// public type it defines (its metrics, payloads, datatypes).
+/// specification's template and property values (`TemplateValue`, `PropertyValue`), and the types
+/// a metric holds in it (its `Metric` and every type its fields and variants name, closed over),
+/// without a name another workspace package defines too (`Metric`, `Property` and `Value` are also
+/// the CLR's or a contract's): the names that are the codec's alone.
 fn sparkplug_codec() -> &'static (String, BTreeSet<String>) {
     static CODEC: std::sync::OnceLock<(String, BTreeSet<String>)> = std::sync::OnceLock::new();
     CODEC.get_or_init(|| {
         let meta = metadata();
-        let mut found = Vec::new();
+        let mut codec = Vec::new();
+        let mut elsewhere = BTreeSet::new();
         for package in meta.workspace_packages() {
             let mut types = BTreeSet::new();
+            let mut holds: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
             for (_, text) in package_sources(package) {
-                if let Ok(parsed) = syn::parse_file(&text) {
-                    public_types(&parsed.items, &mut types);
-                }
+                let Ok(parsed) = syn::parse_file(&text) else {
+                    continue;
+                };
+                public_types(&parsed.items, &mut types);
+                type_fields(&parsed.items, &mut holds);
             }
             if types.contains("TemplateValue") && types.contains("PropertyValue") {
-                found.push((package.name.to_string(), types));
+                codec.push((package.name.to_string(), types, holds));
+            } else {
+                elsewhere.extend(types);
             }
         }
-        assert_eq!(found.len(), 1, "exactly one package is the Sparkplug codec");
-        found.remove(0)
+        assert_eq!(codec.len(), 1, "exactly one package is the Sparkplug codec");
+        let (name, types, holds) = codec.remove(0);
+        let mut content = BTreeSet::from(["Metric".to_owned()]);
+        loop {
+            let more: BTreeSet<String> = content
+                .iter()
+                .flat_map(|t| holds.get(t).into_iter().flatten())
+                .filter(|t| types.contains(*t))
+                .cloned()
+                .collect();
+            if more.is_subset(&content) {
+                break;
+            }
+            content.extend(more);
+        }
+        content.retain(|t| !elsewhere.contains(t));
+        (name, content)
     })
 }
 
+/// Every public struct's and enum's name with the type names its fields and variants hold.
+fn type_fields(items: &[syn::Item], out: &mut BTreeMap<String, BTreeSet<String>>) {
+    for item in items {
+        let (name, fields): (String, Vec<&syn::Field>) = match item {
+            syn::Item::Struct(s) => (s.ident.to_string(), s.fields.iter().collect()),
+            syn::Item::Enum(e) => (
+                e.ident.to_string(),
+                e.variants.iter().flat_map(|v| &v.fields).collect(),
+            ),
+            syn::Item::Mod(m) if !test_only(&m.attrs) => {
+                if let Some((_, inner)) = &m.content {
+                    type_fields(inner, out);
+                }
+                continue;
+            }
+            _ => continue,
+        };
+        let held = out.entry(name).or_default();
+        for field in fields {
+            held.extend(type_idents(&field.ty));
+        }
+    }
+}
+
+/// Whether code names one of `types`: an identifier or a macro's token.
+fn names_any(types: &BTreeSet<String>, sig: &syn::Signature, block: &syn::Block) -> bool {
+    struct Names<'a>(&'a BTreeSet<String>, bool);
+    impl<'ast> syn::visit::Visit<'ast> for Names<'_> {
+        fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+            self.1 |= self.0.contains(&ident.to_string());
+        }
+        fn visit_macro(&mut self, node: &'ast syn::Macro) {
+            let tokens = node.tokens.to_string();
+            self.1 |= tokens
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .any(|word| self.0.contains(word));
+            syn::visit::visit_macro(self, node);
+        }
+    }
+    let mut names = Names(types, false);
+    syn::visit::Visit::visit_signature(&mut names, sig);
+    syn::visit::Visit::visit_block(&mut names, block);
+    names.1
+}
+
 /// What one function builds for a codec: Sparkplug properties or templates (a `Property` or
-/// `TemplateValue` struct literal, a `PropertyValue::<V>(..)`), any Sparkplug codec value (a
-/// struct literal of one of its types or a call through one, `DataType::of(..)`,
-/// `MetricValue::Int64(..)`), and Arrow record building (`RecordBatch`, `ArrowWriter`, an Arrow
-/// array or builder) in a file that uses an Arrow or Parquet crate.
+/// `TemplateValue` struct literal, a `PropertyValue::<V>(..)`) and Arrow record building
+/// (`RecordBatch`, `ArrowWriter`, an Arrow array or builder) in a file that uses an Arrow or
+/// Parquet crate.
 struct CodecBuilds {
-    codec: &'static BTreeSet<String>,
     arrow_file: bool,
     properties: bool,
-    sparkplug: bool,
     arrow: bool,
 }
 
@@ -2404,7 +2469,6 @@ impl<'ast> syn::visit::Visit<'ast> for CodecBuilds {
     fn visit_expr_struct(&mut self, node: &'ast syn::ExprStruct) {
         if let Some(last) = node.path.segments.last().map(|s| s.ident.to_string()) {
             self.properties |= last == "Property" || last == "TemplateValue";
-            self.sparkplug |= self.codec.contains(&last);
         }
         syn::visit::visit_expr_struct(self, node);
     }
@@ -2418,9 +2482,6 @@ impl<'ast> syn::visit::Visit<'ast> for CodecBuilds {
                 .collect();
             if names.len() > 1 {
                 self.properties |= names[names.len() - 2] == "PropertyValue";
-                self.sparkplug |= names[..names.len() - 1]
-                    .iter()
-                    .any(|n| self.codec.contains(n));
             }
         }
         syn::visit::visit_expr_call(self, node);
@@ -2461,10 +2522,12 @@ fn uses_arrow(file: &syn::File) -> bool {
 /// Each function of `file` (shipped code only) that builds a codec's form from the model outside
 /// the CLR writer (hole 60: B8, B9 and B11):
 /// - Sparkplug properties or templates built in a function that does not convert the writer's
-///   form (names no CLR type) or that names the read model (a log record, a reading, a context
-///   set): the engineering properties, the point identity, template definitions and instances;
-/// - any Sparkplug codec value built in a function that names a reading or a context set (the
-///   template model built from the sealed set);
+///   form (names no type of the CLR's own) or that names the read model (a log record, a reading,
+///   a context set): the engineering properties, the point identity, template definitions and
+///   instances;
+/// - in a package that depends on the Sparkplug codec, a function that names a reading or a
+///   context set and a type a metric holds in the codec (`DataType`, `MetricValue`, ...): the
+///   template model built from the sealed set;
 /// - Arrow records built in a function that names the read model (a Parquet file of readings).
 ///
 /// The CLR and the codec itself (its own conversions between its forms) are not read.
@@ -2491,19 +2554,35 @@ fn codec_builds(package: &Package, file: &syn::File) -> Vec<String> {
             }
         }
     }
-    let (codec_package, codec) = sparkplug_codec();
+    static CONVERTS: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    let (codec_package, content) = sparkplug_codec();
     if package.name.as_str() == CLR || package.name.as_str() == codec_package.as_str() {
         return Vec::new();
     }
+    // A CLR type no other crate spells the same: naming one is converting the writer's form.
+    let converts = CONVERTS.get_or_init(|| {
+        let meta = metadata();
+        let mut elsewhere = BTreeSet::new();
+        for other in meta.workspace_packages() {
+            if other.name.as_str() == CLR {
+                continue;
+            }
+            for (_, text) in package_sources(other) {
+                if let Ok(parsed) = syn::parse_file(&text) {
+                    public_types(&parsed.items, &mut elsewhere);
+                }
+            }
+        }
+        clr_types().difference(&elsewhere).cloned().collect()
+    });
+    let sparkplug = depends_on(package, codec_package);
     let arrow_file = uses_arrow(file);
     let value_is_model = imports_model_value(file);
     let mut found = Vec::new();
     let mut judge = |name: &syn::Ident, sig: &syn::Signature, block: &syn::Block| {
         let mut builds = CodecBuilds {
-            codec,
             arrow_file,
             properties: false,
-            sparkplug: false,
             arrow: false,
         };
         syn::visit::Visit::visit_signature(&mut builds, sig);
@@ -2514,12 +2593,12 @@ fn codec_builds(package: &Package, file: &syn::File) -> Vec<String> {
                 syn::visit::Visit::visit_block(n, block);
             })
         };
-        if builds.properties && (!names(clr_types()) || names(read_model_types())) {
+        if builds.properties && (!names_any(converts, sig, block) || names(read_model_types())) {
             found.push(format!(
                 "fn {name} builds Sparkplug properties or templates outside the writer"
             ));
         }
-        if builds.sparkplug && names(read_data_types()) {
+        if sparkplug && names_any(content, sig, block) && names(read_data_types()) {
             found.push(format!(
                 "fn {name} builds Sparkplug metrics from a reading or a context set"
             ));
@@ -2752,15 +2831,26 @@ fn the_model_bytes_guard_catches_sparkplug_and_arrow_built_from_the_model() {
     let entries = writer_entry_points(&meta);
     let dir = tempfile::tempdir().unwrap();
     let count = std::cell::Cell::new(0);
+    // A planted package that, as a Sparkplug output does, depends on the codec.
+    let (codec, _) = sparkplug_codec();
+    let codec_dependency = meta
+        .workspace_packages()
+        .iter()
+        .flat_map(|p| p.dependencies.iter())
+        .find(|d| d.name == *codec && d.kind == DependencyKind::Normal)
+        .cloned()
+        .unwrap();
     let on = |code: &str| {
         count.set(count.get() + 1);
         let at = dir.path().join(format!("c{}", count.get()));
-        planted(
+        let mut package = planted(
             ws["native-webhook"],
             &at,
             serde_json::json!({"kyubi": {"package": true}}),
             code,
-        )
+        );
+        package.dependencies.push(codec_dependency.clone());
+        package
     };
     let arrow = "use arrow_array::{ArrayRef, Float64Array, RecordBatch};\n";
     for (code, kind) in [
@@ -2795,8 +2885,7 @@ fn the_model_bytes_guard_catches_sparkplug_and_arrow_built_from_the_model() {
             "Sparkplug metrics",
         ),
         (
-            "fn kinds(t: &Thing) -> Metric { Metric { name: Some(t.id.clone()), ..base() } }"
-                .to_owned(),
+            "fn kinds(t: &Thing) -> MetricValue { MetricValue::String(t.id.clone()) }".to_owned(),
             "Sparkplug metrics",
         ),
         // B11: Arrow records of the log's readings.
@@ -2829,6 +2918,8 @@ fn the_model_bytes_guard_catches_sparkplug_and_arrow_built_from_the_model() {
         format!("{arrow}fn batch(rows: &[TypedRow]) -> RecordBatch {{ RecordBatch::try_from_iter(rows.iter().map(column)).unwrap() }}"),
         // No Arrow crate in the file: a type of its own.
         "fn f(e: &Envelope) -> LocalArray { LocalArray::new(e.id()) }".to_owned(),
+        // The codec's datatypes handed to the writer's loader name no reading or context set.
+        "fn load(m: Model) -> Formats { Formats::new().with_metric_datatypes(DataType::value_kinds()) }".to_owned(),
         // Test code.
         "#[cfg(test)] fn identify(m: &mut Metric, c: ChannelId) { m.properties.push(prop(\"pointId\", PropertyValue::String(Some(c.to_string())))) }".to_owned(),
     ] {
