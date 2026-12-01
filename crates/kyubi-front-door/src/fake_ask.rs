@@ -9,6 +9,8 @@ pub(crate) struct AskSim {
     at_ms: i64,
     /// Upload limits, from the shipped settings.
     uploads: Uploads,
+    /// Largest document one upload may carry.
+    document_bytes: usize,
     state: Mutex<State>,
 }
 
@@ -17,6 +19,10 @@ struct State {
     key_stored: bool,
     version: u64,
     reviews: BTreeMap<[u8; 32], (Caller, AskProvider, bool, u64)>,
+    /// Kept documents by version (SHA-256): name and bytes.
+    documents: BTreeMap<String, (String, Vec<u8>)>,
+    /// Rule drafts by job id, each the asking caller's alone.
+    drafts: BTreeMap<String, (Caller, AskDraftView)>,
 }
 
 const STEP: &str = "Start a local chat server on this computer, CPU only: llama-server -m <model.gguf> -ngl 0 --port 8080. Kyubi does not download the model: get a GGUF model from a publisher you trust and check its SHA-256 against theirs.";
@@ -47,22 +53,25 @@ fn digest(bytes: &[u8]) -> Digest {
 }
 
 impl AskSim {
-    pub(crate) fn new(at_ms: i64) -> Result<Self, Error> {
+    pub(crate) fn new(at_ms: i64, document_bytes: usize) -> Result<Self, Error> {
         Ok(Self {
             at_ms,
             uploads: shipped_uploads()?,
+            document_bytes,
             state: Mutex::new(State {
                 provider: AskProvider::Off,
                 key_stored: false,
                 version: 0,
                 reviews: BTreeMap::new(),
+                documents: BTreeMap::new(),
+                drafts: BTreeMap::new(),
             }),
         })
     }
 
-    /// Back to the state it started in: off, no key, no reviews.
+    /// Back to the state it started in: off, no key, no reviews, no documents.
     pub(crate) fn reset(&self) -> Result<(), Error> {
-        let fresh = Self::new(self.at_ms)?
+        let fresh = Self::new(self.at_ms, self.document_bytes)?
             .state
             .into_inner()
             .map_err(|_| Error::Unavailable)?;
@@ -160,5 +169,135 @@ impl AskSim {
         state.key_stored = provider == AskProvider::Claude && (key || state.key_stored);
         state.version += 1;
         Ok(Progress::Complete { result: None })
+    }
+
+    /// Keep an uploaded document as the real engine does: a plain name, bytes within the limit,
+    /// a kind said or read from the name; the same bytes again are known, not kept twice.
+    pub(crate) fn keep_document(&self, file: DocumentUpload) -> Result<DocumentUploaded, Error> {
+        use base64::Engine as _;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(file.content.as_bytes())
+            .map_err(|_| Error::InvalidRequest)?;
+        let name = file.name;
+        if !plain_file_name(&name)
+            || name.starts_with('.')
+            || name.contains(':')
+            || bytes.is_empty()
+            || bytes.len() > self.document_bytes
+        {
+            return Err(Error::InvalidRequest);
+        }
+        let lower = name.to_ascii_lowercase();
+        let text = [".txt", ".log", ".csv", ".md"]
+            .iter()
+            .any(|e| lower.ends_with(e));
+        let kind = match file.kind {
+            Some(word) if !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase()) => word,
+            None if text && std::str::from_utf8(&bytes).is_ok() => "logbook".into(),
+            _ => return Err(Error::InvalidRequest),
+        };
+        let version = digest(&bytes).0.to_string();
+        let known = self
+            .state
+            .lock()
+            .map_err(|_| Error::Unavailable)?
+            .documents
+            .insert(version.clone(), (name.clone(), bytes))
+            .is_some();
+        Ok(DocumentUploaded {
+            version,
+            name,
+            kind,
+            known,
+        })
+    }
+
+    /// The attached documents' names, read as the real engine reads them: at most
+    /// `per_question` distinct versions, each kept, within `max_bytes` and text.
+    fn attached(&self, attachments: Vec<Digest>) -> Result<Vec<String>, Error> {
+        let mut unique = attachments;
+        unique.sort_by_key(|d| *d.0.as_bytes());
+        unique.dedup();
+        if unique.len() as u64 > self.uploads.per_question {
+            return Err(Error::InvalidRequest);
+        }
+        let state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        unique
+            .iter()
+            .map(|d| {
+                let (name, bytes) = state
+                    .documents
+                    .get(&d.0.to_string())
+                    .ok_or(Error::NotFound)?;
+                if bytes.len() > self.uploads.max_bytes {
+                    return Err(Error::Budget);
+                }
+                std::str::from_utf8(bytes).map_err(|_| Error::InvalidRequest)?;
+                Ok(name.clone())
+            })
+            .collect()
+    }
+
+    /// Start a rule draft; it is ready at once and says which attached documents it read.
+    pub(crate) fn start_rule(&self, caller: &Caller, ask: AskSentence) -> Result<JobHandle, Error> {
+        let sentence = ask.sentence.trim().to_owned();
+        if sentence.is_empty() || sentence.chars().any(char::is_control) {
+            return Err(Error::InvalidRequest);
+        }
+        let read = self.attached(ask.attachments)?;
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let id = format!("ask-{}", state.drafts.len() + 1);
+        let view = AskDraftView {
+            sentence,
+            state: AskState::Ready,
+            for_each: None,
+            when: None,
+            only_if: None,
+            then: None,
+            assumptions: read
+                .into_iter()
+                .map(|name| format!("Read {name}"))
+                .collect(),
+            id: Some(id.clone()),
+            provider: Some("simulator".into()),
+            elapsed_ms: 0,
+            problem: None,
+        };
+        state.drafts.insert(id.clone(), (caller.clone(), view));
+        Ok(JobHandle { id: Name::new(id)? })
+    }
+
+    fn rule_entry<'a>(
+        state: &'a mut State,
+        caller: &Caller,
+        job: &JobHandle,
+    ) -> Result<&'a mut AskDraftView, Error> {
+        match state.drafts.get_mut(job.id.as_str()) {
+            Some((owner, view)) if owner == caller => Ok(view),
+            _ => Err(Error::NotFound),
+        }
+    }
+
+    pub(crate) fn rule_draft(
+        &self,
+        caller: &Caller,
+        job: &JobHandle,
+    ) -> Result<AskDraftView, Error> {
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        Self::rule_entry(&mut state, caller, job).map(|view| view.clone())
+    }
+
+    pub(crate) fn keep_rule(
+        &self,
+        caller: &Caller,
+        job: &JobHandle,
+    ) -> Result<AskDraftView, Error> {
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let view = Self::rule_entry(&mut state, caller, job)?;
+        if view.state != AskState::Ready {
+            return Err(Error::Conflict);
+        }
+        view.state = AskState::Kept;
+        Ok(view.clone())
     }
 }

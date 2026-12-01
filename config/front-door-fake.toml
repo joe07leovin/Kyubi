@@ -23,3 +23,5 @@ confirm_tags = 100
 review_ms = 300000
 unsure_tags = 12
 cell_bytes = 256
+# Largest document one upload may carry.
+document_bytes = 1048576

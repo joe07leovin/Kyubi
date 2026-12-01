@@ -54,6 +54,8 @@ pub struct FakeSettings {
     pub unsure_tags: NonZeroUsize,
     /// Longest value a person may type into one field.
     pub cell_bytes: NonZeroUsize,
+    /// Largest document one upload may carry (the real engine's `document_bytes`).
+    pub document_bytes: NonZeroUsize,
 }
 impl FakeSettings {
     /// Load the small bundled simulator, not production runtime state.
@@ -191,7 +193,7 @@ impl FakeEngine {
         });
         Ok(Arc::new(Self {
             plant,
-            ask: crate::fake_ask::AskSim::new(config.at_ms)?,
+            ask: crate::fake_ask::AskSim::new(config.at_ms, config.document_bytes.get())?,
             packages: crate::fake_packages::PackagesSim::new(),
             config,
             snapshot,
@@ -242,11 +244,11 @@ impl FakeEngine {
             ask_field: Some(self.clone()),
             data: fake_data.clone().map(|d| d as Arc<dyn DataQuery>),
             ask_data: fake_data.map(|d| d as Arc<dyn AskData>),
-            uploads: None,
+            uploads: Some(self.clone()),
             rules: None,
             learning: Some(self.clone()),
             writes: Some(self.clone()),
-            ask: None,
+            ask: Some(self.clone()),
         }
     }
     /// Exact five read cases for the unchanged public contract suite.
@@ -573,6 +575,24 @@ impl Context for FakeEngine {
     async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
         increment(&self.review_calls);
         self.plant.apply(caller, &reviewed)
+    }
+}
+#[async_trait]
+impl Uploads for FakeEngine {
+    async fn upload(&self, _: &Caller, file: DocumentUpload) -> Result<DocumentUploaded, Error> {
+        self.ask.keep_document(file)
+    }
+}
+#[async_trait]
+impl AskRules for FakeEngine {
+    async fn start(&self, caller: &Caller, sentence: AskSentence) -> Result<JobHandle, Error> {
+        self.ask.start_rule(caller, sentence)
+    }
+    async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<AskDraftView, Error> {
+        self.ask.rule_draft(caller, job)
+    }
+    async fn keep(&self, caller: &Caller, job: &JobHandle) -> Result<AskDraftView, Error> {
+        self.ask.keep_rule(caller, job)
     }
 }
 #[async_trait]
