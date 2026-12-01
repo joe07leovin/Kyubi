@@ -43,6 +43,11 @@ impl Destination for Memory {
     }
 }
 
+/// No kind stays in force (the range is read from its own records only).
+fn no_record_in_force(_: &kyubi_core::Kind) -> bool {
+    false
+}
+
 fn rows(n: usize) -> NonZeroUsize {
     NonZeroUsize::new(n).unwrap()
 }
@@ -105,6 +110,7 @@ async fn export(records: Vec<Record>, batch_rows: usize) -> (Exported, Memory) {
         range,
         rows(batch_rows),
         &shipped_format("readable-row").unwrap(),
+        &no_record_in_force,
         &mut memory,
     )
     .await
@@ -294,7 +300,7 @@ async fn every_column_type_round_trips_to_its_arrow_type() {
     let writer = Writer::load(&shipped_formats().unwrap(), EVERY_TYPE).unwrap();
     let mut memory = Memory::default();
     // One row group, so the file reads back as one batch.
-    write_range_with(&store, range, rows(values.len()), writer, &mut memory)
+    write_range_with(&store, range, rows(values.len()), writer, &no_record_in_force, &mut memory)
         .await
         .unwrap();
     let batches = read(&memory.files["readings"]);
@@ -348,7 +354,7 @@ async fn a_profile_naming_another_parquet_type_is_refused() {
     let writer = Writer::load(&shipped_formats().unwrap(), &text).unwrap();
     let (store, range) = sealed(records(&matrix::readings(&sample_log(), &[Typed::U64(1)]))).await;
     let mut memory = Memory::default();
-    let result = write_range_with(&store, range, rows(1), writer, &mut memory).await;
+    let result = write_range_with(&store, range, rows(1), writer, &no_record_in_force, &mut memory).await;
     assert!(
         matches!(&result, Err(ExportError::Profile(why)) if why.contains("INT64")),
         "{result:?}"
@@ -381,6 +387,7 @@ async fn a_refused_record_fails_the_whole_export() {
         range,
         rows(1),
         &shipped_format("readable-row").unwrap(),
+        &no_record_in_force,
         &mut memory,
     )
     .await;
@@ -472,8 +479,55 @@ async fn an_empty_range_is_refused() {
         SeqId::FIRST..SeqId::FIRST,
         rows(1),
         &shipped_format("readable-row").unwrap(),
+        &no_record_in_force,
         &mut memory,
     )
     .await;
     assert!(matches!(result, Err(ExportError::Empty)), "{result:?}");
+}
+
+/// A range that starts after a context set resolves its readings against that set, as if the
+/// log had been read from its start: the context set in force is found before the range, and
+/// with no kind in force the same readings have no context (a recorded loss).
+#[tokio::test]
+async fn a_range_reads_against_the_context_in_force_where_it_starts() {
+    let log = records(&matrix::readings_in_context(&[Typed::I64(1), Typed::I64(2)]));
+    let (store, range) = sealed(log).await;
+    // From the first reading on: the context set is before the range.
+    let start = range.start.next().unwrap();
+    let in_force = |kind: &kyubi_core::Kind| {
+        <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(kind)
+    };
+    let machine = |in_force: &dyn Fn(&kyubi_core::Kind) -> bool| {
+        let store = &store;
+        let range = start..range.end;
+        async move {
+            let mut memory = Memory::default();
+            let exported = write_range(
+                store,
+                range,
+                rows(8),
+                &shipped_format("readable-row").unwrap(),
+                in_force,
+                &mut memory,
+            )
+            .await
+            .unwrap();
+            let readings = read(&memory.files["readings"]);
+            let column = column::<StringArray>(&readings[0], "machine");
+            (
+                (0..column.len())
+                    .map(|n| (!column.is_null(n)).then(|| column.value(n).to_owned()))
+                    .collect::<Vec<_>>(),
+                exported.lost.is_some(),
+            )
+        }
+    };
+    let (resolved, lost) = machine(&in_force).await;
+    assert_eq!(resolved.len(), 2);
+    assert!(resolved.iter().all(Option::is_some), "{resolved:?}");
+    assert!(!lost);
+    let (unresolved, lost) = machine(&no_record_in_force).await;
+    assert!(unresolved.iter().all(Option::is_none), "{unresolved:?}");
+    assert!(lost, "a context path that does not resolve is a recorded loss");
 }

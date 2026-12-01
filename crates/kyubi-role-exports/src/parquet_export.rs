@@ -43,8 +43,11 @@ pub(crate) fn export(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
+    // The range's readings resolve against the context in force where it starts: the kinds'
+    // owners say which stay in force.
+    let in_force = |kind: &kyubi_core::Kind| owners.iter().any(|o| o.owns(kind) && o.in_force());
     let exported = runtime.block_on(kyubi_parquet::write_range(
-        &reader, range, batch_rows, &format, &mut files,
+        &reader, range, batch_rows, &format, &in_force, &mut files,
     ))?;
     // Dropped on any failure above: what was staged and the directory are removed.
     files.claimed.publish()?;

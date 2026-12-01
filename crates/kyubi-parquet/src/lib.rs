@@ -11,7 +11,7 @@ use std::{future::poll_fn, io::Write, num::NonZeroUsize, ops::Range};
 
 use kyubi_clr::output::Family;
 use kyubi_clr::writer::{Writer, shipped_formats, shipped_profile};
-use kyubi_core::{Envelope, LogReplay, LogStoreError, SeqId};
+use kyubi_core::{Envelope, Kind, LogReplay, LogStoreError, SeqId};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExportError {
@@ -95,7 +95,9 @@ pub fn shipped_format(id: &str) -> Result<String, ExportError> {
     Ok(writer.profile().cite())
 }
 
-/// Write one immutable sequence range as the rows of the shipped `format` (`id@version`).
+/// Write one immutable sequence range as the rows of the shipped `format` (`id@version`);
+/// `in_force` says which record kinds stay in force until the next of their kind (the kinds'
+/// owners say), so the range's readings resolve against the context in force where it starts.
 ///
 /// # Errors
 /// As [`write_range_with`], and the format is not shipped at that version.
@@ -104,14 +106,40 @@ pub async fn write_range<D: Destination>(
     range: Range<SeqId>,
     batch_rows: NonZeroUsize,
     format: &str,
+    in_force: &dyn Fn(&Kind) -> bool,
     destination: &mut D,
 ) -> Result<Exported, ExportError> {
     let writer = Writer::shipped(format).map_err(ExportError::Format)?;
-    write_range_with(log, range, batch_rows, writer, destination).await
+    write_range_with(log, range, batch_rows, writer, in_force, destination).await
+}
+
+/// The newest record before `from` whose kind stays in force (`in_force`): what the records
+/// from `from` on are read against, as if the log had been read from its start.
+///
+/// # Errors
+/// The log does not replay.
+async fn in_force_before(
+    log: &dyn LogReplay,
+    from: SeqId,
+    in_force: &dyn Fn(&Kind) -> bool,
+) -> Result<Option<Envelope>, ExportError> {
+    let mut newest = None;
+    let mut replay = log.replay(SeqId::FIRST);
+    while let Some(next) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
+        let envelope = next?;
+        if envelope.id() >= from {
+            break;
+        }
+        if in_force(&envelope.kind()) {
+            newest = Some(envelope);
+        }
+    }
+    Ok(newest)
 }
 
 /// Write one immutable sequence range as `writer`'s rows, `batch_rows` records per CLR batch
-/// and at most `batch_rows` rows per row group.
+/// and at most `batch_rows` rows per row group, read against the record in force where it
+/// starts (`in_force`, as [`write_range`]).
 ///
 /// # Errors
 /// The range is empty or incomplete, the profile writes no rows or its columns cannot be
@@ -121,6 +149,7 @@ pub async fn write_range_with<D: Destination>(
     range: Range<SeqId>,
     batch_rows: NonZeroUsize,
     mut writer: Writer,
+    in_force: &dyn Fn(&Kind) -> bool,
     destination: &mut D,
 ) -> Result<Exported, ExportError> {
     if range.is_empty() {
@@ -133,6 +162,9 @@ pub async fn write_range_with<D: Destination>(
         )));
     }
     writer.open(log.log().clone());
+    if let Some(record) = in_force_before(log, range.start, in_force).await? {
+        writer.resume(&record);
+    }
     let mut tables = encode::Tables::new(writer.profile().clone(), batch_rows);
     let mut not_sent = 0;
     let mut replay = log.replay(range.start);

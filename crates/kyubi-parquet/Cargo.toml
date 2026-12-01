@@ -24,5 +24,6 @@ thiserror.workspace = true
 [dev-dependencies]
 kyubi-clr = { path = "../kyubi-clr", features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
+kyubi-context-contract.workspace = true
 bytes.workspace = true
 tokio = { workspace = true, features = ["rt", "macros"] }
