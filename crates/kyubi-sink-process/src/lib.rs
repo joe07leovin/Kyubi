@@ -289,7 +289,7 @@ impl Gates {
                         serde_json::Value::String(gate.capability.into()),
                     )
                     .ok()
-                    .filter(|c| *c != kyubi_adapter_contract::adapter_sink::Capability::Unknown)
+                    .filter(|c| !c.is_unknown())
                     .ok_or_else(|| {
                         Error::Detail(format!("Unknown sink capability {}", gate.capability))
                     })?;
@@ -2389,7 +2389,7 @@ mod gate_tests {
         manifest.sink = Some(kyubi_adapter_contract::adapter_sink::Declaration {
             capabilities: [Capability::Validate, Capability::Deliver]
                 .into_iter()
-                .chain(capabilities.iter().copied())
+                .chain(capabilities.iter().cloned())
                 .collect(),
             policy: toml::from_str(include_str!("../../../config/sink-process-defaults.toml"))
                 .unwrap(),
@@ -2442,7 +2442,7 @@ mod gate_tests {
     #[test]
     fn a_package_declaring_an_unknown_capability_is_loaded_without_hold() {
         let unknown: Capability = serde_json::from_str("\"a_future_capability\"").unwrap();
-        assert_eq!(unknown, Capability::Unknown);
+        assert_eq!(unknown, Capability::Unknown("a_future_capability".into()));
         let package = manifest(&[unknown]);
         package.sink.as_ref().unwrap().validate().unwrap();
         assert!(!super::understands_hold(&package));

@@ -1,7 +1,9 @@
 """Disposable loopback S3 simulator: signed path-style object GET/PUT/DELETE with ETags and
 conditional writes (If-None-Match: *, If-Match), bucket HEAD, and ListObjectsV2 with
 continuation tokens. Every PUT's condition is appended to <root>/wire.log. With <root>/ignore
-present it ignores conditions, as a store without conditional writes would.
+present it ignores conditions, as a store without conditional writes would. With
+<root>/refuse-token present it answers a listing that carries a continuation token with 400
+(InvalidArgument), as a bucket does for a token it did not give or that has expired.
 
 A simulator, not S3: what it shows about a real bucket (AWS, MinIO) stays assumed until a test
 runs against one.
@@ -52,6 +54,9 @@ class Bucket(BaseHTTPRequestHandler):
             bucket = "/" + self.path.strip("/").split("/")[0] + "/"
             prefix = self.params.get("prefix", [""])[0]
             after = self.params.get("continuation-token", [""])[0]
+            if after and (root / "refuse-token").exists():
+                self.reply(400, b"<Error><Code>InvalidArgument</Code></Error>")
+                return
             keys = int(self.params.get("max-keys", ["1000"])[0])
             names = sorted(k[len(bucket):] for k in objects
                            if k.startswith(bucket) and k[len(bucket):].startswith(prefix)

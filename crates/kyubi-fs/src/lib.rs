@@ -16,24 +16,6 @@ pub struct VolumeBytes {
     /// Bytes available to this caller.
     pub available: u64,
 }
-/// The reparse tag of the object at `path` without following it: `Some` when it is a Windows
-/// reparse point (`FindFirstFileW`'s `dwReserved0`), `None` when it is not one, and always `None`
-/// off Windows (a link there is a symlink, which `std` already tells).
-///
-/// # Errors
-/// The object cannot be found or read.
-pub fn reparse_tag(path: &Path) -> io::Result<Option<u32>> {
-    #[cfg(windows)]
-    {
-        windows::reparse_tag(path)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = path;
-        Ok(None)
-    }
-}
-
 /// Whether a reparse tag is a name surrogate (bit 29: a symbolic link, a junction or mount point),
 /// which stands for another path and so must not be followed. Other tags (a cloud-files
 /// placeholder of OneDrive, a deduplicated file, a WIM or an NFS node) keep the object's own name
@@ -228,6 +210,11 @@ pub fn create_dir_durable(dir: &Path) -> io::Result<()> {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;
+
+mod plain_dir;
+#[cfg(unix)]
+mod plain_dir_unix;
+pub use plain_dir::{DirEntry, EntryKind, PlainDir, stands_for_another_path};
 
 pub mod calendar;
 pub mod free_space;
@@ -572,15 +559,6 @@ mod tests {
         ] {
             assert_eq!(is_name_surrogate_tag(tag), surrogate, "{tag:#x}");
         }
-    }
-
-    #[test]
-    fn a_plain_folder_and_file_have_no_reparse_tag() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("f");
-        std::fs::write(&file, b"x").unwrap();
-        assert_eq!(reparse_tag(dir.path()).unwrap(), None);
-        assert_eq!(reparse_tag(&file).unwrap(), None);
     }
 
     #[test]

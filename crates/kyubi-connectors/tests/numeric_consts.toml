@@ -890,3 +890,8 @@ reason = "format fact of the conditional register-block form: the status registe
 name = "PROBE_CHUNK"
 file = "kyubi-fs/src/free_space.rs"
 reason = "write buffer of the free-space probe, not a limit: the probe writes exactly its bounded size (one batch, within disk.resume_margin_bytes) whatever the buffer"
+
+[[accepted]]
+name = "READ_WORDS"
+file = "kyubi-fs/src/windows.rs"
+reason = "size of the buffer one folder read fills, not a limit: what a listing returns is bounded by its caller (the walk budget), whatever the buffer"

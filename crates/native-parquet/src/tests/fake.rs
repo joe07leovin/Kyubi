@@ -325,24 +325,81 @@ impl<S: Store + ?Sized> Store for Shared<S> {
     }
 }
 
+/// What the seam does as a folder is opened, before the filesystem is asked: a side effect (a
+/// folder swapped for a link), or a refusal it makes up (permission denied) for that folder.
+pub type BeforeOpen = Arc<dyn Fn(&str) -> Option<std::io::ErrorKind> + Send + Sync>;
+
 /// Directories as the real filesystem gives them, with every entry the filesystem hands over
 /// counted here, by the seam itself: what a listing cost is read from this, not from what the
-/// listing says it read.
+/// listing says it read. A test may also act as a folder is opened (`before_open`, given its
+/// name): put a link in its place, or refuse it, on any platform and as any user.
 #[derive(Clone, Default)]
-pub struct CountingDirs(pub Arc<std::sync::atomic::AtomicU64>);
+pub struct CountingDirs {
+    counted: Arc<std::sync::atomic::AtomicU64>,
+    before_open: Option<BeforeOpen>,
+}
 
 impl CountingDirs {
     pub fn entries(&self) -> u64 {
-        self.0.load(std::sync::atomic::Ordering::SeqCst)
+        self.counted.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The same, acting as each child folder is opened.
+    pub fn before_open(
+        f: impl Fn(&str) -> Option<std::io::ErrorKind> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            before_open: Some(Arc::new(f)),
+            ..Self::default()
+        }
+    }
+
+    fn wrap(&self, dir: Box<dyn crate::storage::Dir>) -> Box<dyn crate::storage::Dir> {
+        Box::new(Counted {
+            inner: dir,
+            seam: self.clone(),
+        })
+    }
+}
+
+struct Counted {
+    inner: Box<dyn crate::storage::Dir>,
+    seam: CountingDirs,
+}
+
+impl crate::storage::Dir for Counted {
+    fn next_entry(&mut self) -> Option<std::io::Result<kyubi_fs::DirEntry>> {
+        let entry = self.inner.next_entry();
+        if entry.is_some() {
+            self.seam
+                .counted
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        entry
+    }
+    fn open_child(&self, name: &str) -> std::io::Result<Option<Box<dyn crate::storage::Dir>>> {
+        if let Some(kind) = self.seam.before_open.as_ref().and_then(|f| f(name)) {
+            return Err(kind.into());
+        }
+        Ok(self.inner.open_child(name)?.map(|d| self.seam.wrap(d)))
     }
 }
 
 impl crate::storage::Dirs for CountingDirs {
-    fn open(&self, path: &std::path::Path) -> std::io::Result<crate::storage::Entries> {
-        let counter = self.0.clone();
-        Ok(Box::new(std::fs::read_dir(path)?.inspect(move |_| {
-            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        })))
+    fn open(
+        &self,
+        path: &std::path::Path,
+    ) -> std::io::Result<Option<Box<dyn crate::storage::Dir>>> {
+        if let Some(kind) = self.before_open.as_ref().and_then(|f| {
+            f(path
+                .file_name()
+                .and_then(std::ffi::OsStr::to_str)
+                .unwrap_or_default())
+        }) {
+            return Err(kind.into());
+        }
+        Ok(kyubi_fs::PlainDir::open(path)?
+            .map(|d| self.wrap(Box::new(d) as Box<dyn crate::storage::Dir>)))
     }
 }
 

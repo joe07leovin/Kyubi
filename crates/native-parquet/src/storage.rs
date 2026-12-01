@@ -200,22 +200,39 @@ impl Folder {
 /// stopped, never all at once and never sorted (a folder may hold any number).
 struct Level {
     base: String,
-    entries: Entries,
+    dir: Box<dyn Dir>,
 }
 
-/// The entries of one folder, as the filesystem hands them over.
-pub(crate) type Entries = Box<dyn Iterator<Item = std::io::Result<std::fs::DirEntry>> + Send>;
+/// An open plain folder: read entry by entry, and the source of its child folders, so a folder
+/// is only ever entered through the one its parent has open.
+pub(crate) trait Dir: Send {
+    /// The next entry, as the filesystem hands it over.
+    fn next_entry(&mut self) -> Option<std::io::Result<kyubi_fs::DirEntry>>;
+    /// The plain folder `name` inside this one; none when it is gone, is not a folder, or is a
+    /// link (see [`kyubi_fs::PlainDir::open_child`]).
+    fn open_child(&self, name: &str) -> std::io::Result<Option<Box<dyn Dir>>>;
+}
 
-/// The one place a folder is read: a seam, so a test counts the entries the filesystem really
-/// handed over instead of trusting what the walk says it read.
+impl Dir for kyubi_fs::PlainDir {
+    fn next_entry(&mut self) -> Option<std::io::Result<kyubi_fs::DirEntry>> {
+        self.next()
+    }
+    fn open_child(&self, name: &str) -> std::io::Result<Option<Box<dyn Dir>>> {
+        Ok(kyubi_fs::PlainDir::open_child(self, name)?.map(|d| Box::new(d) as Box<dyn Dir>))
+    }
+}
+
+/// The one place a folder is opened: a seam, so a test counts the entries the filesystem really
+/// handed over instead of trusting what the walk says it read, and can put a link or a refusal
+/// in the way of a folder as it is opened.
 pub(crate) trait Dirs: Send + Sync {
-    fn open(&self, path: &Path) -> std::io::Result<Entries>;
+    fn open(&self, path: &Path) -> std::io::Result<Option<Box<dyn Dir>>>;
 }
 
 struct StdDirs;
 impl Dirs for StdDirs {
-    fn open(&self, path: &Path) -> std::io::Result<Entries> {
-        Ok(Box::new(std::fs::read_dir(path)?))
+    fn open(&self, path: &Path) -> std::io::Result<Option<Box<dyn Dir>>> {
+        Ok(kyubi_fs::PlainDir::open(path)?.map(|d| Box::new(d) as Box<dyn Dir>))
     }
 }
 
@@ -232,60 +249,6 @@ fn token(id: u64) -> String {
     format!("walk-{id}")
 }
 
-/// A plain folder: not a link, and on Windows not a reparse point that stands for another path
-/// (a junction, a mount point, a symbolic link, which a link swapped in for a folder since it
-/// was listed is). Other reparse points (a OneDrive placeholder, a deduplicated folder) keep
-/// their own entries and are listed.
-fn plain_dir(path: &Path, meta: &std::fs::Metadata) -> bool {
-    meta.is_dir()
-        && !meta.file_type().is_symlink()
-        && !stands_for_another_path(reparse_point(meta), || kyubi_fs::reparse_tag(path))
-}
-
-/// Whether a folder flagged a reparse point (or not) is a link to skip: only a name surrogate
-/// tag is. A tag that cannot be read is skipped too (a folder not known to be plain is not
-/// entered). The tag is read only for a flagged folder, through `tag`: the seam a test gives
-/// tags on any platform.
-fn stands_for_another_path(
-    flagged: bool,
-    tag: impl FnOnce() -> std::io::Result<Option<u32>>,
-) -> bool {
-    flagged
-        && match tag() {
-            Ok(Some(tag)) => kyubi_fs::is_name_surrogate_tag(tag),
-            Ok(None) => false,
-            Err(_) => true,
-        }
-}
-
-#[cfg(windows)]
-fn reparse_point(meta: &std::fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(not(windows))]
-fn reparse_point(_: &std::fs::Metadata) -> bool {
-    false
-}
-
-/// Open a folder for listing after checking, by `symlink_metadata`, that it is a plain folder
-/// at this moment: a link (or a junction) is not entered. A folder that is gone is none.
-fn open_plain_dir(dirs: &dyn Dirs, path: &Path) -> std::io::Result<Option<Entries>> {
-    match std::fs::symlink_metadata(path) {
-        Ok(meta) if plain_dir(path, &meta) => {}
-        Ok(_) => return Ok(None),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    }
-    match dirs.open(path) {
-        Ok(entries) => Ok(Some(entries)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
 /// One page of a folder listing. Entries are read in the order the folders give them, a bounded
 /// number: at most `keys` files are returned and at most `budget` directory entries read, in
 /// all the folders together, whatever one folder holds. Where the page stops, the folders it has
@@ -293,7 +256,6 @@ fn open_plain_dir(dirs: &dyn Dirs, path: &Path) -> std::io::Result<Option<Entrie
 /// Symbolic links and reparse points are never followed (nor listed): a planted loop cannot
 /// make a listing walk forever. Folders deeper than `depth` are not read.
 struct Walk<'a> {
-    dirs: &'a dyn Dirs,
     resume: &'a mut Resume,
     /// Files wanted in this page.
     keys: usize,
@@ -322,16 +284,18 @@ impl Walk<'_> {
     /// when every folder was read.
     fn read(&mut self) -> bool {
         while !self.stopped() {
+            let open_levels = self.resume.levels.len();
             let Some(level) = self.resume.levels.last_mut() else {
                 return true;
             };
-            let Some(entry) = level.entries.next() else {
+            let Some(entry) = level.dir.next_entry() else {
                 self.resume.levels.pop();
                 continue;
             };
             self.visited += 1;
             let entry = match entry {
                 Ok(entry) => entry,
+                // Gone since it was listed.
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(e) => {
                     // The rest of this folder cannot be read: it is left, and reported.
@@ -341,61 +305,30 @@ impl Walk<'_> {
                     continue;
                 }
             };
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
             let full = if level.base.is_empty() {
-                name
+                entry.name.clone()
             } else {
-                format!("{}/{name}", level.base)
+                format!("{}/{}", level.base, entry.name)
             };
-            let kind = match entry.file_type() {
-                Ok(kind) => kind,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => {
-                    self.skip(&full, &e);
-                    continue;
-                }
-            };
-            if kind.is_symlink() {
-                continue;
-            }
-            if kind.is_dir() {
-                // Folders deeper than the bound are not read.
-                if self.resume.levels.len() <= self.depth {
-                    match open_plain_dir(self.dirs, &entry.path()) {
-                        Ok(Some(entries)) => self.resume.levels.push(Level {
-                            base: full,
-                            entries,
-                        }),
+            match entry.kind {
+                // Folders deeper than the bound are not read. A folder is opened through its
+                // parent's handle, which refuses a link: one swapped in since the entry was
+                // listed is not entered.
+                kyubi_fs::EntryKind::Dir if open_levels <= self.depth => {
+                    match level.dir.open_child(&entry.name) {
+                        Ok(Some(dir)) => self.resume.levels.push(Level { base: full, dir }),
                         Ok(None) => {}
                         Err(e) => self.skip(&full, &e),
                     }
                 }
-            } else {
-                // Not followed past what `file_type` said: a link swapped in since is not read.
-                let meta = match std::fs::symlink_metadata(entry.path()) {
-                    Ok(meta) => meta,
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                    Err(e) => {
-                        self.skip(&full, &e);
-                        continue;
-                    }
-                };
-                if !meta.is_file() {
-                    continue;
-                }
-                let modified_ms = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .and_then(|d| i64::try_from(d.as_millis()).ok())
-                    .unwrap_or_default();
-                self.out.push(Listed {
+                kyubi_fs::EntryKind::File => self.out.push(Listed {
                     name: full,
-                    bytes: meta.len(),
-                    modified_ms,
-                });
+                    bytes: entry.len,
+                    modified_ms: entry.modified_ms,
+                }),
+                // A link, or anything that is not a file or a folder, is neither entered nor
+                // listed; a folder deeper than the bound is not read.
+                kyubi_fs::EntryKind::Dir | kyubi_fs::EntryKind::Other => {}
             }
         }
         self.resume.levels.is_empty()
@@ -511,11 +444,11 @@ impl Store for Folder {
             Some(resume) => (resume, 0, None),
             None => {
                 let root = self.path(prefix)?;
-                let (levels, unreadable, why) = match open_plain_dir(self.dirs.as_ref(), &root) {
-                    Ok(Some(entries)) => (
+                let (levels, unreadable, why) = match self.dirs.open(&root) {
+                    Ok(Some(dir)) => (
                         vec![Level {
                             base: prefix.to_owned(),
-                            entries,
+                            dir,
                         }],
                         0,
                         None,
@@ -532,7 +465,6 @@ impl Store for Folder {
             }
         };
         let mut walk = Walk {
-            dirs: self.dirs.as_ref(),
             resume: &mut resume,
             keys: bounds.keys,
             budget: bounds.entries,
@@ -815,20 +747,20 @@ impl Store for BucketSession {
         Ok(Removed::Gone)
     }
     /// `ListObjectsV2` (path style), signed as a GET on the bucket with its query.
+    ///
+    /// A continuation token the bucket refuses (`400`: it is not one it gave, or it has expired)
+    /// is not an error that repeats for ever: the listing begins again at the prefix, once, and
+    /// says so with [`Page::restarted`] (see [`Store::list`]). A refusal of the first request
+    /// is a failure as any other.
     async fn list(&self, prefix: &str, after: Option<&str>, bounds: PageBounds) -> Result<Page> {
-        let mut action = self.bucket.get_object(Some(self.credentials()?), "");
-        let root = format!("{}/", self.prefix);
-        let query = action.query_mut();
-        query.insert("list-type", "2");
-        query.insert("prefix", format!("{root}{prefix}"));
-        query.insert("max-keys", bounds.keys.to_string());
-        if let Some(token) = after {
-            query.insert("continuation-token", token.to_owned());
+        let mut restarted = false;
+        let mut res = self.list_request(prefix, after, bounds).await?;
+        if after.is_some() && res.status() == StatusCode::BAD_REQUEST {
+            restarted = true;
+            res = self.list_request(prefix, None, bounds).await?;
         }
-        let res = self
-            .send(self.client.get(action.sign(self.timeout)))
-            .await?;
         ensure!(res.status().is_success(), "Bucket listing failed");
+        let root = format!("{}/", self.prefix);
         let text = String::from_utf8(Self::bounded(res, bounds.bytes).await?)?;
         let (entries, next) = listing(&text, &root)?;
         ensure!(
@@ -840,8 +772,29 @@ impl Store for BucketSession {
             entries,
             next,
             visited,
+            restarted,
             ..Page::default()
         })
+    }
+}
+
+impl BucketSession {
+    /// One signed `ListObjectsV2` request (path style) under `prefix`, from `after` when given.
+    async fn list_request(
+        &self,
+        prefix: &str,
+        after: Option<&str>,
+        bounds: PageBounds,
+    ) -> Result<Response> {
+        let mut action = self.bucket.get_object(Some(self.credentials()?), "");
+        let query = action.query_mut();
+        query.insert("list-type", "2");
+        query.insert("prefix", format!("{}/{prefix}", self.prefix));
+        query.insert("max-keys", bounds.keys.to_string());
+        if let Some(token) = after {
+            query.insert("continuation-token", token.to_owned());
+        }
+        self.send(self.client.get(action.sign(self.timeout))).await
     }
 }
 
@@ -922,6 +875,7 @@ fn listing(text: &str, root: &str) -> Result<(Vec<Listed>, Option<String>)> {
 
 #[cfg(test)]
 mod tests {
+    use super::Dirs as _;
     #[test]
     fn bucket_times_read_as_milliseconds() {
         assert_eq!(super::iso_ms("1970-01-01T00:00:01.5Z"), Some(1500));
@@ -1137,51 +1091,31 @@ mod tests {
         assert!(page.visited <= 10, "{}", page.visited);
     }
 
-    /// A folder is checked with `symlink_metadata` just before it is listed: a link put where a
-    /// folder was is not entered, and neither is a link as the prefix itself.
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn a_link_where_a_folder_was_is_not_listed() {
-        use super::Store;
-        let temp = tempfile::tempdir().unwrap();
-        let outside = temp.path().join("outside");
-        touch(&outside.join("secret"));
-        let v2 = temp.path().join("archive/v2");
-        touch(&v2.join("t=readings/real"));
-        std::os::unix::fs::symlink(&outside, v2.join("t=readings/swapped")).unwrap();
-        assert!(
-            super::open_plain_dir(&super::StdDirs, &v2.join("t=readings/swapped"))
-                .unwrap()
-                .is_none()
-        );
-        assert!(
-            super::open_plain_dir(&super::StdDirs, &v2.join("t=readings"))
-                .unwrap()
-                .is_some()
-        );
-        let archive = temp.path().join("archive");
-        let page = super::Folder::new(archive.clone())
-            .list("v2", None, bounds(100, 4))
-            .await
-            .unwrap();
-        let names: Vec<&str> = page.entries.iter().map(|l| l.name.as_str()).collect();
-        assert_eq!(names, ["v2/t=readings/real"]);
-        // The prefix itself a link: nothing is listed.
-        let linked = temp.path().join("linked");
-        std::fs::create_dir_all(&linked).unwrap();
-        std::os::unix::fs::symlink(archive.join("v2"), linked.join("v2")).unwrap();
-        let page = super::Folder::new(linked)
-            .list("v2", None, bounds(100, 4))
-            .await
-            .unwrap();
-        assert!(page.entries.is_empty() && page.next.is_none());
+    /// A link to a folder: a symbolic link on unix, a junction (which needs no privilege) on
+    /// Windows.
+    fn link(at: &std::path::Path, to: &std::path::Path) {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(to, at).unwrap();
+        #[cfg(windows)]
+        {
+            // Quoted, as cmd reads a bare `=` (in `t=readings`) as a separator.
+            use std::os::windows::process::CommandExt as _;
+            let made = std::process::Command::new("cmd")
+                .raw_arg(format!(
+                    "/C mklink /J \"{}\" \"{}\"",
+                    at.display(),
+                    to.display()
+                ))
+                .output()
+                .unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
     }
 
-    /// The same on Windows, where a junction (a reparse point that is not a symbolic link) is
-    /// the link a user can make without a privilege. Made with `mklink /J`.
-    #[cfg(windows)]
+    /// A link put where a folder was is not entered, and neither is a link as the prefix itself
+    /// (a symbolic link on unix, a junction on Windows).
     #[tokio::test]
-    async fn a_junction_where_a_folder_was_is_not_listed() {
+    async fn a_link_where_a_folder_was_is_not_listed() {
         use super::Store;
         let temp = tempfile::tempdir().unwrap();
         let outside = temp.path().join("outside");
@@ -1189,21 +1123,16 @@ mod tests {
         let archive = temp.path().join("archive");
         let v2 = archive.join("v2");
         touch(&v2.join("t=readings/real"));
-        let junction = v2.join("t=readings/swapped");
-        let made = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(&junction)
-            .arg(&outside)
-            .output()
-            .unwrap();
-        assert!(made.status.success(), "{made:?}");
+        link(&v2.join("t=readings/swapped"), &outside);
         assert!(
-            super::open_plain_dir(&super::StdDirs, &junction)
+            super::StdDirs
+                .open(&v2.join("t=readings/swapped"))
                 .unwrap()
                 .is_none()
         );
         assert!(
-            super::open_plain_dir(&super::StdDirs, &v2.join("t=readings"))
+            super::StdDirs
+                .open(&v2.join("t=readings"))
                 .unwrap()
                 .is_some()
         );
@@ -1213,48 +1142,63 @@ mod tests {
             .unwrap();
         let names: Vec<&str> = page.entries.iter().map(|l| l.name.as_str()).collect();
         assert_eq!(names, ["v2/t=readings/real"]);
-        // A junction that loops back to the archive is not walked either.
-        let again = v2.join("t=readings/loop");
-        let made = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(&again)
-            .arg(&archive)
-            .output()
-            .unwrap();
-        assert!(made.status.success(), "{made:?}");
-        let page = super::Folder::new(archive)
+        // A link that loops back to the archive is not walked either.
+        link(&v2.join("t=readings/loop"), &archive);
+        let page = super::Folder::new(archive.clone())
             .list("v2", None, bounds(100, 64))
             .await
             .unwrap();
         assert_eq!(page.entries.len(), 1);
-        // Removing a junction removes the link, not what it points at.
-        std::fs::remove_dir(&junction).unwrap();
+        // The prefix itself a link: nothing is listed.
+        let linked = temp.path().join("linked");
+        std::fs::create_dir_all(&linked).unwrap();
+        link(&linked.join("v2"), &archive.join("v2"));
+        let page = super::Folder::new(linked)
+            .list("v2", None, bounds(100, 4))
+            .await
+            .unwrap();
+        assert!(page.entries.is_empty() && page.next.is_none());
+        // Whatever the links pointed at is untouched.
         assert!(outside.join("secret").exists());
     }
 
-    /// Only a reparse point that stands for another path is skipped: a OneDrive placeholder or a
-    /// deduplicated folder carries the bit too and is listed. The tag is read only for a flagged
-    /// folder, and a folder whose tag cannot be read is not entered. (The real tags of a junction
-    /// on Windows are `a_junction_where_a_folder_was_is_not_listed`.)
-    #[test]
-    fn only_a_reparse_point_that_stands_for_another_path_is_skipped() {
-        use super::stands_for_another_path as skipped;
-        let tag = |t: u32| move || Ok(Some(t));
-        assert!(skipped(true, tag(0xA000_000C)), "symbolic link");
-        assert!(skipped(true, tag(0xA000_0003)), "junction");
-        assert!(!skipped(true, tag(0x9000_701A)), "OneDrive placeholder");
-        assert!(!skipped(true, tag(0x8000_0013)), "deduplicated");
-        assert!(!skipped(true, || Ok(None)), "no longer a reparse point");
+    /// A folder is a folder when its entry is read and a link by the time it is opened: the walk
+    /// does not enter it. The swap is made by the seam as the folder is opened, after the entry
+    /// said it was a folder, so no check made before the open could have seen it.
+    #[tokio::test]
+    async fn a_folder_swapped_for_a_link_after_it_was_listed_is_not_entered() {
+        use super::Store;
+        let temp = tempfile::tempdir().unwrap();
+        let outside = temp.path().join("outside");
+        touch(&outside.join("secret"));
+        let v2 = temp.path().join("v2");
+        touch(&v2.join("t=readings/real"));
+        touch(&v2.join("t=swapped/was-a-folder"));
+        let target = v2.join("t=swapped");
+        let swapped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seam = crate::tests::fake::CountingDirs::before_open({
+            let (target, outside, swapped) = (target.clone(), outside.clone(), swapped.clone());
+            move |name| {
+                if name == "t=swapped" {
+                    std::fs::remove_dir_all(&target).unwrap();
+                    link(&target, &outside);
+                    swapped.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+                None
+            }
+        });
+        let page = super::Folder::with_dirs(temp.path().to_path_buf(), std::sync::Arc::new(seam))
+            .list("v2", None, bounds(100, 4))
+            .await
+            .unwrap();
         assert!(
-            skipped(true, || Err(std::io::ErrorKind::PermissionDenied.into())),
-            "an unreadable tag is not entered"
+            swapped.load(std::sync::atomic::Ordering::SeqCst),
+            "never swapped"
         );
-        assert!(
-            !skipped(false, || panic!(
-                "the tag of an unflagged folder is not read"
-            )),
-            "a plain folder"
-        );
+        let names: Vec<&str> = page.entries.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names, ["v2/t=readings/real"]);
+        assert_eq!(page.unreadable, 0);
+        assert!(outside.join("secret").exists());
     }
 
     /// A page that was asked to carry on from a token it no longer holds says it began again,
@@ -1281,11 +1225,38 @@ mod tests {
         assert!(lost.restarted);
     }
 
-    /// A folder that cannot be read (no permission) is skipped and counted with its reason; the
-    /// files around it are listed and the listing ends, instead of failing.
-    #[cfg(unix)]
+    /// A folder that cannot be read is skipped and counted with its reason; the files around it
+    /// are listed and the listing ends, instead of failing. The refusal is the seam's, so it is
+    /// made on every platform and for any user (root and administrators included).
     #[tokio::test]
     async fn a_folder_that_cannot_be_read_is_skipped_and_reported() {
+        use super::Store;
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("v2/t=a/real"));
+        touch(&temp.path().join("v2/t=b/hidden"));
+        touch(&temp.path().join("v2/t=c/real"));
+        let seam = crate::tests::fake::CountingDirs::before_open(|name| {
+            (name == "t=b").then_some(std::io::ErrorKind::PermissionDenied)
+        });
+        let page = super::Folder::with_dirs(temp.path().to_path_buf(), std::sync::Arc::new(seam))
+            .list("v2", None, bounds(100, 4))
+            .await
+            .unwrap();
+        let mut names: Vec<&str> = page.entries.iter().map(|l| l.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["v2/t=a/real", "v2/t=c/real"]);
+        assert!(page.next.is_none());
+        assert_eq!(page.unreadable, 1);
+        let why = page.unreadable_why.unwrap();
+        assert!(why.starts_with("v2/t=b: "), "{why}");
+    }
+
+    /// The same on the real filesystem, with a folder the permission bits lock. The bits do not
+    /// bind root, so run as root this fails and says so, rather than passing without proving
+    /// anything (the injected refusal above is what runs for every user).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_folder_the_filesystem_refuses_is_skipped_and_reported() {
         use super::Store;
         use std::os::unix::fs::PermissionsExt;
         let temp = tempfile::tempdir().unwrap();
@@ -1294,23 +1265,22 @@ mod tests {
         touch(&temp.path().join("v2/t=c/real"));
         let locked = temp.path().join("v2/t=b");
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-        let unreadable = std::fs::read_dir(&locked).is_err();
+        let bound = std::fs::read_dir(&locked).is_err();
         let page = super::Folder::new(temp.path().to_path_buf())
             .list("v2", None, bounds(100, 4))
             .await;
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
-        if !unreadable {
-            // Run as a user the permission bits do not bind (root): nothing to prove here.
-            return;
-        }
+        assert!(
+            bound,
+            "this test needs a user the permission bits bind; it is running as one they do not \
+             (root): run it as an ordinary user"
+        );
         let page = page.unwrap();
         let mut names: Vec<&str> = page.entries.iter().map(|l| l.name.as_str()).collect();
         names.sort_unstable();
         assert_eq!(names, ["v2/t=a/real", "v2/t=c/real"]);
-        assert!(page.next.is_none());
         assert_eq!(page.unreadable, 1);
-        let why = page.unreadable_why.unwrap();
-        assert!(why.starts_with("v2/t=b: "), "{why}");
+        assert!(page.unreadable_why.unwrap().starts_with("v2/t=b: "));
     }
 
     /// Folders deeper than the bound are not listed (a hostile deep tree costs the bound).

@@ -39,26 +39,6 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
     Ok(value)
 }
 
-pub(super) fn reparse_tag(path: &Path) -> io::Result<Option<u32>> {
-    use windows_sys::Win32::{
-        Foundation::INVALID_HANDLE_VALUE,
-        Storage::FileSystem::{
-            FILE_ATTRIBUTE_REPARSE_POINT, FindClose, FindFirstFileW, WIN32_FIND_DATAW,
-        },
-    };
-    let path = wide(path)?;
-    // SAFETY: WIN32_FIND_DATAW is plain integers and arrays, valid when all zero.
-    let mut found: WIN32_FIND_DATAW = unsafe { std::mem::zeroed() };
-    // SAFETY: the path is owned and NUL terminated; `found` is a valid output.
-    let handle = unsafe { FindFirstFileW(path.as_ptr(), &mut found) };
-    if handle == INVALID_HANDLE_VALUE {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: the handle came from a successful FindFirstFileW and is closed once.
-    unsafe { FindClose(handle) };
-    Ok((found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0).then_some(found.dwReserved0))
-}
-
 pub(super) fn volume_bytes(path: &Path) -> io::Result<super::VolumeBytes> {
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     let path = wide(path)?;
@@ -299,6 +279,180 @@ pub(super) fn filesystem(dir: &Path) -> io::Result<String> {
     }
     let end = name.iter().position(|c| *c == 0).unwrap_or(name.len());
     Ok(String::from_utf16_lossy(&name[..end]).to_ascii_lowercase())
+}
+
+/// An open plain folder: a handle opened on the folder itself (a reparse point is opened as
+/// the link it is, never followed), checked to be a folder that stands for itself, and listed
+/// through that handle.
+pub(super) struct PlainDir {
+    file: std::fs::File,
+    path: std::path::PathBuf,
+    /// Entries of the last read of the handle not yet given out.
+    pending: std::collections::VecDeque<crate::DirEntry>,
+    /// Whether the next read starts the listing again.
+    first: bool,
+    finished: bool,
+}
+
+/// Bytes of one read of a folder's entries (a `u64` buffer, so entries are 8-aligned).
+const READ_WORDS: usize = 8 * 1024;
+
+pub(super) fn open(path: &Path) -> io::Result<Option<PlainDir>> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
+        FILE_LIST_DIRECTORY, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        FileAttributeTagInfo, GetFileInformationByHandleEx,
+    };
+    let file = match std::fs::OpenOptions::new()
+        .access_mode(FILE_LIST_DIRECTORY)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    // SAFETY: FILE_ATTRIBUTE_TAG_INFO is two integers, valid when all zero.
+    let mut info: FILE_ATTRIBUTE_TAG_INFO = unsafe { std::mem::zeroed() };
+    // SAFETY: the handle is open and owned by `file`; `info` is a valid output of the size given.
+    let read = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileAttributeTagInfo,
+            std::ptr::addr_of_mut!(info).cast(),
+            std::mem::size_of::<FILE_ATTRIBUTE_TAG_INFO>() as u32,
+        )
+    };
+    if read == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let plain = info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0
+        && !crate::stands_for_another_path(
+            info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0,
+            || Ok(Some(info.ReparseTag)),
+        );
+    Ok(plain.then(|| PlainDir {
+        file,
+        path: path.to_owned(),
+        pending: std::collections::VecDeque::new(),
+        first: true,
+        finished: false,
+    }))
+}
+
+impl PlainDir {
+    pub(super) fn open_child(&self, name: &str) -> io::Result<Option<PlainDir>> {
+        open(&self.path.join(name))
+    }
+
+    /// Read the next run of entries from the handle into `pending`.
+    fn fill(&mut self) -> io::Result<()> {
+        use windows_sys::Win32::{
+            Foundation::ERROR_NO_MORE_FILES,
+            Storage::FileSystem::{
+                FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ID_BOTH_DIR_INFO,
+                FileIdBothDirectoryInfo, FileIdBothDirectoryRestartInfo,
+                GetFileInformationByHandleEx,
+            },
+        };
+        let mut buffer = vec![0u64; READ_WORDS];
+        let bytes = buffer.len() * std::mem::size_of::<u64>();
+        let class = if std::mem::take(&mut self.first) {
+            FileIdBothDirectoryRestartInfo
+        } else {
+            FileIdBothDirectoryInfo
+        };
+        // SAFETY: the handle is open and owned by `self.file`; the buffer is valid for `bytes`.
+        let read = unsafe {
+            GetFileInformationByHandleEx(
+                self.file.as_raw_handle(),
+                class,
+                buffer.as_mut_ptr().cast(),
+                bytes as u32,
+            )
+        };
+        if read == 0 {
+            let e = io::Error::last_os_error();
+            if e.raw_os_error() == i32::try_from(ERROR_NO_MORE_FILES).ok() {
+                self.finished = true;
+                return Ok(());
+            }
+            return Err(e);
+        }
+        let base = buffer.as_ptr().cast::<u8>();
+        let name_at = std::mem::offset_of!(FILE_ID_BOTH_DIR_INFO, FileName);
+        let mut at = 0usize;
+        loop {
+            if at + name_at > bytes {
+                return Err(io::Error::other("a folder listing is cut short"));
+            }
+            // SAFETY: `at` is where the previous entry said the next one begins, inside the
+            // buffer (checked above); the struct is plain integers, read without alignment.
+            let info: FILE_ID_BOTH_DIR_INFO =
+                unsafe { std::ptr::read_unaligned(base.add(at).cast()) };
+            let length = info.FileNameLength as usize;
+            if at + name_at + length > bytes {
+                return Err(io::Error::other("a folder listing is cut short"));
+            }
+            let mut units = vec![0u16; length / 2];
+            // SAFETY: the name's `length` bytes are inside the buffer (checked above) and `units`
+            // holds `length / 2` units; the regions do not overlap.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    base.add(at + name_at),
+                    units.as_mut_ptr().cast::<u8>(),
+                    length / 2 * 2,
+                );
+            }
+            if let Ok(name) = String::from_utf16(&units)
+                && name != "."
+                && name != ".."
+            {
+                let flagged = info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0;
+                // For a reparse point the entry's extended-attribute size is its tag.
+                let surrogate = crate::stands_for_another_path(flagged, || Ok(Some(info.EaSize)));
+                let kind = if surrogate {
+                    crate::EntryKind::Other
+                } else if info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
+                    crate::EntryKind::Dir
+                } else {
+                    crate::EntryKind::File
+                };
+                // FILETIME counts 100 ns from 1601; the Unix epoch is 11_644_473_600 s later.
+                let modified_ms = (info.LastWriteTime / 10_000) - 11_644_473_600_000;
+                self.pending.push_back(crate::DirEntry {
+                    name,
+                    kind,
+                    len: u64::try_from(info.EndOfFile).unwrap_or_default(),
+                    modified_ms,
+                });
+            }
+            if info.NextEntryOffset == 0 {
+                break;
+            }
+            at += info.NextEntryOffset as usize;
+        }
+        Ok(())
+    }
+}
+
+impl Iterator for PlainDir {
+    type Item = io::Result<crate::DirEntry>;
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if let Some(entry) = self.pending.pop_front() {
+                return Some(Ok(entry));
+            }
+            if self.finished {
+                return None;
+            }
+            if let Err(e) = self.fill() {
+                self.finished = true;
+                return Some(Err(e));
+            }
+        }
+    }
 }
 
 #[cfg(test)]

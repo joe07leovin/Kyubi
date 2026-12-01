@@ -1,7 +1,7 @@
 //! Archive tests (rules 14): load, failure and hostile input, through the storage seam.
 mod bucket;
 mod commit;
-mod fake;
+pub(crate) mod fake;
 mod hostile;
 mod kat;
 mod load;

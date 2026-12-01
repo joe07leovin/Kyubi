@@ -169,11 +169,17 @@ between a check and the delete in which a part a writer is about to confirm can 
   listing's (another listing began, or the writer restarted) begins again from `v2` and says so
   (`Page::restarted`): the scan then drops what its earlier pages counted, so no file is counted
   twice. This is one contract for both stores (written on `Store::list`): a store carries on
-  from the token it gave, or begins again and says so. Before a folder is listed it is checked
-  with `symlink_metadata`: a link, or on Windows a reparse point that stands for another path (a
-  symbolic link, a junction or mount point: the tag's name-surrogate bit, read with
-  `FindFirstFileW`'s `dwReserved0`), is neither entered nor listed, so a planted loop or a link
-  swapped in for a folder since it was seen is not followed. Other reparse points (a OneDrive
+  from the token it gave, or begins again and says so. A bucket does the same when it refuses a
+  continuation token (`400`: not one it gave, or expired): the listing begins again at the prefix
+  once, never an error that repeats. A scan also begins again when the filter of names is rebuilt
+  after a merge, so what it counted against the old filter is never set against the new names.
+  A folder is opened through `kyubi_fs::PlainDir`, which refuses a link in the same call that
+  opens it (unix: `openat` with `O_NOFOLLOW | O_DIRECTORY`; Windows: `CreateFileW` on the
+  reparse point itself, then the handle is checked), and is listed, and its children opened,
+  through that handle: a link, or on Windows a reparse point that stands for another path (a
+  symbolic link, a junction or mount point: the tag name-surrogate bit), is neither entered nor
+  listed, and a link swapped in for a folder since it was seen is not followed, with no check
+  before the open to be outrun. Other reparse points (a OneDrive
   placeholder, a deduplicated folder) keep their own entries and are listed. It goes no deeper
   than `max_walk_depth` below `v2`.
 - **A sweep never fails a delivery.** It runs after the manifest swap, so a folder it cannot read

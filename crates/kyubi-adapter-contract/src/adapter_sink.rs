@@ -26,8 +26,11 @@ pub fn site_name() -> Option<String> {
 }
 
 /// Mandatory small capability set for the sealed delivery contract.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+///
+/// Written as its snake_case name. A name this host does not know is read as
+/// [`Capability::Unknown`] with the name kept, and written back as that name, so a manifest
+/// this host reads and writes again keeps what a newer host declared.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Capability {
     /// Adapter-owned settings validation, without evidence delivery.
     Validate,
@@ -56,11 +59,68 @@ pub enum Capability {
     /// package to change. The host sends [`Operation::Open`]'s `holds` only to a package that
     /// declares this, and the package answers `held` only after the host said it understands it.
     Hold,
-    /// A capability this host does not know (a newer package's): kept and ignored, so an older
-    /// host still loads the package and simply never uses what it does not know. It is never
-    /// declared by name and never gates anything.
-    #[serde(other)]
-    Unknown,
+    /// A capability this host does not know (a newer package's), by the name it was declared
+    /// with: kept and ignored, so an older host still loads the package and simply never uses
+    /// what it does not know, and writes the name back unchanged. It never gates anything.
+    Unknown(String),
+}
+
+impl Capability {
+    /// The name the capability is written as.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Validate => "validate",
+            Self::Deliver => "deliver",
+            Self::Context => "context",
+            Self::Rules => "rules",
+            Self::Window => "window",
+            Self::Describe => "describe",
+            Self::Arrived => "arrived",
+            Self::Mapped => "mapped",
+            Self::Preview => "preview",
+            Self::Hold => "hold",
+            Self::Unknown(name) => name,
+        }
+    }
+
+    /// The capability a name stands for: [`Capability::Unknown`] with the name when it is not
+    /// one this host knows.
+    #[must_use]
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "validate" => Self::Validate,
+            "deliver" => Self::Deliver,
+            "context" => Self::Context,
+            "rules" => Self::Rules,
+            "window" => Self::Window,
+            "describe" => Self::Describe,
+            "arrived" => Self::Arrived,
+            "mapped" => Self::Mapped,
+            "preview" => Self::Preview,
+            "hold" => Self::Hold,
+            other => Self::Unknown(other.to_owned()),
+        }
+    }
+
+    /// Whether this host does not know the capability.
+    #[must_use]
+    pub const fn is_unknown(&self) -> bool {
+        matches!(self, Self::Unknown(_))
+    }
+}
+
+impl Serialize for Capability {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for Capability {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = std::borrow::Cow::<str>::deserialize(deserializer)?;
+        Ok(Self::from_name(&name))
+    }
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

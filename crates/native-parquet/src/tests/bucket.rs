@@ -641,6 +641,45 @@ async fn over_the_s3_wire_the_swap_names_the_version_it_read() {
     );
 }
 
+/// A bucket that refuses a continuation token (not one it gave, or one that has expired) does
+/// not fail the listing for ever: the next page begins again at the prefix and says so, and a
+/// listing that carries on says nothing. The simulator answers `400` to the token.
+#[tokio::test]
+async fn a_bucket_that_refuses_the_token_restarts_the_listing() {
+    let root = tempfile::tempdir().unwrap();
+    let sim = simulator(root.path());
+    let (settings, creds) = on_the_wire(&sim.1);
+    let mut native = Native::default();
+    native
+        .open(sample_log(), settings, vec![], creds)
+        .await
+        .unwrap();
+    native.deliver(mixed(30)).await.unwrap();
+    let store = &native.archive.as_ref().unwrap().store;
+    let bounds = crate::storage::PageBounds {
+        keys: 2,
+        bytes: 1 << 20,
+        depth: 4,
+        entries: 100_000,
+    };
+    let first = store.list("v2", None, bounds).await.unwrap();
+    assert!(!first.restarted && first.entries.len() == 2);
+    let token = first.next.clone().expect("more than two names");
+    let carried = store.list("v2", Some(&token), bounds).await.unwrap();
+    assert!(!carried.restarted, "a token the bucket took is no restart");
+    std::fs::write(root.path().join("refuse-token"), b"").unwrap();
+    let again = store.list("v2", Some(&token), bounds).await.unwrap();
+    assert!(again.restarted, "a refused token began nothing again");
+    let names = |p: &crate::storage::Page| -> Vec<String> {
+        p.entries.iter().map(|l| l.name.clone()).collect()
+    };
+    assert_eq!(names(&again), names(&first), "it began at the prefix");
+    assert!(again.next.is_some());
+    // The first request carries no token, so there is nothing to restart.
+    let fresh = store.list("v2", None, bounds).await.unwrap();
+    assert!(!fresh.restarted);
+}
+
 fn merge_tune(a: &mut Archive) {
     a.policy.chapter_positions = 64;
     a.config.window_ms = 86_400_000;
@@ -767,4 +806,53 @@ async fn a_folder_sweep_after_a_merge_keeps_the_merged_parts_and_removes_only_re
     assert_eq!(manifest_of(&s).await.orphans.kept_unknown, 0);
     let (held, words) = rebuild(&dir, &[]);
     assert!(held, "{words}");
+}
+
+/// A scan part way through when a merge rewrites the closed chapters: the writer builds its
+/// filter of names again from the rewritten chapters, and the scan begins again with it, so what
+/// it reports as kept is a floor on the unnamed files that are really there (none here; the
+/// debris is counted as the orphans it is), never what the dropped filter held less the names of
+/// the new one.
+#[tokio::test]
+async fn a_scan_under_a_rebuilt_filter_still_reports_a_floor_of_unknown_files() {
+    let envelopes = mixed(1_300);
+    let memory = Memory::default();
+    let signer = Signer::new();
+    let clock = Clock::default();
+    let scan_in_pages = |a: &mut Archive| {
+        merge_tune(a);
+        a.policy.list_page_keys = 10;
+        a.policy.max_list_pages = 1;
+    };
+    let mut w = archive(Faulty::new(memory.clone()), clock.clone(), scan_in_pages);
+    run(&mut w, &envelopes[..1_000], 1).await;
+    // A new scan is due and is part way through: its pages counted names the filter holds.
+    *clock.0.lock().unwrap() += i64::try_from(w.policy.orphan_scan_s).unwrap() * 1000 + 1;
+    let mut at = 1_000;
+    while w.held_so_far() == 0 {
+        assert!(at < 1_100, "the scan counted nothing");
+        run(&mut w, &envelopes[at..=at], 1).await;
+        at += 1;
+    }
+    let before = manifest_of(&w).await.chapters.rewritten;
+    let mut remover = archive(Faulty::new(memory.clone()), clock.clone(), merge_tune);
+    trusted(&mut remover, &signer);
+    let hold = signer.hold("ana", true);
+    loop {
+        if !remover.removal(&hold).await.unwrap().more {
+            break;
+        }
+    }
+    assert!(
+        manifest_of(&w).await.chapters.rewritten > before,
+        "the merge rewrote nothing"
+    );
+    let wanted = debris();
+    for name in &wanted {
+        memory.set(name, b"debris".to_vec());
+    }
+    run(&mut w, &envelopes[at..], 1).await;
+    let found = manifest_of(&w).await.orphans;
+    assert_eq!(found.kept_unknown, 0, "{found:?}");
+    assert_eq!(found.count, wanted.len() as u64, "{found:?}");
 }

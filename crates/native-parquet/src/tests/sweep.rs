@@ -412,32 +412,27 @@ async fn a_scan_that_loses_its_place_does_not_count_a_file_twice() {
 
 /// A folder the scan may not read is skipped and reported, and no delivery fails or waits for it:
 /// every commit after it was planted still succeeds, the files around it are scanned, and the
-/// manifest says how many folders were unreadable and why.
-#[cfg(unix)]
-#[tokio::test]
-async fn an_unreadable_folder_is_reported_and_never_fails_a_delivery() {
-    use std::os::unix::fs::PermissionsExt;
-    struct Unlock(std::path::PathBuf);
-    impl Drop for Unlock {
-        fn drop(&mut self) {
-            std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755)).ok();
-        }
-    }
+/// manifest says how many folders were unreadable and why. `lock` makes the folder unreadable
+/// (the real filesystem's refusal, or none when the seam refuses it) and gives back what
+/// restores it; `seam` is the folder store's view of the filesystem.
+async fn scan_goes_past_an_unreadable_folder(
+    seam: Option<super::fake::CountingDirs>,
+    lock: impl FnOnce(&std::path::Path) -> Box<dyn std::any::Any>,
+) {
     let temp = tempfile::tempdir().unwrap();
     let dir = folder(temp.path());
     let envelopes = plain(2_000);
     let clock = Clock::default();
-    let mut a = archive(Folder::new(dir.clone()), clock.clone(), small_chapters);
+    let store = match seam {
+        Some(seam) => Folder::with_dirs(dir.clone(), std::sync::Arc::new(seam)),
+        None => Folder::new(dir.clone()),
+    };
+    let mut a = archive(store, clock.clone(), small_chapters);
     run(&mut a, &envelopes[..1_000], 64).await;
     let locked = dir.join("v2/t=readings/w=locked");
     std::fs::create_dir_all(&locked).unwrap();
     std::fs::write(locked.join("hidden"), b"x").unwrap();
-    let _unlock = Unlock(locked.clone());
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-    if std::fs::read_dir(&locked).is_ok() {
-        // Run as a user the permission bits do not bind (root): nothing to prove here.
-        return;
-    }
+    let _unlock = lock(&locked);
     let stray = debris(&dir, '6');
     *clock.0.lock().unwrap() += i64::try_from(a.policy.orphan_scan_s).unwrap() * 1000 + 1;
     // Every delivery succeeds (`run` fails the test otherwise), through a whole scan.
@@ -449,6 +444,41 @@ async fn an_unreadable_folder_is_reported_and_never_fails_a_delivery() {
     assert!(why.contains("w=locked"), "{why}");
     assert!(why.len() <= a.policy.max_why_bytes);
     assert!(!stray.exists(), "the folders around it were not scanned");
+}
+
+/// The refusal is the seam's: made on every platform and for any user, root and administrators
+/// included, so this never passes for want of a refusal.
+#[tokio::test]
+async fn an_unreadable_folder_is_reported_and_never_fails_a_delivery() {
+    let seam = super::fake::CountingDirs::before_open(|name| {
+        (name == "w=locked").then_some(std::io::ErrorKind::PermissionDenied)
+    });
+    scan_goes_past_an_unreadable_folder(Some(seam), |_| Box::new(())).await;
+}
+
+/// The same with a folder the real filesystem refuses (permission bits). They do not bind root,
+/// so run as root this fails and says so, rather than passing without proving anything.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_the_filesystem_refuses_is_reported_and_never_fails_a_delivery() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Unlock(std::path::PathBuf);
+    impl Drop for Unlock {
+        fn drop(&mut self) {
+            std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755)).ok();
+        }
+    }
+    scan_goes_past_an_unreadable_folder(None, |locked| {
+        std::fs::set_permissions(locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let unlock = Unlock(locked.to_owned());
+        assert!(
+            std::fs::read_dir(locked).is_err(),
+            "this test needs a user the permission bits bind; it is running as one they do not \
+             (root): run it as an ordinary user"
+        );
+        Box::new(unlock)
+    })
+    .await;
 }
 
 /// A sweep that fails (the store cannot be listed) is reported with the next manifest and tried

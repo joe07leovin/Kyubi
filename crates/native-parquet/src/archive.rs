@@ -82,6 +82,24 @@ struct Scan {
     summary: Option<Orphans>,
 }
 
+impl Scan {
+    /// Drop what the pages so far counted; the place in the listing is kept.
+    fn forget_counts(&mut self) {
+        self.running = Orphans::default();
+        self.held = 0;
+        self.unreadable = 0;
+        self.unreadable_why = None;
+    }
+
+    /// Begin again at the prefix, due at once: its counts and its place are dropped (the last
+    /// summary stays until the new one is whole).
+    fn restart(&mut self) {
+        self.forget_counts();
+        self.token = None;
+        self.last_ms = None;
+    }
+}
+
 pub(crate) struct Archive {
     pub store: Box<dyn Store>,
     pub writer: Writer,
@@ -1038,6 +1056,9 @@ impl Archive {
         {
             self.named = Named::new(self.policy.named_filter_bytes);
             self.named.rewritten = m.chapters.rewritten;
+            // What the scan counted as held was counted against the filter just dropped, and
+            // is compared with the names of the new one: the scan begins again at the prefix.
+            self.scan.restart();
         }
         if self.named.walk.is_none() && self.named.covered != m.chapters.head {
             self.named.walk = m.chapters.head.clone().map(|target| Walk {
@@ -1117,10 +1138,7 @@ impl Archive {
             if page.restarted {
                 // The store began again at the prefix: what the earlier pages counted is counted
                 // again by this one, so it is dropped.
-                self.scan.running = Orphans::default();
-                self.scan.held = 0;
-                self.scan.unreadable = 0;
-                self.scan.unreadable_why = None;
+                self.scan.forget_counts();
             }
             self.scan.unreadable = self.scan.unreadable.saturating_add(page.unreadable);
             if self.scan.unreadable_why.is_none() {
