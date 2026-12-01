@@ -36,11 +36,15 @@ value = "value"
 value_encoding = "valueEncoding"
 unit = "unit"
 
+# The plant model's context documents (one per asset, retained on the MQTT context topics beside
+# Sparkplug, keyed on the Kafka context stream): written by the CLR writer in `format`
+# (context/formats), laid out by the groups and spellings below. Their topics are the transport's
+# addressing (connectors/native-mqtt/addressing.toml, `[context]`).
 [context]
+format = "context-documents@1"
 root_group = "asset"
 groups = { asset = { entity = "asset", single = true }, points = { entity = "point", reference = "asset" }, parts = { entity = "part", reference = "parent" } }
 stream = "kyubi-context"
-root = "kyubi/context"
 [context.keys]
 site = "site"
 point_identity = "pointId"

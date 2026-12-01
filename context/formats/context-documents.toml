@@ -1,0 +1,80 @@
+# The plant model as keyed documents (hole 60): one JSON document per thing of the publication
+# layout's root type (an asset), holding that thing and the rows that refer to it (its points, its
+# parts), with the rows the set closed and whether the thing is gone. What the Sparkplug output
+# publishes, retained, on the MQTT context topics beside its metrics. The document's own fields
+# are the context fields below; each row's metadata the model fields; which types a document holds
+# and how every key is spelt is the output's publication layout (config/publication-layout.toml,
+# `[context]`), handed to the writer by its composition root (`Writer::laid_out`). Readings, gaps
+# and every other record are not documents: the output's own format writes them.
+id = "context-documents"
+version = 1
+label = "Context documents"
+family = "json"
+content_type = "application/json"
+# A document is written of a context set only.
+field = []
+
+[values]
+large_integers = "number"
+safe_integer_bits = 53
+bytes = "base64"
+json = "text"
+non_finite = "no_value"
+
+[[context_field]]
+name = "site"
+part = "site"
+[[context_field]]
+name = "log"
+part = "log"
+[[context_field]]
+name = "sequence"
+part = "position"
+[[context_field]]
+name = "version"
+part = "context_version"
+[[context_field]]
+name = "valid_from"
+part = "context_valid_from"
+
+# Each row's metadata, beside its type, identity and attributes.
+[[model_field]]
+name = "version"
+part = "model_version"
+type = "text"
+[[model_field]]
+name = "edition"
+part = "model_edition"
+type = "text"
+[[model_field]]
+name = "valid_from"
+part = "model_valid_from"
+type = "time_ms"
+[[model_field]]
+name = "valid_to"
+part = "model_valid_to"
+type = "time_ms"
+
+[not_sent]
+DataGap = "a gap; the output's own format sends it"
+DataGapCounted = "a gap; the output's own format sends it"
+CheckResult = "a check's outcome on an earlier record; the log view shows it"
+Tombstone = "an earlier record marked not to be trusted; the log view shows it"
+MappingChange = "a change to the site's mapping; its result goes out as the next context set"
+MappingChangeProvenance = "where a mapping change came from; the log view shows it"
+GapRecovery = "history recovery bookkeeping; the recovered readings go out as readings"
+GapRecoveryDedupe = "history recovery bookkeeping; the recovered readings go out as readings"
+CommandAudit = "a command's audit; the write log shows it"
+CommandExecution = "a command's outcome; the write log shows it"
+RuntimeConfig = "a settings change; the settings history shows it"
+SourceLifecycle = "a source starting or stopping; Sources shows it"
+SourcePosition = "a source's resume bookmark, for its own restart"
+BusinessObservation = "a business-system record; business outputs send it"
+BusinessActionAudit = "a business action's audit; business outputs send it"
+BusinessExecution = "a business action's outcome; business outputs send it"
+AccessAudit = "who read what; the audit shows it"
+TranslationTableRevision = "a translation table boundary; its words go out with the context set"
+NamesConfirmed = "names a person confirmed; they go out with the next context set"
+ReportingPolicy = "how a source reports by exception; Sources shows it"
+StorageCompressed = "storage bookkeeping of the log itself"
+Encrypted = "a record sealed for readers this output is not authorised as"

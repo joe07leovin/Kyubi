@@ -100,6 +100,61 @@ pub fn sparkplug_writer(
         &crate::sparkplug_metrics::formats()?,
     )
 }
+/// The writer of the plant model's context documents beside Sparkplug (hole 60): the format the
+/// publication layout's context section names, laid out by that section, addressed by the MQTT
+/// addressing's context topics (`addressing.toml`), writing of each context set only what the
+/// output's selection `admits` (none: all of it), open on `log`. Every document is this writer's.
+///
+/// # Errors
+/// The format is not shipped, the addressing does not bind, or the layout does not hold.
+pub fn context_writer(
+    layout: &kyubi_sink_context::publication::Layout,
+    settings: Option<&SetupDraft>,
+    admits: Option<BTreeSet<String>>,
+    log: &LogId,
+) -> Result<kyubi_clr::writer::Writer, String> {
+    let setting = |name: &str| settings.and_then(|s| s.values.get(name).cloned());
+    let writer = kyubi_clr::writer::Writer::shipped(&layout.format)?
+        .addressed(
+            &kyubi_sink_process::data::text(
+                "addressing.toml",
+                include_str!("../../../connectors/native-mqtt/addressing.toml"),
+            )?,
+            setting,
+        )?
+        .laid_out(layout.document())?;
+    let mut writer = match admits {
+        Some(ids) => writer.admitting(ids),
+        None => writer,
+    };
+    writer.open(log.clone());
+    Ok(writer)
+}
+/// The documents `writer` writes of the context set `envelope`, each with its topic.
+///
+/// # Errors
+/// The writer refuses the set, or a document has no topic.
+pub fn documents(
+    writer: &kyubi_clr::writer::Writer,
+    envelope: &Envelope,
+) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let batch = writer
+        .documents(std::slice::from_ref(envelope))
+        .map_err(|e| e.to_string())?;
+    if let Some((_, why)) = batch.refused {
+        return Err(why);
+    }
+    batch
+        .items
+        .into_iter()
+        .map(|(_, message)| {
+            if message.topic().is_empty() {
+                return Err("this output's addressing names no context topic".to_owned());
+            }
+            Ok((message.topic().join("/"), message.bytes().to_vec()))
+        })
+        .collect()
+}
 /// Adapter-owned settings, independent of host UI or protocol knowledge.
 pub fn declaration(format: Format) -> Result<SetupAdapter, String> {
     let key = match format {
@@ -232,7 +287,8 @@ pub struct Package<T: KokonoeTransport> {
     cache: Option<crate::cache::Cache>,
     cache_records: usize,
     cache_bytes: u64,
-    context_layout: Option<kyubi_sink_context::publication::Layout>,
+    /// The writer of the context documents beside Sparkplug; none: no context topics.
+    context_writer: Option<kyubi_clr::writer::Writer>,
     context_channels: BTreeSet<String>,
     owned_topics: BTreeSet<String>,
     /// Publishes awaiting `PUBACK`: the package's number until the host sends its window.
@@ -274,7 +330,7 @@ impl<T: KokonoeTransport> Package<T> {
             cache: None,
             cache_records: 0,
             cache_bytes: 0,
-            context_layout: None,
+            context_writer: None,
             context_channels: BTreeSet::new(),
             owned_topics: BTreeSet::new(),
             window: in_flight,
@@ -284,39 +340,18 @@ impl<T: KokonoeTransport> Package<T> {
     }
     fn context_messages(
         &self,
-        log: &LogId,
+        _log: &LogId,
         envelope: &Envelope,
     ) -> Result<Vec<(String, Vec<u8>)>, Error> {
         // JSON: the context set is the writer's messages, one per asset on its context topic.
         if let Some(Publisher::Json(p)) = self.publisher.as_ref() {
             return p.encoder().context(envelope).map_err(Error::Detail);
         }
-        if self.context_layout.is_none() {
-            return Ok(vec![]);
+        // Sparkplug: the context documents' writer, one per asset on the same topics.
+        match &self.context_writer {
+            Some(writer) => documents(writer, envelope).map_err(Error::Detail),
+            None => Ok(vec![]),
         }
-        let Some(snapshot) = envelope.open::<kyubi_context_contract::context_rows::Snapshot>()
-        else {
-            return Ok(vec![]);
-        };
-        let snapshot = snapshot.map_err(|e| Error::Detail(e.to_string()))?;
-        let selected = kyubi_sink_context::publication::admitted(&snapshot, &self.context_channels);
-        self.context_layout
-            .as_ref()
-            .ok_or(Error::Protocol)?
-            .render_at_site(
-                log,
-                envelope.id(),
-                &selected,
-                envelope
-                    .site(log)
-                    .map_err(|e| Error::Detail(e.to_string()))?,
-            )
-            .map(|messages| {
-                messages
-                    .into_iter()
-                    .map(|(_, topic, body)| (topic, body))
-                    .collect()
-            })
     }
     fn persist_topics(&self) -> Result<(), Error> {
         let bytes = kyubi_process::encode_bounded(
@@ -532,7 +567,6 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         let selection = crate::selection::Selection::parse(&settings)?;
         let mut layout = crate::layout::Layout::reviewed().map_err(Error::Detail)?;
         layout.context_identity = layout.context.is_some();
-        self.context_layout = layout.context.clone();
         let (topics, points) = topic_maps(
             &mappings,
             &selection,
@@ -548,6 +582,18 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     .map(|id| id.to_string())
             })
             .collect();
+        self.context_writer = match (&self.format, &layout.context) {
+            (Format::Sparkplug, Some(context)) => Some(
+                context_writer(
+                    context,
+                    Some(&settings),
+                    Some(self.context_channels.clone()),
+                    &log,
+                )
+                .map_err(Error::Detail)?,
+            ),
+            _ => None,
+        };
         let latest_context = self
             .evidence
             .as_ref()

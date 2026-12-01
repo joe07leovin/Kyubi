@@ -103,7 +103,9 @@ use sha2::{Digest, Sha256};
 use crate::Error;
 use crate::seal::Typed;
 
+mod documents;
 mod model;
+pub use documents::{DocumentGroup, DocumentLayout, encode_documents};
 pub use model::{ModelRow, ModelSet, encode_model, shape_digest};
 
 /// The value a sealed payload holds, read back exactly: the inverse of [`crate::seal::seal`].
@@ -1834,9 +1836,11 @@ impl Compiled {
         })?;
         // Plant-model rows are rows only: their metadata cells are model parts of a declared
         // type that holds them, each named once.
-        if !profile.model_fields.is_empty() && family != Family::Row {
+        // A row profile writes them as rows; a JSON profile as the rows of its documents
+        // ([`encode_documents`]).
+        if !profile.model_fields.is_empty() && family == Family::Metrics {
             return Err(Error::Document(
-                "only a row profile writes plant-model rows",
+                "only a row or JSON profile writes plant-model rows",
             ));
         }
         let mut named = std::collections::BTreeSet::new();
@@ -3334,6 +3338,18 @@ pub fn encode_message(
     let mut bytes = Vec::with_capacity(256);
     let mut losses = Vec::new();
     write_nodes(&mut bytes, tree, record, profile, &mut losses)?;
+    addressed_message(record, profile, addressing, bytes, losses)
+}
+
+/// `bytes` (one JSON message written for `record`) addressed by the transport's `addressing`,
+/// held to the profile's bound with its key and topic.
+fn addressed_message(
+    record: &OutputRecord,
+    profile: &Compiled,
+    addressing: &Addressing,
+    bytes: Vec<u8>,
+    losses: Vec<Loss>,
+) -> Result<EncodedMessage, Refused> {
     bounded(bytes.len(), profile)?;
     addressing.check()?;
     let key = addressing

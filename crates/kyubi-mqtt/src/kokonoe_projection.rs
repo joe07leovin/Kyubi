@@ -469,13 +469,25 @@ mod tests {
     }
 
     /// A context set goes out as one retained message per asset, each on exactly the topic the
-    /// rule before the CLR writer published it on (`kyubi_sink_context`'s layout render, still
-    /// the Sparkplug output's): the log's genesis and the asset's identity as it is (a space, a
-    /// `/`, a `%`, a non-ASCII letter), a removed asset too, under the output's selection or
-    /// none. An identity no MQTT topic can hold (a wildcard) is refused, never published.
+    /// rule before the CLR writer published it on (the layout render that lived in
+    /// `kyubi_sink_context`, whose output is kept as `tests/data/context-documents-before.json`):
+    /// the log's genesis and the asset's identity as it is (a space, a `/`, a `%`, a non-ASCII
+    /// letter), a removed asset too, under the output's selection or none. Beside Sparkplug the
+    /// documents themselves are the CLR's too (`context-documents`), byte for byte what the old
+    /// render wrote. An identity no MQTT topic can hold (a wildcard) is refused, never published.
     #[test]
     fn context_topics_are_the_old_rules_byte_for_byte() {
         use kyubi_context_contract::context_rows::Snapshot;
+        #[derive(serde::Deserialize)]
+        struct Before {
+            set: usize,
+            selection: String,
+            topic: String,
+            body: String,
+        }
+        let before: Vec<Before> =
+            serde_json::from_str(include_str!("../tests/data/context-documents-before.json"))
+                .unwrap();
         let log = kyubi_core::testing::sample_log();
         let evidence = kyubi_context_contract::testing::evidence();
         let open = |e: &Envelope| e.open::<Snapshot>().unwrap().unwrap();
@@ -515,25 +527,26 @@ mod tests {
             .collect();
         let layout = kyubi_sink_context::publication::Layout::load("layout.toml").unwrap();
         let point = kyubi_context_contract::testing::channel().id().to_string();
-        for selection in [None, Some(std::collections::BTreeSet::from([point]))] {
+        let mut compared = 0;
+        for (name, selection) in [
+            ("all", None),
+            ("point", Some(std::collections::BTreeSet::from([point]))),
+        ] {
             let writer = crate::package::json_writer(None).unwrap();
             let writer = match &selection {
                 Some(ids) => writer.admitting(ids.clone()),
                 None => writer,
             };
             let p = projection_on(&log, &channel("a"), writer);
-            for e in &sets {
-                let snapshot = open(e);
-                let admitted = match &selection {
-                    Some(ids) => kyubi_sink_context::publication::admitted(&snapshot, ids),
-                    None => snapshot,
-                };
-                let old: Vec<String> = layout
-                    .render_at_site(&log, e.id(), &admitted, &log.edge)
-                    .unwrap()
-                    .into_iter()
-                    .map(|(_, topic, _)| topic)
+            let documents =
+                crate::package::context_writer(&layout, None, selection.clone(), &log).unwrap();
+            for (n, e) in sets.iter().enumerate() {
+                let old: Vec<(&str, &str)> = before
+                    .iter()
+                    .filter(|b| b.set == n && b.selection == name)
+                    .map(|b| (b.topic.as_str(), b.body.as_str()))
                     .collect();
+                assert!(!old.is_empty());
                 let new: Vec<String> = p
                     .context(e)
                     .unwrap()
@@ -544,8 +557,15 @@ mod tests {
                         topic
                     })
                     .collect();
-                assert!(!old.is_empty());
-                assert_eq!(new, old, "position {}", e.id());
+                let topics: Vec<&str> = old.iter().map(|(t, _)| *t).collect();
+                assert_eq!(new, topics, "position {}", e.id());
+                let written = crate::package::documents(&documents, e).unwrap();
+                let written: Vec<(&str, &str)> = written
+                    .iter()
+                    .map(|(t, b)| (t.as_str(), std::str::from_utf8(b).unwrap()))
+                    .collect();
+                assert_eq!(written, old, "position {}, selection {name}", e.id());
+                compared += old.len();
             }
             assert!(
                 p.context(&sets[2])
@@ -554,6 +574,7 @@ mod tests {
                     .any(|(topic, _)| topic.ends_with(&format!("/{hostile}")))
             );
         }
+        assert_eq!(compared, before.len(), "every document kept is compared");
         // A wildcard in an identity: refused, as no broker takes it.
         let wild = chain
             .append(Record::of(&renamed(&open(&evidence[0]), "tank/+")).unwrap())

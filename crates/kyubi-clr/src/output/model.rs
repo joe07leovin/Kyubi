@@ -77,6 +77,14 @@ impl ModelRow {
             _ => None,
         }
     }
+    /// The profile's metadata cells, in its order.
+    pub(crate) fn metadata(&self) -> impl Iterator<Item = &RowCell> {
+        self.cells.iter().map(|(_, c)| c)
+    }
+    /// Every attribute of the thing, by name.
+    pub(crate) fn attributes(&self) -> &BTreeMap<String, Cell> {
+        &self.attributes
+    }
     /// The meaning that begins where this one ended, when its thing is gone from the set at
     /// `version`: the same attributes and signature, starting at the end, under the version
     /// that removed it. None for a meaning that has not ended.
@@ -141,17 +149,17 @@ pub fn shape_digest(definition: &Definition) -> Result<String, Refused> {
     Ok(kyubi_fs::hex::encode(&Sha256::digest(bytes)))
 }
 
-/// The plant model's rows of `record`'s context set under a row profile's `model_field`s: none
-/// when the record carries no context set or the profile writes no model rows.
+/// The plant model's rows of `record`'s context set under a row or JSON profile's `model_field`s:
+/// none when the record carries no context set or the profile writes no model rows.
 ///
 /// # Errors
-/// The profile is not a row profile, the set does not validate, or the rows are over their
+/// The profile is a metrics profile, the set does not validate, or the rows are over their
 /// bound.
 pub fn encode_model(
     record: &OutputRecord,
     profile: &Compiled,
 ) -> Result<Option<ModelSet>, Refused> {
-    if profile.profile.family != Family::Row {
+    if profile.profile.family == Family::Metrics {
         return Err(Refused::Family(profile.profile.family));
     }
     let fields = &profile.profile.model_fields;

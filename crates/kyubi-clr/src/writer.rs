@@ -19,9 +19,9 @@ use serde::Deserialize;
 use crate::Error;
 use crate::measures::{LabelKey, Measures};
 use crate::output::{
-    Addressing, Compiled, ContractRef, Disposition, EncodedMessage, Formats, MetricList, ModelSet,
-    OutputRecord, ReadContext, Refused, Shape, TypedRow, encode_label_row, encode_message,
-    encode_metrics, encode_model, encode_row,
+    Addressing, Compiled, ContractRef, Disposition, DocumentLayout, EncodedMessage, Formats,
+    MetricList, ModelSet, OutputRecord, ReadContext, Refused, Shape, TypedRow, encode_documents,
+    encode_label_row, encode_message, encode_metrics, encode_model, encode_row,
 };
 
 /// The shipped output-format settings (config/output-formats.toml), or the package's pinned
@@ -189,6 +189,8 @@ pub struct Writer {
     labelled: BTreeSet<LabelKey>,
     /// What the batches committed since the package last took it were written without.
     lost: crate::lost::LossTally,
+    /// How the plant model is laid out as documents ([`Writer::documents`]); none: it is not.
+    documents: Option<std::sync::Arc<DocumentLayout>>,
 }
 
 impl Writer {
@@ -211,6 +213,7 @@ impl Writer {
             measures: None,
             labelled: BTreeSet::new(),
             lost: crate::lost::LossTally::default(),
+            documents: None,
         })
     }
 
@@ -342,6 +345,17 @@ impl Writer {
         self.measures = Some(std::sync::Arc::new(measures));
         self.labelled.clear();
         self
+    }
+
+    /// The same writer laying the plant model out as documents by `layout` (the output's
+    /// publication layout, [`Writer::documents`]).
+    ///
+    /// # Errors
+    /// The layout does not hold ([`DocumentLayout::validate`]).
+    pub fn laid_out(mut self, layout: DocumentLayout) -> Result<Self, String> {
+        layout.validate()?;
+        self.documents = Some(std::sync::Arc::new(layout));
+        Ok(self)
     }
 
     pub fn profile(&self) -> &Compiled {
@@ -511,6 +525,28 @@ impl Writer {
         };
         self.each(envelopes, |record| {
             encode_message(record, &self.profile, &unaddressed).map(|m| vec![m])
+        })
+    }
+
+    /// The context sets among `envelopes` as one document per thing of the layout's root type
+    /// ([`crate::output::encode_documents`]), addressed by the transport's context addressing:
+    /// the plant model's rows of the profile laid out as [`Writer::laid_out`] says. Records that
+    /// hold no context set have none.
+    ///
+    /// # Errors
+    /// The writer is not open, or has no addressing or no layout.
+    pub fn documents(&self, envelopes: &[Envelope]) -> Result<Batch<EncodedMessage>, Error> {
+        let addressing = self
+            .addressing
+            .as_ref()
+            .ok_or(Error::Document("a document output names its addressing"))?;
+        let layout = self
+            .documents
+            .as_deref()
+            .ok_or(Error::Document("a document output names its layout"))?;
+        self.each(envelopes, |record| match record.shape() {
+            Some(Shape::Context) => encode_documents(record, &self.profile, layout, &addressing.context),
+            _ => Ok(Vec::new()),
         })
     }
 
