@@ -13,7 +13,6 @@ import type { FindingMeaning, WordView, WordsView, LanguagePackSummary, Language
   InstallOutcome,
   InstallResultView,
   PackagesView,
-  UploadView,
   SchemaDraftView,
   SchemaName,
   SchemaNamesView,
@@ -807,7 +806,6 @@ export const packagesView = object<PackagesView>({
   installing: flag,
   last: list(object<InstallResultView>({ id: text, result: oneOf(installOutcomes), reason: nullable(text) })),
 });
-export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });
 
 const contractView = object<ContractView>({
   languages: optionalTerms,

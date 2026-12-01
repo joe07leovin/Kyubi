@@ -341,25 +341,21 @@ describe('Packages that came with Kyubi in the engine contract', () => {
   });
 });
 
-describe('Ask setup and uploads in the engine contract', () => {
-  it('decodes the setup and an upload and sends the engine own requests, never a key it was not given', async () => {
+describe('Ask setup in the engine contract', () => {
+  it('decodes the setup and sends the engine own requests, never a key it was not given', async () => {
     const setup = d.decode(d.askSetupView, contract.ask_setup);
     expect([setup.provider, setup.ready, setup.reason]).toEqual(['off', false, 'No Ask provider is set up']);
-    expect(d.decode(d.uploadView, contract.upload).name).toBe('pumps.txt');
     expect(() => d.decode(d.askSetupView, { ...contract.ask_setup, provider: 'gpt' })).toThrow(d.ShapeError);
     const fake = fakeEngine({
       'look:ask_setup': ok(contract.ask_setup),
       '/v1/ask/setup/review': ok(contract.review),
       '/v1/ask/setup/apply': ok(contract.job),
-      '/v1/uploads': ok(contract.upload),
     });
     const client = new Client('t', fake.fetcher);
     await client.askSetup();
     const review = await client.reviewAskSetup(setup.view, 'claude', null);
     await client.applyAskSetup(review);
-    await client.upload('pumps.txt', 'text/plain', 'Pump 1 trips above 80 C.\n');
     expect(fake.calls[0]?.body).toEqual({ operation: 'ask_setup' });
     expect(fake.calls[1]?.body).toEqual(contract.ask_setup_change);
-    expect(fake.calls[3]?.body).toEqual(contract.upload_request);
   });
 });

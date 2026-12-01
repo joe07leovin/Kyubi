@@ -94,7 +94,11 @@ fn encrypted_byte_quota_counts_old_versions_after_reopen() {
     assert_eq!(store.put(&ring, b"ten"), Err(StoreError::Budget));
     assert_eq!(store.put(&ring, b"one").unwrap(), (first.clone(), false));
     assert_eq!(&store.get_bounded(&ring, &first, 3).unwrap()[..], b"one");
-    assert!(store.get_bounded(&ring, &first, 2).is_err());
+    // Larger than the limit is a budget refusal, not a disk fault.
+    assert_eq!(
+        store.get_bounded(&ring, &first, 2).err(),
+        Some(StoreError::Budget)
+    );
     assert_eq!(&store.get(&ring, &second).unwrap()[..], b"two");
     assert_eq!(store.versions().unwrap().len(), 2);
 }

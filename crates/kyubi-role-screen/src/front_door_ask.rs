@@ -36,6 +36,24 @@ pub(crate) struct AskJobs {
     /// The rule sentence's names checked as the screen checks them; a draft with an error is
     /// refused by the engine, not only by the screen.
     names: Option<NameCheck>,
+    /// An attached document's name and text by its version; without it nothing can be attached.
+    attached: Option<Attached>,
+}
+
+/// A document's name and text by its version, at most so many bytes of it.
+pub(crate) type Attached =
+    Arc<dyn Fn(&str, usize) -> Result<kyubi_base::role::AskDocument, api::Error> + Send + Sync>;
+
+/// A document is taken only when its media type is one the site's `[uploads] media_types` lists.
+fn allowed(
+    document: &kyubi_base::role::AskDocument,
+    media_types: &[String],
+) -> Result<(), api::Error> {
+    if media_types.contains(&document.media_type) {
+        Ok(())
+    } else {
+        Err(api::Error::Refused(api::Reason::UploadTypeNotAllowed))
+    }
 }
 
 /// A sentence's names checked: errors in plain words, and names the model does not have yet.
@@ -60,7 +78,14 @@ impl AskJobs {
             book: roles.rule_book().ok(),
             now: kyubi_collector::log_view::now,
             names: None,
+            attached: None,
         }
+    }
+
+    /// The same with the document store attachments are read from.
+    pub(crate) fn with_attached(mut self, attached: Attached) -> Self {
+        self.attached = Some(attached);
+        self
     }
 
     /// The same with the engine's name check for rule sentences.
@@ -90,7 +115,7 @@ impl AskJobs {
         self
     }
 
-    /// The attached uploads' text, each checked against its digest; at most the settings' number.
+    /// The attached documents' text, each checked against its version; at most the settings' number.
     async fn documents(
         &self,
         attachments: Vec<api::Digest>,
@@ -99,6 +124,7 @@ impl AskJobs {
             return Ok(Vec::new());
         }
         let config = self.config.clone();
+        let attached = self.attached.clone().ok_or(api::Error::Unsupported)?;
         tokio::task::spawn_blocking(move || {
             let settings = crate::ask_setup::Settings::load(&config).map_err(|e| {
                 tracing::warn!("ask setup: {e:#}");
@@ -112,7 +138,10 @@ impl AskJobs {
             }
             unique
                 .iter()
-                .map(|d| crate::ask_setup::read_upload(&config, &settings.uploads, d))
+                .map(|d| {
+                    let document = attached(&d.0.to_string(), settings.uploads.max_bytes.get())?;
+                    allowed(&document, &settings.uploads.media_types).map(|()| document)
+                })
                 .collect()
         })
         .await
@@ -798,8 +827,66 @@ mod tests {
         );
     }
 
+    #[test]
+    fn only_the_types_the_settings_list_are_taken() {
+        let document = |media_type: &str| kyubi_base::role::AskDocument {
+            name: "file".into(),
+            media_type: media_type.into(),
+            text: String::new(),
+        };
+        let listed = ["text/plain".to_owned(), "text/csv".to_owned()];
+        assert_eq!(allowed(&document("text/csv"), &listed), Ok(()));
+        assert_eq!(
+            allowed(&document("text/markdown"), &listed),
+            Err(api::Error::Refused(api::Reason::UploadTypeNotAllowed))
+        );
+        assert_eq!(
+            allowed(&document("text/html"), &[]),
+            Err(api::Error::Refused(api::Reason::UploadTypeNotAllowed))
+        );
+    }
+
     #[tokio::test]
-    async fn attached_uploads_go_with_the_same_question_and_unknown_ones_are_refused() {
+    async fn an_attachment_of_a_type_the_settings_do_not_list_is_refused_with_its_question() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("kyubi.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]\nid = \"box-a\"\nstate_dir = {:?}\n",
+                dir.path().join("state")
+            ),
+        )
+        .unwrap();
+        let kept = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        let jobs = AskJobs::new(
+            config.clone(),
+            Arc::new(NoKeys),
+            &kyubi_base::role::RolePorts::default(),
+            Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                &config,
+            )),
+        )
+        .with_port(Arc::new(Reading::default()))
+        .with_attached(Arc::new(|_, _| {
+            Ok(kyubi_base::role::AskDocument {
+                name: "page.html".into(),
+                media_type: "text/html".into(),
+                text: "<p>hot</p>".into(),
+            })
+        }));
+        let asked = api::AskSentence {
+            sentence: "Flag a hot pump".into(),
+            attachments: vec![kept],
+        };
+        assert_eq!(
+            jobs.start(&caller("anna"), asked).await.unwrap_err(),
+            api::Error::Refused(api::Reason::UploadTypeNotAllowed)
+        );
+    }
+
+    #[tokio::test]
+    async fn attached_documents_go_with_the_same_question_and_unknown_ones_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("kyubi.toml");
         std::fs::write(
@@ -811,19 +898,13 @@ mod tests {
         )
         .unwrap();
         let settings = crate::ask_setup::Settings::load(&config).unwrap();
-        crate::ask_setup::data_keys(&config);
-        let kept = crate::ask_setup::keep_upload(
-            &config,
-            &settings.uploads,
-            &api::Upload {
-                name: "pumps.txt".into(),
-                media_type: "text/plain".into(),
-                text: "Pump 1 trips above 80 C.".into(),
-            },
-            "anna",
-            1,
-        )
-        .unwrap();
+        let kept = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        let document = kyubi_base::role::AskDocument {
+            name: "pumps.txt".into(),
+            media_type: "text/plain".into(),
+            text: "Pump 1 trips above 80 C.".into(),
+        };
+        let store = (kept.0.to_string(), document.clone());
         let port = Arc::new(Reading::default());
         let jobs = AskJobs::new(
             config.clone(),
@@ -833,7 +914,12 @@ mod tests {
                 &config,
             )),
         )
-        .with_port(port.clone());
+        .with_port(port.clone())
+        .with_attached(Arc::new(move |version, _| {
+            (version == store.0)
+                .then(|| store.1.clone())
+                .ok_or(api::Error::NotFound)
+        }));
         let anna = caller("anna");
         let with = |attachments: Vec<api::Digest>| api::AskSentence {
             sentence: "Flag a hot pump".into(),
@@ -856,16 +942,7 @@ mod tests {
             api::Error::InvalidRequest
         );
         assert!(port.documents.lock().unwrap().is_empty());
-        jobs.start(&anna, with(vec![kept.digest, kept.digest]))
-            .await
-            .unwrap();
-        assert_eq!(
-            *port.documents.lock().unwrap(),
-            [kyubi_base::role::AskDocument {
-                name: "pumps.txt".into(),
-                media_type: "text/plain".into(),
-                text: "Pump 1 trips above 80 C.".into(),
-            }]
-        );
+        jobs.start(&anna, with(vec![kept, kept])).await.unwrap();
+        assert_eq!(*port.documents.lock().unwrap(), [document]);
     }
 }

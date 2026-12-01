@@ -2,11 +2,10 @@
 //! role's Ask): choosing Claude keeps the key in the engine's secret store and writes the shipped
 //! Claude provider files naming it by reference; choosing a local CPU model writes the shipped
 //! local provider file (the model itself is the owner's to fetch and start); off removes the
-//! table. Every other part of `site.toml` is kept as written. Uploads are text files kept by their
-//! SHA-256 in one engine-owned folder (`<state>/uploads`), each with its entries (who, when, name,
-//! type), for the document store to take over by digest.
+//! table. Every other part of `site.toml` is kept as written. Files attached to a question go
+//! through the one document upload.
 
-use anyhow::{Context as _, anyhow, bail};
+use anyhow::{Context as _, bail};
 use kyubi_engine_api as api;
 use sha2::{Digest as _, Sha256};
 use std::num::NonZeroUsize;
@@ -43,9 +42,6 @@ pub(crate) struct UploadSettings {
     pub(crate) max_bytes: NonZeroUsize,
     pub(crate) media_types: Vec<String>,
     pub(crate) per_question: NonZeroUsize,
-    max_files: NonZeroUsize,
-    name_chars: NonZeroUsize,
-    entries: NonZeroUsize,
 }
 
 impl Settings {
@@ -377,171 +373,6 @@ pub(crate) fn apply(
         }
     }
     kyubi_fs::save(&site_path(config), text.as_bytes()).map_err(unavailable)
-}
-
-/// The engine-owned uploads folder.
-pub(crate) fn uploads_dir(config: &Path) -> PathBuf {
-    kyubi_collector::state::dir(config).join("uploads")
-}
-
-fn plain_name(name: &str, settings: &UploadSettings) -> bool {
-    !name.trim().is_empty()
-        && name.chars().count() <= settings.name_chars.get()
-        && !name
-            .chars()
-            .any(|c| c.is_control() || c == '/' || c == '\\')
-}
-
-/// Check an upload against the settings; nothing is written.
-///
-/// # Errors
-/// A bad name or type, or a file larger than the settings allow.
-pub(crate) fn check_upload(
-    upload: &api::Upload,
-    settings: &UploadSettings,
-) -> Result<(), api::Error> {
-    if !plain_name(&upload.name, settings)
-        || !settings.media_types.contains(&upload.media_type)
-        || upload.text.contains('\0')
-    {
-        return Err(api::Error::InvalidRequest);
-    }
-    if upload.text.is_empty() || upload.text.len() > settings.max_bytes.get() {
-        return Err(api::Error::Budget);
-    }
-    Ok(())
-}
-
-fn digest_name(name: &str) -> bool {
-    name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-fn entries_of(path: &Path, settings: &UploadSettings) -> Vec<api::UploadView> {
-    // An entry is its name (up to four bytes a character) and a few short fields.
-    let limit = settings
-        .entries
-        .saturating_mul(
-            settings
-                .name_chars
-                .saturating_mul(NonZeroUsize::MIN.saturating_add(3)),
-        )
-        .saturating_add(settings.entries.get().saturating_mul(512));
-    kyubi_fs::read_bounded(path, limit)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
-}
-
-/// Where uploads' bytes are kept: encrypted in the document store under the site's data keys
-/// (audit N03), never in plaintext. Without keys nothing is kept.
-fn sealed_store(
-    config: &Path,
-) -> Result<
-    (
-        kyubi_documents::store::Store,
-        kyubi_security::keyring::KeyRing,
-    ),
-    api::Error,
-> {
-    let ring = crate::front_door_documents::ring(config)
-        .ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
-    let policy = kyubi_documents::Settings::for_config(config).map_err(unavailable)?;
-    let store = kyubi_documents::store::Store::with_settings(
-        &kyubi_collector::state::dir(config).join("documents"),
-        &policy,
-    )
-    .map_err(unavailable)?;
-    Ok((store, ring))
-}
-
-/// Keep a checked upload: its bytes encrypted in the document store under their SHA-256 (once),
-/// and its entry (who, when, name, type) in the uploads folder. The caller holds the uploads
-/// lock.
-///
-/// # Errors
-/// The folder is full, or a file cannot be written.
-pub(crate) fn keep_upload(
-    config: &Path,
-    settings: &UploadSettings,
-    upload: &api::Upload,
-    by: &str,
-    at_ms: i64,
-) -> Result<api::UploadView, api::Error> {
-    check_upload(upload, settings)?;
-    let (store, ring) = sealed_store(config)?;
-    let dir = uploads_dir(config);
-    kyubi_fs::create_dir_durable(&dir).map_err(unavailable)?;
-    let digest = sha(upload.text.as_bytes());
-    let name = kyubi_fs::hex::encode(&digest);
-    let entries_path = dir.join(format!("{name}.json"));
-    if !entries_path.is_file() {
-        let held = std::fs::read_dir(&dir)
-            .map_err(unavailable)?
-            .filter_map(Result::ok)
-            .filter(|e| {
-                e.file_name()
-                    .to_str()
-                    .and_then(|n| n.strip_suffix(".json"))
-                    .is_some_and(digest_name)
-            })
-            .count();
-        if held >= settings.max_files.get() {
-            return Err(api::Error::Budget);
-        }
-    }
-    store
-        .put(&ring, upload.text.as_bytes())
-        .map_err(|error| match error {
-            kyubi_documents::store::StoreError::Budget => api::Error::Budget,
-            error => unavailable(error),
-        })?;
-    let view = api::UploadView {
-        digest: api::Digest(kyubi_core::Hash32::from_bytes(digest)),
-        name: upload.name.trim().to_owned(),
-        media_type: upload.media_type.clone(),
-        bytes: upload.text.len() as u64,
-        by: by.to_owned(),
-        at_ms,
-    };
-    let mut entries = entries_of(&entries_path, settings);
-    entries.push(view.clone());
-    let excess = entries.len().saturating_sub(settings.entries.get());
-    entries.drain(..excess);
-    let bytes = serde_json::to_vec(&entries).map_err(unavailable)?;
-    kyubi_fs::save(&entries_path, &bytes).map_err(unavailable)?;
-    Ok(view)
-}
-
-/// An upload's text for a question, its bytes checked against its digest.
-///
-/// # Errors
-/// No such upload, or its bytes no longer match their digest.
-pub(crate) fn read_upload(
-    config: &Path,
-    settings: &UploadSettings,
-    digest: &api::Digest,
-) -> Result<kyubi_base::role::AskDocument, api::Error> {
-    let dir = uploads_dir(config);
-    let name = digest.0.to_string();
-    let (store, ring) = sealed_store(config)?;
-    if !store.has(&name) {
-        return Err(api::Error::NotFound);
-    }
-    // Decrypted and checked against its digest by the store.
-    let bytes = store.get(&ring, &name).map_err(unavailable)?;
-    if bytes.len() > settings.max_bytes.get() || sha(&bytes) != *digest.0.as_bytes() {
-        return Err(unavailable(anyhow!(
-            "upload {name} does not match its digest"
-        )));
-    }
-    let entry = entries_of(&dir.join(format!("{name}.json")), settings)
-        .pop()
-        .ok_or(api::Error::NotFound)?;
-    Ok(kyubi_base::role::AskDocument {
-        name: entry.name,
-        media_type: entry.media_type,
-        text: String::from_utf8(bytes.to_vec()).map_err(|_| api::Error::Unavailable)?,
-    })
 }
 
 /// A site's data keys for a test: the recovery key and the key ring, as the wizard makes them.
