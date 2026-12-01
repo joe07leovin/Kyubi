@@ -926,6 +926,10 @@ impl Session {
         match reply.outcome {
             Outcome::Failed {} => Err(Error::Destination),
             Outcome::Rejected { reason } => Err(Error::destination(reason, &self.secrets)),
+            Outcome::Held { reason, details } => Err(Error::Held(Held::new(
+                Error::destination(reason, &self.secrets).to_string(),
+                Error::destination(details, &self.secrets).to_string(),
+            ))),
             outcome => Ok(outcome),
         }
     }
@@ -2038,6 +2042,29 @@ impl ProcessSink {
         }
         Ok(())
     }
+    /// The package says the output is held: show it, look again after the host's longest wait.
+    /// False when asked to stop meanwhile.
+    async fn hold(&self, why: &Held, shutdown: &mut kyubi_core::BoxFuture<'static, ()>) -> bool {
+        let next_check = Duration::from_millis(self.host.wait_max_ms.get());
+        let cause = supervise::bounded(why.reason.clone(), self.host.kept_output_bytes.get());
+        if let Some(observer) = &self.observer {
+            observer.state(
+                &kyubi_adapter_contract::operations::DestinationState::Held {
+                    cause: cause.clone(),
+                    next_check,
+                },
+            );
+        }
+        kyubi_fs::say!(
+            "{}: held by its package: {cause} ({}); checking again in {next_check:?}",
+            self.destination,
+            supervise::bounded(why.details.clone(), self.host.kept_output_bytes.get())
+        );
+        tokio::select! {
+            () = &mut *shutdown => false,
+            () = crate::wait(tokio::time::sleep(next_check)) => true,
+        }
+    }
     /// Stopped: deliver nothing until a person resumes it (see `resend`), or shutdown.
     async fn parked(
         &mut self,
@@ -2101,13 +2128,18 @@ impl Sink for ProcessSink {
             }
             let opened = tokio::select! { _=&mut shutdown=>return Ok(()), opened=self.factory.open(log.log())=>opened };
             let mut last = None;
-            if let Err(error) = &opened {
+            // A package that says it is held (not failing) is held here too: shown as held, looked
+            // at again later, nothing counted against it.
+            let mut held = None;
+            if let Err(Error::Held(why)) = &opened {
+                held = Some(why.clone());
+            } else if let Err(error) = &opened {
                 self.failed(error);
             }
             if let Err(error @ Error::Compatibility(_)) = opened {
                 return Err(SinkError::Delivery(Box::new(error)));
             }
-            if let Err(error) = opened.as_ref() {
+            if let (Err(error), None) = (opened.as_ref(), &held) {
                 last = Some(error.to_string());
             }
             if let Ok(mut session) = opened {
@@ -2174,6 +2206,11 @@ impl Sink for ProcessSink {
                             kyubi_fs::say!("{}: paused: {cause}", self.destination);
                             tokio::select! {_=&mut shutdown=>{return self.finish(log,&mut *session).await;},_=crate::wait(tokio::time::sleep(next_try))=>{}}
                         }
+                        Ok(Err(Error::Held(why))) => {
+                            let _ = session.close().await;
+                            held = Some(why);
+                            break;
+                        }
                         Ok(Err(error)) => {
                             self.distrust();
                             self.failed(&error);
@@ -2193,6 +2230,12 @@ impl Sink for ProcessSink {
             }
             if let Some(observer) = &self.observer {
                 observer.link(kyubi_adapter_contract::operations::LinkState::Down);
+            }
+            if let Some(why) = held {
+                if !self.hold(&why, &mut shutdown).await {
+                    return Ok(());
+                }
+                continue;
             }
             let wait = self.next_wait(&Error::Detail(
                 last.unwrap_or_else(|| "destination session ended".into()),

@@ -327,7 +327,7 @@ impl Archive {
                     out.push(r.position);
                 }
             } else {
-                for (at, hash, sha) in d.data(&self.encoding)? {
+                for (at, hash, sha) in d.data()? {
                     let (h, t, s) = expected
                         .get(&at)
                         .ok_or("A merged row is not in the ledger")?;

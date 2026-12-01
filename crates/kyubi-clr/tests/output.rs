@@ -1903,3 +1903,34 @@ fn text_holding_nul_is_a_recorded_loss_where_the_target_text_cannot_hold_it() {
     let row = encode_row(&record(&nul), &profile("sql-row")).unwrap();
     assert_eq!(text(&row), Cell::Text("a\0b".into()));
 }
+
+/// The audit set is typed columns of every row, in the order of its message headers, and the
+/// types the columns use are the ones a target must name a native type for.
+#[test]
+fn the_audit_set_is_typed_columns_that_match_its_headers() {
+    let row = encode_row(&record(&Typed::U8(1)), &profile("readable-row")).unwrap();
+    let columns = row.audit().columns();
+    let headers = row.audit().headers();
+    assert_eq!(columns.len(), headers.len());
+    for (column, (header, text)) in columns.iter().zip(&headers) {
+        assert_eq!(column.header(), *header);
+        assert_eq!(column.column(), header.replace('-', "_"));
+        match column.cell() {
+            Cell::Text(t) => assert_eq!((column.column_type(), t), (ColumnType::Text, text)),
+            Cell::U64(n) => assert_eq!(
+                (column.column_type(), n.to_string()),
+                (ColumnType::U64, text.clone())
+            ),
+            other => panic!("an audit column of a type no target was told of: {other:?}"),
+        }
+    }
+    assert_eq!(
+        columns[2].column(),
+        kyubi_clr::output::Audit::POSITION_COLUMN
+    );
+    assert_eq!(columns[2].cell(), &Cell::U64(row.audit().position()));
+    assert_eq!(columns[3].column(), kyubi_clr::output::Audit::HASH_COLUMN);
+    let mut types = kyubi_clr::output::Audit::column_types();
+    types.sort_by_key(|t| format!("{t:?}"));
+    assert_eq!(types, vec![ColumnType::Text, ColumnType::U64]);
+}

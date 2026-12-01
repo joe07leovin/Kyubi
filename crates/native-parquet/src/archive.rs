@@ -11,7 +11,7 @@ use crate::table::{Decoded, Disposition, Encoding, LedgerRow, RawRow};
 use crate::{LEDGER, Policy, RAW, Result, digest};
 use arrow_array::RecordBatch;
 use arrow_schema::DataType;
-use kyubi_clr::output::TypedRow;
+use kyubi_clr::output::{Audit, TypedRow};
 use kyubi_clr::writer::{Batch, Writer};
 use kyubi_core::{Envelope, Record, SeqId};
 use parquet::file::metadata::KeyValue;
@@ -42,13 +42,24 @@ pub(crate) struct Config {
     pub evidence: Option<Evidence>,
 }
 
-/// The part names every manifest and chapter of this archive name, kept between commits: built
-/// once by walking the chain, then grown as chapters close; read again after a merge.
-#[derive(Default)]
+/// The part names the closed chapters name, kept between commits in a filter of fixed size
+/// (`named_filter_bytes`): built by walking the chain back from the head a few chapters per
+/// commit, then grown as chapters close; built again after a merge. Its mistakes are one way: a
+/// name it holds that no chapter names is kept (not swept), a named one is never missed.
 struct Named {
     rewritten: u64,
-    chapters: BTreeSet<u64>,
-    parts: BTreeSet<String>,
+    filter: Filter,
+    /// The newest head whose whole chain is in the filter.
+    covered: Option<Head>,
+    walk: Option<Walk>,
+}
+
+/// A walk of the chain towards `target`, from `next` back, ending where `stop` (a chapter
+/// already covered) begins.
+struct Walk {
+    target: Head,
+    next: Option<Head>,
+    stop: Option<u64>,
 }
 
 /// A bucket's orphan scan, carried on from commit to commit.
@@ -158,13 +169,17 @@ impl Archive {
         }
         let mut types = BTreeMap::new();
         let p = profile.profile();
-        for rule in p
+        // The columns of the rows' own fields, and those of the audit set the CLR writer adds.
+        let columns = p
             .fields
             .iter()
             .chain(&p.context_fields)
             .chain(&p.gap_fields)
-        {
-            let column = rule.column_type.ok_or("A row field without a type")?;
+            .map(|rule| rule.column_type.ok_or("A row field without a type"))
+            .collect::<std::result::Result<Vec<_>, _>>()?
+            .into_iter()
+            .chain(Audit::column_types());
+        for column in columns {
             let word = profile
                 .native("parquet", column)
                 .ok_or("The format names no Parquet type for one of its columns")?;
@@ -175,6 +190,7 @@ impl Archive {
             );
             types.insert(crate::table::type_name(column)?, ty);
         }
+        let named = Named::new(policy.named_filter_bytes);
         Ok(Self {
             store,
             writer,
@@ -185,10 +201,16 @@ impl Archive {
             policy,
             trust,
             clock,
-            named: Named::default(),
+            named,
             scan: Scan::default(),
             busy: Vec::new(),
         })
+    }
+
+    /// The size of the filter of closed chapters' part names, for the tests that hold it fixed.
+    #[cfg(test)]
+    pub fn filter_bytes(&self) -> usize {
+        self.named.filter.bits.len()
     }
 
     pub fn bounds(&self) -> Bounds {
@@ -463,6 +485,21 @@ impl Archive {
         })
     }
 
+    /// A replay that starts further back than the archive checks (`max_replay_chapters`): the
+    /// output is held with this reason, not failed or refused, so it neither retries in a loop
+    /// nor sets aside records that are archived.
+    fn replay_too_old(&self, from: u64) -> crate::BoxError {
+        kyubi_sink_process::Error::Held(kyubi_sink_process::Held::new(
+            "These records were delivered before and are further back than this archive checks a \
+             repeat. The output is held until it is started again from a later position",
+            format!(
+                "replay from position {from} is more than {} chapters behind the archive's head",
+                self.policy.max_replay_chapters
+            ),
+        ))
+        .into()
+    }
+
     /// The ledger rows of positions `[from, to]`, read from the open chapter or the chapters
     /// back from the head (at most `max_replay_chapters`).
     async fn ledger_rows(&self, m: &Manifest, from: u64, to: u64) -> Result<Vec<LedgerRow>> {
@@ -473,10 +510,9 @@ impl Archive {
         let mut head = m.chapters.head.clone().filter(|_| from < m.open.first);
         let mut walked = 0;
         while let Some(h) = head {
-            ensure!(
-                walked < self.policy.max_replay_chapters,
-                "Replay evidence differs"
-            );
+            if walked >= self.policy.max_replay_chapters {
+                return Err(self.replay_too_old(from));
+            }
             walked += 1;
             let (_, c) = self
                 .chapter(&h)
@@ -956,59 +992,94 @@ impl Archive {
         PageBounds {
             keys: self.policy.list_page_keys,
             bytes: self.policy.list_page_bytes,
+            depth: self.policy.max_walk_depth,
         }
     }
 
-    /// Every part name the manifest and its chapters name (read again after a merge).
-    async fn named(&mut self, m: &Manifest) -> Result<BTreeSet<String>> {
-        if m.chapters.rewritten != self.named.rewritten {
-            self.named = Named {
-                rewritten: m.chapters.rewritten,
-                ..Named::default()
-            };
+    /// Bring the filter of the closed chapters' part names up to the manifest's head, reading at
+    /// most `sweep_chapters` chapters. Whether it is whole now: nothing is swept before.
+    async fn name_chapters(&mut self, m: &Manifest) -> Result<bool> {
+        if m.chapters.rewritten != self.named.rewritten
+            || self.named.filter.bits.len() != self.policy.named_filter_bytes
+        {
+            self.named = Named::new(self.policy.named_filter_bytes);
+            self.named.rewritten = m.chapters.rewritten;
         }
-        let mut head = m.chapters.head.clone();
-        while let Some(h) = head {
-            if self.named.chapters.contains(&h.first) {
-                break;
+        if self.named.walk.is_none() && self.named.covered != m.chapters.head {
+            self.named.walk = m.chapters.head.clone().map(|target| Walk {
+                next: Some(target.clone()),
+                target,
+                stop: self.named.covered.as_ref().map(|h| h.first),
+            });
+        }
+        if let Some(mut walk) = self.named.walk.take() {
+            let mut budget = self.policy.sweep_chapters;
+            while let Some(h) = walk.next.clone() {
+                if Some(h.first) == walk.stop {
+                    walk.next = None;
+                    break;
+                }
+                if budget == 0 {
+                    break;
+                }
+                budget -= 1;
+                let (_, c) = self.chapter(&h).await?;
+                for p in &c.parts {
+                    self.named.filter.insert(&p.sha);
+                }
+                walk.next = c.previous;
             }
-            let (_, c) = self.chapter(&h).await?;
-            self.named.parts.extend(c.parts.iter().map(PartRef::path));
-            self.named.chapters.insert(c.first);
-            head = c.previous;
+            if walk.next.is_none() {
+                self.named.covered = Some(walk.target);
+            } else {
+                self.named.walk = Some(walk);
+            }
         }
-        let mut all = self.named.parts.clone();
-        all.extend(m.open.parts.iter().map(PartRef::path));
-        all.extend(m.retired.iter().cloned());
-        Ok(all)
+        Ok(self.named.walk.is_none() && self.named.covered == m.chapters.head)
     }
 
-    /// After a commit: a folder sweeps unnamed parts under its lease (bounded pages per commit,
-    /// carried on); a bucket only lists and counts them, every `orphan_scan_s`.
+    /// After a commit: every `orphan_scan_s` the archive is listed for unused files, a bounded
+    /// number of pages per commit, carried on from where it stopped. A folder removes them under
+    /// its lease; a bucket only counts them. Between scans a commit lists nothing; the open
+    /// chapter's parts and the retired ones are named by the manifest itself, the closed
+    /// chapters' by the filter, and nothing is removed until that is whole.
     async fn sweep(&mut self, m: &Manifest) -> Result<()> {
         let now = self.clock.now_ms();
         let folder = self.store.kind() == Kind::Folder;
-        let due = folder
-            || self.scan.token.is_some()
+        let due = self.scan.token.is_some()
             || self.scan.last_ms.is_none_or(|last| {
                 now.saturating_sub(last)
                     >= i64::try_from(self.policy.orphan_scan_s)
                         .unwrap_or(i64::MAX)
                         .saturating_mul(1000)
             });
-        if !due {
+        if !due || !self.name_chapters(m).await? {
             return Ok(());
         }
-        let named = self.named(m).await?;
+        let own: BTreeSet<String> = m
+            .open
+            .parts
+            .iter()
+            .map(PartRef::path)
+            .chain(m.retired.iter().cloned())
+            .collect();
+        let mut visited = 0u64;
         for _ in 0..self.policy.max_list_pages {
+            if visited >= self.policy.max_walk_entries {
+                break;
+            }
             let page = self
                 .store
                 .list("v2", self.scan.token.as_deref(), self.page_bounds())
                 .await?;
+            visited = visited.saturating_add(page.visited);
             for l in page.entries {
-                if crate::manifest::part_path(&l.name, self.policy.max_table_bytes).is_none()
-                    || named.contains(&l.name)
-                {
+                let Some((_, _, sha)) =
+                    crate::manifest::part_path(&l.name, self.policy.max_table_bytes)
+                else {
+                    continue;
+                };
+                if own.contains(&l.name) || self.named.filter.holds(&sha) {
                     continue;
                 }
                 if folder {
@@ -1030,5 +1101,60 @@ impl Archive {
             }
         }
         Ok(())
+    }
+}
+
+impl Named {
+    fn new(filter_bytes: usize) -> Self {
+        Self {
+            rewritten: 0,
+            filter: Filter::new(filter_bytes),
+            covered: None,
+            walk: None,
+        }
+    }
+}
+
+/// A Bloom filter over part names, which are already uniform: a part's name is the sha256 of
+/// its bytes, so its probes are slices of it and no hash is made. `insert` never fails and
+/// `holds` never misses a name inserted.
+struct Filter {
+    bits: Vec<u8>,
+}
+
+impl Filter {
+    const PROBES: usize = 8;
+
+    fn new(bytes: usize) -> Self {
+        Self {
+            bits: vec![0; bytes.max(1)],
+        }
+    }
+
+    /// The bit positions of a part's name (its 64 hex digits, as 8 words).
+    fn probes(&self, sha: &str) -> Vec<(usize, u8)> {
+        let total = (self.bits.len() as u64).saturating_mul(8);
+        (0..Self::PROBES)
+            .map(|i| {
+                let word = sha
+                    .get(i * 8..i * 8 + 8)
+                    .and_then(|w| u32::from_str_radix(w, 16).ok())
+                    .unwrap_or_default();
+                let bit = u64::from(word) % total;
+                (usize::try_from(bit / 8).unwrap_or_default(), 1 << (bit % 8))
+            })
+            .collect()
+    }
+
+    fn insert(&mut self, sha: &str) {
+        for (byte, mask) in self.probes(sha) {
+            self.bits[byte] |= mask;
+        }
+    }
+
+    fn holds(&self, sha: &str) -> bool {
+        self.probes(sha)
+            .into_iter()
+            .all(|(byte, mask)| self.bits[byte] & mask != 0)
     }
 }

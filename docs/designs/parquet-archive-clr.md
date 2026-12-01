@@ -55,7 +55,13 @@ reason in words. It never quietly begins mid-log.
   (`p=` first position), so they never depend on clocks.
 - Data columns: the row's cells in profile order with types from `[native.parquet]`, plus the
   audit set (`kyubi_log`, `kyubi_log_genesis`, `kyubi_position`, `kyubi_hash`, `kyubi_format`,
-  `kyubi_contract`), as InfluxDB carries it on every line.
+  `kyubi_contract`), as InfluxDB carries it on every line. The audit set is the CLR writer's, not
+  this package's: `kyubi_clr::output::Audit::columns()` gives each field as a typed column (name,
+  `ColumnType`, `Cell`) through every `TypedRow`, in the order of the message headers; the
+  package writes whatever it lists, typed by the format's `[native.parquet]` (the format must
+  name a native type for each of `Audit::column_types()`, checked when the output opens), and
+  keeps no list, no header-to-column renaming and no text parsing. A field the writer adds is a
+  column here with no change to this package (`every_audit_column_the_writer_gives_a_row_is_a_column_of_every_data_part`).
 - Ledger columns: `position` (u64), `hash` (32 bytes), `prev_hash`, `kind` (code),
   `disposition` (u8), `table` (null unless written), `why` (null when written), `format`
   (id@version), `losses` (list of {field, why} from `TypedRow::losses()`, empty when none),
@@ -146,13 +152,30 @@ another writer may be mid-commit and its uploaded parts look exactly like orphan
 automatic delete rule (grace, `HEAD` before delete, conditional delete) still leaves a window
 between a check and the delete in which a part a writer is about to confirm can go. So:
 
-- **Folder:** unchanged sweep under the lease. Each commit lists `v2/` through a new bounded
-  `Destination::list(prefix)` (read the directory, page count bounded by `max_list_pages`) and
-  removes unnamed parts while it holds the lease. The lease admits one writer, so no other
-  writer can be mid-commit. No grace is needed.
+- **Folder:** the same scan as a bucket's, but it removes unnamed parts while it holds the lease
+  (which admits one writer, so no other writer can be mid-commit; no grace is needed). A commit
+  does not list the folder: the scan runs at the first commit after the writer opens and then
+  every `orphan_scan_s`, a bounded number of pages per commit (`max_list_pages`, and at most
+  `max_walk_entries` directory entries read), carried on from its cursor. Between scans a
+  commit lists and reads nothing of the archive's age; what it replaced is removed from
+  `retired`, and the debris of a killed writer waits for the next scan. The folder listing is
+  incremental: directories are read in name order and one wholly before the cursor is not
+  entered, so a page costs the page and the folders on the way to it. It never follows a link
+  (`file_type` and `symlink_metadata`, so a planted loop is neither entered nor listed) and goes
+  no deeper than `max_walk_depth` below `v2`.
+- **What names a part during a scan.** The open chapter's parts and `retired` are read from the
+  manifest. The closed chapters' parts are kept in a Bloom filter of `named_filter_bytes` (the
+  names are already sha256, so their probes are slices of them), filled by walking the chapter
+  chain back from the head at most `sweep_chapters` chapters per commit, then grown as chapters
+  close, and built again when `chapters.rewritten` changes (a merge). Nothing is removed (or
+  counted) until the filter is whole for the manifest's head. Its mistakes go one way: a file it
+  holds that no chapter names is kept, never one a chapter names removed. Memory is the
+  configured size however old the archive; a commit reads at most `sweep_chapters` chapters. A
+  filter that fills keeps more debris (reported on a bucket), never deletes a named part. The
+  signed removal (below) is the operator's explicit pass and still reads the whole chain.
 - **Bucket: list and report only.** The same bounded `list` (`ListObjectsV2`, paged) runs every
   `orphan_scan_s` (policy), not per commit, and carries on from its continuation token so one
-  scan never costs more than `max_list_pages`. Commits never replace a part on a bucket, so the
+  scan never costs more than `max_list_pages` pages a commit. Commits never replace a part on a bucket, so the
   only unnamed parts are those of a lost swap (a writer that uploaded and then lost its `412`, or
   died before its swap). They are counted into the manifest's `orphans` summary: count, bytes, oldest last-modified. The
   output's screen shows "N unused files, X MB, oldest D days" with a Remove action; telemetry
@@ -203,6 +226,16 @@ between a check and the delete in which a part a writer is about to confirm can 
   hash is compared with its ledger row, found in the open chapter or by walking the chapter
   chain back from the head, at most `max_replay_chapters` (policy). A mismatch or a missing
   chapter refuses delivery ("Replay evidence differs").
+- **A replay further back than `max_replay_chapters` is held, not failed.** The archive answers
+  `Error::Held` with its own plain words ("These records were delivered before and are further
+  back than this archive checks a repeat. The output is held until it is started again from a
+  later position") and the position in the details for the log; it writes nothing. Over the
+  package protocol that is `Outcome::Held { reason, details }` (credentials redacted from both):
+  the host shows the output `held` with the reason, checks again after its longest wait and
+  counts no failure, outage or restart (kyubi-sink-process `hold`). The same path carries a
+  removal's hold at open and at delivery (tested through the installed package:
+  `a_held_archive_reaches_the_host_as_held_over_the_package_wire`; and at the host:
+  `kyubi-sink-process/tests/held.rs`).
 - **A replayed position whose ledger row is `refused` returns `Error::Refused { at }` again,
   never a confirm.** For a batch that covers one, the check stops at the first refused position
   `at`: positions before it are confirmed through `at - 1` and `Refused { at }` is returned with
@@ -344,6 +377,16 @@ Failure (fault-injecting `Destination` seam, folder and bucket)
 - Kill after each step of the commit (each file write, manifest swap, removal), with `resume()`
   in use: on restart the host replays from its checkpoint and the archive ends byte-identical
   to an uninterrupted run; no position twice, none missing.
+- A format change partway through a log (`readable-row@4` to a next version of the profile with
+  one column typed differently): the rows before stay in parts of the old format, the rows after
+  are written to new parts (never appended to an old one), every ledger row names its own format
+  and the rebuild check holds (`a_format_change_partway_through_a_log_starts_new_parts_and_keeps_every_row`).
+- Load: a commit between scans lists nothing and reads no chapter, the same at 400 and at 6,400
+  positions; a due scan stays within `max_list_pages` pages and `max_walk_entries` entries and a
+  restarted writer reads at most `sweep_chapters` chapters a commit and removes nothing until it
+  has read them all (`tests/sweep.rs`, counted through the storage seam: listings, directory
+  entries examined, chapter files read). Hostile: a planted link loop, a tree deeper than the
+  bound, and a filter that is full (`storage.rs`, `tests/sweep.rs`).
 - Kill after a ledger commit with a `refused` row, before the host saved: the replay returns
   `Refused { at }` again, the host sets aside once (one entry), the next batch starts at `at + 1`.
 - Manifest swap refused (`412`) by a second writer: no confirm; the loser stops with

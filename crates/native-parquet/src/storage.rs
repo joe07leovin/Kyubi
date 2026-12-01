@@ -56,6 +56,9 @@ pub(crate) struct Listed {
 pub(crate) struct Page {
     pub entries: Vec<Listed>,
     pub next: Option<String>,
+    /// What the listing examined to make this page (directory entries read, keys returned):
+    /// the work the page cost, which a test holds flat as the archive grows.
+    pub visited: u64,
 }
 
 /// How much one listing page may hold: names, and bytes of the answer.
@@ -63,6 +66,8 @@ pub(crate) struct Page {
 pub(crate) struct PageBounds {
     pub keys: usize,
     pub bytes: usize,
+    /// How many folder levels below the prefix a listing goes: deeper ones are not listed.
+    pub depth: usize,
 }
 
 /// Why a remove did not happen now (it is tried again later).
@@ -130,40 +135,96 @@ impl Folder {
     }
 }
 
-fn walk(dir: &Path, base: &str, out: &mut Vec<Listed>) -> Result<()> {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e.into()),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-            continue;
-        };
-        let full = if base.is_empty() {
-            name
-        } else {
-            format!("{base}/{name}")
-        };
-        let meta = entry.metadata()?;
-        if meta.is_dir() {
-            walk(&entry.path(), &full, out)?;
-        } else {
-            let modified_ms = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .and_then(|d| i64::try_from(d.as_millis()).ok())
-                .unwrap_or_default();
-            out.push(Listed {
-                name: full,
-                bytes: meta.len(),
-                modified_ms,
-            });
-        }
+/// One page of a folder listing in name order, read from `after` on: directories are read in
+/// name order and one wholly before `after` is not entered, so the work is the page and the
+/// folders along the way, never the archive. Symbolic links are never followed (nor listed): a
+/// planted loop cannot make a listing walk forever. Folders deeper than `depth` are not read.
+struct Walk<'a> {
+    after: Option<&'a str>,
+    /// Entries wanted: one more than a page, to know whether another page follows.
+    want: usize,
+    depth: usize,
+    out: Vec<Listed>,
+    visited: u64,
+}
+
+impl Walk<'_> {
+    fn full(&self) -> bool {
+        self.out.len() >= self.want
     }
-    Ok(())
+
+    fn dir(&mut self, dir: &Path, base: &str, level: usize) -> Result<()> {
+        if level > self.depth {
+            return Ok(());
+        }
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e.into()),
+        };
+        // A folder sorts as `name/`, so this order is the order of the full names.
+        let mut named: Vec<(String, std::fs::DirEntry)> = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            self.visited += 1;
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            named.push((name, entry));
+        }
+        let mut keyed: Vec<(String, String, std::fs::DirEntry)> = Vec::with_capacity(named.len());
+        for (name, entry) in named {
+            let kind = entry.file_type()?;
+            if kind.is_symlink() {
+                continue;
+            }
+            let key = if kind.is_dir() {
+                format!("{name}/")
+            } else {
+                name.clone()
+            };
+            keyed.push((key, name, entry));
+        }
+        keyed.sort_by(|a, b| a.0.cmp(&b.0));
+        for (_, name, entry) in keyed {
+            if self.full() {
+                return Ok(());
+            }
+            let full = if base.is_empty() {
+                name
+            } else {
+                format!("{base}/{name}")
+            };
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                let inside = format!("{full}/");
+                let behind = self
+                    .after
+                    .is_some_and(|a| inside.as_str() < a && !a.starts_with(&inside));
+                if !behind {
+                    self.dir(&entry.path(), &full, level + 1)?;
+                }
+            } else if self.after.is_none_or(|a| full.as_str() > a) {
+                // Not followed past what `file_type` said: a link swapped in since is not read.
+                let meta = std::fs::symlink_metadata(entry.path())?;
+                if !meta.is_file() {
+                    continue;
+                }
+                let modified_ms = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .and_then(|d| i64::try_from(d.as_millis()).ok())
+                    .unwrap_or_default();
+                self.out.push(Listed {
+                    name: full,
+                    bytes: meta.len(),
+                    modified_ms,
+                });
+            }
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -256,21 +317,27 @@ impl Store for Folder {
     }
     async fn list(&self, prefix: &str, after: Option<&str>, bounds: PageBounds) -> Result<Page> {
         let page = bounds.keys;
-        let mut all = Vec::new();
-        walk(&self.path(prefix)?, prefix, &mut all)?;
-        all.sort_by(|a, b| a.name.cmp(&b.name));
-        let mut entries: Vec<Listed> = all
-            .into_iter()
-            .filter(|l| after.is_none_or(|a| l.name.as_str() > a))
-            .take(page.saturating_add(1))
-            .collect();
+        let mut walk = Walk {
+            after,
+            want: page.saturating_add(1),
+            depth: bounds.depth,
+            out: Vec::new(),
+            visited: 0,
+        };
+        walk.dir(&self.path(prefix)?, prefix, 0)?;
+        let visited = walk.visited;
+        let mut entries = walk.out;
         let next = if entries.len() > page {
             entries.truncate(page);
             entries.last().map(|l| l.name.clone())
         } else {
             None
         };
-        Ok(Page { entries, next })
+        Ok(Page {
+            entries,
+            next,
+            visited,
+        })
     }
 }
 
@@ -542,7 +609,12 @@ impl Store for BucketSession {
             entries.len() <= bounds.keys,
             "Bucket listing is longer than asked"
         );
-        Ok(Page { entries, next })
+        let visited = entries.len() as u64;
+        Ok(Page {
+            entries,
+            next,
+            visited,
+        })
     }
 }
 
@@ -646,5 +718,110 @@ mod tests {
         assert_eq!((entries[0].bytes, entries[0].modified_ms), (7, 2000));
         assert_eq!(next.as_deref(), Some("tok<1"));
         assert!(super::listing("<a><b><c><d><e><f><g><h><i>", "").is_err());
+    }
+
+    fn bounds(keys: usize, depth: usize) -> super::PageBounds {
+        super::PageBounds {
+            keys,
+            bytes: 1 << 20,
+            depth,
+        }
+    }
+
+    /// Every name of a tree, a few a page: the pages hold each file once, in the order of the
+    /// full names (a folder `a` and a file `a-b` or `a.b` sort by their full names), and a page
+    /// examines the page and the folders on the way to it, not the tree.
+    #[tokio::test]
+    async fn a_folder_listing_pages_in_name_order_and_reads_only_what_the_page_needs() {
+        use super::{Folder, Store};
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let mut want = Vec::new();
+        for name in ["a/x", "a/y", "a-b", "a.b", "b/c/d", "b/c/e", "b/f", "c"] {
+            let path = root.join("v2").join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, name).unwrap();
+            want.push(format!("v2/{name}"));
+        }
+        want.sort();
+        let folder = Folder(root.to_path_buf());
+        let mut token: Option<String> = None;
+        let mut got = Vec::new();
+        loop {
+            let page = folder
+                .list("v2", token.as_deref(), bounds(3, 4))
+                .await
+                .unwrap();
+            assert!(page.entries.len() <= 3);
+            got.extend(page.entries.iter().map(|l| l.name.clone()));
+            token = page.next;
+            if token.is_none() {
+                break;
+            }
+        }
+        assert_eq!(got, want);
+        // A folder wholly before the cursor is not read: the page after `b/f` examines the
+        // five entries of `v2` and the two of `b` (the folder the cursor is in), nothing below
+        // `a` or `b/c`.
+        let page = folder
+            .list("v2", Some("v2/b/f"), bounds(10, 4))
+            .await
+            .unwrap();
+        assert_eq!(
+            page.entries
+                .iter()
+                .map(|l| l.name.as_str())
+                .collect::<Vec<_>>(),
+            ["v2/c"]
+        );
+        assert_eq!(page.visited, 7);
+    }
+
+    /// A planted link loop (a folder that links back to its parent) neither lists forever nor
+    /// lists what it points at: a link is never followed, so what is listed is the real files.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_link_loop_in_the_archive_is_not_followed() {
+        use super::{Folder, Store};
+        let temp = tempfile::tempdir().unwrap();
+        let v2 = temp.path().join("v2");
+        std::fs::create_dir_all(v2.join("t=readings/w=0")).unwrap();
+        std::fs::write(v2.join("t=readings/w=0/real"), b"x").unwrap();
+        std::os::unix::fs::symlink(&v2, v2.join("t=readings/loop")).unwrap();
+        std::os::unix::fs::symlink(temp.path(), v2.join("up")).unwrap();
+        std::os::unix::fs::symlink(v2.join("t=readings/w=0/real"), v2.join("t=readings/file"))
+            .unwrap();
+        let page = Folder(temp.path().to_path_buf())
+            .list("v2", None, bounds(1000, 64))
+            .await
+            .unwrap();
+        let names: Vec<&str> = page.entries.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names, ["v2/t=readings/w=0/real"]);
+        assert!(page.visited <= 10, "{}", page.visited);
+    }
+
+    /// Folders deeper than the bound are not listed (a hostile deep tree costs the bound).
+    #[tokio::test]
+    async fn a_folder_deeper_than_the_bound_is_not_listed() {
+        use super::{Folder, Store};
+        let temp = tempfile::tempdir().unwrap();
+        let mut deep = temp.path().join("v2");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join("level0"), b"x").unwrap();
+        for level in 1..=30 {
+            deep = deep.join(format!("d{level}"));
+            std::fs::create_dir_all(&deep).unwrap();
+            std::fs::write(deep.join(format!("level{level}")), b"x").unwrap();
+        }
+        let page = Folder(temp.path().to_path_buf())
+            .list("v2", None, bounds(1000, 3))
+            .await
+            .unwrap();
+        let names: Vec<String> = page.entries.into_iter().map(|l| l.name).collect();
+        assert_eq!(names.len(), 4, "{names:?}");
+        assert!(
+            names.iter().all(|n| n.matches('/').count() <= 4),
+            "{names:?}"
+        );
     }
 }

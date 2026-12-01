@@ -316,6 +316,15 @@ pub enum Outcome {
         /// One plain line owned by the destination adapter.
         reason: String,
     },
+    /// The package cannot take this output's records until something outside it changes (an
+    /// archive kept paused by a removal, a replay the package cannot check): the host holds the
+    /// output with the reason and looks again later, with no failure counted against it.
+    Held {
+        /// What a person reads: plain words, no ids, files or settings names.
+        reason: String,
+        /// What the program's log says, with every id and name.
+        details: String,
+    },
 }
 /// One line of a signed mapping contract, as a package receives it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

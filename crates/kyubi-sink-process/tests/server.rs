@@ -16,6 +16,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 #[derive(Default)]
 struct Native {
     fail: bool,
+    /// Open says the output is held.
+    held: bool,
     refuse: bool,
     /// Accept deliveries, using at most this many messages in flight.
     limit: Option<usize>,
@@ -43,6 +45,12 @@ impl Backend for Native {
                 .is_some_and(|secret| secret.expose() == "PRIVATE-CREDENTIAL-CANARY")
         );
         self.opened = true;
+        if self.held {
+            return Err(Error::Held(kyubi_sink_process::Held::new(
+                "the archive is paused for a removal",
+                "removal r1 since 7 PRIVATE-CREDENTIAL-CANARY",
+            )));
+        }
         if self.fail {
             return Err(Error::Detail(
                 "broker rejected login PRIVATE-CREDENTIAL-CANARY\ncheck destination".into(),
@@ -121,6 +129,31 @@ async fn package_failure_preserves_cause_but_never_credential_or_control_charact
     assert!(!reason.contains("PRIVATE-CREDENTIAL-CANARY"));
     assert!(!reason.chars().any(char::is_control));
     assert!(native.closed);
+}
+
+/// A package that is held says so on the wire, as a held answer (not a failure): the reason a
+/// person reads and the details for the log, the credential redacted from both.
+#[tokio::test]
+async fn a_held_package_answers_held_with_its_reason_and_details_redacted() {
+    let policy: DeliveryPolicy = toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
+    let request = serde_json::json!({"version":1,"request_id":1,"operation":{
+        "op":"open","log":kyubi_core::testing::sample_log().to_string(),
+        "settings":{"adapter":"fixture","values":{"token":"fixture:token"}},
+        "mappings":[],"credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}
+    }});
+    let mut native = Native {
+        held: true,
+        ..Native::default()
+    };
+    let mut output = vec![];
+    let input = format!("{request}\n");
+    let _ = server::serve(input.as_bytes(), &mut output, &mut native, policy).await;
+    let reply: Reply = serde_json::from_slice(&output).unwrap();
+    let Outcome::Held { reason, details } = reply.outcome else {
+        panic!("a held package did not answer held: {:?}", reply.outcome)
+    };
+    assert_eq!(reason, "the archive is paused for a removal");
+    assert_eq!(details, "removal r1 since 7 [redacted]");
 }
 
 #[tokio::test]

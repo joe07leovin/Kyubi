@@ -64,6 +64,10 @@ pub struct Policy {
     max_list_pages: usize,
     list_page_keys: usize,
     list_page_bytes: usize,
+    max_walk_depth: usize,
+    max_walk_entries: u64,
+    named_filter_bytes: usize,
+    sweep_chapters: usize,
     max_ledger_rows: usize,
     max_table_bytes: usize,
     max_why_bytes: usize,
@@ -84,6 +88,10 @@ pub fn policy() -> Result<Policy, String> {
         || p.chapter_positions == 0
         || p.max_list_pages == 0
         || p.list_page_keys == 0
+        || p.max_walk_depth == 0
+        || p.max_walk_entries == 0
+        || p.named_filter_bytes == 0
+        || p.sweep_chapters == 0
         || p.raw_chunk_bytes == 0
         || p.raw_chunk_bytes.saturating_mul(2) > p.min_file_bytes
         || p.min_file_bytes > p.max_file_bytes

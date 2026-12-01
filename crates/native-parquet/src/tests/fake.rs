@@ -128,9 +128,11 @@ impl Store for Memory {
             entries.truncate(bounds.keys);
             entries.last().map(|l| l.name.clone())
         });
+        let visited = entries.len() as u64;
         Ok(Page {
             entries,
             next: next.flatten(),
+            visited,
         })
     }
 }
@@ -151,6 +153,8 @@ pub struct Seen {
     pub wire: Vec<Wire>,
     pub removes: Vec<String>,
     pub lists: u64,
+    /// What those listings examined (see `Page::visited`).
+    pub visited: u64,
     /// Fail the n-th write or remove from now (0: the next), once.
     pub fail_at: Option<usize>,
     /// Fail after the write was made (a lost answer), rather than before.
@@ -265,8 +269,12 @@ impl<S: Store> Store for Faulty<S> {
         self.inner.remove(name).await
     }
     async fn list(&self, prefix: &str, after: Option<&str>, bounds: PageBounds) -> Result<Page> {
-        self.seen.lock().unwrap().lists += 1;
-        self.inner.list(prefix, after, bounds).await
+        let page = self.inner.list(prefix, after, bounds).await?;
+        let mut seen = self.seen.lock().unwrap();
+        seen.lists += 1;
+        seen.visited += page.visited;
+        drop(seen);
+        Ok(page)
     }
 }
 

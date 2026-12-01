@@ -17,14 +17,28 @@ max_window_ms = 2678400000
 # A chapter closes every this many ledger rows (positions), never by time. On a bucket the open
 # chapter lists one part per batch per touched table, so this bounds the manifest.
 chapter_positions = 1024
-# A replay is checked against at most this many chapters back from the head.
+# A replay is checked against at most this many chapters back from the head; one further back is
+# held with that reason (the output waits until its position is moved forward).
 max_replay_chapters = 64
-# How often a bucket is listed for unused files (lost-swap parts); a folder is swept per commit.
+# How often an archive (a bucket or a folder) is listed for unused files (lost-swap parts, the
+# debris of a killed writer); one commit never lists it whole.
 orphan_scan_s = 3600
-# One scan or sweep reads at most this many listing pages, carrying on from where it stopped.
+# One scan reads at most this many listing pages per commit, carrying on from where it stopped.
 max_list_pages = 16
 list_page_keys = 1000
 list_page_bytes = 4194304
+# How deep below `v2` a folder listing goes (`t=<table>/<key>/<part>` is 2): a deeper folder is not
+# listed, and a link is never followed.
+max_walk_depth = 4
+# A commit's scan stops after reading this many directory entries in all (it carries on at the
+# next commit), however wide the folders are.
+max_walk_entries = 100000
+# The names of the closed chapters' parts are kept in a Bloom filter of this many bytes, filled at
+# most `sweep_chapters` chapters per commit, so the memory does not grow with the archive's age
+# and a commit reads a bounded number of chapters. A name it holds by mistake is kept, never
+# deleted: when it fills, more unused files stay (reported), none that is named goes.
+named_filter_bytes = 4194304
+sweep_chapters = 16
 # Rows of `_ledger` read in one replay check or one chapter check.
 max_ledger_rows = 1048576
 # A table name the profile gives, as a folder name.

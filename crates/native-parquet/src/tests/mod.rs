@@ -5,6 +5,7 @@ mod fake;
 mod hostile;
 mod kat;
 mod load;
+mod sweep;
 
 use crate::archive::{Archive, Config};
 use crate::storage::Store;
@@ -35,7 +36,16 @@ pub fn archive(
     clock: Clock,
     tune: impl FnOnce(&mut Archive),
 ) -> Archive {
-    let mut writer = writer(&draft("/unused")).unwrap();
+    archive_with(store, writer(&draft("/unused")).unwrap(), clock, tune)
+}
+
+/// The same under another writer (a format of its own), as a restart under a changed format.
+pub fn archive_with(
+    store: impl Store + 'static,
+    mut writer: kyubi_clr::writer::Writer,
+    clock: Clock,
+    tune: impl FnOnce(&mut Archive),
+) -> Archive {
     writer.open(sample_log());
     writer.contract(Some("agrees@1"));
     let mut a = Archive::new(
@@ -95,6 +105,23 @@ pub fn gap(at: i64) -> Record {
             last: TimestampMs::new(at),
         }),
     })
+}
+
+/// `n` readings and gaps, no context sets: an archive reopened mid-log needs no context in
+/// force.
+pub fn plain(n: usize) -> Vec<Envelope> {
+    let mut chain = Chain::new(sample_log());
+    (0..n)
+        .map(|i| {
+            let at = 1_700_000_000_000 + i as i64 * 700;
+            let record = if i % 7 == 6 {
+                gap(at)
+            } else {
+                reading(i as i64, at)
+            };
+            chain.append(record).unwrap()
+        })
+        .collect()
 }
 
 /// `n` records of every disposition the format gives: the context fixture's sets and readings,

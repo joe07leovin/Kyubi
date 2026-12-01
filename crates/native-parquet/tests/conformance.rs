@@ -92,3 +92,57 @@ impl Fixture for Installed {
 async fn installed_archive_passes_sealed_delivery_contract() {
     conformance::contract(Installed::new(), Installed::new(), Installed::new()).await;
 }
+
+/// An archive a removal keeps paused reaches the host as `Held` over the package's own
+/// protocol (the package's `open` answers held, not failed): the host shows the output held with
+/// the reason in plain words and spends no restart on it.
+#[tokio::test]
+async fn a_held_archive_reaches_the_host_as_held_over_the_package_wire() {
+    use sha2::{Digest, Sha256};
+    let installed = Installed::new();
+    let log = kyubi_core::testing::sample_log();
+    let v2 = installed
+        .archive
+        .join(
+            kyubi_core::Hash32::from_bytes(Sha256::digest(log.to_string().as_bytes()).into())
+                .to_string(),
+        )
+        .join("v2");
+    fs::create_dir_all(&v2).unwrap();
+    let zeros = "0".repeat(64);
+    let counts = serde_json::json!({"written": 0, "not_sent": 0, "refused": 0});
+    let manifest = serde_json::json!({
+        "version": 2,
+        "log": log.to_string(),
+        "genesis": log.genesis().to_string(),
+        "start": {"position": 1},
+        "frontier": {"next": 1, "last_hash": zeros},
+        "open": {"first": 1, "rows": 0, "digest": zeros, "counts": counts, "parts": []},
+        "chapters": {"count": 0},
+        "counts": counts,
+        "retired": [],
+        "orphans": {"count": 0, "bytes": 0},
+        "hold": {
+            "removal": "removal-1",
+            "signed_by": "the plant engineer",
+            "signature": "00",
+            "at": 7,
+            "merge": false
+        }
+    });
+    fs::write(v2.join("manifest.json"), manifest.to_string()).unwrap();
+    let error = match installed.host.open(&log).await {
+        Err(error) => error,
+        Ok(_) => panic!("a held archive was opened for delivery"),
+    };
+    let Error::Held(held) = error else {
+        panic!("a held archive did not reach the host as held: {error}");
+    };
+    assert!(
+        held.reason
+            .contains("A removal hold keeps this archive paused"),
+        "{}",
+        held.reason
+    );
+    assert!(held.details.contains("removal-1"), "{}", held.details);
+}

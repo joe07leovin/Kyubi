@@ -18,7 +18,7 @@ use arrow_array::{
 };
 use arrow_schema::{DataType, Field, Fields, Schema, TimeUnit};
 use bytes::Bytes;
-use kyubi_clr::output::{Cell, ColumnType, TypedRow};
+use kyubi_clr::output::{Audit, Cell, ColumnType, TypedRow};
 use parquet::{
     arrow::{ArrowWriter, arrow_reader::ParquetRecordBatchReaderBuilder},
     file::{metadata::KeyValue, properties::WriterProperties},
@@ -38,11 +38,6 @@ pub(crate) const TABLE_KEY: &str = "kyubi.table";
 #[serde(deny_unknown_fields)]
 pub(crate) struct Encoding {
     created_by: String,
-    /// The audit header holding the row's position.
-    pub position: String,
-    /// The audit header holding the row's sealed hash.
-    pub hash: String,
-    audit: BTreeMap<String, String>,
 }
 
 impl Encoding {
@@ -51,16 +46,7 @@ impl Encoding {
             "archive.toml",
             include_str!("../../../connectors/native-parquet/archive.toml"),
         )?;
-        let encoding: Self = toml::from_str(&text)?;
-        ensure!(
-            encoding.audit.contains_key(&encoding.position)
-                && encoding.audit.contains_key(&encoding.hash),
-            "The archive's audit columns name no position or hash"
-        );
-        for word in encoding.audit.values() {
-            arrow_type(word)?;
-        }
-        Ok(encoding)
+        Ok(toml::from_str(&text)?)
     }
 
     fn properties(&self, kv: Vec<KeyValue>) -> WriterProperties {
@@ -68,11 +54,6 @@ impl Encoding {
             .set_created_by(self.created_by.clone())
             .set_key_value_metadata(Some(kv))
             .build()
-    }
-
-    /// The audit header `name` as its column name.
-    pub fn column(name: &str) -> String {
-        name.replace('-', "_")
     }
 
     pub fn write(&self, batch: &RecordBatch, kv: Vec<KeyValue>) -> Result<Vec<u8>> {
@@ -114,25 +95,20 @@ impl Encoding {
             fields.push(Field::new(name, array.data_type().clone(), true));
             arrays.push(array);
         }
-        for (header, word) in &self.audit {
-            let ty = arrow_type(word)?;
+        // The audit set after them, as the CLR writer types it: this output keeps no list.
+        let audits: Vec<_> = rows.iter().map(|r| r.audit().columns()).collect();
+        for (index, audit) in audits[0].iter().enumerate() {
+            let ty = types
+                .get(&type_name(audit.column_type())?)
+                .ok_or("The format names no Parquet type for an audit column")?;
             let mut cells = Vec::with_capacity(rows.len());
-            for row in rows {
-                let value = row
-                    .audit()
-                    .headers()
-                    .into_iter()
-                    .find(|(h, _)| h == header)
-                    .map(|(_, v)| v)
-                    .ok_or("The audit set names no such header")?;
-                cells.push(text_as(&ty, value)?);
+            for own in &audits {
+                let cell = own.get(index).ok_or("Rows of one table differ")?;
+                ensure!(cell.column() == audit.column(), "Rows of one table differ");
+                cells.push(cell.cell());
             }
-            let array = array_of(&ty, &cells.iter().collect::<Vec<_>>())?;
-            fields.push(Field::new(
-                Self::column(header),
-                array.data_type().clone(),
-                false,
-            ));
+            let array = array_of(ty, &cells)?;
+            fields.push(Field::new(audit.column(), array.data_type().clone(), false));
             arrays.push(array);
         }
         let batch = RecordBatch::try_new(Arc::new(Schema::new(fields)), arrays)?;
@@ -379,15 +355,6 @@ pub(crate) fn holds(ty: &DataType, t: ColumnType) -> bool {
             | (C::Bytes, D::Binary)
             | (C::TimeMs, D::Timestamp(TimeUnit::Millisecond, _) | D::Int64)
     )
-}
-
-fn text_as(ty: &DataType, value: String) -> Result<Cell> {
-    Ok(match ty {
-        DataType::UInt64 => Cell::U64(value.parse()?),
-        DataType::Int64 => Cell::I64(value.parse()?),
-        DataType::Utf8 => Cell::Text(value),
-        _ => return Err("An audit column of a type this output does not write".into()),
-    })
 }
 
 fn signed(c: &Cell) -> Option<i128> {
@@ -777,7 +744,7 @@ impl Decoded {
 
     /// Each data row's position, sealed hash (as the audit set writes it) and `row_sha`
     /// recomputed from its cells, read by the part's own column list.
-    pub fn data(&self, encoding: &Encoding) -> Result<Vec<(u64, String, [u8; 32])>> {
+    pub fn data(&self) -> Result<Vec<(u64, String, [u8; 32])>> {
         let table = self.kv.get(TABLE_KEY).ok_or("A data part names no table")?;
         let columns: Vec<(String, String)> = serde_json::from_str(
             self.kv
@@ -790,8 +757,8 @@ impl Decoded {
             .collect::<Result<_>>()?;
         let mut out = Vec::with_capacity(self.rows());
         for b in &self.batches {
-            let position = Self::column(b, &Encoding::column(&encoding.position))?;
-            let hash = text(Self::column(b, &Encoding::column(&encoding.hash))?)?;
+            let position = Self::column(b, Audit::POSITION_COLUMN)?;
+            let hash = text(Self::column(b, Audit::HASH_COLUMN)?)?;
             let arrays: Vec<&ArrayRef> = columns
                 .iter()
                 .map(|(n, _)| Self::column(b, n))

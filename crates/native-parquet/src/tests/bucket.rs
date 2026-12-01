@@ -606,6 +606,7 @@ async fn over_the_s3_wire_the_swap_names_the_version_it_read() {
                 crate::storage::PageBounds {
                     keys: 3,
                     bytes: 1 << 20,
+                    depth: 4,
                 },
             )
             .await

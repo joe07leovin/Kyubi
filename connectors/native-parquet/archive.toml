@@ -1,17 +1,5 @@
 # How the archive writes its Parquet files: package data, pinned so the same rows always make the
-# same bytes (a part's name is the sha of its bytes).
+# same bytes (a part's name is the sha of its bytes). The audit columns every data row carries
+# are the CLR writer's (`kyubi_clr::output::Audit::columns`), typed by the format's own
+# `[native.parquet]`; this package keeps no list of them.
 created_by = "kyubi native-parquet archive v2"
-# The audit header that is the row's log position, and the one that is its sealed hash (row_sha
-# and the rebuild check key on them).
-position = "kyubi-position"
-hash = "kyubi-hash"
-
-# The audit set every data row carries (InfluxDB carries it on every line): each header of the
-# CLR writer's audit set as a column, named with `_` for `-`, of this Parquet type.
-[audit]
-"kyubi-log" = "BYTE_ARRAY (STRING)"
-"kyubi-log-genesis" = "BYTE_ARRAY (STRING)"
-"kyubi-position" = "INT64 (INTEGER(64, false))"
-"kyubi-hash" = "BYTE_ARRAY (STRING)"
-"kyubi-format" = "BYTE_ARRAY (STRING)"
-"kyubi-contract" = "BYTE_ARRAY (STRING)"

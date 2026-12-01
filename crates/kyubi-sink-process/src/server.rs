@@ -280,15 +280,23 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
             let mut reply = Reply {
                 version: VERSION,
                 request_id: request.request_id,
-                outcome: outcome.unwrap_or_else(|error| Outcome::Rejected {
-                    reason: Error::destination(error, &secrets).to_string(),
+                outcome: outcome.unwrap_or_else(|error| match error {
+                    Error::Held(held) => Outcome::Held {
+                        reason: Error::destination(held.reason, &secrets).to_string(),
+                        details: Error::destination(held.details, &secrets).to_string(),
+                    },
+                    error => Outcome::Rejected {
+                        reason: Error::destination(error, &secrets).to_string(),
+                    },
                 }),
             };
             let bytes = loop {
                 match kyubi_process::encode_private(&reply, policy.response_bytes.get()) {
                     Ok(bytes) => break bytes,
                     Err(_) => match &mut reply.outcome {
-                        Outcome::Rejected { reason } | Outcome::Refused { reason, .. }
+                        Outcome::Rejected { reason }
+                        | Outcome::Refused { reason, .. }
+                        | Outcome::Held { reason, .. }
                             if !reason.is_empty() =>
                         {
                             let mut end = reason.len() / 2;

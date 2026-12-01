@@ -308,6 +308,7 @@ async fn snapshot(
                 crate::storage::PageBounds {
                     keys: 100_000,
                     bytes: 0,
+                    depth: 4,
                 },
             )
             .await
@@ -549,4 +550,158 @@ async fn describe_answers_the_lines_the_format_writes_and_says_an_unwritable_fol
         .unwrap_err()
         .to_string();
     assert!(said.contains("cannot be made"), "{said}");
+}
+
+/// A replay that starts further back than `max_replay_chapters` is not a failure to retry or a
+/// refusal to set aside: the output is held, with its own words, and nothing is written; a
+/// replay within the bound is still confirmed.
+#[tokio::test]
+async fn a_replay_further_back_than_the_archive_checks_is_held_with_its_reason() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = folder(temp.path());
+    let envelopes = plain(700);
+    let mut a = archive(Folder(dir.clone()), Clock::default(), |a| {
+        a.policy.chapter_positions = 64;
+        a.policy.max_replay_chapters = 2;
+    });
+    run(&mut a, &envelopes, 64).await;
+    let before = std::fs::read(dir.join(MANIFEST)).unwrap();
+    let error = a.deliver(&envelopes[..10]).await.unwrap_err();
+    let kyubi_sink_process::Error::Held(held) = *error
+        .downcast::<kyubi_sink_process::Error>()
+        .expect("a package error")
+    else {
+        panic!("a replay too far back is not held");
+    };
+    assert!(
+        held.reason
+            .contains("further back than this archive checks"),
+        "{}",
+        held.reason
+    );
+    assert!(!held.reason.contains("differs"), "{}", held.reason);
+    assert!(
+        held.details
+            .contains("replay from position 1 is more than 2 chapters"),
+        "{}",
+        held.details
+    );
+    assert_eq!(
+        std::fs::read(dir.join(MANIFEST)).unwrap(),
+        before,
+        "a held replay wrote"
+    );
+    // Within the bound: confirmed as ever.
+    assert_eq!(
+        a.deliver(&envelopes[600..]).await.unwrap(),
+        envelopes[699].id()
+    );
+}
+
+/// Every audit column the CLR writer gives a row is a column of the Parquet part, typed by the
+/// format, in the writer's order and with its values: this package keeps no list of them, so a
+/// field the writer adds is a column with no change here.
+#[test]
+fn every_audit_column_the_writer_gives_a_row_is_a_column_of_every_data_part() {
+    use arrow_array::{cast::AsArray, types::UInt64Type};
+    use kyubi_clr::output::Cell;
+    let a = archive(Memory::default(), Clock::default(), |_| {});
+    let batch = a.writer.rows(&mixed(60)).unwrap();
+    let rows: Vec<&kyubi_clr::output::TypedRow> = batch
+        .items
+        .iter()
+        .map(|(_, row)| row)
+        .filter(|row| row.table() == "readings")
+        .collect();
+    assert!(rows.len() > 10);
+    let (part, _) = a.encoding.data_batch("readings", &rows, &a.types).unwrap();
+    let own = rows[0].cells().len();
+    let audit = rows[0].audit().columns();
+    assert!(audit.len() >= 6);
+    let schema = part.schema();
+    let names: Vec<&str> = schema
+        .fields()
+        .iter()
+        .skip(own)
+        .map(|f| f.name().as_str())
+        .collect();
+    assert_eq!(names, audit.iter().map(|c| c.column()).collect::<Vec<_>>());
+    assert_eq!(part.num_columns(), own + audit.len());
+    for (i, row) in rows.iter().enumerate() {
+        for (k, column) in row.audit().columns().iter().enumerate() {
+            let array = part.column(own + k);
+            match column.cell() {
+                Cell::Text(t) => assert_eq!(array.as_string::<i32>().value(i), t),
+                Cell::U64(n) => assert_eq!(array.as_primitive::<UInt64Type>().value(i), *n),
+                other => panic!("an audit column of a type no part holds: {other:?}"),
+            }
+        }
+    }
+}
+
+/// The format changes partway through a log (the next version of the profile, one column typed
+/// differently): the rows before stay in parts of the old format, the rows after go to parts of
+/// the new one (never appended to an old part), each position's ledger row names the format it
+/// was written in, and the offline rebuild check holds over both.
+#[tokio::test]
+async fn a_format_change_partway_through_a_log_starts_new_parts_and_keeps_every_row() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = folder(temp.path());
+    let envelopes = plain(120);
+    let mut a = archive(Folder(dir.clone()), Clock::default(), |_| {});
+    run(&mut a, &envelopes[..60], 20).await;
+    drop(a);
+    let shipped = kyubi_clr::writer::shipped_profile("readable-row").unwrap();
+    let was = "name = \"quality\"
+part = \"quality\"
+type = \"u8\"";
+    assert!(shipped.contains(was));
+    let next = shipped
+        .replace("version = 4", "version = 5")
+        .replace(was, &was.replace("u8", "i64"));
+    let writer =
+        kyubi_clr::writer::Writer::load(&kyubi_clr::writer::shipped_formats().unwrap(), &next)
+            .unwrap();
+    let mut b = archive_with(Folder(dir.clone()), writer, Clock::default(), |_| {});
+    run(&mut b, &envelopes[60..], 20).await;
+    let m = manifest_of(&b).await;
+    let parts = |table: &str, format: &str| -> Vec<crate::manifest::PartRef> {
+        m.open
+            .parts
+            .iter()
+            .filter(|p| p.table == table && p.format == format)
+            .cloned()
+            .collect()
+    };
+    let (old, new) = (
+        parts("readings", "readable-row@4"),
+        parts("readings", "readable-row@5"),
+    );
+    assert!(!old.is_empty() && !new.is_empty(), "{:?}", m.open.parts);
+    assert!(old.iter().all(|p| p.last <= 60), "{old:?}");
+    assert!(new.iter().all(|p| p.first >= 61), "{new:?}");
+    // The two formats' parts name their own column types.
+    let old_part = b.part(&old[0]).await.unwrap();
+    let new_part = b.part(&new[0]).await.unwrap();
+    let columns = |d: &crate::table::Decoded| d.kv.get(crate::table::COLUMNS_KEY).unwrap().clone();
+    assert!(columns(&old_part).contains("[\"quality\",\"u8\"]"));
+    assert!(columns(&new_part).contains("[\"quality\",\"i64\"]"));
+    // Every position's ledger row names the format it was written in.
+    let mut ledger = Vec::new();
+    for p in m.open.parts.iter().filter(|p| p.table == crate::LEDGER) {
+        ledger.extend(b.part(p).await.unwrap().ledger().unwrap());
+    }
+    ledger.sort_by_key(|r| r.position);
+    assert_eq!(ledger.len(), 120);
+    for r in &ledger {
+        let want = if r.position <= 60 {
+            "readable-row@4"
+        } else {
+            "readable-row@5"
+        };
+        assert_eq!(r.format, want, "position {}", r.position);
+    }
+    assert_eq!(m.counts.total(), Some(120));
+    let (held, words) = rebuild(&dir, &[]);
+    assert!(held, "{words}");
 }

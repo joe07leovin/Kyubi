@@ -112,6 +112,7 @@ async fn a_listing_that_never_ends_is_bounded() {
             Ok(Page {
                 entries: Vec::new(),
                 next: Some("again".into()),
+                visited: 0,
             })
         }
     }
@@ -184,7 +185,7 @@ async fn a_tampered_archive_is_found_by_the_rebuild_check() {
     std::fs::write(&chapter_file, serde_json::to_vec(&c).unwrap()).unwrap();
     let position = Decoded::read(bytes::Bytes::from(bytes.clone()), 8192)
         .unwrap()
-        .data(&a.encoding)
+        .data()
         .unwrap()[row]
         .0;
     let (held, words) = rebuild(&dir, &[]);
@@ -200,7 +201,7 @@ async fn a_tampered_archive_is_found_by_the_rebuild_check() {
     let mut rows = a.part(&ledger_part).await.unwrap().ledger().unwrap();
     let forged_sha = Decoded::read(bytes::Bytes::from(bytes), 8192)
         .unwrap()
-        .data(&a.encoding)
+        .data()
         .unwrap()[row]
         .2;
     for r in &mut rows {

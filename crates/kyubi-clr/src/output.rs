@@ -1908,14 +1908,81 @@ impl Audit {
     /// (which log of that name: a re-created log has a new one), then the record's position and
     /// hash, the format and the contract.
     pub fn headers(&self) -> [(&'static str, String); 6] {
+        self.columns().map(|c| (c.header, c.cell.header_text()))
+    }
+
+    /// Every audit field as a typed column, in the order of [`Audit::headers`]: for a
+    /// schema-bound target (a columnar file, a table), which writes them beside the row's own
+    /// cells and never keeps a list of them. A field added here reaches every such target.
+    pub fn columns(&self) -> [AuditColumn; 6] {
+        let text = |header, column, value: &str| AuditColumn {
+            header,
+            column,
+            cell: Cell::Text(value.to_owned()),
+        };
         [
-            ("kyubi-log", self.log_name.clone()),
-            ("kyubi-log-genesis", self.log.clone()),
-            ("kyubi-position", self.position.to_string()),
-            ("kyubi-hash", self.hash.clone()),
-            ("kyubi-format", self.format.clone()),
-            ("kyubi-contract", self.contract.clone()),
+            text("kyubi-log", "kyubi_log", &self.log_name),
+            text("kyubi-log-genesis", "kyubi_log_genesis", &self.log),
+            AuditColumn {
+                header: "kyubi-position",
+                column: Self::POSITION_COLUMN,
+                cell: Cell::U64(self.position),
+            },
+            text("kyubi-hash", Self::HASH_COLUMN, &self.hash),
+            text("kyubi-format", "kyubi_format", &self.format),
+            text("kyubi-contract", "kyubi_contract", &self.contract),
         ]
+    }
+
+    /// The column that holds the record's position.
+    pub const POSITION_COLUMN: &'static str = "kyubi_position";
+    /// The column that holds the record's sealed hash (text).
+    pub const HASH_COLUMN: &'static str = "kyubi_hash";
+
+    /// The column types the audit columns use: a target checks its format names a native type
+    /// for each of them when it opens.
+    pub fn column_types() -> Vec<ColumnType> {
+        let probe = Self {
+            log_name: String::new(),
+            log: String::new(),
+            position: 0,
+            hash: String::new(),
+            format: String::new(),
+            contract: String::new(),
+        };
+        let mut types: Vec<ColumnType> = Vec::new();
+        for c in probe.columns() {
+            if !types.contains(&c.column_type()) {
+                types.push(c.column_type());
+            }
+        }
+        types
+    }
+}
+
+/// One audit field as a typed column: its header name (a message's header), its column name and
+/// its value.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AuditColumn {
+    header: &'static str,
+    column: &'static str,
+    cell: Cell,
+}
+
+impl AuditColumn {
+    /// The field's header name (`kyubi-position`).
+    pub fn header(&self) -> &'static str {
+        self.header
+    }
+    /// The field's column name (`kyubi_position`).
+    pub fn column(&self) -> &'static str {
+        self.column
+    }
+    pub fn column_type(&self) -> ColumnType {
+        self.cell.type_of()
+    }
+    pub fn cell(&self) -> &Cell {
+        &self.cell
     }
 }
 
@@ -2293,6 +2360,15 @@ pub enum Cell {
 }
 
 impl Cell {
+    /// The value as a message header writes it.
+    fn header_text(&self) -> String {
+        match self {
+            Self::Text(t) => t.clone(),
+            Self::U64(n) => n.to_string(),
+            other => format!("{other:?}"),
+        }
+    }
+
     fn size(&self) -> usize {
         match self {
             Self::Text(s) => s.len(),
